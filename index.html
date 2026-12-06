@@ -1044,6 +1044,67 @@
               <section class="x-screen" id="scr-set" data-screen="set" aria-labelledby="h-set" hidden>
                 <div class="x-screen__head"><h2 id="h-set">تنظیمات</h2><p class="x-help">سرویس‌دهنده‌ها و کلیدها، پردازش، ابزار فارسی، نمایش و گزارش.</p></div>
                 <div class="x-slot" data-move="provCard"></div>
+                <section class="x-card" id="dsCard" aria-labelledby="h-ds">
+                  <div class="x-headrow"><h2 class="x-card__title" id="h-ds">همگام‌سازی بین دستگاه‌ها</h2><span class="pill" id="dsPill">خاموش</span></div>
+                  <p class="x-help">کتابخانه (زیرنویس‌ها و پروژه‌ها)، واژه‌نامه‌ها، تنظیمات و پروفایل‌ها را بین گوشی و کامپیوتر جابه‌جا کنید: با یک Gist مخفی در GitHub، پوشهٔ مخفی برنامه در Google Drive، یا یک فایل پشتیبان.</p>
+                  <label class="x-field"><span>سرویس</span>
+                    <select class="x-select" id="dsProv">
+                      <option value="none">خاموش (فقط فایل پشتیبان)</option>
+                      <option value="gist">GitHub Gist</option>
+                      <option value="gdrive">Google Drive</option>
+                    </select>
+                  </label>
+                  <div class="x-stack" id="dsGistBox">
+                    <label class="x-field"><span>توکن شخصی GitHub (فقط دسترسی gist)</span><input class="x-input x-mono" id="dsToken" type="password" autocomplete="off" spellcheck="false" placeholder="ghp_… یا github_pat_…" /></label>
+                    <label class="x-field" data-pro><span>شناسهٔ Gist (خالی = خودکار پیدا یا ساخته می‌شود)</span><input class="x-input x-mono" id="dsGist" type="text" autocomplete="off" spellcheck="false" /></label>
+                    <span class="x-help">در github.com › Settings › Developer settings › Personal access tokens یک توکن فقط با دسترسی «gist» بسازید. Gist «مخفی» در فهرست عمومی نیست ولی هر کس نشانی‌اش را داشته باشد می‌بیند. توکن فقط روی همین دستگاه ذخیره می‌شود.</span>
+                  </div>
+                  <div class="x-stack" id="dsGBox">
+                    <label class="x-field"><span>شناسهٔ کلاینت OAuth گوگل (Client ID)</span><input class="x-input x-mono" id="dsGClient" type="text" autocomplete="off" spellcheck="false" placeholder="….apps.googleusercontent.com" /></label>
+                    <span class="x-help">گوگل بدون Client ID خودتان اجازهٔ دسترسی نمی‌دهد. ساختش رایگان است؛ مراحل در README مخزن (بخش «همگام‌سازی با Google Drive»). داده در پوشهٔ مخفی برنامه (appDataFolder) می‌ماند و فایل‌های دیگر Drive دیده نمی‌شوند.</span>
+                  </div>
+                  <div class="x-actions">
+                    <button class="btn x-btn" id="dsNow" type="button">همگام‌سازی همین حالا</button>
+                    <button class="btn x-btn" id="dsPush" type="button" data-pro>فقط فرستادن</button>
+                    <button class="btn x-btn" id="dsPull" type="button" data-pro>فقط دریافت</button>
+                  </div>
+                  <p class="x-count" id="dsLast" aria-live="polite"></p>
+                  <p class="x-status" id="dsStatus" aria-live="polite" hidden></p>
+                  <div class="x-error" id="dsError" role="alert" hidden></div>
+                  <div class="x-note" id="dsConflict" hidden>
+                    <p id="dsConflictText"></p>
+                    <div class="x-btns" style="margin-top: 8px">
+                      <button class="btn x-btn" id="dsUseNewer" type="button">جدیدتر بماند</button>
+                      <button class="btn x-btn" id="dsUseBoth" type="button">هر دو (ادغام)</button>
+                      <button class="btn x-btn" id="dsUseLocal" type="button">نسخهٔ این دستگاه</button>
+                      <button class="btn x-btn" id="dsUseCloud" type="button">نسخهٔ ابری</button>
+                    </div>
+                  </div>
+                  <details class="x-fold" id="dsFold">
+                    <summary>خودکار، تعارض و کلیدها</summary>
+                    <div class="x-fold__body">
+                      <div class="x-row">
+                        <label class="x-field"><span>همگام‌سازی خودکار</span>
+                          <select class="x-select" id="dsAuto"><option value="off">خاموش</option><option value="change">بعد از هر تغییر (با ۲۰ ثانیه تأخیر)</option><option value="interval">هر چند دقیقه</option></select>
+                        </label>
+                        <label class="x-field" id="dsEveryRow"><span>فاصله (دقیقه)</span><input class="x-input x-mono" id="dsEvery" type="number" min="1" max="1440" step="1" inputmode="numeric" /></label>
+                      </div>
+                      <label class="x-field"><span>وقتی هر دو طرف تغییر کرده‌اند</span>
+                        <select class="x-select" id="dsPolicy"><option value="ask">بپرس</option><option value="newer">جدیدتر برنده</option><option value="both">هر دو نگه داشته شود (ادغام)</option></select>
+                      </label>
+                      <label class="x-check"><input id="dsKeys" type="checkbox" /> کلیدهای API هم همگام شوند</label>
+                      <p class="x-note is-bad" id="dsKeysWarn" hidden>هشدار: کلیدهای API (سرویس‌دهنده‌ها، OpenSubtitles، SubDL) بدون رمزگذاری در Gist یا Drive و فایل پشتیبان قرار می‌گیرند. هر کس به آن دسترسی پیدا کند می‌تواند با هزینهٔ شما از سرویس استفاده کند.</p>
+                    </div>
+                  </details>
+                  <div class="x-group">
+                    <h3>فایل پشتیبان کامل</h3>
+                    <div class="x-actions">
+                      <button class="btn x-btn" id="dsExport" type="button">گرفتن پشتیبان (.json)</button>
+                      <label class="btn x-btn x-file">بازگرداندن پشتیبان<input id="dsImport" type="file" accept=".json,application/json,text/plain" /></label>
+                    </div>
+                  </div>
+                  <p class="x-note" id="dsNote" hidden></p>
+                </section>
                 <section class="x-card" id="fsSetCard" aria-labelledby="h-fsset">
                   <h2 class="x-card__title" id="h-fsset">جستجوی زیرنویس آنلاین</h2>
                   <p class="x-help">بدون کلید هم از OpenSubtitles (API قدیمی و رایگان، بدون تضمین) جستجو و دانلود می‌شود. برای نتایج کامل‌تر یک کلید رایگان از opensubtitles.com (بخش API Consumers) یا subdl.com بگیرید. دانلود از OpenSubtitles.com سهمیهٔ روزانه دارد (بدون ورود حدود ۵، با ورود بیشتر).</p>
@@ -4957,7 +5018,7 @@
 
         /* ---- unsaved changes ---- */
         var dirty = false;
-        function markDirty() { dirty = true; $("dirtyDot").hidden = false; autoSoon(); }
+        function markDirty() { dirty = true; $("dirtyDot").hidden = false; autoSoon(); try { dsTouched(); } catch (e) {} }
         function markClean() { dirty = false; $("dirtyDot").hidden = true; }
         window.addEventListener("beforeunload", function (e) {
           if (store && store.ok && store.fresh) return;
@@ -12132,6 +12193,7 @@
         function x6Save() { try { localStorage.setItem("zf-x6", JSON.stringify(X6)); } catch (e) {} x6Hooks.forEach(function (f) { try { f(); } catch (e) {} }); }
         /* two-way bind cfg keys to inputs (checkbox → bool, number/range → number, else string); onch(key) after each change */
         function x6Bind(cfg, map, onch) {
+          if (typeof x6Reg !== "undefined" && map !== DS_MAP) x6Reg.push({ cfg: cfg, map: map, onch: onch });
           Object.keys(map).forEach(function (k) {
             var el = $(map[k]); if (!el) return;
             var put = function () { if (el.type === "checkbox") el.checked = !!cfg[k]; else el.value = cfg[k] == null ? "" : cfg[k]; };
@@ -12141,6 +12203,7 @@
               if (typeof v === "number" && !isFinite(v)) { put(); return; }
               if (typeof v === "number") { if (el.min !== "" && v < +el.min) v = +el.min; if (el.max !== "" && v > +el.max) v = +el.max; }
               cfg[k] = v; x6Save(); if (onch) onch(k);
+              if (cfg !== X6.ds) try { dsTouched(); } catch (e) {}
             };
             el.addEventListener("change", take);
             if (el.type === "range" || el.type === "color") el.addEventListener("input", take);
@@ -12736,6 +12799,219 @@
         }
         function hyUi() { $("hyThrRow").hidden = hy.pick !== "thr"; $("hyPctRow").hidden = hy.pick !== "pct"; $("hyModel").placeholder = "خالی = " + (trM() || "مدل ترجمهٔ پروفایل"); }
         function hyInit() { x6Bind(hy, HY_MAP, hyUi); hyUi(); hyReport(); $("trModel").addEventListener("change", hyUi); }
+        /* ==== 5. sync between devices: GitHub Gist (secret gist), Google Drive appDataFolder, plain .json backup ==== */
+        var DS_DEF = { prov: "none", token: "", gistId: "", gClient: "", keys: false, auto: "off", every: 10, policy: "ask", lastSync: 0, remoteAt: 0, localAt: 0, dev: "" };
+        var ds = x6Get("ds", DS_DEF), dsBusy = false, dsPending = null, dsAutoT = 0, dsTimer = 0, dsG = { token: "", exp: 0, client: null, fileId: "" };
+        var DS_MAP = { prov: "dsProv", token: "dsToken", gistId: "dsGist", gClient: "dsGClient", keys: "dsKeys", auto: "dsAuto", every: "dsEvery", policy: "dsPolicy" };
+        var DS_FILE = "zirnevis-sync.json", DS_DESC = "zirnevis-sync (زیرنویس فارسی)";
+        if (!ds.dev) { ds.dev = (navigator.userAgent.match(/Android|iPhone|iPad|Windows|Mac OS X|Linux/) || ["دستگاه"])[0] + " · " + Math.random().toString(36).slice(2, 6); }
+        var x6Reg = [];
+        if (!ds.localAt) ds.localAt = Date.now();
+        function dsSay(t, bad) { var n = $("dsStatus"); n.textContent = t; n.hidden = false; n.classList.toggle("is-bad", !!bad); }
+        /* everything a second device needs; keys only when asked */
+        function dsPayload(withKeys) {
+          saveCurrent();
+          var x6 = {}; Object.keys(X6).forEach(function (k) { if (k !== "ds") x6[k] = X6[k]; });
+          var ls = {}; ["zf-snc", "zf-of", "zf-ui", "hark-theme", "zf-dual-file"].forEach(function (k) { try { var v = localStorage.getItem(k); if (v != null) ls[k] = v; } catch (e) {} });
+          try { var f = JSON.parse(localStorage.getItem("zf-fs") || "null"); if (f) { if (!withKeys) { delete f.osKey; delete f.sdKey; delete f.token; } ls["zf-fs"] = JSON.stringify(f); } } catch (e) {}
+          var o = { app: "zirnevis-farsi", kind: "sync", version: 1, savedAt: new Date(Math.max(ds.localAt || 0, 1)).toISOString(), pushedAt: new Date().toISOString(), device: ds.dev, lib: libPayload(), x6: x6, ls: ls, hasKeys: !!withKeys };
+          if (withKeys) o.keys = keyMap();
+          return o;
+        }
+        function dsApply(d) {
+          if (!d || d.app !== "zirnevis-farsi" || (d.kind !== "sync" && d.kind !== "library")) throw new ApiError("این فایل یا داده متعلق به این برنامه نیست.", "bad payload", 0);
+          var L = d.kind === "library" ? d : d.lib;
+          if (L && Array.isArray(L.series)) { applyLib(L, false); if (L.loose && !L.current) try { applyProject(L.loose); } catch (e) {} }
+          if (d.x6) Object.keys(d.x6).forEach(function (k) { if (k === "ds" || !d.x6[k] || typeof d.x6[k] !== "object") return; X6[k] = X6[k] || {}; Object.keys(d.x6[k]).forEach(function (q) { X6[k][q] = d.x6[k][q]; }); });
+          x6Save();
+          x6Reg.forEach(function (r) { x6Refresh(r.map); if (r.onch) try { r.onch(null); } catch (e) {} });
+          if (d.ls) Object.keys(d.ls).forEach(function (k) {
+            if (!/^(zf-|hark-theme)/.test(k)) return;
+            var v = d.ls[k];
+            if (k === "zf-fs") { try { var inc = JSON.parse(v), cur = JSON.parse(localStorage.getItem("zf-fs") || "null") || {}; ["osKey", "sdKey", "token"].forEach(function (q) { if (!inc[q] && cur[q]) inc[q] = cur[q]; }); v = JSON.stringify(inc); } catch (e) {} }
+            try { localStorage.setItem(k, v); } catch (e) {}
+          });
+          var nk = 0;
+          if (d.keys && typeof d.keys === "object") {
+            state.profiles.forEach(function (p) { var k = d.keys[normBase(p.base)]; if (k) { profKeys[p.id] = k; nk++; } });
+            var cp = curProf(); if (cp && profKeys[cp.id]) $("apiKey").value = profKeys[cp.id];
+          }
+          try { if (dualSrcOptions) dualSrcOptions(); rsRender(); } catch (e) {}
+          return nk;
+        }
+        /* --- backends --- */
+        async function dsGh(path, init) {
+          if (!ds.token) throw new ApiError("توکن GitHub (دسترسی gist) را وارد کنید.", "no token", 0);
+          var h = Object.assign({ Authorization: "Bearer " + ds.token.trim(), Accept: "application/vnd.github+json" }, (init && init.headers) || {}), r, t, d = null;
+          try { r = await fetch("https://api.github.com" + path, Object.assign({}, init, { headers: h })); } catch (e) { throw new ApiError("به GitHub وصل نشد.", String(e), 0); }
+          t = await r.text(); try { d = JSON.parse(t); } catch (e) {}
+          if (r.status === 401) throw new ApiError("توکن GitHub نامعتبر یا منقضی است.", t.slice(0, 200), 401);
+          if (r.status === 403 || r.status === 404 && path.indexOf("/gists/") === 0 && init && init.method === "PATCH") throw new ApiError("توکن اجازهٔ gist ندارد یا سهمیهٔ GitHub تمام شده.", t.slice(0, 200), r.status);
+          if (!r.ok) { var e = new ApiError("GitHub خطا داد (" + toFa(r.status) + ").", t.slice(0, 300), r.status); e.data = d; throw e; }
+          return d;
+        }
+        var DSB = {
+          gist: {
+            name: "GitHub Gist",
+            get: async function () {
+              if (!ds.gistId) {
+                var list = await dsGh("/gists?per_page=100");
+                var hit = (list || []).filter(function (g) { return g.files && g.files[DS_FILE]; })[0];
+                if (!hit) return null;
+                ds.gistId = hit.id; x6Save(); x6Refresh(DS_MAP);
+              }
+              var g;
+              try { g = await dsGh("/gists/" + ds.gistId); } catch (e) { if (e.status === 404) { ds.gistId = ""; x6Save(); return null; } throw e; }
+              var f = g.files && g.files[DS_FILE]; if (!f) return null;
+              var txt = f.truncated || !f.content ? await (await fetch(f.raw_url)).text() : f.content;
+              return JSON.parse(txt);
+            },
+            put: async function (o) {
+              var body = { description: DS_DESC, files: {} }; body.files[DS_FILE] = { content: JSON.stringify(o) };
+              if (ds.gistId) { try { await dsGh("/gists/" + ds.gistId, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); return; } catch (e) { if (e.status !== 404) throw e; ds.gistId = ""; } }
+              body["public"] = false;
+              var g = await dsGh("/gists", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+              ds.gistId = g.id; x6Save(); x6Refresh(DS_MAP);
+            }
+          },
+          gdrive: {
+            name: "Google Drive",
+            token: function () {
+              if (dsG.token && Date.now() < dsG.exp - 60000) return Promise.resolve(dsG.token);
+              if (!ds.gClient) return Promise.reject(new ApiError("شناسهٔ کلاینت OAuth گوگل (Client ID) را وارد کنید؛ راهنما در README.", "no client id", 0));
+              return dsLoadGsi().then(function () {
+                return new Promise(function (res, rej) {
+                  var tc = google.accounts.oauth2.initTokenClient({ client_id: ds.gClient.trim(), scope: "https://www.googleapis.com/auth/drive.appdata", callback: function (r) {
+                    if (r && r.access_token) { dsG.token = r.access_token; dsG.exp = Date.now() + (+r.expires_in || 3500) * 1000; res(dsG.token); }
+                    else rej(new ApiError("ورود به گوگل انجام نشد.", JSON.stringify(r || {}).slice(0, 200), 401));
+                  }, error_callback: function (e) { rej(new ApiError("پنجرهٔ ورود گوگل بسته شد یا مسدود است.", String((e && e.type) || e), 0)); } });
+                  tc.requestAccessToken({ prompt: dsG.token ? "" : "consent" });
+                });
+              });
+            },
+            call: async function (url, init) {
+              var tk = await DSB.gdrive.token(), r = await fetch(url, Object.assign({}, init, { headers: Object.assign({ Authorization: "Bearer " + tk }, (init && init.headers) || {}) }));
+              if (r.status === 401) { dsG.token = ""; throw new ApiError("دسترسی گوگل منقضی شد؛ دوباره همگام کنید.", "401", 401); }
+              if (!r.ok) throw new ApiError("Google Drive خطا داد (" + toFa(r.status) + ").", (await r.text()).slice(0, 300), r.status);
+              return r;
+            },
+            find: async function () {
+              if (dsG.fileId) return dsG.fileId;
+              var r = await DSB.gdrive.call("https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&fields=files(id,name,modifiedTime)&q=" + encodeURIComponent("name='" + DS_FILE + "'"));
+              var d = await r.json(); dsG.fileId = d.files && d.files[0] ? d.files[0].id : ""; return dsG.fileId;
+            },
+            get: async function () { var id = await DSB.gdrive.find(); if (!id) return null; var r = await DSB.gdrive.call("https://www.googleapis.com/drive/v3/files/" + id + "?alt=media"); return JSON.parse(await r.text()); },
+            put: async function (o) {
+              var id = await DSB.gdrive.find(), txt = JSON.stringify(o);
+              if (id) { await DSB.gdrive.call("https://www.googleapis.com/upload/drive/v3/files/" + id + "?uploadType=media", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: txt }); return; }
+              var bd = "zf" + Date.now().toString(36), meta = JSON.stringify({ name: DS_FILE, parents: ["appDataFolder"] });
+              var body = "--" + bd + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + meta + "\r\n--" + bd + "\r\nContent-Type: application/json\r\n\r\n" + txt + "\r\n--" + bd + "--";
+              var r = await DSB.gdrive.call("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id", { method: "POST", headers: { "Content-Type": "multipart/related; boundary=" + bd }, body: body });
+              dsG.fileId = (await r.json()).id;
+            }
+          }
+        };
+        function dsLoadGsi() {
+          if (window.google && google.accounts && google.accounts.oauth2) return Promise.resolve();
+          return new Promise(function (res, rej) { var s = document.createElement("script"); s.src = "https://accounts.google.com/gsi/client"; s.async = true; s.onload = function () { res(); }; s.onerror = function () { rej(new ApiError("کتابخانهٔ ورود گوگل بارگذاری نشد (اینترنت یا فیلتر).", "gsi load", 0)); }; document.head.appendChild(s); });
+        }
+        function dsB() { var b = DSB[ds.prov]; if (!b) throw new ApiError("اول سرویس همگام‌سازی را انتخاب کنید.", "no provider", 0); return b; }
+        /* changed here since the last sync; a device that never synced counts only if it holds work */
+        function dsLocalNew() { return ds.lastSync ? ds.localAt > ds.lastSync : !!(lib.series.length || state.segments.length); }
+        function dsWhen(t) { return t ? faTime(t) : "—"; }
+        function dsUi() {
+          $("dsGistBox").hidden = ds.prov !== "gist"; $("dsGBox").hidden = ds.prov !== "gdrive";
+          $("dsEveryRow").hidden = ds.auto !== "interval";
+          $("dsKeysWarn").hidden = !ds.keys;
+          $("dsLast").textContent = ds.prov === "none" ? "همگام‌سازی ابری خاموش است." : "آخرین همگام‌سازی: " + dsWhen(ds.lastSync) + (ds.remoteAt ? " · نسخهٔ ابری از " + dsWhen(ds.remoteAt) : "") + (ds.lastSync && ds.localAt > ds.lastSync ? " · تغییر همگام‌نشده دارید" : "");
+          $("dsPill").textContent = ds.prov === "none" ? "خاموش" : DSB[ds.prov].name;
+          ["dsPush", "dsPull", "dsNow"].forEach(function (id) { $(id).disabled = ds.prov === "none" || dsBusy; });
+          dsSchedule();
+        }
+        function dsDone(remoteAt) { ds.lastSync = Date.now(); ds.remoteAt = remoteAt || ds.remoteAt; x6Save(); dsUi(); }
+        /* push: refuse to overwrite a newer cloud copy that this device never saw */
+        async function dsPush(force) {
+          var b = dsB(), remote = force ? null : await b.get();
+          var rAt = remote ? Date.parse(remote.savedAt) || 0 : 0;
+          if (remote && rAt > (ds.remoteAt || 0) && remote.device !== ds.dev) return dsConflict(remote, "push");
+          var o = dsPayload(ds.keys); await b.put(o);
+          dsDone(Date.parse(o.savedAt)); return "به " + b.name + " فرستاده شد (" + toFa(o.lib.series.length) + " مجموعه" + (o.hasKeys ? "، با کلیدها" : "، بدون کلیدهای API") + ").";
+        }
+        async function dsPull(force) {
+          var b = dsB(), remote = await b.get();
+          if (!remote) return "در " + b.name + " هنوز نسخه‌ای نیست؛ «فرستادن» را بزنید.";
+          var rAt = Date.parse(remote.savedAt) || 0;
+          if (!force && rAt <= (ds.remoteAt || 0)) { dsDone(rAt); return "این دستگاه به‌روز است."; }
+          if (!force && dsLocalNew()) return dsConflict(remote, "pull");
+          var nk = dsApply(remote); ds.localAt = rAt; dsDone(rAt);
+          return "از " + b.name + " دریافت شد (" + (remote.device ? "از «" + remote.device + "»، " : "") + dsWhen(rAt) + ")" + (nk ? " · " + toFa(nk) + " کلید API" : "") + ". بعضی تنظیمات بعد از بارگذاری دوبارهٔ صفحه کامل اعمال می‌شوند.";
+        }
+        async function dsSyncNow() {
+          var b = dsB(), remote = await b.get(), rAt = remote ? Date.parse(remote.savedAt) || 0 : 0;
+          var remoteNew = remote && rAt > (ds.remoteAt || 0), localNew = dsLocalNew();
+          if (remoteNew && localNew && remote.device !== ds.dev) return dsConflict(remote, "sync");
+          if (remoteNew) return dsPull(true);
+          if (localNew || !remote) return dsPush(true);
+          dsDone(rAt); return "همه‌چیز به‌روز است.";
+        }
+        /* conflict: newer wins, keep both (merge), or ask */
+        async function dsConflict(remote, from) {
+          var rAt = Date.parse(remote.savedAt) || 0, pol = ds.policy;
+          if (pol === "newer") return rAt > (ds.localAt || 0) ? dsResolve("cloud", remote) : dsResolve("local", remote);
+          if (pol === "both") return dsResolve("both", remote);
+          dsPending = remote;
+          $("dsConflictText").textContent = "هم این دستگاه (" + dsWhen(ds.localAt) + ") و هم نسخهٔ ابری (" + dsWhen(rAt) + (remote.device ? "، «" + remote.device + "»" : "") + ") بعد از آخرین همگام‌سازی تغییر کرده‌اند. کدام بماند؟";
+          $("dsConflict").hidden = false;
+          return "تعارض: انتخاب کنید کدام نسخه بماند.";
+        }
+        async function dsResolve(which, remote) {
+          remote = remote || dsPending; dsPending = null; $("dsConflict").hidden = true;
+          var b = dsB(), rAt = Date.parse(remote.savedAt) || 0;
+          if (which === "cloud") { dsApply(remote); ds.localAt = rAt; dsDone(rAt); return "نسخهٔ ابری جایگزین شد."; }
+          if (which === "both") {
+            var L = remote.lib; if (L && Array.isArray(L.series)) applyLib(L, true);
+            ds.localAt = Date.now(); var o = dsPayload(ds.keys); await b.put(o); dsDone(Date.parse(o.savedAt));
+            return "هر دو نگه داشته شد: کتابخانه‌ها ادغام و دوباره فرستاده شد (قسمت‌های مشترک: نسخهٔ جدیدتر).";
+          }
+          ds.localAt = Date.now(); var o2 = dsPayload(ds.keys); await b.put(o2); dsDone(Date.parse(o2.savedAt));
+          return "نسخهٔ این دستگاه جایگزین نسخهٔ ابری شد.";
+        }
+        async function dsRun(fn, label) {
+          if (dsBusy) return; dsBusy = true; dsUi(); dsSay(label + "…"); $("dsError").hidden = true;
+          try { var m = await fn(); dsSay(m); logRun("همگام‌سازی · " + m); return m; }
+          catch (e) { var er = errOf(e, "همگام‌سازی ممکن نشد."); showError($("dsError"), er.fa, er.raw); dsSay("انجام نشد.", true); logRun("همگام‌سازی · خطا: " + er.fa); }
+          finally { dsBusy = false; dsUi(); }
+        }
+        /* local edits stamp localAt; auto-sync on change (debounced) or on an interval */
+        function dsTouched() {
+          ds.localAt = Date.now(); try { localStorage.setItem("zf-x6", JSON.stringify(X6)); } catch (e) {}
+          if (ds.prov !== "none" && ds.auto === "change") { clearTimeout(dsAutoT); dsAutoT = setTimeout(function () { if (!dsPending && !state.busy) dsRun(dsSyncNow, "همگام‌سازی خودکار"); }, 20000); }
+        }
+        function dsSchedule() {
+          clearInterval(dsTimer); dsTimer = 0;
+          if (ds.prov !== "none" && ds.auto === "interval") dsTimer = setInterval(function () { if (!dsPending && !state.busy && !document.hidden) dsRun(dsSyncNow, "همگام‌سازی دوره‌ای"); }, Math.max(1, +ds.every || 10) * 60000);
+        }
+        function dsInit() {
+          x6Bind(ds, DS_MAP, function (k) { if (k === "gClient") { dsG.token = ""; dsG.fileId = ""; } if (k === "prov") dsG.fileId = ""; dsUi(); });
+          $("dsNow").addEventListener("click", function () { dsRun(dsSyncNow, "در حال همگام‌سازی"); });
+          $("dsPush").addEventListener("click", function () { dsRun(function () { return dsPush(false); }, "در حال فرستادن"); });
+          $("dsPull").addEventListener("click", function () { dsRun(function () { return dsPull(false); }, "در حال دریافت"); });
+          $("dsUseCloud").addEventListener("click", function () { dsRun(function () { return dsResolve("cloud"); }, "جایگزینی با نسخهٔ ابری"); });
+          $("dsUseLocal").addEventListener("click", function () { dsRun(function () { return dsResolve("local"); }, "فرستادن نسخهٔ این دستگاه"); });
+          $("dsUseBoth").addEventListener("click", function () { dsRun(function () { return dsResolve("both"); }, "ادغام هر دو"); });
+          $("dsUseNewer").addEventListener("click", function () { var r = dsPending; dsRun(function () { return dsResolve((Date.parse(r.savedAt) || 0) > (ds.localAt || 0) ? "cloud" : "local", r); }, "نگه داشتن جدیدتر"); });
+          $("dsExport").addEventListener("click", function () {
+            var o = dsPayload(ds.keys), stamp = new Date().toISOString().slice(0, 10);
+            download(new Blob([JSON.stringify(o)], { type: "application/json" }), "zirnevis-backup-" + stamp + ".json", $("dsNote"), "اگر دانلود شروع نشد، مرورگر این صفحه اجازهٔ دانلود نمی‌دهد.");
+            showNote($("dsNote"), "پشتیبان کامل" + (o.hasKeys ? " (با کلیدهای API — جای امن نگه دارید)" : " (بدون کلیدهای API)") + " ساخته شد.");
+          });
+          $("dsImport").addEventListener("change", async function () {
+            var f = this.files && this.files[0]; this.value = ""; if (!f) return;
+            try { var d = JSON.parse(await f.text()), nk = dsApply(d); ds.localAt = Date.now(); x6Save(); dsUi(); showNote($("dsNote"), "پشتیبان «" + f.name + "» بازگردانده شد" + (nk ? " (" + toFa(nk) + " کلید API)" : "") + ". بعضی تنظیمات بعد از بارگذاری دوبارهٔ صفحه کامل اعمال می‌شوند."); }
+            catch (e) { var er = errOf(e, "این فایل پشتیبان معتبر نیست."); showNote($("dsNote"), er.fa); }
+          });
+          dsUi();
+        }
         /* ---- init: each step on its own, so one failure never stops the others ---- */
         guard("صفحه‌های برنامه", initScreens);
         guard("پروفایل‌ها", function () { renderProfiles(); loadProfToUi(curProf()); syncQuick(); });
@@ -12763,7 +13039,8 @@
         guard("کات‌های تصویر", shotInit);
         guard("مراحل صف", bqInit);
         guard("ترجمهٔ ترکیبی", hyInit);
-        if (PKT.lineDir) window.__pl = { state: state, X6: X6, x6Save: x6Save, dualTrack: dualTrack, dualAt: dualAt, buildAss: buildAss, drawSub: drawSub, dualDraw: dualDraw, liveAt: liveAt, rsScan: rsScan, rsFixOne: rsFixOne, shotDetect: shotDetect, shotSnap: shotSnap, shotCur: shotCur, shotCache: shotCache, shotKey: shotKey, fcScan: fcScan, lib: lib, newSeries: newSeries, libChanged: libChanged, queue: function () { return queue; }, hyScore: hyScore, priceOf: priceOf, hySetOffline: function (f) { hyTestOf = f; }, hyLast: function () { return hyLast; } };
+        guard("همگام‌سازی بین دستگاه‌ها", dsInit);
+        if (PKT.lineDir) window.__pl = { state: state, X6: X6, x6Save: x6Save, dualTrack: dualTrack, dualAt: dualAt, buildAss: buildAss, drawSub: drawSub, dualDraw: dualDraw, liveAt: liveAt, rsScan: rsScan, rsFixOne: rsFixOne, shotDetect: shotDetect, shotSnap: shotSnap, shotCur: shotCur, shotCache: shotCache, shotKey: shotKey, fcScan: fcScan, lib: lib, newSeries: newSeries, libChanged: libChanged, queue: function () { return queue; }, hyScore: hyScore, priceOf: priceOf, hySetOffline: function (f) { hyTestOf = f; }, hyLast: function () { return hyLast; }, ds: ds, dsPayload: dsPayload, dsApply: dsApply };
         guard("ذخیرهٔ خودکار", function () { persistInit().catch(function (e) { bootLog("ذخیرهٔ خودکار راه نیفتاد: " + String((e && e.message) || e)); }); });
         guard("نصب برنامه (PWA)", pwaInit);
         guard("فایل اشتراکی", function () { shareTargetInit().catch(function () {}); });
