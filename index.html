@@ -393,6 +393,13 @@
       .x-trk .x-btns .x-btn { min-height: 36px; padding: 0 12px; }
       .chip.is-warn { border-color: var(--fill-system-orange); color: var(--text-primary); }
       .x-imthumb { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; background: var(--fill-primary-on); }
+      .x-sync { display: grid; gap: 8px; padding: 10px 12px; border-radius: var(--r-m); background: var(--fill-primary-on); border: 1px solid var(--stroke-secondary); }
+      .x-sync__row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+      .x-sync__row .x-btn { min-height: 40px; min-width: 44px; padding: 0 12px; font-size: 1.1em; }
+      .x-sync__val { min-width: 7.5em; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+      .x-sync__val.is-on { color: var(--accent, #0a84ff); }
+      .x-sync__row .x-select { flex: 1 1 9em; min-width: 0; width: auto; }
+      .x-sync__tp { display: grid; grid-template-columns: minmax(0, 5em) minmax(0, 1fr) auto; gap: 8px; align-items: end; }
     </style>
   </head>
   <body>
@@ -1278,6 +1285,74 @@
               <button class="btn x-btn" id="keysBtn" type="button">میانبرها</button>
             </div>
             <p class="x-note" id="fsNote" hidden></p>
+            <div class="x-sync" id="msBar" role="group" aria-labelledby="msTitle">
+              <div class="x-headrow"><span class="x-card__title" id="msTitle" style="font-size: 1em">تأخیر زیرنویس</span><span class="pill" id="msPill" hidden>پیش‌نمایش زنده</span></div>
+              <div class="x-sync__row">
+                <button class="btn x-btn" id="msMinus" type="button" aria-label="زیرنویس زودتر (G)" title="زودتر (G یا ,)">−</button>
+                <output class="x-sync__val x-mono" id="msVal" aria-live="polite">۰ ms</output>
+                <button class="btn x-btn" id="msPlus" type="button" aria-label="زیرنویس دیرتر (H)" title="دیرتر (H یا .)">+</button>
+                <select class="x-select" id="msStep" aria-label="گام تأخیر">
+                  <option value="0.05">گام ۵۰ میلی‌ثانیه</option>
+                  <option value="0.1" selected>گام ۱۰۰ میلی‌ثانیه</option>
+                  <option value="0.5">گام ۵۰۰ میلی‌ثانیه</option>
+                  <option value="1">گام ۱ ثانیه</option>
+                </select>
+                <button class="btn x-btn" id="msReset" type="button">صفر</button>
+              </div>
+              <div class="x-btns">
+                <button class="btn x-btn" id="msHeard" type="button" title="K">این خط الان شنیده شد</button>
+                <button class="btn x-btn" id="msApply" type="button" disabled>اعمال دائمی روی فایل</button>
+              </div>
+              <p class="x-help" id="msInfo">مثل MX Player: با − و + زیرنویس را زودتر یا دیرتر کنید. تغییر فقط روی پخش و ویدیوی نهایی است تا «اعمال دائمی» را بزنید. برای «این خط الان شنیده شد» اول خطی را در فهرست انتخاب کنید، پخش کنید و لحظه‌ای که آن را شنیدید بزنید.</p>
+              <p class="x-note" id="msNote" aria-live="polite" hidden></p>
+            </div>
+            <details class="x-fold" id="msFold" data-pro>
+              <summary>همگام‌سازی دستی پیشرفته</summary>
+              <div class="x-fold__body">
+                <div class="x-row">
+                  <label class="x-field"><span>تأخیر روی</span>
+                    <select class="x-select" id="msScope">
+                      <option value="all" selected>همهٔ زیرنویس‌ها</option>
+                      <option value="from">از خط انتخاب‌شده به بعد</option>
+                      <option value="range">بازهٔ شماره‌ها</option>
+                      <option value="sel">خط‌های تیک‌خورده</option>
+                    </select>
+                  </label>
+                  <label class="x-field"><span>اصلاح سرعت (رانش)</span>
+                    <select class="x-select" id="msRatePre">
+                      <option value="1" selected>بدون اصلاح</option>
+                      <option value="0.95904">زیرنویسِ ۲۳٫۹۷۶ برای ویدیوی ۲۵</option>
+                      <option value="1.04270938">زیرنویسِ ۲۵ برای ویدیوی ۲۳٫۹۷۶</option>
+                      <option value="0.96">زیرنویسِ ۲۴ برای ویدیوی ۲۵</option>
+                      <option value="1.04166667">زیرنویسِ ۲۵ برای ویدیوی ۲۴</option>
+                      <option value="1.001">زیرنویسِ ۲۴ برای ویدیوی ۲۳٫۹۷۶</option>
+                      <option value="0.999">زیرنویسِ ۲۳٫۹۷۶ برای ویدیوی ۲۴</option>
+                      <option value="1.1988">زیرنویسِ ۲۹٫۹۷ برای ویدیوی ۲۵</option>
+                      <option value="0.83417">زیرنویسِ ۲۵ برای ویدیوی ۲۹٫۹۷</option>
+                      <option value="custom">ضریب دلخواه…</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="x-row" id="msRangeRow" hidden>
+                  <label class="x-field"><span>از شمارهٔ</span><input class="x-input x-mono" id="msR1" type="number" min="1" step="1" value="1" inputmode="numeric" /></label>
+                  <label class="x-field"><span>تا شمارهٔ</span><input class="x-input x-mono" id="msR2" type="number" min="1" step="1" value="1" inputmode="numeric" /></label>
+                </div>
+                <label class="x-field" id="msRateRow" hidden><span>ضریب زمان (زمان تازه = ضریب × زمان فعلی)</span><input class="x-input x-mono" id="msRate" type="number" min="0.5" max="2" step="0.00001" value="1" inputmode="decimal" /></label>
+                <label class="x-check"><input id="msDirect" type="checkbox" /> هر تغییر مستقیم روی فایل اعمال شود (با واگرد)</label>
+                <span class="x-help">همگام‌سازی دو نقطه‌ای: دو خط دلخواه را با شماره انتخاب کنید و زمان واقعی شروعشان را بدهید (یا روی «الان» بزنید وقتی آن خط را می‌شنوید). بقیه به‌صورت خطی جابه‌جا و کش داده می‌شوند.</span>
+                <div class="x-sync__tp">
+                  <label class="x-field"><span>خط</span><input class="x-input x-mono" id="msP1" type="number" min="1" step="1" value="1" inputmode="numeric" /></label>
+                  <label class="x-field"><span>زمان واقعی</span><input class="x-input x-mono" id="msT1" type="text" inputmode="decimal" autocomplete="off" placeholder="00:01:02,300" /></label>
+                  <button class="btn x-btn" id="msN1" type="button">الان</button>
+                </div>
+                <div class="x-sync__tp">
+                  <label class="x-field"><span>خط</span><input class="x-input x-mono" id="msP2" type="number" min="1" step="1" value="2" inputmode="numeric" /></label>
+                  <label class="x-field"><span>زمان واقعی</span><input class="x-input x-mono" id="msT2" type="text" inputmode="decimal" autocomplete="off" placeholder="00:41:10,500" /></label>
+                  <button class="btn x-btn" id="msN2" type="button">الان</button>
+                </div>
+                <button class="btn x-btn" id="msTwo" type="button">کش دادن خطی بین دو نقطه</button>
+              </div>
+            </details>
             <div class="x-tlbox">
               <div class="x-tl" id="tl" dir="ltr"><div class="x-tl__in" id="tlIn"><canvas id="tlCanvas" role="img" aria-label="خط زمان با موج صدا و بلوک زیرنویس‌ها"></canvas></div></div>
               <div class="x-tlbar">
@@ -1494,6 +1569,8 @@
                 <kbd>[ / ]</kbd><span>شروع ۱۰۰ میلی‌ثانیه زودتر / دیرتر</span>
                 <kbd>{ / }</kbd><span>پایان ۱۰۰ میلی‌ثانیه زودتر / دیرتر</span>
                 <kbd>L</kbd><span>تکرار زیرنویس فعلی</span>
+                <kbd>G / H</kbd><span>کل زیرنویس زودتر / دیرتر به اندازهٔ گام تأخیر (یا , و .)</span>
+                <kbd>K</kbd><span>خط انتخاب‌شده همین الان شنیده شد</span>
                 <kbd>?</kbd><span>همین راهنما</span>
                 <kbd>Ctrl+Z / Ctrl+Y</kbd><span>واگرد / ازنو</span>
               </div>
@@ -2916,8 +2993,8 @@
         var lastActive = -1;
         function updateCap() {
           var v = $("prevVideo"), cap = $("prevCap");
-          var s = segAt(v.currentTime || 0);
-          var txt = s ? burnText(displayText(s)) : "", vt = v.currentTime || 0, vh = v.clientHeight || 200;
+          var LA = liveAt(v.currentTime || 0), s = LA.s;
+          var txt = s ? burnText(displayText(s)) : "", vt = LA.t, vh = v.clientHeight || 200;
           var kc = state.st.kara && txt ? karaCount(s, txt, vt) : -1, key = txt + "|" + kc;
           if (cap.dataset.key !== key) {
             cap.dataset.key = key;
@@ -3737,8 +3814,8 @@
               if (job.done) return;
               if (v.currentTime >= t1) { job.finish(); return; }
               paint();
-              var s = segAt(v.currentTime);
-              if (s) drawSub(ctx, burnText(displayText(s)), w, h, spkColor(s), s, v.currentTime);
+              var LA = liveAt(v.currentTime), s = LA.s;
+              if (s) drawSub(ctx, burnText(displayText(s)), w, h, spkColor(s), s, LA.t);
               drawWm(ctx, w, h);
               if (dubSrc) dubSrc.check();
               var el = Math.max(0, v.currentTime - t0);
@@ -4183,8 +4260,8 @@
                 ctx.drawImage(v, (w - bgW) / 2, (h - bgH) / 2, bgW, bgH); ctx.restore();
               }
               ctx.drawImage(v, dx, dy, dw, dh); pjCover(ctx, v.currentTime, dx, dy, dw, dh);
-              var s = segAt(t);
-              if (s) drawSub(ctx, burnText(displayText(s)), w, h, spkColor(s), s, t);
+              var LA = liveAt(t), s = LA.s;
+              if (s) drawSub(ctx, burnText(displayText(s)), w, h, spkColor(s), s, LA.t);
               drawWm(ctx, w, h);
               var fr = new VideoFrame(canvas, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) });
               venc.encode(fr, { keyFrame: i % gop === 0 });
@@ -6122,6 +6199,9 @@
           else if (code === "BracketLeft") nudge(e.shiftKey ? "end" : "start", -0.1);
           else if (code === "BracketRight") nudge(e.shiftKey ? "end" : "start", 0.1);
           else if (code === "KeyL" || k === "l" || k === "L") toggleLoop();
+          else if (code === "KeyG" || code === "Comma") msNudge(-1);
+          else if (code === "KeyH" || code === "Period") msNudge(1);
+          else if (code === "KeyK") msHeard();
           else if (k === "?") openKeys();
           else done = false;
           if (done) e.preventDefault();
@@ -7656,7 +7736,7 @@
             var g = ctx.createLinearGradient(0, 0, 0, cv.height); g.addColorStop(0, "#5b7a99"); g.addColorStop(0.6, "#2d3b4a"); g.addColorStop(1, "#151b22");
             ctx.fillStyle = g; ctx.fillRect(0, 0, cv.width, cv.height);
           }
-          var s = segAt(v.currentTime || 0) || state.segments.filter(function (x) { return displayText(x); })[0] || null;
+          var s = liveAt(v.currentTime || 0).s || state.segments.filter(function (x) { return displayText(x); })[0] || null;
           var txt = s ? burnText(displayText(s)) : "نمونهٔ زیرنویس فارسی\nبا دو خط متن", cap = $("pvCap");
           cap.textContent = txt;
           cap.style.fontSize = Math.max(4, vh * state.size / 100) + "px";
@@ -7888,7 +7968,7 @@
             var d = el("div", "stat"); d.appendChild(el("span", "stat__fig", x[0])); d.appendChild(el("span", "stat__label", x[1])); st.appendChild(d);
           });
           var hint = "";
-          [[25 / 23.976, "۲۳٫۹۷۶ → ۲۵"], [23.976 / 25, "۲۵ → ۲۳٫۹۷۶"], [1.001, "۲۴ → ۲۳٫۹۷۶"], [1 / 1.001, "۲۳٫۹۷۶ → ۲۴"], [25 / 24, "۲۴ → ۲۵"], [24 / 25, "۲۵ → ۲۴"]].forEach(function (r) { if (!hint && Math.abs(f.a - r[0]) < 0.0006) hint = " این رانش با تفاوت نرخ فریم " + r[1] + " جور است."; });
+          [[25 / 23.976, "زیرنویسِ ۲۵ برای ویدیوی ۲۳٫۹۷۶"], [23.976 / 25, "زیرنویسِ ۲۳٫۹۷۶ برای ویدیوی ۲۵"], [1.001, "زیرنویسِ ۲۴ برای ویدیوی ۲۳٫۹۷۶"], [1 / 1.001, "زیرنویسِ ۲۳٫۹۷۶ برای ویدیوی ۲۴"], [25 / 24, "زیرنویسِ ۲۵ برای ویدیوی ۲۴"], [24 / 25, "زیرنویسِ ۲۴ برای ویدیوی ۲۵"]].forEach(function (r) { if (!hint && Math.abs(f.a - r[0]) < 0.0006) hint = " این رانش با تفاوت نرخ فریم جور است (" + r[1] + ")."; });
           $("sncInfo").textContent = "زمان درست = " + toFa(f.a.toFixed(5)) + " × زمان فعلی " + (f.b >= 0 ? "+ " : "− ") + toFa(Math.abs(f.b).toFixed(3)) + " ثانیه." + (f.inl.length < 3 ? " جفت‌ها کم بود؛ فقط جابه‌جایی حساب شد." : "") + hint;
           var pl = $("sncPairs"); pl.textContent = "";
           f.inl.slice(0, 80).forEach(function (p) { var r = el("div", "x-queue__row"); r.appendChild(el("span", null, "#" + toFa(p.i + 1) + " · " + srtTime(p.x) + " → " + srtTime(p.y) + " · " + p.text.slice(0, 60))); pl.appendChild(r); });
@@ -10859,6 +10939,130 @@
         /* ASS: libass/VSFilter lay a line out left-to-right unless told otherwise, so RTL lines get an RLM at both ends (punctuation stays at the reading end); LTR lines get none */
         function assBidi(l) { var t = stripMarks(l); return lineDir(t) === "rtl" ? "\u200f" + t + "\u200f" : t; }
         var PKT = /[?&]pjtest\b/.test(location.search) ? (window.__pk = { lineDir: lineDir, drawSub: drawSub, buildAss: buildAss, buildSrt: buildSrt, state: state, importCues: function (a, n) { return importCues(a, n); }, updateCap: updateCap, outText: outText }) : {};
+        /* ---- manual sync (MX Player style): a live offset/speed on playback and burn-in, baked into the file on demand ---- */
+        var ms = { off: 0, rate: 1, scope: "all", from: 0 };
+        function msIdentity() { return Math.abs(ms.off) < 1e-6 && Math.abs(ms.rate - 1) < 1e-9; }
+        function msIn(i) {
+          var sc = ms.scope;
+          if (sc === "from") return i >= ms.from;
+          if (sc === "range") { var a = (parseInt(latinNum($("msR1").value), 10) || 1) - 1, b = (parseInt(latinNum($("msR2").value), 10) || state.segments.length) - 1; return i >= Math.min(a, b) && i <= Math.max(a, b); }
+          if (sc === "sel") return !!(state.segments[i] && state.segments[i].sel);
+          return true;
+        }
+        function msAnchor() {
+          if (ms.scope === "from") { var s = state.segments[ms.from]; return s ? s.start : 0; }
+          if (ms.scope === "range") { var a = (parseInt(latinNum($("msR1").value), 10) || 1) - 1, b = (parseInt(latinNum($("msR2").value), 10) || 1) - 1, x = state.segments[Math.max(0, Math.min(a, b))]; return x ? x.start : 0; }
+          return 0;
+        }
+        function msMap(i, t) { if (msIdentity() || !msIn(i)) return t; var a = msAnchor(); return a + (t - a) * ms.rate + ms.off; }
+        /* the cue on screen at video time t, and t in that cue's own (file) time for karaoke and animations */
+        function liveAt(t) {
+          if (msIdentity()) return { s: segAt(t), t: t };
+          var a = msAnchor();
+          for (var i = 0; i < state.segments.length; i++) {
+            var s = state.segments[i], inS = msIn(i), st = inS ? a + (s.start - a) * ms.rate + ms.off : s.start, en = inS ? a + (s.end - a) * ms.rate + ms.off : s.end;
+            if (t >= st && t < en && displayText(s)) return { s: s, t: inS ? a + (t - ms.off - a) / ms.rate : t };
+          }
+          return { s: null, t: t };
+        }
+        function msFmt(x) { var v = Math.round(x * 1000); return (v > 0 ? "+" : v < 0 ? "−" : "") + toFa(Math.abs(v)) + " ms"; }
+        function msUi() {
+          var on = !msIdentity();
+          $("msVal").textContent = msFmt(ms.off); $("msVal").classList.toggle("is-on", on);
+          $("msApply").disabled = !on; $("msPill").hidden = !on;
+          var bits = [];
+          if (Math.abs(ms.rate - 1) > 1e-9) bits.push("ضریب سرعت " + toFa(ms.rate.toFixed(5)));
+          if (ms.scope === "from") bits.push("از خط " + toFa(ms.from + 1) + " به بعد");
+          else if (ms.scope === "range") bits.push("خط‌های " + toFa(latinNum($("msR1").value) || 1) + " تا " + toFa(latinNum($("msR2").value) || state.segments.length));
+          else if (ms.scope === "sel") bits.push("فقط خط‌های تیک‌خورده");
+          $("msPill").textContent = "پیش‌نمایش زنده" + (bits.length ? " · " + bits.join("، ") : "");
+          updateCap();
+        }
+        function msSay(t) { var n = $("msNote"); n.textContent = t; n.hidden = false; clearTimeout(ms.nt); ms.nt = setTimeout(function () { n.hidden = true; }, 6000); }
+        /* bake a mapping into the file; refreshSrt records it for undo */
+        function msBake(fn, msg) {
+          if (!state.segments.length) return;
+          var n = 0;
+          state.segments.forEach(function (s, i) { if (!msIn(i)) return; var a = fn(i, s.start), b = fn(i, s.end); s.start = Math.max(0, a); s.end = Math.max(s.start + 0.05, b); n++; });
+          state.segments.sort(function (a, b) { return a.start - b.start; });
+          renderList(); refreshSrt(); updateCap();
+          logRun("همگام‌سازی دستی: " + msg + " · " + toFa(n) + " زیرنویس");
+          msSay(msg + " روی " + toFa(n) + " زیرنویس اعمال شد. «واگرد» برمی‌گرداند.");
+        }
+        function msScopeFix() { if (ms.scope === "from") { var c = typeof curIdx === "function" ? curIdx() : -1; ms.from = c >= 0 ? c : 0; } }
+        function msNudge(dir) {
+          if (!state.segments.length) return;
+          var d = dir * (parseFloat($("msStep").value) || 0.1);
+          if (ms.scope === "from" && msIdentity()) msScopeFix();
+          if ($("msDirect").checked) { msBake(function (i, t) { return t + d; }, "جابه‌جایی " + msFmt(d)); return; }
+          ms.off = Math.round((ms.off + d) * 1000) / 1000;
+          msUi();
+        }
+        function msHeard() {
+          var i = ed && ed.cur >= 0 && state.segments[ed.cur] ? ed.cur : -1;
+          if (i < 0) { msSay("اول خطی را در فهرست زیرنویس‌ها انتخاب کنید (روی ردیفش بزنید)، بعد پخش کنید و وقتی آن جمله را شنیدید این دکمه را بزنید."); return; }
+          var vt = vidTime(), cur = msMap(i, state.segments[i].start), d = vt - cur;
+          if (ms.scope === "from") { ms.from = i; }
+          if ($("msDirect").checked) { msBake(function (k, t) { return t + d; }, "جابه‌جایی " + msFmt(d) + " (خط " + toFa(i + 1) + ")"); return; }
+          if (!msIn(i)) { msSay("خط " + toFa(i + 1) + " بیرون از محدودهٔ «تأخیر روی» است."); return; }
+          ms.off = Math.round((ms.off + d) * 1000) / 1000;
+          msUi();
+          msSay("خط " + toFa(i + 1) + " حالا در " + srtTime(vt) + " شروع می‌شود (" + msFmt(d) + "). اگر درست است «اعمال دائمی» را بزنید.");
+        }
+        function msApplyLive() {
+          if (msIdentity()) return;
+          var o = { off: ms.off, rate: ms.rate }, a = msAnchor();
+          var msg = (Math.abs(o.rate - 1) > 1e-9 ? "ضریب " + toFa(o.rate.toFixed(5)) + " و " : "") + "جابه‌جایی " + msFmt(o.off);
+          msBake(function (i, t) { return a + (t - a) * o.rate + o.off; }, msg);
+          ms.off = 0; ms.rate = 1; $("msRatePre").value = "1"; $("msRate").value = "1"; $("msRateRow").hidden = true;
+          msUi();
+        }
+        function msSetRate(r) {
+          if (!(r > 0.5 && r < 2)) { msSay("ضریب باید بین ۰٫۵ و ۲ باشد."); return; }
+          if ($("msDirect").checked) { var a = msAnchor(); msBake(function (i, t) { return a + (t - a) * r; }, "ضریب سرعت " + toFa(r.toFixed(5))); $("msRatePre").value = "1"; return; }
+          ms.rate = r; msUi();
+        }
+        function msTwoPoint() {
+          var n = state.segments.length;
+          var p1 = (parseInt(latinNum($("msP1").value), 10) || 0) - 1, p2 = (parseInt(latinNum($("msP2").value), 10) || 0) - 1;
+          var t1 = parseTs(latinNum($("msT1").value)), t2 = parseTs(latinNum($("msT2").value));
+          if (!state.segments[p1] || !state.segments[p2] || p1 === p2) { msSay("دو شمارهٔ خط متفاوت بین ۱ و " + toFa(n) + " بدهید."); return; }
+          if (!isFinite(t1) || !isFinite(t2) || latinNum($("msT1").value) === "" || latinNum($("msT2").value) === "") { msSay("زمان واقعی هر دو خط را بنویسید (ثانیه یا ۰۰:۰۱:۲۳,۴۵۰) یا «الان» را بزنید."); return; }
+          var s1 = state.segments[p1].start, s2 = state.segments[p2].start;
+          if (Math.abs(s2 - s1) < 0.5) { msSay("این دو خط تقریباً هم‌زمان‌اند؛ دو خط دورتر از هم انتخاب کنید."); return; }
+          var r = (t2 - t1) / (s2 - s1);
+          if (!(r >= 0.5 && r <= 2)) { msSay("با این زمان‌ها ضریب سرعت " + toFa(r.toFixed(3)) + " می‌شود که منطقی نیست؛ شماره‌ها و زمان‌ها را بررسی کنید."); return; }
+          var off = t1 - s1 * r;
+          ms.scope = "all"; $("msScope").value = "all"; $("msRangeRow").hidden = true;
+          if ($("msDirect").checked) { msBake(function (i, t) { return t * r + off; }, "دو نقطه‌ای: ضریب " + toFa(r.toFixed(5))); return; }
+          ms.rate = r; ms.off = Math.round(off * 1000) / 1000;
+          msUi();
+          msSay("دو نقطه‌ای: ضریب " + toFa(r.toFixed(5)) + " و جابه‌جایی " + msFmt(ms.off) + " روی پیش‌نمایش. اگر درست است «اعمال دائمی» را بزنید.");
+        }
+        function msInit() {
+          $("msMinus").addEventListener("click", function () { msNudge(-1); });
+          $("msPlus").addEventListener("click", function () { msNudge(1); });
+          $("msReset").addEventListener("click", function () { ms.off = 0; ms.rate = 1; $("msRatePre").value = "1"; $("msRate").value = "1"; $("msRateRow").hidden = true; msUi(); });
+          $("msHeard").addEventListener("click", msHeard);
+          $("msApply").addEventListener("click", msApplyLive);
+          $("msScope").addEventListener("change", function () {
+            ms.scope = this.value; $("msRangeRow").hidden = ms.scope !== "range";
+            if (ms.scope === "range") { var c = curIdx(); $("msR1").value = String(c >= 0 ? c + 1 : 1); $("msR2").value = String(state.segments.length || 1); }
+            msScopeFix(); msUi();
+          });
+          ["msR1", "msR2"].forEach(function (id) { $(id).addEventListener("change", msUi); });
+          $("msRatePre").addEventListener("change", function () {
+            var v = this.value; $("msRateRow").hidden = v !== "custom";
+            if (v === "custom") { $("msRate").value = String(ms.rate); $("msRate").focus(); return; }
+            msSetRate(parseFloat(v));
+          });
+          $("msRate").addEventListener("change", function () { msSetRate(parseFloat(latinNum(this.value))); });
+          $("msN1").addEventListener("click", function () { $("msT1").value = srtTime(vidTime()); var c = ed.cur >= 0 ? ed.cur : -1; if (c >= 0) $("msP1").value = String(c + 1); });
+          $("msN2").addEventListener("click", function () { $("msT2").value = srtTime(vidTime()); var c = ed.cur >= 0 ? ed.cur : -1; if (c >= 0) $("msP2").value = String(c + 1); });
+          $("msTwo").addEventListener("click", msTwoPoint);
+          msUi();
+        }
+        PKT.ms = ms; PKT.liveAt = liveAt; PKT.msNudge = msNudge; PKT.msApplyLive = msApplyLive; PKT.msTwoPoint = msTwoPoint; PKT.msHeard = msHeard; PKT.setCur = function (i) { setCur(i); };
         /* ---- init: each step on its own, so one failure never stops the others ---- */
         guard("صفحه‌های برنامه", initScreens);
         guard("پروفایل‌ها", function () { renderProfiles(); loadProfToUi(curProf()); syncQuick(); });
@@ -10876,6 +11080,7 @@
         guard("گوینده‌ها", renderSpk);
         guard("ابزارهای تازه (PASS I)", piInit);
         guard("استخراج و خروجی‌های تازه (PASS J)", pjInit);
+        guard("همگام‌سازی دستی", msInit);
         guard("ذخیرهٔ خودکار", function () { persistInit().catch(function (e) { bootLog("ذخیرهٔ خودکار راه نیفتاد: " + String((e && e.message) || e)); }); });
         guard("نصب برنامه (PWA)", pwaInit);
         guard("فایل اشتراکی", function () { shareTargetInit().catch(function () {}); });
