@@ -1,12 +1,27 @@
-// CORS proxy for OpenAI-compatible providers that block browser requests.
-// Deploy on Cloudflare Workers (free plan is enough), then in the app set
-// Base URL = https://<your-worker>.workers.dev/v1  and keep your provider's API key as usual.
+// CORS proxy for the zirnevis app. Deploy on Cloudflare Workers (the free plan is enough).
 //
-// TARGET: the provider's origin. Change it, or set a TARGET variable in the Worker settings.
+// 1) OpenAI-compatible providers that block browser requests:
+//    in the app set Base URL = https://<your-worker>.workers.dev/v1 and keep your provider's API key as usual.
+//    TARGET: the provider's origin. Change DEFAULT_TARGET, or set a TARGET variable in the Worker settings.
+//
+// 2) Subtitle sources (OpenSubtitles, SubDL) for «پیدا کردن زیرنویس آنلاین»:
+//    in the app's «تنظیمات» → «جستجوی زیرنویس آنلاین» set the proxy to https://<your-worker>.workers.dev
+//    The app then calls  https://<your-worker>.workers.dev/x?url=<encoded full URL>
+//    Only the hosts in SUB_HOSTS are forwarded, so the Worker cannot be used as an open proxy.
+//
 // ALLOW_ORIGIN: who may call this proxy ("*" = anyone). Set it to your app's origin to keep others out,
 // e.g. "https://hark.com" or "https://nexusguide.github.io".
 
 const DEFAULT_TARGET = "https://api.cantrustai.xyz";
+
+// exact host, or any subdomain of it
+const SUB_HOSTS = ["opensubtitles.com", "opensubtitles.org", "subdl.com"];
+const SUB_UA = "zirnevis v1.0";
+
+function hostAllowed(host) {
+  host = String(host || "").toLowerCase();
+  return SUB_HOSTS.some((h) => host === h || host.endsWith("." + h));
+}
 
 export default {
   async fetch(request, env) {
@@ -18,6 +33,7 @@ export default {
       "Access-Control-Allow-Origin": allowOrigin,
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
       "Access-Control-Allow-Headers": request.headers.get("Access-Control-Request-Headers") || "Authorization, Content-Type",
+      "Access-Control-Expose-Headers": "X-Auth-Token, Content-Disposition",
       "Access-Control-Max-Age": "86400",
       "Vary": "Origin",
     };
@@ -25,18 +41,36 @@ export default {
     if (!allowOrigin) return new Response("Origin not allowed", { status: 403, headers: cors });
 
     const url = new URL(request.url);
-    const upstream = target + url.pathname + url.search;
     const headers = new Headers(request.headers);
     ["Origin", "Referer", "Host", "Cookie"].forEach(h => headers.delete(h));
 
-    let res = await fetch(upstream, {
-      method: request.method,
-      headers,
-      body: request.method === "GET" || request.method === "HEAD" ? undefined : request.body,
-    });
-    // Some providers list models at /api/v1/models instead of /v1/models.
-    if (res.status === 404 && request.method === "GET" && /\/v1\/models\/?$/.test(url.pathname)) {
-      res = await fetch(target + "/api/v1/models" + url.search, { headers });
+    let res;
+    if (url.pathname === "/x") {
+      // subtitle sources: forward to an allowed host only
+      let dest;
+      try { dest = new URL(url.searchParams.get("url") || ""); } catch (e) { return new Response("Bad url", { status: 400, headers: cors }); }
+      if (dest.protocol !== "https:" || !hostAllowed(dest.hostname)) return new Response("Host not allowed", { status: 403, headers: cors });
+      // api.opensubtitles.com wants the app's own User-Agent (browsers cannot set it, so the app sends X-User-Agent);
+      // the legacy rest.opensubtitles.org sits behind a bot check that only lets browser-like agents through
+      if (/(^|\.)opensubtitles\.org$/i.test(dest.hostname)) headers.set("User-Agent", request.headers.get("User-Agent") || "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36");
+      else headers.set("User-Agent", headers.get("X-User-Agent") || SUB_UA);
+      res = await fetch(dest.toString(), {
+        method: request.method,
+        headers,
+        body: request.method === "GET" || request.method === "HEAD" ? undefined : request.body,
+        redirect: "follow",
+      });
+    } else {
+      const upstream = target + url.pathname + url.search;
+      res = await fetch(upstream, {
+        method: request.method,
+        headers,
+        body: request.method === "GET" || request.method === "HEAD" ? undefined : request.body,
+      });
+      // Some providers list models at /api/v1/models instead of /v1/models.
+      if (res.status === 404 && request.method === "GET" && /\/v1\/models\/?$/.test(url.pathname)) {
+        res = await fetch(target + "/api/v1/models" + url.search, { headers });
+      }
     }
     const out = new Headers(res.headers);
     Object.entries(cors).forEach(([k, v]) => out.set(k, v));

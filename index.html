@@ -402,6 +402,12 @@
       .x-sync__tp { display: grid; grid-template-columns: minmax(0, 5em) minmax(0, 1fr) auto; gap: 8px; align-items: end; }
       html[data-x-tab="look"] #prevCap { pointer-events: auto; cursor: grab; touch-action: none; outline: 1px dashed rgb(255 255 255 / 0.55); outline-offset: 3px; }
       html[data-x-tab="look"] #prevCap.is-drag { cursor: grabbing; outline-color: #ffd60a; }
+      .x-fsrow { display: grid; gap: 6px; align-items: start; }
+      .x-fsrow__top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+      .x-fsrow__name { font: var(--type-small); font-family: "Geist Mono", ui-monospace, monospace; overflow-wrap: anywhere; min-width: 0; flex: 1 1 12em; text-align: left; }
+      .x-fsrow > .x-btn { justify-self: start; }
+      .x-badge--ok { background: #1f8f4e; color: #fff; }
+      .x-fschoose .x-btn { font-family: "Geist Mono", ui-monospace, monospace; font-size: var(--size-small); overflow-wrap: anywhere; text-align: left; max-width: 100%; }
     </style>
   </head>
   <body>
@@ -447,6 +453,49 @@
               <section class="x-screen" id="scr-make" data-screen="make" aria-labelledby="h-make" hidden>
                 <div class="x-screen__head"><h2 id="h-make">ساخت</h2><p class="x-help">ویدیو یا زیرنویس را بدهید؛ سرویس‌دهندهٔ سازگار با OpenAI گفتارش را به فارسی ترجمه می‌کند.</p></div>
                 <div class="x-slot" data-move="inCard"></div>
+                <section class="x-card" id="fsCard" aria-labelledby="h-fs">
+                  <div class="x-headrow"><h2 class="x-card__title" id="h-fs">پیدا کردن زیرنویس آنلاین</h2><span class="pill" id="fsHashPill" hidden>هش فایل آماده</span></div>
+                  <p class="x-help">زیرنویس انگلیسی، فارسی یا هر زبانی را برای ویدیوی انتخاب‌شده (یا هر فیلم و سریالی) از OpenSubtitles و SubDL پیدا کنید. نام فیلم، سال، فصل و قسمت از نام فایل خوانده می‌شود و هش فایل دقیق‌ترین نسخه را پیدا می‌کند. بدون کلید هم جستجو کار می‌کند؛ کلیدها در «تنظیمات» است.</p>
+                  <div class="x-row">
+                    <label class="x-field"><span>نام فیلم یا سریال</span><input class="x-input" id="fsQuery" type="search" dir="auto" autocomplete="off" placeholder="The Matrix" /></label>
+                    <label class="x-field"><span>سال</span><input class="x-input x-mono" id="fsYear" type="text" inputmode="numeric" autocomplete="off" placeholder="1999" /></label>
+                  </div>
+                  <div class="x-row">
+                    <label class="x-field"><span>فصل</span><input class="x-input x-mono" id="fsSeason" type="text" inputmode="numeric" autocomplete="off" placeholder="—" /></label>
+                    <label class="x-field"><span>قسمت</span><input class="x-input x-mono" id="fsEp" type="text" inputmode="numeric" autocomplete="off" placeholder="—" /></label>
+                  </div>
+                  <div class="x-row">
+                    <label class="x-field"><span>زبان</span>
+                      <select class="x-select" id="fsLang">
+                        <option value="fa,en" selected>فارسی و انگلیسی</option>
+                        <option value="en">انگلیسی</option>
+                        <option value="fa">فارسی</option>
+                        <option value="ar">عربی</option><option value="tr">ترکی</option><option value="fr">فرانسوی</option><option value="de">آلمانی</option><option value="es">اسپانیایی</option><option value="ru">روسی</option><option value="it">ایتالیایی</option><option value="pt">پرتغالی</option><option value="ko">کره‌ای</option><option value="ja">ژاپنی</option><option value="zh">چینی</option>
+                        <option value="all">همهٔ زبان‌ها</option>
+                      </select>
+                    </label>
+                    <label class="x-field" data-pro><span>شناسهٔ IMDb</span><input class="x-input x-mono" id="fsImdb" type="text" autocomplete="off" spellcheck="false" placeholder="tt0133093" /></label>
+                  </div>
+                  <div class="x-row" data-pro>
+                    <label class="x-field"><span>منبع</span>
+                      <select class="x-select" id="fsProv">
+                        <option value="auto" selected>همه (هر کدام کلید دارد + بدون کلید)</option>
+                        <option value="os">OpenSubtitles.com (کلید)</option>
+                        <option value="sd">SubDL (کلید)</option>
+                        <option value="leg">OpenSubtitles بدون کلید</option>
+                      </select>
+                    </label>
+                  </div>
+                  <label class="x-check"><input id="fsUseHash" type="checkbox" checked /> جستجو با هش ویدیو (دقیق‌ترین؛ وقتی ویدیو انتخاب شده)</label>
+                  <button class="btn x-btn" id="fsSearch" type="button">جستجوی زیرنویس</button>
+                  <p class="x-status" id="fsStatus" aria-live="polite" hidden></p>
+                  <div class="x-error" id="fsError" role="alert" hidden></div>
+                  <div class="x-stack" id="fsAfter" hidden>
+                    <label class="x-check"><input id="fsAfterSync" type="checkbox" /> بعد از دریافت: هماهنگ‌سازی خودکار با صدای ویدیو (زیرنویس باید به زبان گفتار باشد)</label>
+                    <label class="x-check"><input id="fsAfterTr" type="checkbox" checked /> بعد از دریافت: ترجمه به فارسی اگر زبانش فارسی نیست</label>
+                  </div>
+                  <div class="x-queue" id="fsList" role="list"></div>
+                </section>
                 <section class="x-card" id="embCard" aria-labelledby="h-emb">
                   <h2 class="x-card__title" id="h-emb">زیرنویس داخل فایل ویدیو</h2>
                   <p class="x-help">همهٔ ترک‌های زیرنویس فایل با زبان، تعداد خط و بازهٔ زمانی فهرست می‌شوند: متنی در MKV (SRT، ASS) و MP4 (tx3g، WebVTT)، تصویری PGS و VobSub (داخل MKV یا فایل ‎.sup‎ و ‎.idx‎ همراه ‎.sub‎) و زیرنویس بستهٔ CEA-608 در MP4 و TS. ترک‌های تصویری با همان موتورهای خواندن متن به متن تبدیل می‌شوند.</p>
@@ -884,6 +933,24 @@
               <section class="x-screen" id="scr-set" data-screen="set" aria-labelledby="h-set" hidden>
                 <div class="x-screen__head"><h2 id="h-set">تنظیمات</h2><p class="x-help">سرویس‌دهنده‌ها و کلیدها، پردازش، ابزار فارسی، نمایش و گزارش.</p></div>
                 <div class="x-slot" data-move="provCard"></div>
+                <section class="x-card" id="fsSetCard" aria-labelledby="h-fsset">
+                  <h2 class="x-card__title" id="h-fsset">جستجوی زیرنویس آنلاین</h2>
+                  <p class="x-help">بدون کلید هم از OpenSubtitles (API قدیمی و رایگان، بدون تضمین) جستجو و دانلود می‌شود. برای نتایج کامل‌تر یک کلید رایگان از opensubtitles.com (بخش API Consumers) یا subdl.com بگیرید. دانلود از OpenSubtitles.com سهمیهٔ روزانه دارد (بدون ورود حدود ۵، با ورود بیشتر).</p>
+                  <label class="x-field"><span>کلید API در OpenSubtitles.com</span><input class="x-input x-mono" id="osKey" type="password" autocomplete="off" spellcheck="false" /></label>
+                  <div class="x-row">
+                    <label class="x-field"><span>نام کاربری OpenSubtitles (اختیاری)</span><input class="x-input x-mono" id="osUser" type="text" autocomplete="username" spellcheck="false" /></label>
+                    <label class="x-field"><span>رمز</span><input class="x-input" id="osPass" type="password" autocomplete="current-password" /></label>
+                  </div>
+                  <div class="x-btns">
+                    <button class="btn x-btn" id="osLogin" type="button">ورود به OpenSubtitles</button>
+                    <button class="btn x-btn" id="osLogout" type="button" hidden>خروج</button>
+                  </div>
+                  <p class="x-count" id="osInfo" aria-live="polite"></p>
+                  <label class="x-field"><span>کلید API در SubDL</span><input class="x-input x-mono" id="sdKey" type="password" autocomplete="off" spellcheck="false" /></label>
+                  <label class="x-field"><span>پراکسی برای منابع زیرنویس (اختیاری)</span><input class="x-input x-mono" id="fsProxy" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://zirnevis-proxy.نام.workers.dev" /></label>
+                  <label class="x-check"><input id="fsProxyAlways" type="checkbox" /> همهٔ درخواست‌های زیرنویس از پراکسی بروند</label>
+                  <span class="x-help">اگر مرورگر یک منبع را به‌خاطر CORS مسدود کند، درخواست خودکار از این پراکسی (همان Worker پوشهٔ proxy) فرستاده می‌شود. کلیدها فقط روی همین دستگاه می‌مانند؛ رمز ذخیره نمی‌شود و فقط توکن ورود نگه داشته می‌شود.</span>
+                </section>
                 <section class="x-card" id="gloCard" aria-labelledby="h-glo">
                   <h2 class="x-card__title" id="h-glo">واژه‌نامهٔ سراسری و CSV</h2>
                   <p class="x-help">برای همهٔ مجموعه‌ها و قسمت‌ها با کمترین اولویت: اگر همان واژه در واژه‌نامهٔ مجموعه یا قسمت باشد، آن برنده است. با کتابخانه ذخیره می‌شود.</p>
@@ -2150,7 +2217,7 @@
           if (!f) return;
           eb.hidden = true;
           try {
-            var rawSub = await f.text();
+            var rawSub = decodeSubBytes(new Uint8Array(await f.arrayBuffer()));
             if (isMicroDvd(rawSub)) { this.value = ""; askMicroDvd(rawSub, f.name); return; }
             var segs = parseSubs(rawSub);
             if (!segs.length) throw new Error("no cues");
@@ -11540,6 +11607,338 @@
           ofPanel();
         }
         PKT.ofTranslate = ofTranslate; PKT.ofSrcLang = ofSrcLang; PKT.generate = function (o) { return generate(o || {}); };
+        /* ---- find subtitles online: OpenSubtitles.com (key), SubDL (key), OpenSubtitles legacy REST (no key) ---- */
+        var FS_UA = "zirnevis v1.0";
+        var FS_L3 = { fa: "per", en: "eng", ar: "ara", tr: "tur", fr: "fre", de: "ger", es: "spa", ru: "rus", it: "ita", pt: "por", ko: "kor", ja: "jpn", zh: "chi", hi: "hin" };
+        var FS_LFA = { fa: "فارسی", en: "انگلیسی", ar: "عربی", tr: "ترکی", fr: "فرانسوی", de: "آلمانی", es: "اسپانیایی", ru: "روسی", it: "ایتالیایی", pt: "پرتغالی", ko: "کره‌ای", ja: "ژاپنی", zh: "چینی", hi: "هندی" };
+        var fs = { hash: "", size: 0, hashFor: null, results: [], token: "", base: "" };
+        function fsCfg() { try { return JSON.parse(localStorage.getItem("zf-fs") || "null") || {}; } catch (e) { return {}; } }
+        function fsSave() {
+          try { localStorage.setItem("zf-fs", JSON.stringify({ osKey: $("osKey").value.trim(), osUser: $("osUser").value.trim(), sdKey: $("sdKey").value.trim(), proxy: $("fsProxy").value.trim(), always: $("fsProxyAlways").checked, token: fs.token, base: fs.base, lang: $("fsLang").value, sync: $("fsAfterSync").checked, tr: $("fsAfterTr").checked })); } catch (e) {}
+        }
+        /* release name → title / year / season / episode */
+        function parseRelease(name) {
+          var n = String(name || "").replace(/\.[a-z0-9]{2,4}$/i, "").replace(/[._]+/g, " ").replace(/\s+/g, " ").trim(), r = { title: "", year: "", season: "", episode: "" };
+          var m = /\bS(\d{1,2})[ ._-]?E(\d{1,3})\b/i.exec(n) || /\b(\d{1,2})x(\d{2,3})\b/i.exec(n) || /\bSeason ?(\d{1,2}) ?Episode ?(\d{1,3})\b/i.exec(n);
+          var cut = n.length;
+          if (m) { r.season = String(+m[1]); r.episode = String(+m[2]); cut = Math.min(cut, m.index); }
+          var y = /[\[(]?\b((?:19|20)\d{2})\b[\])]?/.exec(n);
+          if (y && y.index > 0) { r.year = y[1]; cut = Math.min(cut, y.index); }
+          var q = /\b(2160p|1080p|720p|576p|480p|4k|uhd|web[ -]?dl|web[ -]?rip|webrip|web|bluray|blu ray|brrip|bdrip|dvdrip|hdtv|hdrip|x264|x265|h 264|h 265|hevc|10bit|proper|repack|extended|remastered|imax|dual audio|multi)\b/i.exec(n);
+          if (q && q.index > 0) cut = Math.min(cut, q.index);
+          r.title = n.slice(0, cut).replace(/[\[(\-–\s]+$/g, "").replace(/^\[[^\]]*\]\s*/, "").trim();
+          return r;
+        }
+        /* OpenSubtitles moviehash: file size + sum of the first and last 64 KiB as little-endian uint64, mod 2^64 */
+        async function osHash(file) {
+          var CH = 65536, size = file.size;
+          if (size < CH) return "";
+          var a = new DataView(await file.slice(0, CH).arrayBuffer()), b = new DataView(await file.slice(size - CH, size).arrayBuffer());
+          var M = (1n << 64n) - 1n, h = BigInt(size);
+          for (var i = 0; i < CH; i += 8) { h = (h + a.getBigUint64(i, true)) & M; h = (h + b.getBigUint64(i, true)) & M; }
+          return h.toString(16).padStart(16, "0");
+        }
+        /* fetch through the browser; on a CORS/network failure (or always, if set) through the optional proxy Worker */
+        async function fsFetch(url, init, kind) {
+          /* the no-key OpenSubtitles hosts already allow browsers (and challenge proxies), so they always go direct first */
+          var px = $("fsProxy").value.trim().replace(/\/+$/, ""), always = $("fsProxyAlways").checked && px && !/^https:\/\/(rest|dl)\.opensubtitles\.org\//.test(url);
+          var via = function (u) { return px + "/x?url=" + encodeURIComponent(u); };
+          var res;
+          try { res = await fetch(always ? via(url) : url, init); }
+          catch (e) {
+            if (e && e.name === "AbortError") throw cancelErr();
+            if (!px || always) throw new ApiError("مرورگر به " + (kind || new URL(url).host) + " وصل نشد (احتمالاً CORS یا فیلتر). پراکسی Worker را در «تنظیمات» بگذارید (راهنما در پوشهٔ proxy).", "fetch failed: " + url, 0);
+            logRun("درخواست مستقیم به " + new URL(url).host + " نشد؛ از پراکسی می‌فرستم.");
+            try { res = await fetch(via(url), init); } catch (e2) { throw new ApiError("پراکسی هم جواب نداد. آدرس پراکسی را در «تنظیمات» بررسی کنید.", String((e2 && e2.message) || e2), 0); }
+          }
+          return res;
+        }
+        async function fsJson(url, init, kind) {
+          var r = await fsFetch(url, init, kind), t = await r.text(), d = null;
+          try { d = JSON.parse(t); } catch (e) {}
+          if (!r.ok) {
+            var fa = r.status === 401 || r.status === 403 ? "کلید API یا دسترسی پذیرفته نشد (" + toFa(r.status) + ")؛ کلید را در «تنظیمات» بررسی کنید." : r.status === 429 ? "درخواست‌ها زیاد شد؛ کمی بعد دوباره جستجو کنید." : faForStatus(r.status);
+            var e = new ApiError(fa, kind + " · HTTP " + r.status + ": " + errMsg(d, t, r.statusText), r.status); e.data = d; throw e;
+          }
+          return d;
+        }
+        function fsLangs() { var v = $("fsLang").value; return v === "all" ? [] : v.split(","); }
+        function fsQ() {
+          var imdb = String($("fsImdb").value || "").replace(/\D/g, "");
+          return { q: $("fsQuery").value.trim(), year: latinNum($("fsYear").value).replace(/\D/g, ""), season: latinNum($("fsSeason").value).replace(/\D/g, ""), ep: latinNum($("fsEp").value).replace(/\D/g, ""), imdb: imdb, langs: fsLangs(), hash: $("fsUseHash").checked && state.file && fs.hashFor === state.file ? fs.hash : "", size: state.file ? state.file.size : 0 };
+        }
+        /* --- providers --- */
+        function osBase() { return "https://" + (fs.base || "api.opensubtitles.com") + "/api/v1"; }
+        function osHeaders(json) { var h = { "Api-Key": $("osKey").value.trim(), "X-User-Agent": FS_UA, "Accept": "application/json" }; if (fs.token) h.Authorization = "Bearer " + fs.token; if (json) h["Content-Type"] = "application/json"; return h; }
+        async function fsOs(Q) {
+          if (!$("osKey").value.trim()) return { skip: "کلید ندارد" };
+          var p = {};
+          if (Q.ep) p.episode_number = Q.ep;
+          if (Q.imdb) p.imdb_id = String(+Q.imdb);
+          p.languages = Q.langs.length ? Q.langs.slice().sort().join(",") : "";
+          if (Q.hash) p.moviehash = Q.hash;
+          if (Q.q && !Q.imdb) p.query = Q.q.toLowerCase();
+          if (Q.season) p.season_number = Q.season;
+          if (Q.year && !Q.season) p.year = Q.year;
+          /* the API redirects unless parameters are sorted and lower-case */
+          var qs = Object.keys(p).filter(function (k) { return p[k] !== ""; }).sort().map(function (k) { return k + "=" + encodeURIComponent(p[k]).replace(/%20/g, "+").replace(/%2C/g, ","); }).join("&");
+          var d = await fsJson(osBase() + "/subtitles?" + qs, { headers: osHeaders(false) }, "OpenSubtitles.com");
+          return { list: (d && d.data || []).map(function (x) {
+            var a = x.attributes || {}, f = (a.files || [])[0] || {}, fd = a.feature_details || {};
+            return { prov: "os", provName: "OpenSubtitles.com", id: "os" + (f.file_id || x.id), fileId: f.file_id, lang: String(a.language || "").slice(0, 2).toLowerCase(), release: a.release || f.file_name || "", file: f.file_name || "", downloads: +a.download_count || 0, rating: +a.ratings || 0, hash: !!a.moviehash_match, hi: !!a.hearing_impaired, title: (fd.title || "") + (fd.year ? " (" + fd.year + ")" : "") + (fd.season_number ? " S" + fd.season_number + "E" + fd.episode_number : "") };
+          }).filter(function (r) { return r.fileId; }) };
+        }
+        async function fsSd(Q) {
+          var key = $("sdKey").value.trim();
+          if (!key) return { skip: "کلید ندارد" };
+          var p = ["api_key=" + encodeURIComponent(key), "subs_per_page=30"];
+          if (Q.imdb) p.push("imdb_id=tt" + Q.imdb); else if (Q.q) p.push("film_name=" + encodeURIComponent(Q.q));
+          if (Q.year && !Q.season) p.push("year=" + Q.year);
+          if (Q.season) { p.push("season_number=" + Q.season); p.push("type=tv"); }
+          if (Q.ep) p.push("episode_number=" + Q.ep);
+          if (Q.langs.length) p.push("languages=" + Q.langs.map(function (l) { return l.toUpperCase(); }).join(","));
+          if (!Q.imdb && !Q.q) return { skip: "برای SubDL نام یا IMDb لازم است" };
+          var d = await fsJson("https://api.subdl.com/api/v1/subtitles?" + p.join("&"), {}, "SubDL");
+          if (d && d.status === false) throw new ApiError("SubDL: " + (d.error || d.message || "نتیجه‌ای نداد"), JSON.stringify(d).slice(0, 300), 200);
+          var t0 = d && d.results && d.results[0] ? d.results[0].name + (d.results[0].year ? " (" + d.results[0].year + ")" : "") : "";
+          return { list: (d && d.subtitles || []).map(function (x, i) {
+            var lg = String(x.lang || x.language || "").toLowerCase(), code = lg === "farsi_persian" || lg === "farsi" || lg === "persian" ? "fa" : lg === "english" ? "en" : lg.length === 2 ? lg : (Object.keys(FS_LFA).filter(function (k) { return String(x.language || "").toUpperCase() === k.toUpperCase(); })[0] || lg.slice(0, 2));
+            return { prov: "sd", provName: "SubDL", id: "sd" + (x.url || i), url: "https://dl.subdl.com" + x.url, lang: code, release: x.release_name || x.name || "", file: x.name || "", downloads: +x.download_count || 0, rating: 0, hash: false, hi: !!x.hi, title: t0, ep: x.episode };
+          }) };
+        }
+        async function fsLeg(Q) {
+          /* path segments in alphabetical order, as the legacy REST API expects */
+          /* one language per request: the API no longer takes a list */
+          var mk = function (useHash, useQuery, lang) {
+            var g = [];
+            if (Q.ep) g.push("episode-" + Q.ep);
+            if (Q.imdb) g.push("imdbid-" + Q.imdb);
+            if (useHash) { g.push("moviebytesize-" + Q.size); g.push("moviehash-" + Q.hash); }
+            if (useQuery) g.push("query-" + encodeURIComponent(Q.q.toLowerCase()));
+            if (Q.season) g.push("season-" + Q.season);
+            g.push("sublanguageid-" + lang);
+            return g;
+          };
+          var run = async function (g) { var d = await fsJson("https://rest.opensubtitles.org/search/" + g.join("/"), { headers: { "X-User-Agent": "TemporaryUserAgent" } }, "OpenSubtitles (بدون کلید)"); return Array.isArray(d) ? d : []; };
+          var all = [], canQ = !!Q.q && !Q.imdb, langs = Q.langs.length ? Q.langs.map(function (l) { return FS_L3[l] || l; }) : ["all"];
+          for (var li = 0; li < langs.length; li++) {
+            if (Q.hash) { try { all = all.concat(await run(mk(true, false, langs[li]))); } catch (e) { if (!canQ && !Q.imdb) throw e; } }
+            /* a hash search finds only exact files: add a name / IMDb search too */
+            if (canQ || Q.imdb) all = all.concat(await run(mk(false, canQ, langs[li])));
+          }
+          var seen = {};
+          return { list: all.filter(function (x) { var k = x.IDSubtitleFile; if (seen[k]) return false; seen[k] = 1; return x.SubDownloadLink; }).map(function (x) {
+            return { prov: "leg", provName: "OpenSubtitles (بدون کلید)", id: "leg" + x.IDSubtitleFile, url: x.SubDownloadLink, lang: String(x.ISO639 || "").toLowerCase(), release: x.MovieReleaseName || x.SubFileName || "", file: x.SubFileName || "", downloads: +x.SubDownloadsCnt || 0, rating: +x.SubRating || 0, hash: x.MatchedBy === "moviehash", hi: x.SubHearingImpaired === "1", enc: x.SubEncoding || "", fmt: x.SubFormat || "", title: (x.MovieName || "") + (x.MovieYear ? " (" + x.MovieYear + ")" : "") + (+x.SeriesSeason ? " S" + x.SeriesSeason + "E" + x.SeriesEpisode : "") };
+          }) };
+        }
+        async function fsSearch() {
+          var Q = fsQ(), st = $("fsStatus"), eb = $("fsError"), prov = $("fsProv").value;
+          eb.hidden = true;
+          if (!Q.q && !Q.imdb && !Q.hash) { showError(eb, "نام فیلم یا سریال را بنویسید (یا ویدیو را انتخاب کنید تا از نام و هش فایل جستجو شود)."); return; }
+          if (state.file && $("fsUseHash").checked && fs.hashFor !== state.file) { await fsPrepFile(); Q = fsQ(); }
+          st.hidden = false; st.textContent = "در حال جستجو…"; $("fsSearch").disabled = true; fsSave();
+          var jobs = [];
+          if (prov === "auto" || prov === "os") jobs.push(["OpenSubtitles.com", fsOs]);
+          if (prov === "auto" || prov === "sd") jobs.push(["SubDL", fsSd]);
+          if (prov === "auto" || prov === "leg") jobs.push(["OpenSubtitles (بدون کلید)", fsLeg]);
+          var rs = await Promise.all(jobs.map(function (j) { return j[1](Q).then(function (r) { return { name: j[0], r: r }; }, function (e) { return { name: j[0], e: e }; }); }));
+          $("fsSearch").disabled = false;
+          var list = [], notes = [];
+          rs.forEach(function (x) {
+            if (x.e) { var er = errOf(x.e, "خطا"); notes.push(x.name + ": " + er.fa); logRun("جستجوی زیرنویس · " + x.name + ": " + er.fa + " · " + String(er.raw || "").slice(0, 200)); }
+            else if (x.r.skip) { if (prov !== "auto") notes.push(x.name + ": " + x.r.skip); }
+            else { list = list.concat(x.r.list); notes.push(x.name + ": " + toFa(x.r.list.length) + " نتیجه"); }
+          });
+          var pref = Q.langs;
+          list.sort(function (a, b) {
+            if (a.hash !== b.hash) return a.hash ? -1 : 1;
+            var la = pref.indexOf(a.lang), lb = pref.indexOf(b.lang); la = la < 0 ? 99 : la; lb = lb < 0 ? 99 : lb;
+            if (la !== lb) return la - lb;
+            return b.downloads - a.downloads;
+          });
+          fs.results = list;
+          st.textContent = (list.length ? toFa(list.length) + " زیرنویس پیدا شد" : "زیرنویسی پیدا نشد") + " · " + notes.join(" · ");
+          if (!list.length && rs.every(function (x) { return x.e || x.r.skip; })) showError(eb, "هیچ منبعی جواب نداد.", notes.join(" | "));
+          $("fsAfter").hidden = !list.length;
+          fsRender();
+        }
+        function fsRender() {
+          var L = $("fsList"); L.textContent = "";
+          fs.results.slice(0, 60).forEach(function (r) {
+            var row = el("div", "x-queue__row x-fsrow"); row.setAttribute("role", "listitem");
+            var top = el("div", "x-fsrow__top");
+            top.appendChild(el("span", "pill", FS_LFA[r.lang] || r.lang || "?"));
+            if (r.hash) top.appendChild(el("span", "x-badge x-badge--ok", "هش دقیق"));
+            if (r.hi) top.appendChild(el("span", "x-badge", "ناشنوایان"));
+            var nm = el("span", "x-fsrow__name", r.release || r.file); nm.dir = "ltr"; top.appendChild(nm);
+            row.appendChild(top);
+            var meta = [r.provName, toFa(r.downloads) + " دانلود"];
+            if (r.rating) meta.push("امتیاز " + toFa(r.rating));
+            if (r.title) meta.push(r.title);
+            row.appendChild(el("span", "x-help", meta.join(" · ")));
+            var b = el("button", "btn x-btn", "دریافت و باز کردن"); b.type = "button";
+            b.addEventListener("click", function () { fsGet(r, b, row); });
+            row.appendChild(b);
+            L.appendChild(row);
+          });
+        }
+        /* --- download, unpack, decode --- */
+        async function fsInflate(bytes, fmt) {
+          var ds = new DecompressionStream(fmt), out = new Response(new Blob([bytes]).stream().pipeThrough(ds));
+          return new Uint8Array(await out.arrayBuffer());
+        }
+        /* zip: walk the central directory; stored or deflated entries */
+        async function unzipSubs(u8) {
+          var dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), eocd = -1;
+          for (var i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+          if (eocd < 0) throw new Error("not a zip");
+          var n = dv.getUint16(eocd + 10, true), p = dv.getUint32(eocd + 16, true), out = [];
+          for (var k = 0; k < n; k++) {
+            if (dv.getUint32(p, true) !== 0x02014b50) break;
+            var flags = dv.getUint16(p + 8, true), meth = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), nlen = dv.getUint16(p + 28, true), xlen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true), lho = dv.getUint32(p + 42, true);
+            var nb = u8.subarray(p + 46, p + 46 + nlen), name = (flags & 0x800) ? new TextDecoder().decode(nb) : Array.prototype.map.call(nb, function (c) { return String.fromCharCode(c); }).join("");
+            p += 46 + nlen + xlen + clen;
+            if (/\/$/.test(name) || !/\.(srt|ass|ssa|vtt|sub|sbv|txt|smi)$/i.test(name)) continue;
+            var ds = lho + 30 + dv.getUint16(lho + 26, true) + dv.getUint16(lho + 28, true), data = u8.subarray(ds, ds + csize);
+            out.push({ name: name.replace(/^.*\//, ""), get: meth === 0 ? function (d) { return function () { return Promise.resolve(d); }; }(data) : meth === 8 ? function (d) { return function () { return fsInflate(d, "deflate-raw"); }; }(data) : null });
+          }
+          return out.filter(function (e) { return e.get; });
+        }
+        /* bytes → text: BOM, strict UTF-8, else the best single-byte code page for the language */
+        function decodeSubBytes(u8, hint, lang) {
+          if (u8[0] === 0xEF && u8[1] === 0xBB && u8[2] === 0xBF) return new TextDecoder("utf-8").decode(u8.subarray(3));
+          if (u8[0] === 0xFF && u8[1] === 0xFE) return new TextDecoder("utf-16le").decode(u8.subarray(2));
+          if (u8[0] === 0xFE && u8[1] === 0xFF) return new TextDecoder("utf-16be").decode(u8.subarray(2));
+          var z = 0; for (var i = 1; i < Math.min(u8.length, 400); i += 2) if (u8[i] === 0) z++;
+          if (z > 60) return new TextDecoder("utf-16le").decode(u8);
+          try { return new TextDecoder("utf-8", { fatal: true }).decode(u8); } catch (e) {}
+          var h = String(hint || "").toLowerCase().replace(/^cp/, "windows-");
+          if (/^windows-12\d\d$|^iso-8859|^koi8|^gb|^big5|^shift|^euc/.test(h)) { try { return new TextDecoder(h).decode(u8); } catch (e) {} }
+          var cands = ["windows-1256", "windows-1252", "windows-1251", "windows-1254", "windows-1253", "windows-1255"], best = null, bs = -1;
+          var LANGCP = { fa: "windows-1256", ar: "windows-1256", ur: "windows-1256", ru: "windows-1251", uk: "windows-1251", tr: "windows-1254", el: "windows-1253", he: "windows-1255" };
+          cands.forEach(function (c) {
+            var t; try { t = new TextDecoder(c).decode(u8); } catch (e) { return; }
+            var sc = (c === "windows-1256" ? (t.match(/[\u0621-\u064A\u067E\u0686\u0698\u06A9\u06AF\u06CC]/g) || []).length
+              : c === "windows-1251" ? (t.match(/[\u0410-\u044F]/g) || []).length
+              : c === "windows-1253" ? (t.match(/[\u0391-\u03C9]/g) || []).length
+              : c === "windows-1255" ? (t.match(/[\u05D0-\u05EA]/g) || []).length
+              : (t.match(/[a-zA-Z\u00C0-\u017F]/g) || []).length * 0.02 + (t.match(/[\u00E0-\u00FC\u011F\u0131\u015F]/g) || []).length) + (LANGCP[lang] === c ? 50 : 0);
+            if (sc > bs) { bs = sc; best = t; }
+          });
+          return best || new TextDecoder("windows-1252").decode(u8);
+        }
+        async function fsGet(r, btn, row) {
+          var eb = $("fsError"), st = $("fsStatus"); eb.hidden = true; btn.disabled = true; st.hidden = false;
+          try {
+            var bytes, name = r.file || r.release || "subtitle.srt";
+            st.textContent = "در حال دریافت از " + r.provName + "…";
+            if (r.prov === "os") {
+              var d = await fsJson(osBase() + "/download", { method: "POST", headers: osHeaders(true), body: JSON.stringify({ file_id: r.fileId }) }, "OpenSubtitles.com").catch(function (e) {
+                if (e.status === 406 || e.status === 429 || (e.data && /quota|limit|allowed/i.test(String(e.data.message || "")))) {
+                  var rt = e.data && (e.data.reset_time_utc || e.data.reset_time); e.fa = "سهمیهٔ دانلود امروز OpenSubtitles.com تمام شده" + (rt ? " (تازه می‌شود: " + rt + ")" : "") + ". با ورود به حساب سهمیه بیشتر می‌شود، یا از نتیجه‌های «بدون کلید» و SubDL استفاده کنید.";
+                }
+                throw e;
+              });
+              if (d && d.remaining != null) $("osInfo").textContent = "دانلود باقی‌ماندهٔ امروز در OpenSubtitles.com: " + toFa(d.remaining) + (d.reset_time ? " · تازه می‌شود تا " + d.reset_time : "");
+              if (!d || !d.link) throw new ApiError("OpenSubtitles.com لینک دانلود نداد.", JSON.stringify(d || {}).slice(0, 300), 200);
+              name = d.file_name || name;
+              bytes = new Uint8Array(await (await fsFetch(d.link, {}, "OpenSubtitles.com")).arrayBuffer());
+            } else {
+              var res = await fsFetch(r.url, r.prov === "leg" ? {} : {}, r.provName);
+              if (!res.ok) throw new ApiError(r.provName + ": دانلود نشد (" + toFa(res.status) + ").", "HTTP " + res.status + " " + r.url, res.status);
+              bytes = new Uint8Array(await res.arrayBuffer());
+            }
+            if (bytes[0] === 0x1f && bytes[1] === 0x8b) bytes = await fsInflate(bytes, "gzip");
+            if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
+              var ents = await unzipSubs(bytes);
+              if (!ents.length) throw new ApiError("داخل فایل فشرده زیرنویسی نبود.", "zip without subtitles", 0);
+              var Q = fsQ(), pick = ents[0];
+              if (ents.length > 1) {
+                var epRe = Q.season && Q.ep ? new RegExp("S0*" + Q.season + "[ ._-]?E0*" + Q.ep + "(?!\\d)|\\b" + Q.season + "x0*" + Q.ep + "\\b", "i") : null;
+                var byEp = epRe ? ents.filter(function (e) { return epRe.test(e.name); }) : [];
+                if (byEp.length === 1) pick = byEp[0];
+                else { fsChoose(ents, r, row, btn); st.textContent = "این بسته " + toFa(ents.length) + " فایل دارد؛ یکی را انتخاب کنید."; return; }
+              }
+              name = pick.name; bytes = await pick.get();
+            }
+            await fsLoad(bytes, name, r);
+          } catch (e) {
+            var er = errOf(e, "دریافت زیرنویس ممکن نشد.");
+            showError(eb, er.fa, er.raw); st.textContent = "دریافت نشد.";
+          } finally { btn.disabled = false; }
+        }
+        function fsChoose(ents, r, row, btn) {
+          var box = row.querySelector(".x-fschoose"); if (box) box.remove();
+          box = el("div", "x-btns x-fschoose");
+          ents.forEach(function (e) {
+            var b = el("button", "btn x-btn", e.name); b.type = "button"; b.dir = "ltr";
+            b.addEventListener("click", async function () { try { await fsLoad(await e.get(), e.name, r); box.remove(); } catch (x) { var er = errOf(x, "باز کردن فایل ممکن نشد."); showError($("fsError"), er.fa, er.raw); } });
+            box.appendChild(b);
+          });
+          row.appendChild(box);
+        }
+        async function fsLoad(bytes, name, r) {
+          var text = decodeSubBytes(bytes, r.enc, r.lang), segs;
+          if (isMicroDvd(text)) { askMicroDvd(text, name); $("fsStatus").textContent = "فایل MicroDVD است؛ نرخ فریم را در کادر ورود زیرنویس بدهید."; return; }
+          segs = parseSubs(text);
+          if (!segs.length) throw new ApiError("این فایل زیرنویس قابل خواندن نبود.", name, 0);
+          var isTgt = r.lang && r.lang === tgt();
+          if (isTgt) segs.forEach(function (s) { s.text = s.original; });
+          importCues(segs, name);
+          logRun("زیرنویس آنلاین بارگذاری شد: " + name + " (" + r.provName + "، " + (FS_LFA[r.lang] || r.lang) + "، " + toFa(segs.length) + " خط)");
+          $("fsStatus").textContent = "«" + name + "» با " + toFa(segs.length) + " زیرنویس در ویرایشگر باز شد.";
+          toast("زیرنویس باز شد: " + toFa(segs.length) + " خط");
+          /* optional follow-ups: sync to the audio, then translate */
+          if ($("fsAfterSync").checked && state.file) {
+            var okS = await piRun("هماهنگ‌سازی خودکار", $("sncStatus"), $("sncError"), sncRun, { api: false });
+            if (okS && snc.res) { $("sncApply").click(); $("fsStatus").textContent += " هماهنگ شد."; }
+            else $("fsStatus").textContent += " هماهنگ‌سازی نشد؛ جزئیات در کارت «هماهنگ‌سازی خودکار».";
+          }
+          if ($("fsAfterTr").checked && !isTgt) { showTab("make"); await generate({}); }
+        }
+        async function fsPrepFile() {
+          var f = state.file; if (!f) return;
+          var r = parseRelease(f.name);
+          if (fs.parsedFor !== f) {
+            fs.parsedFor = f;
+            if (r.title) $("fsQuery").value = r.title;
+            $("fsYear").value = r.year || ""; $("fsSeason").value = r.season || ""; $("fsEp").value = r.episode || "";
+          }
+          if (fs.hashFor !== f) {
+            try { fs.hash = await osHash(f); fs.size = f.size; fs.hashFor = f; } catch (e) { fs.hash = ""; }
+            $("fsHashPill").hidden = !fs.hash; $("fsHashPill").title = fs.hash ? "moviehash " + fs.hash : "";
+          }
+        }
+        async function osLogin() {
+          var u = $("osUser").value.trim(), pw = $("osPass").value;
+          if (!$("osKey").value.trim()) { $("osInfo").textContent = "اول کلید API را وارد کنید."; return; }
+          if (!u || !pw) { $("osInfo").textContent = "نام کاربری و رمز را وارد کنید."; return; }
+          $("osInfo").textContent = "در حال ورود…";
+          try {
+            fs.token = ""; fs.base = "";
+            var d = await fsJson("https://api.opensubtitles.com/api/v1/login", { method: "POST", headers: osHeaders(true), body: JSON.stringify({ username: u, password: pw }) }, "OpenSubtitles.com");
+            fs.token = d.token || ""; fs.base = d.base_url && /^[a-z0-9.-]+$/i.test(d.base_url) ? d.base_url : "";
+            $("osPass").value = ""; fsSave();
+            var us = d.user || {};
+            $("osInfo").textContent = "وارد شدید" + (us.allowed_downloads ? " · سهمیهٔ دانلود روزانه: " + toFa(us.allowed_downloads) : "") + (us.remaining_downloads != null ? " · باقی‌مانده: " + toFa(us.remaining_downloads) : "");
+            $("osLogout").hidden = false;
+          } catch (e) { var er = errOf(e, "ورود ممکن نشد."); $("osInfo").textContent = er.fa + " " + String(er.raw || "").slice(0, 140); }
+        }
+        function fsInit() {
+          var c = fsCfg();
+          $("osKey").value = c.osKey || ""; $("osUser").value = c.osUser || ""; $("sdKey").value = c.sdKey || ""; $("fsProxy").value = c.proxy || ""; $("fsProxyAlways").checked = !!c.always;
+          fs.token = c.token || ""; fs.base = c.base || ""; $("osLogout").hidden = !fs.token; if (fs.token) $("osInfo").textContent = "وارد شده‌اید (توکن ذخیره‌شده).";
+          if (c.lang) $("fsLang").value = c.lang; if (c.sync != null) $("fsAfterSync").checked = !!c.sync; if (c.tr != null) $("fsAfterTr").checked = !!c.tr;
+          ["osKey", "osUser", "sdKey", "fsProxy", "fsProxyAlways", "fsLang", "fsAfterSync", "fsAfterTr"].forEach(function (id) { $(id).addEventListener("change", fsSave); });
+          $("osLogin").addEventListener("click", osLogin);
+          $("osLogout").addEventListener("click", function () { fs.token = ""; fs.base = ""; fsSave(); this.hidden = true; $("osInfo").textContent = "خارج شدید."; });
+          $("fsSearch").addEventListener("click", function () { fsSearch().catch(function (e) { $("fsSearch").disabled = false; var er = errOf(e, "جستجو ممکن نشد."); showError($("fsError"), er.fa, er.raw); }); });
+          $("fsQuery").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); $("fsSearch").click(); } });
+          /* fill title/year/season/episode and the hash whenever a video is chosen */
+          var last = null;
+          setInterval(function () { if (state.file && state.file !== last) { last = state.file; fsPrepFile(); } }, 1500);
+        }
+        PKT.parseRelease = parseRelease; PKT.osHash = osHash; PKT.unzipSubs = unzipSubs; PKT.decodeSubBytes = decodeSubBytes; PKT.fsSearch = fsSearch; PKT.fs = fs; PKT.fsLoad = fsLoad;
         /* ---- init: each step on its own, so one failure never stops the others ---- */
         guard("صفحه‌های برنامه", initScreens);
         guard("پروفایل‌ها", function () { renderProfiles(); loadProfToUi(curProf()); syncQuick(); });
@@ -11561,6 +11960,7 @@
         guard("مدل هماهنگ‌سازی خودکار", sncInit);
         guard("جای زیرنویس", posInit);
         guard("ترجمهٔ آفلاین", ofInit);
+        guard("جستجوی زیرنویس آنلاین", fsInit);
         guard("ذخیرهٔ خودکار", function () { persistInit().catch(function (e) { bootLog("ذخیرهٔ خودکار راه نیفتاد: " + String((e && e.message) || e)); }); });
         guard("نصب برنامه (PWA)", pwaInit);
         guard("فایل اشتراکی", function () { shareTargetInit().catch(function () {}); });
