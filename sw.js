@@ -1,9 +1,13 @@
-const CACHE = 'zirnevis-v4';
+const CACHE = 'zirnevis-v5';
 const TESS_CACHE = 'zf-tess';
 const TESS = /^https:\/\/cdn\.jsdelivr\.net\/npm\/(tesseract\.js@|tesseract\.js-core@|@tesseract\.js-data\/)/;
-const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+/* transformers.js + ONNX Runtime wasm for offline translation (model files themselves live in transformers.js's own 'transformers-cache') */
+const TFJS_CACHE = 'zf-tfjs';
+const TFJS = /^https:\/\/cdn\.jsdelivr\.net\/npm\/(@huggingface\/transformers@|onnxruntime-web@)/;
+const KEEP = ['share-target', TESS_CACHE, TFJS_CACHE, 'transformers-cache'];
+const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './of-worker.js', './hark.css', './hark-hero.css', './hark.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting())); });
-self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== 'share-target' && k !== TESS_CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && KEEP.indexOf(k) < 0).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method === 'POST' && url.pathname.endsWith('/share-target')) {
@@ -23,6 +27,10 @@ self.addEventListener('fetch', e => {
   /* Tesseract.js (script, worker, wasm core, language data) from jsdelivr: cache-first so OCR keeps working offline */
   if (e.request.method === 'GET' && TESS.test(e.request.url)) {
     e.respondWith(caches.open(TESS_CACHE).then(c => c.match(e.request).then(m => m || fetch(e.request).then(r => { if (r.ok) c.put(e.request, r.clone()); return r; }))));
+    return;
+  }
+  if (e.request.method === 'GET' && TFJS.test(e.request.url)) {
+    e.respondWith(caches.open(TFJS_CACHE).then(c => c.match(e.request).then(m => m || fetch(e.request).then(r => { if (r.ok) c.put(e.request, r.clone()); return r; }))));
     return;
   }
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;

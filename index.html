@@ -1050,6 +1050,44 @@
               <input class="x-input x-mono" id="trModel" aria-labelledby="trLab" autocomplete="off" spellcheck="false" placeholder="gpt-4o-mini" />
               <span class="x-help" id="trHelp">از لیست انتخاب کنید یا نام مدل را دستی بنویسید.</span>
             </div>
+            <div class="x-field" id="ofBox">
+              <span id="ofLab">موتور ترجمه</span>
+              <select class="x-select" id="trEngine" aria-labelledby="ofLab">
+                <option value="online" selected>آنلاین: مدل ترجمهٔ همین پروفایل</option>
+                <option value="chrome">آفلاین: مترجم داخلی Chrome (روی دستگاه)</option>
+                <option value="local">آفلاین: مدل داخل مرورگر (NLLB / M2M100)</option>
+              </select>
+              <div class="x-stack" id="ofPanel" hidden>
+                <p class="x-note">ترجمهٔ آفلاین بدون اینترنت و بدون کلید کار می‌کند، اما کیفیتش معمولاً از مدل‌های آنلاین (GPT، Gemini…) پایین‌تر است: لحن، محاوره و اصطلاح را کمتر درست درمی‌آورد و واژه‌نامه، سبک ترجمه و قاعدهٔ طول خط روی آن اعمال نمی‌شود. گفتار به متن (Whisper) همچنان آنلاین است؛ برای کار کاملاً آفلاین یک فایل زیرنویس وارد کنید.</p>
+                <div class="x-row">
+                  <label class="x-field"><span>زبان مبدأ</span>
+                    <select class="x-select" id="ofSrc">
+                      <option value="auto" selected>خودکار</option>
+                      <option value="en">انگلیسی</option><option value="ar">عربی</option><option value="tr">ترکی</option><option value="fr">فرانسوی</option><option value="de">آلمانی</option><option value="es">اسپانیایی</option><option value="ru">روسی</option><option value="it">ایتالیایی</option><option value="pt">پرتغالی</option><option value="ko">کره‌ای</option><option value="ja">ژاپنی</option><option value="zh">چینی</option><option value="hi">هندی</option><option value="nl">هلندی</option><option value="pl">لهستانی</option><option value="sv">سوئدی</option><option value="uk">اوکراینی</option><option value="id">اندونزیایی</option>
+                    </select>
+                  </label>
+                  <label class="x-field" id="ofModelRow"><span>مدل داخل مرورگر</span>
+                    <select class="x-select" id="ofModel">
+                      <option value="nllb" selected>NLLB-200 600M · حدود ۹۰۰ مگابایت · بهتر</option>
+                      <option value="m2m">M2M100 418M · حدود ۶۳۰ مگابایت</option>
+                    </select>
+                  </label>
+                </div>
+                <label class="x-check" id="ofGpuRow" data-pro><input id="ofGpu" type="checkbox" checked /> WebGPU اگر مرورگر دارد (سریع‌تر؛ در غیر این صورت WASM)</label>
+                <div class="x-btns">
+                  <button class="btn x-btn" id="ofCheck" type="button">بررسی و دانلود مدل</button>
+                  <button class="btn x-btn" id="ofCancel" type="button" disabled>لغو</button>
+                  <button class="btn x-btn" id="ofDelete" type="button" data-pro>حذف مدل‌های دانلودشده</button>
+                </div>
+                <div class="x-bar" id="ofBarBox" hidden><i id="ofBar"></i></div>
+                <p class="x-status" id="ofStatus" aria-live="polite"></p>
+                <div class="x-urlrow">
+                  <input class="x-input" id="ofTry" type="text" dir="auto" autocomplete="off" value="Hello, how are you today?" aria-label="متن آزمایشی" />
+                  <button class="btn x-btn" id="ofTryBtn" type="button">ترجمهٔ آزمایشی</button>
+                </div>
+                <p class="x-help" id="ofTryOut" dir="auto"></p>
+              </div>
+            </div>
             <label class="x-field" id="langField">
               <span>زبان گفتار</span>
               <select class="x-select" id="lang">
@@ -2544,6 +2582,7 @@
         }
         async function translateAll(texts, model, onProgress, onRetry, cache) {
           cache = cache || {};
+          if (offEng()) return ofTranslateAll(texts, onProgress, cache);
           var SIZE = 40, starts = [], doneN = 0;
           function cacheOut() { var o = []; Object.keys(cache).forEach(function (k) { cache[k].forEach(function (t, j) { o[+k + j] = t; }); }); return o; }
           for (var i0 = 0; i0 < texts.length; i0 += SIZE) { if (cache[i0]) doneN += cache[i0].length; else starts.push(i0); }
@@ -2627,9 +2666,9 @@
           var errBox = $("genError");
           errBox.hidden = true;
           var mode = $("mode").value, lang = $("lang").value, modeNote = "", sttOk = false;
-          var sttModel = sttM(), trModel = trM();
-          if (!/^https?:\/\//i.test(baseUrl())) { showError(errBox, "اول Base URL سرویس‌دهنده را در «تنظیمات» وارد کنید."); $("baseUrl").focus(); return false; }
-          if (!apiKey()) { showError(errBox, "اول کلید API را در «تنظیمات» وارد کنید."); $("apiKey").focus(); return false; }
+          var sttModel = sttM(), trModel = trM(), offT = !!offEng() && mode !== "chat", offOnly = offT && state.imported;
+          if (!offOnly && !/^https?:\/\//i.test(baseUrl())) { showError(errBox, "اول Base URL سرویس‌دهنده را در «تنظیمات» وارد کنید."); $("baseUrl").focus(); return false; }
+          if (!offOnly && !apiKey()) { showError(errBox, "اول کلید API را در «تنظیمات» وارد کنید."); $("apiKey").focus(); return false; }
           if (!trModel && sttModel && !isSpeechModel(sttModel)) { trModel = sttModel; $("trModel").value = sttModel; }
           /* a transcription model that is not a speech model (e.g. a Gemini chat model) cannot serve /audio/transcriptions: use direct audio-to-chat */
           if (mode === "whisper" && !state.imported && sttModel && !isSpeechModel(sttModel)) {
@@ -2640,6 +2679,8 @@
             toast("روش «مدل صوتی» انتخاب شد؛ «" + sttModel + "» مدل Whisper نیست.");
           }
           if (mode === "whisper" && !state.imported && !sttModel) { showError(errBox, "مدل تبدیل گفتار به متن را در «تنظیمات» انتخاب کنید یا بنویسید."); $("sttModel").focus(); return false; }
+          if (mode === "chat") offT = false;
+          if (offT && !trModel) trModel = "آفلاین: " + ofLabel();
           if (!trModel) { showError(errBox, (mode === "chat" ? "مدل صوتی" : "مدل ترجمه") + " را در «تنظیمات» انتخاب کنید یا بنویسید."); $("trModel").focus(); return false; }
           if (!state.file && !state.imported) { showError(errBox, "اول یک ویدیو در «ساخت» انتخاب کنید."); return false; }
           var bar = $("genBar"), st = $("genStatus"), R0 = state.rules, run;
@@ -2661,7 +2702,7 @@
               var src = state.segments.map(function (s) { return s.original || s.text; });
               run = startRun(["imp", trModel, src.length, hashStr(src.join("\u0001"))].join("|"), opts.resume);
               setStatus(st, "در حال ترجمه به فارسی…", "مدل: " + trModel);
-              if (!opts.resume) await termsGate(src, st);
+              if (!opts.resume && !offT) await termsGate(src, st);
               var tr = await translateAll(src, trModel, function (done, n) {
                 setBar(bar, 0.05 + 0.95 * (done / n));
                 setStatus(st, "در حال ترجمه به فارسی… " + toFa(done) + " از " + toFa(n), "مدل: " + trModel);
@@ -2795,7 +2836,7 @@
             if (notes.length) showNote($("genNote"), notes.join(" · "));
             if (mode === "whisper" && state.segments.length) {
               setStatus(st, "در حال ترجمه به فارسی…", "مدل: " + trModel);
-              if (!opts.resume) await termsGate(state.segments.map(function (s) { return s.text; }), st);
+              if (!opts.resume && !offT) await termsGate(state.segments.map(function (s) { return s.text; }), st);
               var fa = await translateAll(state.segments.map(function (s) { return s.text; }), trModel, function (done, n) {
                 setBar(bar, 0.7 + 0.3 * (done / n));
                 setStatus(st, "در حال ترجمه به فارسی… " + toFa(done) + " از " + toFa(n), "مدل: " + trModel);
@@ -3581,6 +3622,7 @@
           var errBox = $("rtError"), st = $("rtStatus"), model = trM();
           errBox.hidden = true;
           var fail = function (msg, raw) { $("rtFold").open = true; showError(errBox, msg, raw); errBox.scrollIntoView({ block: "nearest" }); };
+          if (offEng()) { await ofRetranslate(list, st, fail); return; }
           if (!/^https?:\/\//i.test(baseUrl()) || !apiKey()) { fail("اول Base URL و کلید API را در «تنظیمات» وارد کنید."); return; }
           if (!model) { fail("مدل ترجمه را در «تنظیمات» انتخاب کنید یا بنویسید."); return; }
           state.rt = true; updateSel();
@@ -11309,6 +11351,195 @@
           posUi();
         }
         PKT.subPlace = subPlace; PKT.posUi = posUi; PKT.buildAss = buildAss;
+        /* ---- offline translation: Chrome's on-device Translator API, or transformers.js (NLLB-200 / M2M100) in a worker ---- */
+        var OF_MODELS = {
+          nllb: { id: "Xenova/nllb-200-distilled-600M", mb: 895, name: "NLLB-200 600M", code: function (c) { return NLLB[c] || ""; } },
+          m2m: { id: "Xenova/m2m100_418M", mb: 632, name: "M2M100 418M", code: function (c) { return c === "zh" ? "zh" : c; } }
+        };
+        var NLLB = { fa: "pes_Arab", en: "eng_Latn", ar: "arb_Arab", tr: "tur_Latn", fr: "fra_Latn", de: "deu_Latn", es: "spa_Latn", ru: "rus_Cyrl", it: "ita_Latn", pt: "por_Latn", ko: "kor_Hang", ja: "jpn_Jpan", zh: "zho_Hans", hi: "hin_Deva", nl: "nld_Latn", pl: "pol_Latn", sv: "swe_Latn", uk: "ukr_Cyrl", id: "ind_Latn", ur: "urd_Arab", he: "heb_Hebr", ku: "ckb_Arab", ps: "pbt_Arab" };
+        var of = { worker: null, ready: "", seq: 0, jobs: {}, chrome: null, chromeKey: "", busy: false };
+        function offEng() { var v = $("trEngine").value; return v === "chrome" || v === "local" ? v : ""; }
+        function ofLabel() { return offEng() === "chrome" ? "مترجم Chrome" : OF_MODELS[$("ofModel").value].name; }
+        function ofSay(t) { $("ofStatus").textContent = t; }
+        /* source language: the panel's choice, then «زبان گفتار», then the detected language, then the script of the text */
+        function ofSrcLang(texts) {
+          var v = $("ofSrc").value; if (v && v !== "auto") return v;
+          if ($("lang").value) return $("lang").value;
+          var a = aiData().lang;
+          if (a) for (var k in LANG_FA) if (k.length === 2 && LANG_FA[k] === a) return k;
+          var sample = (texts || []).slice(0, 60).join(" ");
+          var cnt = function (re) { return (sample.match(re) || []).length; };
+          var sc = [["en", cnt(/[A-Za-z]/g)], ["ar", cnt(/[\u0600-\u06FF]/g)], ["ru", cnt(/[\u0400-\u04FF]/g)], ["ko", cnt(/[\uAC00-\uD7AF]/g)], ["ja", cnt(/[\u3040-\u30FF]/g)], ["zh", cnt(/[\u4E00-\u9FFF]/g)], ["hi", cnt(/[\u0900-\u097F]/g)], ["he", cnt(/[\u0590-\u05FF]/g)]];
+          sc.sort(function (x, y) { return y[1] - x[1]; });
+          if (sc[0][0] === "ja" || (sc[0][0] === "zh" && cnt(/[\u3040-\u30FF]/g) > 0)) return "ja";
+          return sc[0][1] ? sc[0][0] : "en";
+        }
+        /* ----- Chrome built-in Translator ----- */
+        function chromeApi() { return "Translator" in self ? "new" : self.translation && self.translation.createTranslator ? "old" : ""; }
+        function withTimeout(p, ms, msg) { return Promise.race([p, new Promise(function (_, rej) { setTimeout(function () { rej(new ApiError(msg, "timeout " + ms + " ms", 0)); }, ms); })]); }
+        async function chromeAvail(src, tgt) { return withTimeout(chromeAvail0(src, tgt), 10000, "مترجم داخلی Chrome جواب نداد (ممکن است در این دستگاه غیرفعال باشد). «مدل داخل مرورگر» را انتخاب کنید."); }
+        async function chromeAvail0(src, tgt) {
+          var k = chromeApi();
+          if (k === "new") return await self.Translator.availability({ sourceLanguage: src, targetLanguage: tgt });
+          if (k === "old") { var r = await self.translation.canTranslate({ sourceLanguage: src, targetLanguage: tgt }); return r === "readily" ? "available" : r === "after-download" ? "downloadable" : "unavailable"; }
+          return "unsupported";
+        }
+        async function chromeGet(src, tgt) {
+          var key = src + ">" + tgt;
+          if (of.chrome && of.chromeKey === key) return of.chrome;
+          var av = await chromeAvail(src, tgt);
+          if (av === "unsupported") throw new ApiError("این مرورگر مترجم داخلی ندارد (Chrome 138 به بعد روی کامپیوتر). «مدل داخل مرورگر» را انتخاب کنید.", "Translator API missing", 0);
+          if (av === "unavailable") throw new ApiError("مترجم داخلی Chrome جفت زبان " + src + " → " + tgt + " را پشتیبانی نمی‌کند. «مدل داخل مرورگر» را انتخاب کنید.", "unavailable " + key, 0);
+          $("ofBarBox").hidden = av === "available";
+          var mon = function (m) { m.addEventListener("downloadprogress", function (e) { var f = e.total ? e.loaded / e.total : e.loaded; setBar($("ofBar"), f); ofSay("دانلود بستهٔ زبان Chrome… " + toFa(Math.round(f * 100)) + "٪"); }); };
+          of.chromeAc = window.AbortController ? new AbortController() : null;
+          var t = chromeApi() === "new" ? await self.Translator.create({ sourceLanguage: src, targetLanguage: tgt, monitor: mon, signal: of.chromeAc ? of.chromeAc.signal : undefined }) : await self.translation.createTranslator({ sourceLanguage: src, targetLanguage: tgt });
+          of.chrome = t; of.chromeKey = key; $("ofBarBox").hidden = true;
+          return t;
+        }
+        /* ----- transformers.js worker ----- */
+        function ofWorker() {
+          if (of.worker) return of.worker;
+          var w = new Worker("of-worker.js", { type: "module" });
+          w.onmessage = function (e) { var m = e.data || {}, j = of.jobs[m.id]; if (j) j.on(m); };
+          w.onerror = function (e) { Object.keys(of.jobs).forEach(function (k) { of.jobs[k].on({ type: "error", message: "worker: " + ((e && e.message) || "load failed") }); }); };
+          of.worker = w; return w;
+        }
+        function ofKill() { if (of.chromeAc) { try { of.chromeAc.abort(); } catch (e) {} of.chromeAc = null; } if (of.worker) { try { of.worker.terminate(); } catch (e) {} } of.worker = null; of.ready = ""; Object.keys(of.jobs).forEach(function (k) { of.jobs[k].on({ type: "error", message: "cancelled", cancel: true }); }); of.jobs = {}; }
+        function ofDevice() { return $("ofGpu").checked && navigator.gpu ? "webgpu" : "wasm"; }
+        function ofCall(msg, onLine) {
+          return new Promise(function (res, rej) {
+            var id = ++of.seq, files = {};
+            msg.id = id;
+            of.jobs[id] = { on: function (m) {
+              if (m.type === "progress" && m.p) {
+                var p = m.p;
+                if (p.file && p.total) { files[p.file] = { l: p.loaded || 0, t: p.total }; }
+                var L = 0, T = 0; Object.keys(files).forEach(function (k) { L += files[k].l; T += files[k].t; });
+                if (T > 2e6 && p.status === "progress") { $("ofBarBox").hidden = false; setBar($("ofBar"), L / T); ofSay("دانلود مدل " + ofLabel() + "… " + toFa(Math.round(L / 1048576)) + " از " + toFa(Math.round(T / 1048576)) + " مگابایت"); if (progOp) progSet(L / T * 0.5, "دانلود مدل آفلاین… " + toFa(Math.round(L / T * 100)) + "٪"); }
+                return;
+              }
+              if (m.type === "line") { if (onLine) onLine(m.i, m.text); return; }
+              delete of.jobs[id];
+              if (m.type === "error") rej(m.cancel ? cancelErr() : new ApiError("مدل آفلاین اجرا نشد.", m.message, 0));
+              else res(m);
+            } };
+            ofWorker().postMessage(msg);
+          });
+        }
+        async function ofLoadLocal() {
+          var M = OF_MODELS[$("ofModel").value], dev = ofDevice(), k = M.id + "|" + dev;
+          if (of.ready === k) return { M: M, dev: dev };
+          /* keep the model across sessions: ask for persistent storage and warn when the quota cannot hold it */
+          if (!(await ofCached(M))) {
+            try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) {}
+            try {
+              var est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null;
+              if (est && est.quota && est.quota - (est.usage || 0) < M.mb * 1.05 * 1048576) { logRun("فضای ذخیره‌سازی مرورگر برای نگه داشتن مدل آفلاین کم است (" + toFa(Math.round((est.quota - (est.usage || 0)) / 1048576)) + " مگابایت آزاد)."); toast("فضای مرورگر کم است؛ مدل کار می‌کند ولی شاید ذخیره نشود و دفعهٔ بعد دوباره دانلود شود."); }
+            } catch (e) {}
+          }
+          ofSay("در حال آماده کردن " + M.name + " (" + (dev === "webgpu" ? "WebGPU" : "WASM") + ")…" + (await ofCached(M) ? "" : " بار اول حدود " + toFa(M.mb) + " مگابایت دانلود می‌شود و بعد در مرورگر می‌ماند."));
+          try { await ofCall({ type: "load", model: M.id, device: dev, dtype: "q8" }); }
+          catch (e) {
+            if (dev === "webgpu" && !(e instanceof ApiError && e.status === -1)) { logRun("WebGPU برای مدل آفلاین کار نکرد (" + String(e.raw || e).slice(0, 120) + ")؛ با WASM ادامه می‌دهم."); ofKill(); dev = "wasm"; k = M.id + "|wasm"; await ofCall({ type: "load", model: M.id, device: "wasm", dtype: "q8" }); }
+            else throw e;
+          }
+          of.ready = k; $("ofBarBox").hidden = true;
+          ofSay(M.name + " آماده است (" + (dev === "webgpu" ? "WebGPU" : "WASM") + "). بدون اینترنت هم کار می‌کند.");
+          return { M: M, dev: dev };
+        }
+        async function ofCached(M) {
+          try { var c = await caches.open("transformers-cache"), ks = await c.keys(); return ks.some(function (r) { return r.url.indexOf(M.id + "/") >= 0 && /onnx\/encoder/.test(r.url); }); } catch (e) { return false; }
+        }
+        /* translate a list of texts; progress per line; cancel between lines (Chrome) or by stopping the worker */
+        async function ofTranslate(texts, onLine) {
+          var tg = tgt(), src = ofSrcLang(texts), eng = offEng(), out = [];
+          var flatT = texts.map(function (t) { return String(t || "").replace(/\s*\n\s*/g, " ").trim(); });
+          if (src === tg) return flatT.slice();
+          if (eng === "chrome") {
+            var tr = await chromeGet(src, tg);
+            for (var i = 0; i < flatT.length; i++) {
+              if (state.cancel || stopAsked()) throw cancelErr();
+              var r = flatT[i] ? await tr.translate(flatT[i]) : "";
+              out.push(r); if (onLine) onLine(i, r);
+            }
+            return out;
+          }
+          var L = await ofLoadLocal(), sc = L.M.code(src), tc = L.M.code(tg);
+          if (!sc || !tc) throw new ApiError("مدل آفلاین زبان " + (sc ? tg : src) + " را نمی‌شناسد.", src + " → " + tg, 0);
+          var CH = 8;
+          for (var k = 0; k < flatT.length; k += CH) {
+            if (state.cancel || stopAsked()) { ofKill(); throw cancelErr(); }
+            var part = flatT.slice(k, k + CH), base = k;
+            var res = await ofCall({ type: "translate", model: L.M.id, device: L.dev, dtype: "q8", texts: part, src: sc, tgt: tc }, function (j, t) { if (onLine) onLine(base + j, t); });
+            res.out.forEach(function (t) { out.push(t); });
+          }
+          return out;
+        }
+        async function ofTranslateAll(texts, onProgress, cache) {
+          var SIZE = 40, out = [], doneN = 0;
+          logRun("ترجمهٔ آفلاین با " + ofLabel() + " · " + ofSrcLang(texts) + " → " + tgt());
+          for (var i0 = 0; i0 < texts.length; i0 += SIZE) {
+            if (cache[i0]) { cache[i0].forEach(function (t, j) { out[i0 + j] = t; }); doneN += cache[i0].length; onProgress(doneN, texts.length); continue; }
+            var start = doneN;
+            var res = await ofTranslate(texts.slice(i0, i0 + SIZE), function (j) { onProgress(Math.min(texts.length, start + j + 1), texts.length); });
+            cache[i0] = res; res.forEach(function (t, j) { out[i0 + j] = t; });
+            doneN += res.length;
+          }
+          return out;
+        }
+        async function ofRetranslate(list, st, fail) {
+          if (progOp || state.busy) { fail("یک کار دیگر در جریان است."); return; }
+          state.rt = true; state.cancel = false; updateSel();
+          var pop = progStart("ترجمهٔ دوبارهٔ آفلاین", function () { state.cancel = true; ofKill(); });
+          st.hidden = false;
+          try {
+            var src = list.map(function (s) { return s.original || s.text || ""; });
+            var res = await ofTranslate(src, function (i) { setStatus(st, "ترجمهٔ آفلاین… " + toFa(i + 1) + " از " + toFa(list.length), ofLabel()); progSet((i + 1) / list.length); });
+            list.forEach(function (s, i) { var t = String(res[i] || "").trim(); if (t) s.text = rebreak(t); });
+            renderList(); refreshSrt(); updateCap();
+            setStatus(st, toFa(list.length) + " زیرنویس با ترجمهٔ آفلاین (" + ofLabel() + ") ترجمه شد.");
+          } catch (e) { var er = errOf(e, "ترجمهٔ آفلاین ممکن نشد."); fail(er.fa, er.raw); setStatus(st, "متوقف شد."); }
+          finally { state.rt = false; updateSel(); progEnd(pop); }
+        }
+        function ofPanel() {
+          var e = offEng();
+          $("ofPanel").hidden = !e; $("ofModelRow").hidden = e !== "local"; $("ofGpuRow").hidden = e !== "local"; $("ofDelete").hidden = e !== "local";
+          try { localStorage.setItem("zf-of", JSON.stringify({ eng: $("trEngine").value, model: $("ofModel").value, src: $("ofSrc").value, gpu: $("ofGpu").checked })); } catch (x) {}
+          if (e === "chrome") {
+            var src = ofSrcLang(state.segments.map(function (x) { return x.original || x.text; }));
+            if (!chromeApi()) ofSay("این مرورگر مترجم داخلی ندارد (Chrome 138 به بعد روی کامپیوتر). «مدل داخل مرورگر» را انتخاب کنید.");
+            else { ofSay("در حال بررسی مترجم Chrome…"); chromeAvail(src, tgt()).then(function (a) { ofSay({ available: "مترجم Chrome برای " + src + " → " + tgt() + " آماده است.", downloadable: "بستهٔ زبان " + src + " → " + tgt() + " باید یک بار دانلود شود؛ «بررسی و دانلود» را بزنید.", downloading: "بستهٔ زبان در حال دانلود است…", unavailable: "مترجم Chrome جفت " + src + " → " + tgt() + " را ندارد. «مدل داخل مرورگر» را انتخاب کنید." }[a] || String(a)); }, function (x) { ofSay(x instanceof ApiError ? x.fa : "بررسی مترجم Chrome ممکن نشد: " + String((x && x.message) || x)); }); }
+          } else if (e === "local") {
+            var M = OF_MODELS[$("ofModel").value];
+            ofCached(M).then(function (c) { ofSay(c ? M.name + " قبلاً دانلود شده و آفلاین در دسترس است." : M.name + " هنوز دانلود نشده (حدود " + toFa(M.mb) + " مگابایت، یک بار). «بررسی و دانلود مدل» را بزنید؛ کار در پس‌زمینه با " + (navigator.gpu && $("ofGpu").checked ? "WebGPU" : "WASM") + " انجام می‌شود."); });
+          }
+        }
+        function ofInit() {
+          try { var sv = JSON.parse(localStorage.getItem("zf-of") || "null"); if (sv) { if (sv.eng) $("trEngine").value = sv.eng; if (sv.model) $("ofModel").value = sv.model; if (sv.src) $("ofSrc").value = sv.src; $("ofGpu").checked = sv.gpu !== false; } } catch (e) {}
+          ["trEngine", "ofModel", "ofSrc", "ofGpu"].forEach(function (id) { $(id).addEventListener("change", function () { if (id !== "ofSrc") { of.chrome = null; } ofPanel(); }); });
+          $("ofCheck").addEventListener("click", async function () {
+            var b = this; b.disabled = true; $("ofCancel").disabled = false; state.cancel = false;
+            try {
+              if (offEng() === "chrome") { await chromeGet(ofSrcLang(state.segments.map(function (x) { return x.original || x.text; })), tgt()); ofSay("مترجم Chrome آماده است."); }
+              else await ofLoadLocal();
+            } catch (e) { var er = errOf(e, "آماده کردن مدل آفلاین ممکن نشد."); ofSay(er.status === -1 ? "لغو شد." : er.fa + (er.raw ? " (" + String(er.raw).slice(0, 160) + ")" : "")); }
+            finally { b.disabled = false; $("ofCancel").disabled = true; $("ofBarBox").hidden = true; }
+          });
+          $("ofCancel").addEventListener("click", function () { state.cancel = true; ofKill(); ofSay("لغو شد."); this.disabled = true; });
+          $("ofDelete").addEventListener("click", async function () {
+            ofKill();
+            try { await caches.delete("transformers-cache"); ofSay("مدل‌های دانلودشده پاک شدند."); } catch (e) { ofSay("پاک کردن ممکن نشد."); }
+          });
+          $("ofTryBtn").addEventListener("click", async function () {
+            var b = this; b.disabled = true; $("ofCancel").disabled = false; state.cancel = false; $("ofTryOut").textContent = "…";
+            try { var r = await ofTranslate([$("ofTry").value]); $("ofTryOut").textContent = r[0] || "—"; }
+            catch (e) { var er = errOf(e, "ترجمهٔ آزمایشی ممکن نشد."); $("ofTryOut").textContent = er.status === -1 ? "لغو شد." : er.fa + (er.raw ? " · " + String(er.raw).slice(0, 160) : ""); }
+            finally { b.disabled = false; $("ofCancel").disabled = true; }
+          });
+          ofPanel();
+        }
+        PKT.ofTranslate = ofTranslate; PKT.ofSrcLang = ofSrcLang; PKT.generate = function (o) { return generate(o || {}); };
         /* ---- init: each step on its own, so one failure never stops the others ---- */
         guard("صفحه‌های برنامه", initScreens);
         guard("پروفایل‌ها", function () { renderProfiles(); loadProfToUi(curProf()); syncQuick(); });
@@ -11329,6 +11560,7 @@
         guard("همگام‌سازی دستی", msInit);
         guard("مدل هماهنگ‌سازی خودکار", sncInit);
         guard("جای زیرنویس", posInit);
+        guard("ترجمهٔ آفلاین", ofInit);
         guard("ذخیرهٔ خودکار", function () { persistInit().catch(function (e) { bootLog("ذخیرهٔ خودکار راه نیفتاد: " + String((e && e.message) || e)); }); });
         guard("نصب برنامه (PWA)", pwaInit);
         guard("فایل اشتراکی", function () { shareTargetInit().catch(function () {}); });
