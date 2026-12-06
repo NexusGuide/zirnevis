@@ -14,6 +14,33 @@
     <link rel="stylesheet" href="hark.css" />
     <link rel="stylesheet" href="hark-hero.css" />
     <style>
+      /* PASS I: fallback tokens in a cascade layer: hark.css (unlayered) always wins when it loads; if it does not, the app still lays out */
+      @layer x-fallback {
+        :root {
+          color-scheme: light dark;
+          --text-primary: light-dark(#1d1d1f, #f5f5f7); --text-secondary: light-dark(#636366, #a1a1a6); --text-primary-on: light-dark(#f5f5f7, #1d1d1f);
+          --fill-primary: light-dark(#1d1d1f, #f5f5f7); --fill-primary-on: light-dark(#f5f5f7, #1d1d1f); --fill-tertiary: light-dark(#e8e8ea, #2a2a2d);
+          --fill-system-green: #00a665; --fill-system-orange: #ff4d00; --fill-system-red: light-dark(#da2f35, #f1555b);
+          --stroke-primary: light-dark(#1d1d1f24, #f5f5f724); --stroke-secondary: light-dark(#1d1d1f12, #f5f5f712);
+          --r-s: 12px; --r-m: 16px; --r-l: 24px; --r-xl: 32px; --r-pill: 100px; --tap: 44px; --dur-quick: 160ms;
+          --hark-blur: blur(50px) saturate(1.6); --hark-shadow: 0 8px 40px #1d1d1f1f; --mat-regular: light-dark(rgb(255 255 255 / 0.56), rgb(29 29 31 / 0.55));
+          --weight-regular: 400; --weight-medium: 500; --weight-bold: 600; --lh: 1.3;
+          --size-caption: 12px; --size-small: 14px; --size-body: 15px; --size-heading: 20px; --size-title: clamp(26px, 3vw, 32px);
+          --type-body: var(--weight-regular) var(--size-body)/var(--lh) var(--sans); --type-body-strong: var(--weight-medium) var(--size-body)/var(--lh) var(--sans);
+          --type-caption: var(--weight-regular) var(--size-caption)/var(--lh) var(--sans); --type-heading: var(--weight-medium) var(--size-heading)/var(--lh) var(--sans);
+          --type-label: var(--weight-medium) var(--size-small)/var(--lh) var(--sans); --type-small: var(--weight-regular) var(--size-small)/var(--lh) var(--sans);
+          --type-tag: var(--weight-medium) var(--size-caption)/var(--lh) var(--sans); --type-title: var(--weight-regular) var(--size-title)/var(--lh) var(--sans);
+        }
+        :root[data-theme="light"] { color-scheme: light; }
+        :root[data-theme="dark"] { color-scheme: dark; }
+        *, *::before, *::after { box-sizing: border-box; }
+        body { margin: 0; background: var(--fill-primary-on); color: var(--text-primary); font: var(--type-body); }
+        h1, h2, h3, p, figure, dl, dd { margin: 0; }
+        .btn { display: inline-flex; align-items: center; gap: 6px; min-height: var(--tap); padding: 0 16px; border: 1px solid var(--stroke-primary); border-radius: var(--r-pill); background: transparent; color: var(--text-primary); font: var(--type-label); text-decoration: none; }
+        .pill { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: var(--r-pill); background: var(--fill-tertiary); font: var(--type-tag); }
+        .chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border: 1px solid var(--stroke-primary); border-radius: var(--r-pill); font: var(--type-tag); }
+        .chip--solid { background: var(--fill-primary); color: var(--text-primary-on); }
+      }
       :root { --sans: "Vazirmatn", Tahoma, sans-serif; }
       [hidden] { display: none !important; }
       .x-app { display: grid; gap: 14px; max-width: 720px; width: 100%; margin: 0 auto; }
@@ -300,6 +327,38 @@
         .x-sticky { bottom: calc(12px + var(--x-oph)); }
         .x-op { bottom: 12px; }
       }
+      /* PASS I */
+      .x-cover { flex: none; width: 36px; height: 36px; border-radius: 8px; object-fit: cover; background: var(--fill-tertiary); }
+      .x-cover--big { width: 96px; height: 96px; border-radius: var(--r-s); }
+      .x-libbar { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; }
+      @media (max-width: 479px) { .x-libbar { grid-template-columns: 1fr 1fr; } .x-libbar .x-input { grid-column: 1 / -1; } }
+      .x-tagrow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+      .x-pv { display: grid; place-items: center; padding: 16px; border-radius: var(--r-m); background: var(--fill-primary-on); border: 1px solid var(--stroke-secondary); overflow: hidden; }
+      .x-pv__dev { position: relative; padding: 10px; border-radius: 22px; background: #111; box-shadow: 0 0 0 1px var(--stroke-primary); }
+      .x-pv__dev.is-tv { padding: 8px 8px 18px; border-radius: 10px; }
+      .x-pv__dev.is-phone { padding: 10px; border-radius: 34px; }
+      .x-pv__screen { position: relative; overflow: hidden; background: #000; border-radius: 4px; }
+      .x-pv__dev.is-phone .x-pv__screen { border-radius: 26px; }
+      .x-pv__video { position: absolute; overflow: hidden; background: #000; }
+      .x-pv__video canvas { display: block; width: 100%; height: 100%; }
+      .x-pv__video .x-cap { max-width: 90%; }
+      .x-pv__layer { position: absolute; inset: 0; pointer-events: none; }
+      .x-pv__safe { position: absolute; border: 1.5px dashed rgb(255 214 10 / 0.9); border-radius: 2px; }
+      .x-pv__safe.is-inner { border-color: rgb(100 210 255 / 0.9); }
+      .x-pv__ui { position: absolute; background: repeating-linear-gradient(135deg, rgb(255 255 255 / 0.16) 0 6px, rgb(255 255 255 / 0.05) 6px 12px); }
+      .x-pv__ui span { position: absolute; inset-inline-start: 6px; bottom: 4px; font: var(--type-caption); color: #fff; text-shadow: 0 1px 2px #000; }
+      .x-pv__notch { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); width: 28%; height: 16px; border-radius: 10px; background: #111; }
+      .x-pv__home { position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%); width: 34%; height: 4px; border-radius: 4px; background: rgb(255 255 255 / 0.7); }
+      .x-pv__note.is-bad { border-inline-start: 4px solid var(--fill-system-orange); }
+      .x-cmp__pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+      @media (max-width: 479px) { .x-cmp__pair { grid-template-columns: 1fr; } }
+      .x-cmp__side { display: grid; gap: 4px; min-width: 0; }
+      .x-cmp__side small { font: var(--type-caption); color: var(--text-secondary); direction: ltr; text-align: start; font-family: "Geist Mono", ui-monospace, monospace; }
+      .x-cmp__side small.is-off { color: var(--text-primary); background: color-mix(in srgb, var(--fill-system-orange) 22%, transparent); border-radius: 4px; padding: 0 4px; width: fit-content; }
+      .x-learn { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 12px; border-radius: var(--r-s); background: var(--fill-primary-on); border: 1px solid var(--stroke-secondary); font: var(--type-small); }
+      .x-learn .x-btn { min-height: 36px; padding: 0 12px; }
+      .x-learn b { font-weight: var(--weight-medium); }
+      .x-ocrimg { width: 120px; max-width: 40%; border-radius: 8px; float: inline-end; margin-inline-start: 8px; }
     </style>
   </head>
   <body>
@@ -334,11 +393,28 @@
               <section class="x-screen" id="scr-lib" data-screen="lib" aria-labelledby="h-lib" hidden>
                 <div class="x-screen__head"><h2 id="h-lib">کتابخانه</h2><p class="x-help">مجموعه‌ها، فصل‌ها و قسمت‌ها، ذخیره و باز کردن، و صف چند ویدیو.</p></div>
                 <div class="x-slot" data-move="libCard"></div>
+                <section class="x-card" id="statsCard" aria-labelledby="h-stats">
+                  <div class="x-headrow"><h2 class="x-card__title" id="h-stats">مصرف سرویس</h2><span class="pill" id="statsTotalPill">—</span></div>
+                  <p class="x-help">دقیقه‌های صدای پردازش‌شده، تعداد درخواست‌ها و توکن‌های ورودی و خروجی برای هر قسمت و مجموعه. توکن‌ها از فیلد usage پاسخ سرویس خوانده می‌شوند؛ اگر نیامد، از طول متن برآورد می‌شوند (با «≈»).</p>
+                  <div id="statsBox"></div>
+                  <button class="btn x-btn" id="statsReset" type="button">صفر کردن همهٔ آمار</button>
+                </section>
               </section>
 
               <section class="x-screen" id="scr-make" data-screen="make" aria-labelledby="h-make" hidden>
                 <div class="x-screen__head"><h2 id="h-make">ساخت</h2><p class="x-help">ویدیو یا زیرنویس را بدهید؛ سرویس‌دهندهٔ سازگار با OpenAI گفتارش را به فارسی ترجمه می‌کند.</p></div>
                 <div class="x-slot" data-move="inCard"></div>
+                <section class="x-card" id="embCard" aria-labelledby="h-emb">
+                  <h2 class="x-card__title" id="h-emb">زیرنویس داخل فایل ویدیو</h2>
+                  <p class="x-help">زیرنویس‌های متنی جاسازی‌شده در MKV (SRT و ASS) و MP4 (tx3g و WebVTT) را پیدا می‌کند تا یکی را وارد کنید. زیرنویس تصویری (PGS، VobSub) و MP4 تکه‌تکه پشتیبانی نمی‌شود.</p>
+                  <div class="x-actions">
+                    <button class="btn x-btn" id="embScan" type="button">جستجو در ویدیوی انتخاب‌شده</button>
+                    <label class="btn x-btn x-file">انتخاب فایل MKV یا MP4<input id="embFile" type="file" accept=".mkv,.mka,.mks,.webm,.mp4,.m4v,.mov,video/*" /></label>
+                  </div>
+                  <p class="x-status" id="embStatus" aria-live="polite" hidden></p>
+                  <div class="x-error" id="embError" role="alert" hidden></div>
+                  <div class="x-queue" id="embList"></div>
+                </section>
                 <section class="x-card" aria-labelledby="h-prov">
                   <div class="x-headrow">
                     <h2 class="x-card__title" id="h-prov">سرویس و روش</h2>
@@ -362,6 +438,48 @@
                   <div class="x-slot" data-move="modeField langField"></div>
                 </section>
                 <div class="x-slot" data-move="genCard"></div>
+                <section class="x-card" id="mlCard" aria-labelledby="h-ml">
+                  <div class="x-headrow"><h2 class="x-card__title" id="h-ml">زبان‌های بیشتر</h2><span class="pill" id="mlPill">فقط زبان اصلی</span></div>
+                  <p class="x-help">بعد از ترجمهٔ اصلی، زیرنویس به هر زبانی که اینجا انتخاب کنید هم ترجمه می‌شود (دسته‌ای، با مدل ترجمه) و هر زبان ترک خودش را دارد. در «ویرایش» بین زبان‌ها جابه‌جا شوید و در «خروجی» هر کدام را جدا یا همه را در یک ASS بگیرید.</p>
+                  <div class="x-btns" id="mlLangs" role="group" aria-label="زبان‌های اضافه"></div>
+                  <label class="x-check"><input id="mlAuto" type="checkbox" checked /> خودکار بعد از ترجمهٔ اصلی</label>
+                  <button class="btn x-btn" id="mlRun" type="button">ترجمه به زبان‌های انتخاب‌شده، همین حالا</button>
+                  <p class="x-status" id="mlStatus" aria-live="polite" hidden></p>
+                  <div class="x-error" id="mlError" role="alert" hidden></div>
+                </section>
+                <section class="x-card x-needsubs" id="sncCard" aria-labelledby="h-snc">
+                  <h2 class="x-card__title" id="h-snc">هماهنگ‌سازی خودکار زیرنویس آماده</h2>
+                  <p class="x-help">برای زیرنویسی که با ویدیو جور نیست: تکه‌هایی از صدا با مدل گفتار به متن «تنظیمات» رونویسی می‌شود، جمله‌ها از روی شباهت متن جفت می‌شوند و جابه‌جایی و رانش خطی زمان با کمترین مربعات حساب می‌شود. متن زیرنویس باید به زبان گفتار ویدیو باشد (متن اصلی).</p>
+                  <div class="x-row">
+                    <label class="x-field"><span>صدا</span>
+                      <select class="x-select" id="sncMode">
+                        <option value="s3">۳ نمونهٔ ۶۰ ثانیه‌ای</option>
+                        <option value="s5" selected>۵ نمونهٔ ۶۰ ثانیه‌ای</option>
+                        <option value="s8">۸ نمونهٔ ۹۰ ثانیه‌ای</option>
+                        <option value="full">کل صدا (کندتر و دقیق‌تر)</option>
+                      </select>
+                    </label>
+                    <label class="x-field"><span>مقایسه با</span>
+                      <select class="x-select" id="sncField">
+                        <option value="auto" selected>خودکار (متن اصلی اگر هست)</option>
+                        <option value="original">متن اصلی</option>
+                        <option value="text">متن ترجمه</option>
+                      </select>
+                    </label>
+                  </div>
+                  <button class="btn x-btn" id="sncRun" type="button">رونویسی و محاسبهٔ هماهنگی</button>
+                  <p class="x-status" id="sncStatus" aria-live="polite" hidden></p>
+                  <div class="x-error" id="sncError" role="alert" hidden></div>
+                  <div class="x-stack" id="sncResult" hidden>
+                    <section class="stats" id="sncStats"></section>
+                    <p class="x-count" id="sncInfo"></p>
+                    <div class="x-actions">
+                      <button class="btn x-btn" id="sncApply" type="button">اعمال روی همهٔ زیرنویس‌ها</button>
+                      <button class="btn x-btn" id="sncUndo" type="button" disabled>برگرداندن</button>
+                    </div>
+                    <details class="x-fold"><summary>جفت‌های پیداشده <span class="x-badge" id="sncPairsN">۰</span></summary><div class="x-fold__body"><div class="x-queue" id="sncPairs"></div></div></details>
+                  </div>
+                </section>
                 <div class="x-sticky" data-move="genBtn resumeBtn"></div>
               </section>
 
@@ -373,6 +491,26 @@
                   <button class="x-primary" type="button" data-go="make">رفتن به ساخت</button>
                 </section>
                 <div class="x-slot" data-move="results"></div>
+                <section class="x-card x-needsubs" id="cmpCard" aria-labelledby="h-cmp">
+                  <h2 class="x-card__title" id="h-cmp">مقایسه با زیرنویس دیگر</h2>
+                  <p class="x-help">یک SRT، VTT، ASS، SBV یا TTML دیگر بدهید؛ زیرنویس‌ها از روی زمان جفت می‌شوند و تفاوت متن و زمان هر جفت نشان داده می‌شود. از هر ردیف می‌توانید متن، زمان یا هر دو را از فایل دوم بردارید.</p>
+                  <label class="btn x-btn x-file">انتخاب زیرنویس دوم<input id="cmpFile" type="file" accept=".srt,.vtt,.ass,.ssa,.sbv,.ttml,.dfxp,.xml,text/vtt,application/x-subrip,text/plain,application/octet-stream" /></label>
+                  <div class="x-row">
+                    <label class="x-field"><span>متن فایل دوم مقایسه شود با</span>
+                      <select class="x-select" id="cmpField"><option value="text" selected>متن ترجمه</option><option value="original">متن اصلی</option></select>
+                    </label>
+                    <label class="x-field"><span>آستانهٔ اختلاف زمان (ثانیه)</span><input class="x-input x-mono" id="cmpTol" type="number" min="0" max="5" step="0.05" value="0.2" inputmode="decimal" /></label>
+                  </div>
+                  <label class="x-check"><input id="cmpOnly" type="checkbox" checked /> فقط ردیف‌های متفاوت</label>
+                  <p class="x-count" id="cmpSum"></p>
+                  <div class="x-actions" id="cmpBulk" hidden>
+                    <button class="btn x-btn" id="cmpAllText" type="button">متن همهٔ تفاوت‌ها از فایل دوم</button>
+                    <button class="btn x-btn" id="cmpAllTime" type="button">زمان همه از فایل دوم</button>
+                  </div>
+                  <div class="x-diff" id="cmpList"></div>
+                  <button class="btn x-btn" id="cmpMore" type="button" hidden>نمایش بیشتر</button>
+                  <p class="x-note" id="cmpNote" hidden></p>
+                </section>
               </section>
 
               <section class="x-screen" id="scr-look" data-screen="look" aria-labelledby="h-look" hidden>
@@ -381,6 +519,29 @@
                   <h2 class="x-card__title" id="h-lprev">پیش‌نمایش</h2>
                   <div id="lookPlayer"></div>
                   <p class="x-help x-onlynosubs">بعد از ساخت زیرنویس، پیش‌نمایش زنده اینجا نشان داده می‌شود. سبک را از همین حالا می‌توانید بچینید.</p>
+                </section>
+                <section class="x-card" id="pvCard" aria-labelledby="h-pv">
+                  <h2 class="x-card__title" id="h-pv">پیش‌نمایش روی دستگاه</h2>
+                  <p class="x-help">زیرنویس با اندازهٔ واقعی نسبت به تصویر، روی قاب هر دستگاه. خط‌چین‌ها محدودهٔ امن‌اند و بخش‌های سایه‌دار زیر دکمه‌ها و متن برنامه می‌روند.</p>
+                  <div class="x-seg-tabs x-seg-tabs--wrap" role="group" aria-label="دستگاه پیش‌نمایش">
+                    <button type="button" data-pv="tv" aria-pressed="true">تلویزیون ۱۶:۹</button>
+                    <button type="button" data-pv="phone" aria-pressed="false">گوشی عمودی</button>
+                    <button type="button" data-pv="ig916" aria-pressed="false">اینستاگرام ۹:۱۶</button>
+                    <button type="button" data-pv="ig11" aria-pressed="false">اینستاگرام ۱:۱</button>
+                  </div>
+                  <div class="x-pv" id="pvStage">
+                    <div class="x-pv__dev" id="pvDev">
+                      <div class="x-pv__screen" id="pvScreen">
+                        <div class="x-pv__video" id="pvVideo"><canvas id="pvCanvas" aria-hidden="true"></canvas><div class="x-cap" id="pvCap"></div></div>
+                        <div class="x-pv__layer" id="pvLayer" aria-hidden="true"></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="x-btns">
+                    <label class="x-check"><input id="pvSafeOn" type="checkbox" checked /> نمایش محدودهٔ امن</label>
+                    <button class="btn x-btn" id="pvRefresh" type="button">تازه کردن تصویر</button>
+                  </div>
+                  <p class="x-note" id="pvInfo" aria-live="polite"></p>
                 </section>
                 <section class="x-card" aria-labelledby="h-lsize">
                   <h2 class="x-card__title" id="h-lsize">اندازه، جا و زبان</h2>
@@ -410,6 +571,17 @@
                   <p class="x-help">متن پیوسته به شکل مقاله، رونوشت زبان اصلی و صدای WAV ویدیو.</p>
                   <div class="x-slot" data-move="artActs"></div>
                 </section>
+                <section class="x-card x-needsubs" id="mlOutCard" aria-labelledby="h-mlout">
+                  <h2 class="x-card__title" id="h-mlout">خروجی چندزبانه</h2>
+                  <p class="x-help">هر زبان یک فایل جدا با پسوند زبان (مثل ‎.fa.srt‎ و ‎.en.srt‎) در قالب بالا، یا یک ASS ترکیبی با یک سبک برای هر زبان: زبان اول پایین، دومی بالا، بعدی‌ها روی هم.</p>
+                  <p class="x-count" id="mlOutInfo"></p>
+                  <div class="x-btns" id="mlOutOne"></div>
+                  <div class="x-actions">
+                    <button class="btn x-btn" id="mlDlEach" type="button">دانلود همهٔ زبان‌ها</button>
+                    <button class="btn x-btn" id="mlDlAss" type="button">ASS ترکیبی همهٔ زبان‌ها</button>
+                  </div>
+                  <p class="x-note" id="mlOutNote" hidden></p>
+                </section>
                 <div class="x-slot" data-move="burnCard"></div>
                 <div class="x-sticky x-needsubs" data-move="burnBtn"></div>
               </section>
@@ -418,6 +590,29 @@
                 <div class="x-screen__head"><h2 id="h-ai">هوشمند</h2><p class="x-help">خلاصه، فصل‌ها، عنوان، واژه‌نامه، دوبله و کیفیت ترجمه، با مدل ترجمهٔ پروفایل فعلی.</p></div>
                 <p class="x-note x-onlynosubs">خلاصه، واژه‌نامه و دوبله بعد از ساخت زیرنویس فعال می‌شوند. تنظیمات کیفیت ترجمه را از همین حالا می‌توانید بچینید.</p>
                 <div class="x-slot" data-move="aiCard"></div>
+                <section class="x-card" id="ocrCard" aria-labelledby="h-ocr">
+                  <h2 class="x-card__title" id="h-ocr">ترجمهٔ متن روی تصویر</h2>
+                  <p class="x-help">تابلوها، نوشته‌ها، پیام‌ها و عنوان‌های روی تصویر: فریم به مدل تصویری فرستاده می‌شود و متن و ترجمه‌اش برمی‌گردد. هر مورد را تأیید کنید تا زیرنویس «بالا» با برچسب [متن تصویر] شود.</p>
+                  <label class="x-field"><span>مدل تصویری</span><input class="x-input x-mono" id="ocrModel" type="text" autocomplete="off" spellcheck="false" placeholder="خالی = مدل ترجمهٔ پروفایل" /></label>
+                  <div class="x-row3">
+                    <label class="x-field"><span>هر چند ثانیه</span><input class="x-input x-mono" id="ocrEvery" type="number" min="1" max="600" step="1" value="10" inputmode="numeric" /></label>
+                    <label class="x-field"><span>بیشترین فریم</span><input class="x-input x-mono" id="ocrMax" type="number" min="1" max="200" step="1" value="30" inputmode="numeric" /></label>
+                    <label class="x-field"><span>مدت زیرنویس (ث)</span><input class="x-input x-mono" id="ocrDur" type="number" min="1" max="20" step="0.5" value="3" inputmode="decimal" /></label>
+                  </div>
+                  <div class="x-actions">
+                    <button class="btn x-btn" id="ocrNow" type="button">فریم فعلی</button>
+                    <button class="btn x-btn" id="ocrCues" type="button">در زمان زیرنویس‌ها</button>
+                    <button class="btn x-btn" id="ocrEveryBtn" type="button">هر N ثانیه</button>
+                    <button class="btn x-btn" id="ocrClear" type="button">پاک کردن فهرست</button>
+                  </div>
+                  <p class="x-status" id="ocrStatus" aria-live="polite" hidden></p>
+                  <div class="x-error" id="ocrError" role="alert" hidden></div>
+                  <div class="x-actions" id="ocrBulk" hidden>
+                    <button class="btn x-btn" id="ocrAll" type="button">پذیرفتن همه</button>
+                    <button class="btn x-btn" id="ocrNone" type="button">رد همه</button>
+                  </div>
+                  <div class="x-diff" id="ocrList"></div>
+                </section>
                 <section class="x-card" aria-labelledby="h-aq">
                   <h2 class="x-card__title" id="h-aq">کیفیت ترجمه و بازبینی</h2>
                   <p class="x-help">زبان و سبک ترجمه، استخراج اسامی و اصطلاحات، مقایسهٔ دو مدل و بازبینی دور دوم.</p>
@@ -428,6 +623,19 @@
               <section class="x-screen" id="scr-set" data-screen="set" aria-labelledby="h-set" hidden>
                 <div class="x-screen__head"><h2 id="h-set">تنظیمات</h2><p class="x-help">سرویس‌دهنده‌ها و کلیدها، پردازش، ابزار فارسی، نمایش و گزارش.</p></div>
                 <div class="x-slot" data-move="provCard"></div>
+                <section class="x-card" id="gloCard" aria-labelledby="h-glo">
+                  <h2 class="x-card__title" id="h-glo">واژه‌نامهٔ سراسری و CSV</h2>
+                  <p class="x-help">برای همهٔ مجموعه‌ها و قسمت‌ها با کمترین اولویت: اگر همان واژه در واژه‌نامهٔ مجموعه یا قسمت باشد، آن برنده است. با کتابخانه ذخیره می‌شود.</p>
+                  <label class="x-field"><span>واژه‌نامهٔ سراسری</span><textarea class="x-textarea" id="gloGlobal" rows="4" dir="auto" placeholder="هر خط یک واژه: New York = نیویورک"></textarea></label>
+                  <label class="x-field"><span>ورود و خروج CSV برای</span><select class="x-select" id="gloScope"></select></label>
+                  <div class="x-actions">
+                    <label class="btn x-btn x-file">ورود CSV<input id="gloCsvIn" type="file" accept=".csv,text/csv,text/plain" /></label>
+                    <button class="btn x-btn" id="gloCsvOut" type="button">خروجی CSV</button>
+                  </div>
+                  <label class="x-check"><input id="gloCsvReplace" type="checkbox" /> جایگزینی کامل به‌جای ادغام</label>
+                  <span class="x-help">ستون‌ها: term,translation,note. یادداشت در واژه‌نامه بعد از # می‌آید.</span>
+                  <p class="x-note" id="gloNote" hidden></p>
+                </section>
                 <section class="x-card" aria-labelledby="h-sproc">
                   <h2 class="x-card__title" id="h-sproc">پردازش</h2>
                   <p class="x-help">زمان‌بندی کلمه‌ای، حذف سکوت (VAD)، تشخیص گوینده و درخواست هم‌زمان.</p>
@@ -490,6 +698,15 @@
             <div class="x-urlrow">
               <input class="x-input" id="newSeries" type="text" autocomplete="off" placeholder="نام مجموعه، مثلاً Breaking Bad" aria-label="نام مجموعهٔ تازه" />
               <button class="btn x-btn" id="addSeries" type="button">+ مجموعه</button>
+            </div>
+            <div class="x-libbar" role="search">
+              <input class="x-input" id="libSearch" type="search" autocomplete="off" placeholder="جستجو در نام، برچسب و عنوان قسمت" aria-label="جستجو در کتابخانه" />
+              <select class="x-select" id="libSort" aria-label="مرتب‌سازی مجموعه‌ها">
+                <option value="name" selected>مرتب: نام</option>
+                <option value="edited">مرتب: آخرین ویرایش</option>
+                <option value="progress">مرتب: پیشرفت</option>
+              </select>
+              <select class="x-select" id="libTag" aria-label="فیلتر برچسب"><option value="">همهٔ برچسب‌ها</option></select>
             </div>
             <div class="x-tree" id="libTree"></div>
             <details class="x-fold" id="queueFold">
@@ -612,10 +829,19 @@
               <p class="x-meta" style="margin-top: 10px"><span id="fileName"></span><span class="pill" id="fileDur"></span><span class="pill" id="fileSize"></span></p>
             </div>
             <label class="x-drop x-drop--small" id="subDrop">
-              <input id="subFile" type="file" accept=".srt,.vtt,.ass,.ssa,text/vtt,application/x-subrip,text/plain,application/octet-stream" />
+              <input id="subFile" type="file" accept=".srt,.vtt,.ass,.ssa,.sbv,.ttml,.dfxp,.xml,.sub,text/vtt,application/x-subrip,text/plain,application/ttml+xml,application/octet-stream" />
               <span class="btn x-btn x-drop__btn">یا فایل زیرنویس وارد کنید</span>
-              <span class="x-help">SRT، VTT یا ASS؛ فقط ترجمه می‌شود و ویدیو اختیاری است.</span>
+              <span class="x-help">SRT، VTT، ASS، SBV، TTML/DFXP یا MicroDVD (.sub)؛ فقط ترجمه می‌شود و ویدیو اختیاری است.</span>
             </label>
+            <div class="x-note" id="mdvdBox" hidden>
+              <p id="mdvdText">این فایل MicroDVD است و زمانش بر حسب فریم است. نرخ فریم ویدیو را بدهید.</p>
+              <div class="x-urlrow" style="margin-top: 8px">
+                <input class="x-input x-mono" id="mdvdFps" type="text" inputmode="decimal" value="23.976" list="mdvdFpsList" aria-label="نرخ فریم (fps)" />
+                <datalist id="mdvdFpsList"><option value="23.976"></option><option value="24"></option><option value="25"></option><option value="29.97"></option><option value="30"></option></datalist>
+                <button class="btn x-btn" id="mdvdGo" type="button">وارد کردن</button>
+                <button class="btn x-btn" id="mdvdCancel" type="button">انصراف</button>
+              </div>
+            </div>
             <p class="x-meta" id="subMeta" hidden><span id="subName"></span><span class="pill" id="subCount"></span><button class="btn x-btn" id="clearSub" type="button">حذف زیرنویس</button></p>
             <div class="x-error" id="subError" role="alert" hidden></div>
           </section>
@@ -960,6 +1186,7 @@
                 </div>
                 <button class="btn x-btn" id="syBtn" type="button">همگام کن</button>
                 <p class="x-note" id="tmNote" hidden></p>
+                <button class="btn x-btn" id="sncGo" type="button">هماهنگ‌سازی خودکار با صدای ویدیو…</button>
               </div>
             </details>
             <details class="x-fold" id="rtFold">
@@ -1017,6 +1244,11 @@
               <span class="x-count" id="fltCount"></span>
             </div>
             <p class="x-note" id="edNote" aria-live="polite" hidden></p>
+            <div class="x-field" id="mlSwitchBox" hidden>
+              <span>زبان در حال ویرایش</span>
+              <div class="x-seg-tabs x-seg-tabs--wrap" id="mlSwitch" role="group" aria-label="زبان در حال ویرایش"></div>
+            </div>
+            <div class="x-learn" id="learnBar" aria-live="polite" hidden></div>
             <dialog class="x-dlg" id="keysDlg" aria-labelledby="keysTitle">
               <h3 id="keysTitle">میانبرهای صفحه‌کلید</h3>
               <div class="x-keys">
@@ -1077,6 +1309,9 @@
                 <option value="srt" selected>SRT</option>
                 <option value="vtt">VTT</option>
                 <option value="ass">ASS (با سبک فعلی)</option>
+                <option value="sbv">SBV (یوتیوب)</option>
+                <option value="ttml">TTML</option>
+                <option value="dfxp">DFXP</option>
                 <option value="txt">TXT (فقط متن)</option>
               </select>
             </label>
@@ -1437,6 +1672,8 @@
         function parseSubs(text) {
           text = String(text).replace(/^\ufeff/, "").replace(/\r\n?/g, "\n");
           var out = [];
+          var xo = parseSubsExtra(text);
+          if (xo) return xo;
           if (/^\s*\[Script Info\]|\n\[Events\]/i.test(text)) {
             var fields = null, inEv = false;
             text.split("\n").forEach(function (line) {
@@ -1464,6 +1701,16 @@
           }
           return out;
         }
+        function importCues(segs, name) {
+          if (state.viewLang) state.viewLang = "";
+          state.segments = cleanSegments(segs, 0);
+          state.subName = name;
+          $("subName").textContent = name;
+          $("subCount").textContent = toFa(state.segments.length) + " زیرنویس";
+          setImported(true);
+          showResults();
+          try { mlRenderSwitch(); } catch (e) {}
+        }
         function setImported(on) {
           state.imported = on;
           $("subMeta").hidden = !on;
@@ -1474,16 +1721,13 @@
           if (!f) return;
           eb.hidden = true;
           try {
-            var segs = parseSubs(await f.text());
+            var rawSub = await f.text();
+            if (isMicroDvd(rawSub)) { this.value = ""; askMicroDvd(rawSub, f.name); return; }
+            var segs = parseSubs(rawSub);
             if (!segs.length) throw new Error("no cues");
-            state.segments = cleanSegments(segs, 0);
-            state.subName = f.name;
-            $("subName").textContent = f.name;
-            $("subCount").textContent = toFa(segs.length) + " زیرنویس";
-            setImported(true);
-            showResults();
+            importCues(segs, f.name);
           } catch (e) {
-            showError(eb, "زیرنویسی در این فایل پیدا نشد. فایل SRT، VTT یا ASS انتخاب کنید.", String((e && e.message) || e));
+            showError(eb, "زیرنویسی در این فایل پیدا نشد. فایل SRT، VTT، ASS، SBV، TTML یا MicroDVD انتخاب کنید.", String((e && e.message) || e));
           }
           this.value = "";
         });
@@ -1662,6 +1906,16 @@
         }
         function baseUrl() { return $("baseUrl").value.trim().replace(/\/+$/, ""); }
         function apiKey() { return $("apiKey").value.trim(); }
+        /* the effective model: the typed name, or the picker's choice when nothing is typed (and the picker's choice is copied into the field) */
+        function pickModel(inpId, selId) {
+          var inp = document.getElementById(inpId), sel = document.getElementById(selId);
+          var v = inp ? String(inp.value || "").trim() : "";
+          if (!v && sel && sel.value) { v = String(sel.value).trim(); if (inp) inp.value = v; }
+          return v;
+        }
+        function trM() { return pickModel("trModel", "trSelect"); }
+        function sttM() { return pickModel("sttModel", "sttSelect"); }
+        function isSpeechModel(m) { return /whisper|transcri|stt|speech|asr|paraformer|sensevoice|canary|parakeet/i.test(String(m || "")); }
         function errMsg(data, txt, fallback) {
           if (data && data.error) {
             if (typeof data.error === "string") return data.error;
@@ -1683,6 +1937,7 @@
             var ra = parseFloat(res.headers.get("retry-after") || "") || 0;
             throw new ApiError(faForStatus(res.status), "HTTP " + res.status + ": " + msg, res.status, ra * 1000);
           }
+          try { usageHook(path, init, data, txt); } catch (e) {}
           return { data: data, text: txt };
         }
         async function withRetry(fn, onRetry) {
@@ -1748,11 +2003,11 @@
             var ids = parseModels(r.data);
             if (!ids.length) throw new ApiError("لیست مدلی برنگشت. نام مدل را دستی بنویسید.", (r.text || "").slice(0, 600), 200);
             models = ids;
-            if (!$("sttModel").value.trim()) {
+            if (!sttM()) {
               var w = ids.filter(function (id) { return /whisper|transcribe/i.test(id); })[0];
               if (w) $("sttModel").value = w;
             }
-            if (!$("trModel").value.trim()) {
+            if (!trM()) {
               var chatOk = ids.filter(function (id) { return !/whisper|transcribe|tts|embed|image|dall|moderation|realtime|rerank|search/i.test(id); });
               var prefs = [/gpt-4o-mini/i, /gpt-4\.1-mini/i, /gpt-4o/i, /gemini.*flash/i, /gpt/i, /claude/i, /gemini/i];
               for (var i = 0; i < prefs.length && !$("trModel").value; i++) {
@@ -1955,14 +2210,24 @@
           if (state.busy) return false;
           var errBox = $("genError");
           errBox.hidden = true;
-          var mode = $("mode").value, lang = $("lang").value;
-          var sttModel = $("sttModel").value.trim(), trModel = $("trModel").value.trim();
+          var mode = $("mode").value, lang = $("lang").value, modeNote = "", sttOk = false;
+          var sttModel = sttM(), trModel = trM();
           if (!/^https?:\/\//i.test(baseUrl())) { showError(errBox, "اول Base URL سرویس‌دهنده را در «تنظیمات» وارد کنید."); $("baseUrl").focus(); return false; }
           if (!apiKey()) { showError(errBox, "اول کلید API را در «تنظیمات» وارد کنید."); $("apiKey").focus(); return false; }
+          if (!trModel && sttModel && !isSpeechModel(sttModel)) { trModel = sttModel; $("trModel").value = sttModel; }
+          /* a transcription model that is not a speech model (e.g. a Gemini chat model) cannot serve /audio/transcriptions: use direct audio-to-chat */
+          if (mode === "whisper" && !state.imported && sttModel && !isSpeechModel(sttModel)) {
+            mode = "chat"; $("mode").value = "chat"; updateMode();
+            if (!trModel) { trModel = sttModel; $("trModel").value = sttModel; }
+            modeNote = "«" + sttModel + "» مدل گفتار به متن (Whisper) نیست؛ روش «مدل صوتی» انتخاب شد و صدا مستقیم به «" + trModel + "» فرستاده می‌شود.";
+            logRun("روش به «مدل صوتی» تغییر کرد: «" + sttModel + "» مدل گفتار به متن نیست.");
+            toast("روش «مدل صوتی» انتخاب شد؛ «" + sttModel + "» مدل Whisper نیست.");
+          }
           if (mode === "whisper" && !state.imported && !sttModel) { showError(errBox, "مدل تبدیل گفتار به متن را در «تنظیمات» انتخاب کنید یا بنویسید."); $("sttModel").focus(); return false; }
           if (!trModel) { showError(errBox, (mode === "chat" ? "مدل صوتی" : "مدل ترجمه") + " را در «تنظیمات» انتخاب کنید یا بنویسید."); $("trModel").focus(); return false; }
           if (!state.file && !state.imported) { showError(errBox, "اول یک ویدیو در «ساخت» انتخاب کنید."); return false; }
           var bar = $("genBar"), st = $("genStatus"), R0 = state.rules, run;
+          if (state.viewLang) { try { mlSetView(""); } catch (e) {} }
           state.busy = true; wakeOn();
           state.cancel = false;
           $("resumeBtn").hidden = true;
@@ -1973,6 +2238,7 @@
           if (!opts.resume && !state.imported) { aiData().lang = ""; renderLang(); }
           var pop = progStart(queueRunning ? "صف · ساخت زیرنویس" : "ساخت زیرنویس", function () { state.cancel = true; if (queueRunning) state.queueCancel = true; releaseTerms(); });
           var notes = [], wantWords = mode === "whisper" && $("optWords").checked, wordsMissing = false, wantSpk = $("optSpk").checked;
+          if (modeNote) notes.push(modeNote);
           setBar(bar, 0.02);
           try {
             if (state.imported) {
@@ -1986,6 +2252,7 @@
               }, function (err, wait) { setStatus(st, "در حال تلاش دوباره…", toFa(Math.round(wait / 1000)) + " ثانیه صبر · " + err.raw.slice(0, 160)); }, run.tr);
               state.segments.forEach(function (s, k) { var t = String(tr[k] || "").trim(); if (t) s.text = rebreak(t); });
               postTranslate();
+              await mlAfterMain(st, bar);
               setStatus(st, "تمام شد: " + toFa(state.segments.length) + " زیرنویس ترجمه شد.");
               run.done = true;
               showResults();
@@ -2047,8 +2314,23 @@
               if (mode === "whisper") {
                 var blob = ch.raw ? state.file : wavBlob(ch.samples || mono.subarray(ch.start, ch.end));
                 setStatus(st, "در حال تبدیل گفتار به متن، " + label + "…", "مدل: " + sttModel);
-                segs = await transcribe(blob, ch.raw ? state.file.name || "audio" : "chunk.wav", sttModel, lang, ch.dur, retryFor(label), wantWords);
+                try {
+                  segs = await transcribe(blob, ch.raw ? state.file.name || "audio" : "chunk.wav", sttModel, lang, ch.dur, retryFor(label), wantWords);
+                  sttOk = true;
+                } catch (eT) {
+                  /* the provider has no /audio/transcriptions for this model: switch this run to direct audio-to-chat and go on */
+                  if (!(eT instanceof ApiError && (eT.status === 404 || eT.status === 400 || eT.status === 405)) || sttOk || ch.raw || !mono) throw eT;
+                  if (mode === "whisper") {
+                    mode = "chat"; $("mode").value = "chat"; updateMode();
+                    wantWords = false;
+                    var fbMsg = "سرویس‌دهنده مسیر گفتار به متن (/audio/transcriptions) را برای «" + sttModel + "» ندارد (" + toFa(eT.status) + ")؛ این اجرا با روش «مدل صوتی» و مدل «" + trModel + "» ادامه پیدا کرد.";
+                    notes.push(fbMsg); logRun(fbMsg); toast("روش به «مدل صوتی» تغییر کرد و کار ادامه دارد.");
+                  }
+                  segs = null;
+                }
                 blob = null;
+              }
+              if (mode === "whisper" && segs) {
                 if (wantWords && segs.words && segs.words.length) {
                   var ws = segs.words.map(function (w) { return { start: mapTime(ch, Number(w.start), false), end: mapTime(ch, Number(w.end), true), word: w.word }; });
                   segs = wordsToCues(ws, segs.map(function (s) { return String(s.text || ""); }));
@@ -2104,7 +2386,7 @@
               }, retryFor("ترجمه"), run.tr);
               state.segments.forEach(function (s, k) { var t = String(fa[k] || "").trim(); if (t) s.text = rebreak(t); });
             }
-            if (state.segments.length) postTranslate();
+            if (state.segments.length) { postTranslate(); await mlAfterMain(st, bar); }
             if (!state.segments.length) {
               setStatus(st, "گفتاری در این فایل پیدا نشد.", "می‌توانید زیرنویس‌ها را دستی اضافه کنید.");
             } else {
@@ -2223,7 +2505,7 @@
             cues().map(function (c) { return "Dialogue: 0," + assTime(c.start) + "," + assTime(c.end) + ",Default,,0,0,0,," + assEv(c); }).join("\n") + "\n";
         }
         function buildTxt() { return cues().map(function (c) { return c.t; }).join("\n\n") + "\n"; }
-        var FMTS = { srt: [buildSrt, "application/x-subrip"], vtt: [buildVtt, "text/vtt"], ass: [buildAss, "text/x-ssa"], txt: [buildTxt, "text/plain"] };
+        var FMTS = { srt: [buildSrt, "application/x-subrip"], vtt: [buildVtt, "text/vtt"], ass: [buildAss, "text/x-ssa"], sbv: [buildSbv, "text/plain"], ttml: [function () { return buildTtml(false); }, "application/ttml+xml"], dfxp: [function () { return buildTtml(true); }, "application/ttaf+xml"], txt: [buildTxt, "text/plain"] };
         function buildOut() { return (FMTS[$("fmt").value] || FMTS.srt)[0](); }
         $("fmt").addEventListener("change", function () { refreshSrt(); });
         document.querySelectorAll("[data-bi]").forEach(function (b) {
@@ -2308,6 +2590,8 @@
             ta.className = "x-textarea"; ta.dir = tgtDir(); ta.rows = 2; ta.value = s.text;
             ta.setAttribute("aria-label", "متن زیرنویس " + toFa(i + 1));
             ta.addEventListener("input", function () { s.text = ta.value; refreshSrt(); updateCap(); });
+            ta.addEventListener("focus", function () { ta.dataset.before = s.text || ""; });
+            ta.addEventListener("change", function () { try { learnEdit(s, ta.dataset.before || "", ta.value); } catch (e) {} ta.dataset.before = ta.value; });
             row.appendChild(top);
             if (s.original && s.original !== s.text) { var og = document.createElement("p"); og.className = "x-help"; og.dir = "auto"; og.textContent = s.original; row.appendChild(og); }
             row.appendChild(ta);
@@ -2866,7 +3150,7 @@
         }
         async function retranslate(list, btn) {
           if (state.rt || !list.length) return;
-          var errBox = $("rtError"), st = $("rtStatus"), model = $("trModel").value.trim();
+          var errBox = $("rtError"), st = $("rtStatus"), model = trM();
           errBox.hidden = true;
           var fail = function (msg, raw) { $("rtFold").open = true; showError(errBox, msg, raw); errBox.scrollIntoView({ block: "nearest" }); };
           if (!/^https?:\/\//i.test(baseUrl()) || !apiKey()) { fail("اول Base URL و کلید API را در «تنظیمات» وارد کنید."); return; }
@@ -3731,7 +4015,7 @@
         function hostOf(u) { try { return new URL(u).hostname; } catch (e) { return "سرویس"; } }
         function syncProfFromUi() {
           var p = curProf(); if (!p) return;
-          p.base = $("baseUrl").value.trim(); p.stt = $("sttModel").value.trim(); p.tr = $("trModel").value.trim();
+          p.base = $("baseUrl").value.trim(); p.stt = sttM(); p.tr = trM();
           p.name = $("profName").value.trim() || p.name;
           profKeys[p.id] = apiKey();
         }
@@ -3820,7 +4104,7 @@
             var n = parseModels(r.data).length;
             lines.push("✓ لیست مدل‌ها (/models): پاسخ داد" + (n ? "، " + toFa(n) + " مدل" : "") + ".");
           } catch (e) { lines.push("✗ لیست مدل‌ها (/models): " + explain(e)); }
-          var m = $("trModel").value.trim();
+          var m = trM();
           if (!m) lines.push("– تست چت انجام نشد: اول مدل ترجمه را بنویسید یا انتخاب کنید.");
           else {
             var body = { model: m, max_tokens: 5, messages: [{ role: "user", content: "Reply with: OK" }] };
@@ -3831,6 +4115,29 @@
               var txt = ""; try { txt = contentOf(c); } catch (x) {}
               lines.push("✓ چت با «" + m + "»: کار می‌کند" + (txt ? " (پاسخ: " + txt.trim().slice(0, 30) + ")" : "") + ".");
             } catch (e) { lines.push("✗ چت با «" + m + "»: " + explain(e)); }
+          }
+          /* probe /audio/transcriptions with half a second of silence, then recommend a mode */
+          var sm = sttM(), sttWorks = false, sttTried = false;
+          if (sm || m) {
+            sttTried = true;
+            var probeModel = sm || m;
+            try {
+              var fd = new FormData();
+              fd.append("file", wavBlob(new Float32Array(Math.round(RATE / 2))), "probe.wav");
+              fd.append("model", probeModel);
+              fd.append("response_format", "json");
+              await apiCall("/audio/transcriptions", { method: "POST", headers: authHeaders(false), body: fd });
+              sttWorks = true;
+              lines.push("✓ گفتار به متن (/audio/transcriptions) با «" + probeModel + "»: کار می‌کند.");
+            } catch (e) {
+              var why = e instanceof ApiError && (e.status === 404 || e.status === 405) ? "این مسیر روی این سرویس‌دهنده نیست" : e instanceof ApiError && e.status === 400 ? "این مدل گفتار به متن را نمی‌پذیرد" : explain(e);
+              lines.push("✗ گفتار به متن (/audio/transcriptions) با «" + probeModel + "»: " + why + ".");
+            }
+          }
+          if (sttTried) {
+            var rec = sttWorks ? "whisper" : "chat";
+            lines.push("پیشنهاد روش: " + (sttWorks ? "«Whisper + ترجمه»" : "«مدل صوتی» (صدا مستقیم به مدل چت" + (m ? " «" + m + "»" : "") + ")") + ".");
+            if ($("mode").value !== rec) { $("mode").value = rec; updateMode(); markDirty(); lines.push("روش ساخت به همین پیشنهاد تغییر کرد."); }
           }
           note.textContent = lines.join("\n");
           logRun("تست اتصال · " + lines.join(" | "));
@@ -3879,7 +4186,7 @@
 
         /* ---- undo / redo ---- */
         var undo = { stack: [], redo: [], cur: "[]", t: 0, mute: false, typing: false };
-        function snapSegs() { return state.segments.map(function (s) { var o = { start: s.start, end: s.end, text: s.text || "", original: s.original || "", spk: s.spk || "", top: !!s.top }; if (s.ck != null) o.ck = s.ck; return o; }); }
+        function snapSegs() { return state.segments.map(function (s) { var o = { start: s.start, end: s.end, text: s.text || "", original: s.original || "", spk: s.spk || "", top: !!s.top }; if (s.ck != null) o.ck = s.ck; if (s.tr && Object.keys(s.tr).length) o.tr = Object.assign({}, s.tr); if (s.ocr) o.ocr = true; return o; }); }
         function updUndoBtns() { $("undoBtn").disabled = !undo.stack.length; $("redoBtn").disabled = !undo.redo.length; }
         function resetUndo() { undo.stack = []; undo.redo = []; undo.cur = JSON.stringify(snapSegs()); undo.t = 0; updUndoBtns(); }
         function trackUndo() {
@@ -3961,9 +4268,12 @@
         function glossKey(l) { return l.split("=")[0].trim().toLowerCase(); }
         function effGlossary() {
           var own = glossLines($("glossary").value), p = curPair();
-          if (!p) return own;
           var keys = own.map(glossKey);
-          return glossLines(p.s.glossary).filter(function (l) { return keys.indexOf(glossKey(l)) < 0; }).concat(own);
+          var ser = p ? glossLines(p.s.glossary).filter(function (l) { return keys.indexOf(glossKey(l)) < 0; }) : [];
+          keys = keys.concat(ser.map(glossKey));
+          /* PASS I: the global glossary applies to every series, at the lowest priority */
+          var glob = glossLines(lib.glossary || "").filter(function (l) { return keys.indexOf(glossKey(l)) < 0; });
+          return glob.concat(ser, own);
         }
         function effContext() {
           var own = $("context").value.trim(), p = curPair();
@@ -4012,16 +4322,19 @@
             lrProfile: $("lrProfile").value, rules: Object.assign({}, state.rules),
             style: styleSnap(), styleOwn: !!state.styleOwn, bi: state.bi, fmt: $("fmt").value,
             wm: Object.assign({}, state.wm), stylePresets: state.userPresets.slice(),
-            provider: { name: curProf().name, base: baseUrl(), stt: $("sttModel").value.trim(), tr: $("trModel").value.trim() },
+            provider: { name: curProf().name, base: baseUrl(), stt: sttM(), tr: trM() },
             opts: { words: $("optWords").checked, vad: $("optVad").checked, spk: $("optSpk").checked, dash: $("optDash").checked, spkColor: $("optSpkColor").checked, conc: $("optConc").value },
-            q: qSnap(), ai: aiSnap()
+            q: qSnap(), ai: aiSnap(),
+            viewLang: state.viewLang || "", mlLangs: (state.mlLangs || []).slice()
           };
         }
         function applyProject(d, s) {
           d = d || {};
           undo.mute = true;
           try {
-            state.segments = (d.segments || []).map(function (x) { var o = { start: +x.start || 0, end: +x.end || 0, text: String(x.text || ""), original: String(x.original || ""), spk: String(x.spk || ""), top: !!x.top }; if (x.ck != null && isFinite(x.ck)) o.ck = +x.ck; return o; });
+            state.segments = (d.segments || []).map(function (x) { var o = { start: +x.start || 0, end: +x.end || 0, text: String(x.text || ""), original: String(x.original || ""), spk: String(x.spk || ""), top: !!x.top }; if (x.ck != null && isFinite(x.ck)) o.ck = +x.ck; if (x.tr && typeof x.tr === "object") { o.tr = {}; Object.keys(x.tr).forEach(function (k) { o.tr[k] = String(x.tr[k] || ""); }); } if (x.ocr) o.ocr = true; return o; });
+            state.viewLang = typeof d.viewLang === "string" ? d.viewLang : "";
+            state.mlLangs = Array.isArray(d.mlLangs) ? d.mlLangs.filter(function (k) { return typeof k === "string"; }) : [];
             state.subName = d.subName || "";
             $("subName").textContent = state.subName; $("subCount").textContent = toFa(state.segments.length) + " زیرنویس";
             setImported(!!d.imported);
@@ -4063,6 +4376,7 @@
           resetUndo();
           state.run = null; updateResumeBtn();
           updateInheritHelp(); syncSeriesStyleUi();
+          try { mlRenderSwitch(); mlSyncChecks(); } catch (e) {}
         }
         function saveCurrent() {
           var p = curPair(); if (!p) return;
@@ -4204,14 +4518,18 @@
           var qs = $("queueSeries"), qv = qs.value; qs.textContent = "";
           if (!lib.series.length) { tree.appendChild(el("p", "x-help", "هنوز مجموعه‌ای نیست. یک نام بنویسید و «+ مجموعه» را بزنید، یا کتابخانهٔ ذخیره‌شده را باز کنید.")); qs.appendChild(new Option("اول یک مجموعه بسازید", "")); qs.disabled = true; return; }
           qs.disabled = false;
-          lib.series.forEach(function (s) {
-            qs.appendChild(new Option(s.name, s.id));
+          lib.series.forEach(function (s) { qs.appendChild(new Option(s.name, s.id)); });
+          var view = libView();
+          if (!view.length) tree.appendChild(el("p", "x-help", "مجموعه‌ای با این جستجو یا برچسب پیدا نشد."));
+          view.forEach(function (s) {
             var done = s.episodes.filter(function (e) { return e.status === "تمام‌شده"; }).length;
             var d = el("details", "x-fold"); d.open = !!openSer[s.id];
             d.addEventListener("toggle", function () { openSer[s.id] = d.open; });
             var sum = el("summary");
+            if (s.cover) { var cv = el("img", "x-cover"); cv.src = s.cover; cv.alt = ""; sum.appendChild(cv); }
             sum.appendChild(el("span", null, s.name));
             sum.appendChild(el("span", "pill", toFa(done) + " از " + toFa(s.episodes.length) + " قسمت تمام‌شده"));
+            tagList(s).slice(0, 3).forEach(function (t) { sum.appendChild(el("span", "pill x-wide", t)); });
             d.appendChild(sum);
             var body = el("div", "x-fold__body");
             var nm = el("input", "x-input"); nm.type = "text"; nm.value = s.name; nm.dir = "auto"; nm.setAttribute("aria-label", "نام مجموعه");
@@ -4223,6 +4541,7 @@
             var cx = el("textarea", "x-textarea"); cx.rows = 2; cx.dir = "auto"; cx.value = s.context || ""; cx.placeholder = "دربارهٔ مجموعه: ژانر، شخصیت‌ها، لحن";
             cx.addEventListener("input", function () { s.context = cx.value; markDirty(); updateInheritHelp(); });
             var cL = el("label", "x-field"); cL.appendChild(el("span", null, "توضیح مجموعه")); cL.appendChild(cx); body.appendChild(cL);
+            try { seriesExtras(s, body); } catch (e) { bootLog("برچسب و جلد مجموعه نمایش داده نشد: " + String((e && e.message) || e)); }
             body.appendChild(el("span", "x-help", s.style ? "سبک زیرنویس مشترک دارد؛ قسمت‌هایی که سبک خودشان را ندارند از آن استفاده می‌کنند." : "سبک مشترک ندارد؛ در «ظاهر» می‌توانید تعیین کنید."));
             var bar = el("div", "x-btns");
             bar.appendChild(btn("+ فصل", function () { var n = (s.seasons.length ? Math.max.apply(null, s.seasons) : 0) + 1; s.seasons.push(n); openSer[s.id] = true; libChanged(); }));
@@ -4268,6 +4587,7 @@
           });
           if (qv && lib.series.some(function (s) { return s.id === qv; })) qs.value = qv;
           else { var cp = curPair(); if (cp) qs.value = cp.s.id; }
+          try { statsRender(); gloScopes(); libTagsFill(); } catch (e) {}
         }
         $("addSeries").addEventListener("click", function () {
           var v = $("newSeries").value.trim();
@@ -4284,13 +4604,14 @@
         $("libSave").addEventListener("click", function () {
           saveCurrent();
           var stamp = new Date().toISOString().slice(0, 10);
-          jsonDownload({ app: "zirnevis-farsi", kind: "library", version: 1, savedAt: new Date().toISOString(), current: state.cur, profiles: profilesNoKey(), backup: state.backupId, stylePresets: state.userPresets, series: lib.series }, "library-" + stamp + ".json");
+          jsonDownload({ app: "zirnevis-farsi", kind: "library", version: 1, savedAt: new Date().toISOString(), current: state.cur, profiles: profilesNoKey(), backup: state.backupId, stylePresets: state.userPresets, series: lib.series, glossaryGlobal: lib.glossary || "", learn: lib.learn || {}, looseStats: lib.looseStats || null }, "library-" + stamp + ".json");
           markClean(); logRun("کتابخانه ذخیره شد (" + toFa(lib.series.length) + " مجموعه).");
         });
         function normSeries(s) {
           return { id: s.id || uid("s"), name: String(s.name || "بی‌نام"), glossary: String(s.glossary || ""), context: String(s.context || ""), style: s.style || null,
+            tags: normTags(s.tags), cover: typeof s.cover === "string" && /^data:image\//.test(s.cover) ? s.cover : "", stats: normStats(s.stats),
             seasons: (s.seasons || []).map(Number).filter(function (n) { return n > 0; }),
-            episodes: (s.episodes || []).map(function (e) { return { id: e.id || uid("e"), season: +e.season || 0, num: +e.num || 0, title: String(e.title || ""), status: STATUSES.indexOf(e.status) >= 0 ? e.status : STATUSES[0], notes: String(e.notes || ""), data: e.data || null, updated: +e.updated || 0 }; }) };
+            episodes: (s.episodes || []).map(function (e) { return { id: e.id || uid("e"), season: +e.season || 0, num: +e.num || 0, title: String(e.title || ""), status: STATUSES.indexOf(e.status) >= 0 ? e.status : STATUSES[0], notes: String(e.notes || ""), data: e.data || null, updated: +e.updated || 0, stats: normStats(e.stats) }; }) };
         }
         var pendingLib = null;
         function importProfiles(list) {
@@ -4307,11 +4628,14 @@
           saveCurrent();
           var inc = (data.series || []).map(normSeries);
           mergePresets(data.stylePresets);
-          if (!merge) { lib.series = inc; state.cur = null; }
-          else inc.forEach(function (s) {
+          if (!merge) { lib.series = inc; state.cur = null; lib.glossary = String(data.glossaryGlobal || ""); lib.learn = data.learn && typeof data.learn === "object" ? data.learn : {}; lib.looseStats = normStats(data.looseStats); }
+          else if (data.glossaryGlobal && !lib.glossary) lib.glossary = String(data.glossaryGlobal);
+          try { gloSyncUi(); } catch (e) {}
+          if (merge) inc.forEach(function (s) {
             var ex = lib.series.filter(function (x) { return x.name.toLowerCase() === s.name.toLowerCase(); })[0];
             if (!ex) { lib.series.push(s); return; }
             if (!ex.glossary) ex.glossary = s.glossary; if (!ex.context) ex.context = s.context; if (!ex.style) ex.style = s.style;
+            if (!ex.cover) ex.cover = s.cover; if (!ex.tags) ex.tags = s.tags;
             s.seasons.forEach(function (n) { if (ex.seasons.indexOf(n) < 0) ex.seasons.push(n); }); ex.seasons.sort(function (a, b) { return a - b; });
             s.episodes.forEach(function (e) {
               var m = ex.episodes.filter(function (x) { return x.season === e.season && x.num === e.num; })[0];
@@ -4466,7 +4790,7 @@
         /* ================= PASS B: translation quality + Persian tools ================= */
         function tgt() { var e = $("qTarget"); return (e && e.value) || "fa"; }
         function isRtlTgt() { return /^(fa|ar|ku|ps)$/.test(tgt()); }
-        function tgtDir() { return isRtlTgt() ? "rtl" : "ltr"; }
+        function tgtDir() { return /^(fa|ar|ku|ps)$/.test(state.viewLang || tgt()) ? "rtl" : "ltr"; }
         function tgtName() {
           return ({ fa: "Persian (Farsi)", en: "English", ar: "Arabic", tr: "Turkish", ku: "Kurdish (Sorani, Arabic script)", ps: "Pashto", fr: "French", de: "German", es: "Spanish", ru: "Russian" })[tgt()] || "Persian (Farsi)";
         }
@@ -4670,7 +4994,7 @@
           return out.join("\n");
         }
         async function extractTerms(texts, stEl) {
-          var model = $("trModel").value.trim();
+          var model = trM();
           var sys = "You prepare a subtitle translator. From the transcript sample, return ONLY a JSON object {\"summary\": string, \"terms\": [{\"source\": string, \"target\": string, \"type\": \"name\" or \"term\"}]}. summary: one or two sentences in " + tgtName() + " about the topic, setting, speakers and tone. terms: up to 40 proper names (people, places, organisations, brands) and recurring, technical or slang terms that need a consistent translation; source exactly as written in the sample, target = the suggested " + tgtName() + " spelling or translation. Skip common words. No extra text.";
           var c = await chatCall({ model: model, temperature: 0.2, messages: [{ role: "system", content: sys }, { role: "user", content: sampleText(texts, 6000) }] }, retryNote(stEl));
           var o = parseObj(c);
@@ -4735,7 +5059,7 @@
         $("qTermsSkip").addEventListener("click", function () { $("qTermsBox").hidden = true; releaseTerms(); });
         async function termsGate(texts, st) {
           if (!$("qTermsAuto").checked || !texts.length) return;
-          setStatus(st, "در حال استخراج اسامی و اصطلاحات…", "مدل: " + $("trModel").value.trim());
+          setStatus(st, "در حال استخراج اسامی و اصطلاحات…", "مدل: " + trM());
           var res;
           try { $("qTermsStatus").hidden = true; res = await extractTerms(texts, st); }
           catch (e) { if (state.cancel) throw e; logRun("استخراج اسامی ممکن نشد (" + String(errOf(e, "").raw || "").slice(0, 140) + ")؛ ترجمه ادامه یافت."); return; }
@@ -4756,7 +5080,7 @@
           if (state.qBusy) return;
           var texts = state.segments.map(function (s) { return s.original || (state.imported ? s.text : ""); }).filter(function (t) { return String(t).trim(); });
           if (!texts.length) { qFail(box, "متن اصلی‌ای نیست؛ اول زیرنویس وارد کنید یا با روش Whisper بسازید."); return; }
-          var m = apiReady($("trModel").value.trim()); if (m) { qFail(box, m); return; }
+          var m = apiReady(trM()); if (m) { qFail(box, m); return; }
           state.qBusy = true; setQBtns(); st.hidden = false;
           setStatus(st, "در حال استخراج اسامی و اصطلاحات…");
           try { var res = await extractTerms(texts, st); st.hidden = true; showTerms(res, false); }
@@ -4815,7 +5139,7 @@
         $("qDiffNone").addEventListener("click", function () { pending.forEach(function (d) { if (!d.done) finishDiff(d, "رد شد"); }); updDiffSum(); });
 
         async function batchJob(opts) {
-          var box = $("qRevError"), st = $("qRevStatus"), model = $("trModel").value.trim();
+          var box = $("qRevError"), st = $("qRevStatus"), model = trM();
           box.hidden = true; $("qFold").open = true;
           if (state.qBusy) return;
           if (!opts.list.length) { qFail(box, opts.empty); return; }
@@ -4897,7 +5221,7 @@
           }
           function action(label, fn) {
             return btn(label, async function () {
-              var model = $("trModel").value.trim(), m = apiReady(model);
+              var model = trM(), m = apiReady(model);
               out.textContent = "";
               if (m) { out.appendChild(el("p", "x-help", m)); return; }
               setDis(true); st.hidden = false; setStatus(st, "در حال دریافت…", "مدل: " + model);
@@ -5605,7 +5929,7 @@
         async function detectLangByModel() {
           if (aiData().lang) return;
           var texts = state.segments.map(function (s) { return s.original || (state.imported ? s.text : ""); }).filter(function (t) { return String(t).trim(); });
-          var model = $("trModel").value.trim();
+          var model = trM();
           if (!texts.length || apiReady(model)) return;
           try {
             var c = await chatCall({ model: model, temperature: 0, messages: [{ role: "system", content: "Identify the language of the user's text. Reply ONLY with its ISO 639-1 code, for example: en" }, { role: "user", content: sampleText(texts, 1200) }] }, null);
@@ -5823,7 +6147,7 @@
         async function aiRun(name, stEl, errEl, fn) {
           errEl.hidden = true;
           if (!state.segments.length) { showError(errEl, "اول زیرنویس بسازید یا یک فایل زیرنویس وارد کنید."); return false; }
-          var model = $("trModel").value.trim(), m = apiReady(stEl.id === "ttsStatus" ? model || "tts" : model);
+          var model = trM(), m = apiReady(stEl.id === "ttsStatus" ? model || "tts" : model);
           if (m) { showError(errEl, m); return false; }
           if (progOp || state.aiBusy || state.busy) { showError(errEl, "یک کار دیگر در جریان است؛ صبر کنید تا تمام شود."); return false; }
           state.aiBusy = true; state.cancel = false; setAiBtns(true);
@@ -5997,7 +6321,7 @@
           }, retryNote(st));
         }
         function ttsReady() {
-          var m = apiReady($("trModel").value.trim() || "x");
+          var m = apiReady(trM() || "x");
           if (m) return m;
           if (!$("ttsModel").value.trim()) return "نام مدل گفتار را بنویسید، مثلاً gpt-4o-mini-tts یا tts-1.";
           return "";
@@ -6222,7 +6546,7 @@
         function libPayload() {
           var p = curPair();
           if (p) { var d = captureProject(); if (JSON.stringify(d) !== JSON.stringify(p.e.data)) { p.e.data = d; p.e.updated = Date.now(); } }
-          return { app: "zirnevis-farsi", kind: "library", version: 1, current: state.cur, profiles: profilesNoKey(), backup: state.backupId, stylePresets: state.userPresets, series: lib.series,
+          return { app: "zirnevis-farsi", kind: "library", version: 1, current: state.cur, profiles: profilesNoKey(), backup: state.backupId, stylePresets: state.userPresets, series: lib.series, glossaryGlobal: lib.glossary || "", learn: lib.learn || {}, looseStats: lib.looseStats || null,
             loose: !p && (state.segments.length || state.subName) ? captureProject() : null };
         }
         function payloadMeta(o) { return { n: o.series.length, e: o.series.reduce(function (a, s) { return a + s.episodes.length; }, 0), c: o.loose ? (o.loose.segments || []).length : 0 }; }
@@ -6238,7 +6562,7 @@
           try {
             var o = libPayload(), j = JSON.stringify(o);
             if (!force && j === store.last) { store.fresh = true; return; }
-            var empty = !o.series.length && !o.loose;
+            var empty = !o.series.length && !o.loose && !o.glossaryGlobal;
             if (empty && !store.last) { store.fresh = true; return; }
             await idbPut("kv", "current", { at: Date.now(), json: j });
             store.last = j; store.fresh = true;
@@ -6481,7 +6805,7 @@
               await cache.delete(reqs[i]);
             }
             var vid = files.filter(function (f) { return /^(video|audio)\//.test(f.type) || /\.(mp4|mkv|webm|mov|m4a|mp3|wav)$/i.test(f.name); })[0];
-            var sub = files.filter(function (f) { return /\.(srt|vtt|ass|ssa)$/i.test(f.name); })[0];
+            var sub = files.filter(function (f) { return /\.(srt|vtt|ass|ssa|sbv|ttml|dfxp|sub)$/i.test(f.name); })[0];
             if (vid) { feedInput($("file"), [vid]); showTab("make"); toast("فایل اشتراک‌گذاشته‌شده در «ساخت» باز شد: " + vid.name); logRun("فایل از اشتراک‌گذاری اندروید رسید: " + vid.name); }
             if (sub) feedInput($("subFile"), [sub]);
             if (!vid && !sub) toast("فایل اشتراک‌گذاشته‌شده‌ای پیدا نشد.");
@@ -6551,6 +6875,1234 @@
         $("spkUnify").addEventListener("click", function () { aiRun("یکسان‌سازی گوینده‌ها", $("spkStatus"), $("spkError"), spkUnify); });
         $("spkFold").addEventListener("toggle", function () { if (this.open) renderSpk(); });
 
+        /* ================= PASS I: new features ================= */
+        /* ---- formats: SBV, TTML/DFXP export; SBV, TTML, MicroDVD import ---- */
+        function sbvTime(t) {
+          var ms = Math.max(0, Math.round(t * 1000)), h = Math.floor(ms / 3600000); ms -= h * 3600000;
+          var m = Math.floor(ms / 60000); ms -= m * 60000;
+          var s = Math.floor(ms / 1000); ms -= s * 1000;
+          return h + ":" + pad(m, 2) + ":" + pad(s, 2) + "." + pad(ms, 3);
+        }
+        function buildSbv() { return cues().map(function (c) { return sbvTime(c.start) + "," + sbvTime(c.end) + "\n" + c.t; }).join("\n\n") + "\n"; }
+        function xmlEsc(t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+        function buildTtml(dfxp) {
+          var L = state.viewLang || tgt(), rtl = /^(fa|ar|ku|ps)$/.test(L);
+          var ns = dfxp ? "http://www.w3.org/2006/10/ttaf1" : "http://www.w3.org/ns/ttml";
+          var nss = dfxp ? "http://www.w3.org/2006/10/ttaf1#styling" : "http://www.w3.org/ns/ttml#styling";
+          var tm = function (x) { return srtTime(x).replace(",", "."); };
+          var head = '<?xml version="1.0" encoding="UTF-8"?>\n<tt xmlns="' + ns + '" xmlns:tts="' + nss + '" xml:lang="' + L + '">\n  <head>\n    <styling>\n      <style xml:id="s1" tts:textAlign="center" tts:direction="' + (rtl ? "rtl" : "ltr") + '" tts:fontFamily="' + xmlEsc(state.st.font) + '" tts:color="' + state.st.color + '"/>\n    </styling>\n    <layout>\n      <region xml:id="bottom" tts:origin="10% 10%" tts:extent="80% 80%" tts:displayAlign="after"/>\n      <region xml:id="top" tts:origin="10% 10%" tts:extent="80% 80%" tts:displayAlign="before"/>\n    </layout>\n  </head>\n  <body style="s1">\n    <div>\n';
+          var body = cues().map(function (c) { var up = state.pos === "top" || c.top; return '      <p begin="' + tm(c.start) + '" end="' + tm(c.end) + '" region="' + (up ? "top" : "bottom") + '">' + c.t.split("\n").map(xmlEsc).join("<br/>") + "</p>"; }).join("\n");
+          return head + body + "\n    </div>\n  </body>\n</tt>\n";
+        }
+        var SBV_RE = /^\s*\d+:\d{1,2}:\d{1,2}(?:\.\d+)?,\d+:\d{1,2}:\d{1,2}(?:\.\d+)?\s*$/m;
+        function parseSubsExtra(text) {
+          if (/<tt[\s>]/.test(text.slice(0, 6000))) return parseTtml(text);
+          if (text.indexOf("-->") < 0 && SBV_RE.test(text) && !/^\s*\[Script Info\]/i.test(text)) return parseSbv(text);
+          return null;
+        }
+        function parseSbv(text) {
+          var out = [];
+          text.split(/\n\s*\n/).forEach(function (b) {
+            var lines = b.replace(/^\s*\n/, "").split("\n");
+            var m = (lines[0] || "").trim().match(/^(\d+:\d+:\d+(?:\.\d+)?),(\d+:\d+:\d+(?:\.\d+)?)/);
+            if (!m) return;
+            var t = cleanTags(lines.slice(1).join("\n").replace(/\[br\]/gi, "\n"));
+            var a = parseTs(m[1]), e = parseTs(m[2]);
+            if (t && isFinite(a)) out.push({ start: a, end: isFinite(e) ? e : a + 3, text: "", original: t });
+          });
+          return out;
+        }
+        function ttmlTime(v, fr, tr) {
+          v = String(v || "").trim(); if (!v) return NaN;
+          var m;
+          if ((m = v.match(/^(\d+):(\d{2}):(\d{2})(?:\.(\d+))?$/))) return +m[1] * 3600 + +m[2] * 60 + +m[3] + (m[4] ? parseFloat("0." + m[4]) : 0);
+          if ((m = v.match(/^(\d+):(\d{2}):(\d{2}):(\d+(?:\.\d+)?)$/))) return +m[1] * 3600 + +m[2] * 60 + +m[3] + parseFloat(m[4]) / fr;
+          if ((m = v.match(/^(\d+(?:\.\d+)?)(h|ms|m|s|f|t)$/))) { var n = parseFloat(m[1]); return { h: n * 3600, m: n * 60, s: n, ms: n / 1000, f: n / fr, t: n / tr }[m[2]]; }
+          return NaN;
+        }
+        function parseTtml(text) {
+          var doc = null;
+          try { doc = new DOMParser().parseFromString(text, "application/xml"); } catch (e) { doc = null; }
+          if (!doc || doc.getElementsByTagName("parsererror").length) doc = new DOMParser().parseFromString(text, "text/html");
+          function ln(n) { return String(n.localName || n.nodeName || "").toLowerCase().split(":").pop(); }
+          function getA(n, name) {
+            if (!n || !n.attributes) return null; name = name.toLowerCase();
+            for (var i = 0; i < n.attributes.length; i++) { var a = n.attributes[i]; if (String(a.localName || a.name).toLowerCase().split(":").pop() === name) return a.value; }
+            return null;
+          }
+          var all = doc.getElementsByTagName("*"), tt = null, ps = [];
+          for (var i = 0; i < all.length; i++) { var k = ln(all[i]); if (k === "tt" && !tt) tt = all[i]; else if (k === "p") ps.push(all[i]); }
+          var fr = parseFloat(getA(tt, "frameRate")) || 30, mul = String(getA(tt, "frameRateMultiplier") || "").split(/\s+/);
+          if (mul.length === 2 && +mul[0] && +mul[1]) fr = fr * +mul[0] / +mul[1];
+          var tr = parseFloat(getA(tt, "tickRate")) || (getA(tt, "frameRate") ? fr * (parseFloat(getA(tt, "subFrameRate")) || 1) : 1);
+          function txt(n) {
+            var s = "";
+            for (var c = n.firstChild; c; c = c.nextSibling) {
+              if (c.nodeType === 3 || c.nodeType === 4) s += c.nodeValue.replace(/\s+/g, " ");
+              else if (c.nodeType === 1) s += ln(c) === "br" ? "\n" : txt(c);
+            }
+            return s;
+          }
+          var out = [];
+          ps.forEach(function (p) {
+            var off = 0;
+            for (var a = p.parentNode; a && a.nodeType === 1; a = a.parentNode) { var b0 = ttmlTime(getA(a, "begin"), fr, tr); if (isFinite(b0)) off += b0; }
+            var b = ttmlTime(getA(p, "begin"), fr, tr), e = ttmlTime(getA(p, "end"), fr, tr), d = ttmlTime(getA(p, "dur"), fr, tr);
+            if (!isFinite(b)) return;
+            var st = off + b, en = isFinite(e) ? off + e : isFinite(d) ? st + d : st + 3;
+            var t = txt(p).split("\n").map(function (l) { return l.trim(); }).filter(Boolean).join("\n");
+            if (t) out.push({ start: st, end: en, text: "", original: t });
+          });
+          return out.sort(function (x, y) { return x.start - y.start; });
+        }
+        function isMicroDvd(text) {
+          var lines = String(text || "").replace(/^\ufeff/, "").split(/\r?\n/).filter(function (l) { return l.trim(); }).slice(0, 8);
+          return lines.length > 0 && lines.filter(function (l) { return /^\s*\{\d+\}\{\d*\}/.test(l); }).length >= Math.ceil(lines.length * 0.6);
+        }
+        function parseMicroDvd(text, fps) {
+          var out = [];
+          String(text).replace(/^\ufeff/, "").replace(/\r\n?/g, "\n").split("\n").forEach(function (l) {
+            var m = l.match(/^\s*\{(\d+)\}\{(\d*)\}(.*)$/); if (!m) return;
+            var a = +m[1], b = m[2] === "" ? a + Math.round(fps * 3) : +m[2];
+            var t = m[3].replace(/\{[^}]*\}/g, "").split("|").map(function (x) { return x.replace(/^\s*\/\s*/, "").trim(); }).filter(Boolean).join("\n");
+            if (a <= 1 && b <= 1 && /^\d+(\.\d+)?$/.test(t)) return;
+            if (t) out.push({ start: a / fps, end: Math.max(a + 1, b) / fps, text: "", original: t });
+          });
+          return out;
+        }
+        function mdvdFps() { var f = parseFloat(latinNum($("mdvdFps").value)); return f >= 1 && f <= 240 ? f : 23.976; }
+        function parseAnySub(text, name) { return isMicroDvd(text) ? parseMicroDvd(text, mdvdFps()) : parseSubs(text); }
+        var mdvdPending = null;
+        function askMicroDvd(text, name) {
+          var m = String(text).replace(/^\ufeff/, "").match(/^\s*\{1\}\{1\}(\d+(?:\.\d+)?)/m);
+          mdvdPending = { text: text, name: name };
+          if (m) $("mdvdFps").value = m[1];
+          $("mdvdText").textContent = "«" + name + "» قالب MicroDVD دارد و زمانش بر حسب فریم است. نرخ فریم ویدیو را بدهید" + (m ? " (خود فایل " + m[1] + " نوشته)" : "؛ پیش‌فرض ۲۳٫۹۷۶ است") + ".";
+          $("mdvdBox").hidden = false; $("subError").hidden = true;
+        }
+        $("mdvdGo").addEventListener("click", function () {
+          if (!mdvdPending) return;
+          var fps = parseFloat(latinNum($("mdvdFps").value));
+          if (!(fps >= 1 && fps <= 240)) { showError($("subError"), "نرخ فریم باید عددی بین ۱ و ۲۴۰ باشد، مثل 23.976."); return; }
+          var segs = parseMicroDvd(mdvdPending.text, fps);
+          if (!segs.length) { showError($("subError"), "زیرنویسی در این فایل MicroDVD پیدا نشد."); return; }
+          importCues(segs, mdvdPending.name);
+          logRun("MicroDVD وارد شد با " + fps + " فریم در ثانیه: " + mdvdPending.name);
+          mdvdPending = null; $("mdvdBox").hidden = true;
+        });
+        $("mdvdCancel").addEventListener("click", function () { mdvdPending = null; $("mdvdBox").hidden = true; });
+
+        /* ---- usage stats (per episode, series, total) ---- */
+        function normStats(x) { if (!x || typeof x !== "object") return null; return { sec: +x.sec || 0, req: +x.req || 0, inTok: +x.inTok || 0, outTok: +x.outTok || 0, est: +x.est || 0 }; }
+        function statsTarget() {
+          var p = curPair();
+          if (p) { if (!p.e.stats) p.e.stats = normStats({}); return p.e.stats; }
+          if (!lib.looseStats) lib.looseStats = normStats({});
+          return lib.looseStats;
+        }
+        function wavSec(b) { return b && b.size > 44 ? (b.size - 44) / (RATE * 2) : 0; }
+        var statsT = 0;
+        function usageHook(path, init, data, txt) {
+          var isTr = /\/audio\/transcriptions$/.test(path), isChat = /\/chat\/completions$/.test(path);
+          if (!isTr && !isChat) return;
+          var S = statsTarget(), u = data && data.usage, inT = 0, outT = 0, est = false;
+          S.req++;
+          if (isTr) {
+            var f = init && init.body && init.body.get ? init.body.get("file") : null;
+            S.sec += data && +data.duration > 0 ? +data.duration : f && /\.wav$/i.test(f.name || "") ? wavSec(f) : state.duration || 0;
+            if (u) { inT = +(u.input_tokens || u.prompt_tokens) || 0; outT = +(u.output_tokens || u.completion_tokens) || 0; }
+          } else {
+            var body = null; try { body = typeof init.body === "string" ? JSON.parse(init.body) : null; } catch (e) {}
+            var chars = 0, imgs = 0, asec = 0;
+            ((body && body.messages) || []).forEach(function (m) {
+              var c = m && m.content;
+              if (typeof c === "string") chars += c.length;
+              else if (Array.isArray(c)) c.forEach(function (p) {
+                if (!p) return;
+                if (p.type === "text") chars += String(p.text || "").length;
+                else if (p.type === "input_audio" && p.input_audio) asec += Math.max(0, (String(p.input_audio.data || "").length * 0.75 - 44) / (RATE * 2));
+                else if (p.type === "image_url") imgs++;
+              });
+            });
+            S.sec += asec;
+            if (u && (u.prompt_tokens != null || u.input_tokens != null)) {
+              inT = +(u.prompt_tokens != null ? u.prompt_tokens : u.input_tokens) || 0;
+              outT = +(u.completion_tokens != null ? u.completion_tokens : u.output_tokens) || 0;
+            } else {
+              est = true;
+              var out = ""; try { out = contentOf({ data: data, text: txt }); } catch (e) { out = ""; }
+              inT = Math.ceil(chars / 3.5) + imgs * 765 + Math.round(asec * 25); outT = Math.ceil(out.length / 3.5);
+            }
+          }
+          S.inTok += inT; S.outTok += outT; if (est) S.est++;
+          clearTimeout(statsT); statsT = setTimeout(function () { try { statsRender(); autoSoon(); } catch (e) {} }, 800);
+        }
+        function statsAdd(a, b) { if (b) { a.sec += b.sec || 0; a.req += b.req || 0; a.inTok += b.inTok || 0; a.outTok += b.outTok || 0; a.est += b.est || 0; } return a; }
+        function fmtTok(n, est) { var s = n >= 1e6 ? toFa((n / 1e6).toFixed(2)) + "M" : n >= 1e4 ? toFa(Math.round(n / 1000)) + "k" : toFa(Math.round(n)); return (est ? "≈" : "") + s; }
+        function fmtMin(sec) { return toFa((sec / 60).toFixed(sec < 600 ? 1 : 0)); }
+        function statsRender() {
+          var box = $("statsBox"); box.textContent = "";
+          var tot = normStats({}), rows = [];
+          lib.series.forEach(function (s) {
+            var st = normStats({}), eps = [];
+            s.episodes.forEach(function (e) { statsAdd(st, e.stats); if (e.stats && e.stats.req) eps.push(e); });
+            statsAdd(st, s.stats); statsAdd(tot, st);
+            if (st.req) rows.push({ name: s.name, sub: "مجموعه · " + toFa(s.episodes.length) + " قسمت", st: st, ser: true });
+            eps.forEach(function (e) { rows.push({ name: epCode(e) + (e.title ? " · " + e.title : ""), sub: s.name, st: e.stats }); });
+          });
+          if (lib.looseStats && lib.looseStats.req) { rows.push({ name: "کار بدون قسمت", sub: "خارج از کتابخانه", st: lib.looseStats }); statsAdd(tot, lib.looseStats); }
+          $("statsTotalPill").textContent = "کل: " + fmtMin(tot.sec) + " دقیقه · " + toFa(tot.req) + " درخواست";
+          if (!tot.req) { box.appendChild(el("p", "x-help", "هنوز درخواستی ثبت نشده.")); return; }
+          rows.push({ name: "جمع کل", sub: "", st: tot, total: true });
+          var wrap = el("div", "table-wrap"), tb = el("table"), th = el("thead"), hr = el("tr");
+          ["مورد", "دقیقهٔ صدا", "درخواست", "توکن ورودی", "توکن خروجی"].forEach(function (h) { var c = el("th", null, h); c.scope = "col"; hr.appendChild(c); });
+          th.appendChild(hr); tb.appendChild(th);
+          var bd = el("tbody");
+          rows.forEach(function (r) {
+            var tr = el("tr", r.total || r.ser ? "is-highlight" : ""), h = el("th", null, r.name); h.scope = "row";
+            if (r.sub) h.appendChild(el("small", null, r.sub));
+            tr.appendChild(h);
+            tr.appendChild(el("td", "num", fmtMin(r.st.sec)));
+            tr.appendChild(el("td", "num", toFa(r.st.req)));
+            tr.appendChild(el("td", "num", fmtTok(r.st.inTok, r.st.est > 0)));
+            tr.appendChild(el("td", "num", fmtTok(r.st.outTok, r.st.est > 0)));
+            bd.appendChild(tr);
+          });
+          tb.appendChild(bd); wrap.appendChild(tb); box.appendChild(wrap);
+        }
+        $("statsReset").addEventListener("click", function () {
+          var b = this;
+          if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "دوباره بزنید تا صفر شود"; setTimeout(function () { delete b.dataset.armed; b.textContent = "صفر کردن همهٔ آمار"; }, 3000); return; }
+          delete b.dataset.armed; b.textContent = "صفر کردن همهٔ آمار";
+          lib.series.forEach(function (s) { s.stats = null; s.episodes.forEach(function (e) { e.stats = null; }); });
+          lib.looseStats = null; markDirty(); statsRender(); logRun("آمار مصرف صفر شد.");
+        });
+
+        /* ---- global glossary + CSV ---- */
+        lib.glossary = lib.glossary || ""; lib.learn = lib.learn || {};
+        function gloSyncUi() { var g = $("gloGlobal"); if (document.activeElement !== g) g.value = lib.glossary || ""; }
+        $("gloGlobal").addEventListener("input", function () { lib.glossary = this.value; markDirty(); });
+        function gloScopes() {
+          var sel = $("gloScope"), v = sel.value, p = curPair(); sel.textContent = "";
+          sel.appendChild(new Option("واژه‌نامهٔ سراسری", "global"));
+          sel.appendChild(new Option(p ? "این قسمت: " + epLabel(p.s, p.e) : "واژه‌نامهٔ قسمت (کار فعلی)", "ep"));
+          lib.series.forEach(function (s) { sel.appendChild(new Option("مجموعه: " + s.name, "s:" + s.id)); });
+          if (Array.prototype.some.call(sel.options, function (o) { return o.value === v; })) sel.value = v;
+        }
+        function serById(scope) { return lib.series.filter(function (x) { return "s:" + x.id === scope; })[0] || null; }
+        function gloGet(scope) { if (scope === "global") return lib.glossary || ""; if (scope === "ep") return $("glossary").value; var s = serById(scope); return s ? s.glossary || "" : ""; }
+        function gloSet(scope, v) {
+          if (scope === "global") { lib.glossary = v; gloSyncUi(); }
+          else if (scope === "ep") $("glossary").value = v;
+          else { var s = serById(scope); if (s) s.glossary = v; }
+          markDirty(); updateInheritHelp();
+          if (scope.indexOf("s:") === 0) renderLib();
+        }
+        function glossParse(line) {
+          var note = "", i = line.indexOf(" # ");
+          if (i >= 0) { note = line.slice(i + 3).trim(); line = line.slice(0, i); }
+          var k = line.indexOf("=");
+          return k < 0 ? { term: line.trim(), tr: "", note: note } : { term: line.slice(0, k).trim(), tr: line.slice(k + 1).trim(), note: note };
+        }
+        function glossFmt(o) { return o.term + " = " + o.tr + (o.note ? " # " + o.note : ""); }
+        function glossAdd(scope, items, replace) {
+          var lines = replace ? [] : glossLines(gloGet(scope)), n = 0;
+          items.forEach(function (o) {
+            if (!o.term) return;
+            var k = o.term.toLowerCase(), at = -1;
+            lines.forEach(function (l, i) { if (glossKey(l) === k) at = i; });
+            if (at >= 0) lines[at] = glossFmt(o); else lines.push(glossFmt(o));
+            n++;
+          });
+          gloSet(scope, lines.join("\n"));
+          return n;
+        }
+        function csvParse(text) {
+          text = String(text).replace(/^\ufeff/, "");
+          var first = text.split(/\r?\n/)[0] || "", d = first.indexOf(",") < 0 && first.indexOf(";") >= 0 ? ";" : first.indexOf(",") < 0 && first.indexOf("\t") >= 0 ? "\t" : ",";
+          var rows = [], row = [], cell = "", q = false;
+          for (var i = 0; i < text.length; i++) {
+            var c = text[i];
+            if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+            else if (c === '"') q = true;
+            else if (c === d) { row.push(cell); cell = ""; }
+            else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
+            else cell += c;
+          }
+          if (cell || row.length) { row.push(cell); rows.push(row); }
+          return rows.filter(function (r) { return r.some(function (x) { return String(x).trim(); }); });
+        }
+        $("gloCsvIn").addEventListener("change", async function () {
+          var f = this.files && this.files[0]; this.value = ""; if (!f) return;
+          var scope = $("gloScope").value || "global";
+          try {
+            var rows = csvParse(await f.text());
+            if (rows.length && /^(term|source|واژه)$/i.test(String(rows[0][0]).trim())) rows.shift();
+            var items = rows.map(function (r) { return { term: String(r[0] || "").trim(), tr: String(r[1] || "").trim(), note: String(r[2] || "").trim() }; }).filter(function (o) { return o.term; });
+            if (!items.length) throw new Error("empty");
+            var n = glossAdd(scope, items, $("gloCsvReplace").checked);
+            showNote($("gloNote"), toFa(n) + " واژه از «" + f.name + "» به «" + $("gloScope").options[$("gloScope").selectedIndex].textContent + "» " + ($("gloCsvReplace").checked ? "جایگزین شد." : "اضافه شد."));
+          } catch (e) { showNote($("gloNote"), "این فایل CSV خوانده نشد. ستون‌ها باید term,translation,note باشند."); }
+        });
+        $("gloCsvOut").addEventListener("click", function () {
+          var scope = $("gloScope").value || "global", lines = glossLines(gloGet(scope));
+          if (!lines.length) { showNote($("gloNote"), "این واژه‌نامه خالی است."); return; }
+          var out = ["term,translation,note"].concat(lines.map(function (l) { var o = glossParse(l); return [o.term, o.tr, o.note].map(csvCell).join(","); })).join("\r\n") + "\r\n";
+          var nm = scope === "global" ? "glossary-global" : scope === "ep" ? "glossary-" + (baseName() || "episode") : "glossary-" + cleanName((serById(scope) || {}).name || "series");
+          download(new Blob(["\ufeff" + out], { type: "text/csv;charset=utf-8" }), nm + ".csv", $("gloNote"), "اگر دانلود شروع نشد، مرورگر این صفحه اجازهٔ دانلود نمی‌دهد.");
+        });
+
+        /* ---- learn from corrections ---- */
+        var STOP = " the a an and or of to in on at is are was were be been it its this that you your i me my we he she they them his her for with as not no do does did have has had will would can could so but if then there what who how just ";
+        function tokN(w) { return String(w).replace(/[.,!?؟،؛:;«»"'()\[\]…\-–—]/g, "").replace(/\u200c/g, "\u200c"); }
+        function learnPairs(a, b) {
+          var A = flat(a).split(" ").map(tokN).filter(Boolean), B = flat(b).split(" ").map(tokN).filter(Boolean), n = A.length, m = B.length, L = [], i, j;
+          if (!n || !m || n * m > 6000) return [];
+          for (i = 0; i <= n; i++) L.push(new Array(m + 1).fill(0));
+          for (i = n - 1; i >= 0; i--) for (j = m - 1; j >= 0; j--) L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+          var out = [], da = [], db = [];
+          function flush() { if (da.length && db.length && da.length <= 3 && db.length <= 3) out.push([da.join(" "), db.join(" ")]); da = []; db = []; }
+          i = 0; j = 0;
+          while (i < n && j < m) {
+            if (A[i] === B[j]) { flush(); i++; j++; }
+            else if (L[i + 1][j] >= L[i][j + 1]) da.push(A[i++]); else db.push(B[j++]);
+          }
+          while (i < n) da.push(A[i++]); while (j < m) db.push(B[j++]);
+          flush();
+          return out;
+        }
+        function srcGuess(rec) {
+          var srcs = (rec.srcs || []).filter(Boolean);
+          if (srcs.length < 2) return "";
+          var sets = srcs.map(function (s) {
+            var o = {}; flat(s).split(" ").map(tokN).forEach(function (w) { var k = w.toLowerCase(); if (k.length > 1 && STOP.indexOf(" " + k + " ") < 0) o[k] = o[k] || w; }); return o;
+          });
+          var common = Object.keys(sets[0]).filter(function (k) { return sets.every(function (s) { return s[k]; }); });
+          if (!common.length) return "";
+          common.sort(function (x, y) { var cx = /^[A-Z]/.test(sets[0][x]) ? 1 : 0, cy = /^[A-Z]/.test(sets[0][y]) ? 1 : 0; return cy - cx || y.length - x.length; });
+          return sets[0][common[0]];
+        }
+        function learnEdit(s, before, after) {
+          if (!before || !after || before === after) return;
+          var pairs = learnPairs(before, after);
+          if (!pairs.length) return;
+          lib.learn = lib.learn || {};
+          pairs.forEach(function (p) {
+            var k = p[0] + "→" + p[1], r = lib.learn[k] || (lib.learn[k] = { old: p[0], neu: p[1], n: 0, srcs: [] });
+            r.n++;
+            if (s.original && r.srcs.length < 6 && r.srcs.indexOf(s.original) < 0) r.srcs.push(s.original);
+          });
+          markDirty(); learnShow();
+        }
+        function learnShow() {
+          var bar = $("learnBar"), L = lib.learn || {}, rec = null, key = "";
+          Object.keys(L).some(function (k) { var r = L[k]; if (r && r.n >= 2 && !r.done) { rec = r; key = k; return true; } return false; });
+          bar.textContent = "";
+          if (!rec) { bar.hidden = true; return; }
+          var src = srcGuess(rec) || rec.old;
+          bar.appendChild(el("span", "chip chip--solid", "افزودن به واژه‌نامه؟"));
+          var t = el("span"); t.appendChild(document.createTextNode("«" + rec.old + "» " + toFa(rec.n) + " بار به «")); t.appendChild(el("b", null, rec.neu)); t.appendChild(document.createTextNode("» تغییر کرد."));
+          bar.appendChild(t);
+          var inp = el("input", "x-input"); inp.dir = "auto"; inp.value = src + " = " + rec.neu; inp.setAttribute("aria-label", "خط واژه‌نامهٔ پیشنهادی"); inp.style.flex = "1 1 220px";
+          bar.appendChild(inp);
+          function add(scope, label) {
+            var o = glossParse(inp.value);
+            if (!o.term) return;
+            glossAdd(scope, [o], false); rec.done = true; markDirty();
+            toast("به " + label + " اضافه شد: " + glossFmt(o)); logRun("یادگیری از اصلاح: «" + glossFmt(o) + "» به " + label + " اضافه شد.");
+            learnShow();
+          }
+          bar.appendChild(btn("قسمت", function () { add("ep", "واژه‌نامهٔ قسمت"); }, "افزودن به واژه‌نامهٔ قسمت"));
+          var p = curPair();
+          if (p) bar.appendChild(btn("مجموعه", function () { add("s:" + p.s.id, "واژه‌نامهٔ مجموعه"); }, "افزودن به واژه‌نامهٔ مجموعه"));
+          bar.appendChild(btn("سراسری", function () { add("global", "واژه‌نامهٔ سراسری"); }, "افزودن به واژه‌نامهٔ سراسری"));
+          bar.appendChild(btn("نه", function () { rec.done = true; markDirty(); learnShow(); }, "رد پیشنهاد"));
+          bar.hidden = false;
+        }
+
+        /* ---- library: tags, cover, search, sort ---- */
+        function splitTags(v) { return (Array.isArray(v) ? v : String(v || "").split(/[,،]/)).map(function (x) { return String(x).trim(); }).filter(Boolean).slice(0, 20); }
+        function normTags(t) { t = t && typeof t === "object" ? t : {}; return { genre: splitTags(t.genre).join("، "), lang: splitTags(t.lang).join("، "), custom: splitTags(t.custom) }; }
+        function tagList(s) { var t = s.tags || {}; return splitTags(t.genre).concat(splitTags(t.lang), splitTags(t.custom)); }
+        function sProgress(s) { return s.episodes.length ? s.episodes.filter(function (e) { return e.status === "تمام‌شده"; }).length / s.episodes.length : -1; }
+        function sEdited(s) { return s.episodes.reduce(function (m, e) { return Math.max(m, e.updated || 0); }, 0); }
+        function libView() {
+          var q = faNum($("libSearch").value).trim().toLowerCase(), tag = $("libTag").value, sort = $("libSort").value;
+          var list = lib.series.filter(function (s) {
+            var tags = tagList(s);
+            if (tag && tags.map(function (x) { return x.toLowerCase(); }).indexOf(tag) < 0) return false;
+            if (!q) return true;
+            var hay = [s.name, s.context || ""].concat(tags, s.episodes.map(function (e) { return (e.title || "") + " " + epCode(e) + " " + (e.notes || ""); })).join(" ");
+            return faNum(hay).toLowerCase().indexOf(q) >= 0;
+          });
+          list.sort(function (a, b) {
+            if (sort === "edited") return sEdited(b) - sEdited(a);
+            if (sort === "progress") return sProgress(b) - sProgress(a) || a.name.localeCompare(b.name, "fa");
+            return a.name.localeCompare(b.name, "fa");
+          });
+          if (q) list.forEach(function (s) { openSer[s.id] = true; });
+          return list;
+        }
+        function libTagsFill() {
+          var sel = $("libTag"), v = sel.value, seen = {}, all = [];
+          lib.series.forEach(function (s) { tagList(s).forEach(function (t) { var k = t.toLowerCase(); if (!seen[k]) { seen[k] = 1; all.push([k, t]); } }); });
+          sel.textContent = ""; sel.appendChild(new Option("همهٔ برچسب‌ها", ""));
+          all.sort(function (a, b) { return a[1].localeCompare(b[1], "fa"); }).forEach(function (t) { sel.appendChild(new Option(t[1], t[0])); });
+          sel.value = seen[v] ? v : "";
+        }
+        var libSearchT = 0;
+        $("libSearch").addEventListener("input", function () { clearTimeout(libSearchT); libSearchT = setTimeout(renderLib, 200); });
+        $("libSort").addEventListener("change", renderLib);
+        $("libTag").addEventListener("change", renderLib);
+        function coverFrom(file) {
+          return new Promise(function (res, rej) {
+            var u = URL.createObjectURL(file), im = new Image();
+            im.onload = function () {
+              var k = Math.min(1, 320 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement("canvas");
+              c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
+              c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+              URL.revokeObjectURL(u); res(c.toDataURL("image/jpeg", 0.82));
+            };
+            im.onerror = function () { URL.revokeObjectURL(u); rej(new Error("image")); };
+            im.src = u;
+          });
+        }
+        function seriesExtras(s, body) {
+          s.tags = normTags(s.tags);
+          var r = el("div", "x-row3");
+          function tf(lab, val, key, ph) {
+            var l = el("label", "x-field"), i = el("input", "x-input"); i.type = "text"; i.dir = "auto"; i.value = val; i.placeholder = ph;
+            i.addEventListener("change", function () { var t = Object.assign({}, s.tags); t[key] = key === "custom" ? splitTags(i.value) : i.value; s.tags = normTags(t); libChanged(); });
+            l.appendChild(el("span", null, lab)); l.appendChild(i); return l;
+          }
+          r.appendChild(tf("ژانر", s.tags.genre, "genre", "درام، جنایی"));
+          r.appendChild(tf("زبان", s.tags.lang, "lang", "انگلیسی"));
+          r.appendChild(tf("برچسب‌ها", s.tags.custom.join("، "), "custom", "با ویرگول جدا کنید"));
+          body.appendChild(r);
+          var cv = el("div", "x-tagrow");
+          if (s.cover) { var im = el("img", "x-cover x-cover--big"); im.src = s.cover; im.alt = "جلد " + s.name; cv.appendChild(im); }
+          var fl = el("label", "btn x-btn x-file", s.cover ? "تغییر جلد" : "افزودن تصویر جلد"), fi = el("input"); fi.type = "file"; fi.accept = "image/*";
+          fi.addEventListener("change", async function () {
+            var f = fi.files && fi.files[0]; if (!f) return;
+            try { s.cover = await coverFrom(f); libChanged(); logRun("جلد «" + s.name + "» ذخیره شد."); }
+            catch (e) { showNote($("libNote"), "این تصویر خوانده نشد."); }
+          });
+          fl.appendChild(fi); cv.appendChild(fl);
+          if (s.cover) cv.appendChild(btn("حذف جلد", function () { s.cover = ""; libChanged(); }));
+          body.appendChild(cv);
+        }
+
+        /* ---- shared runner for PASS I jobs ---- */
+        async function piRun(name, stEl, errEl, fn, opt) {
+          opt = opt || {};
+          errEl.hidden = true;
+          if (opt.needSubs !== false && !state.segments.length) { showError(errEl, "اول زیرنویس بسازید یا یک فایل زیرنویس وارد کنید."); return false; }
+          if (opt.api !== false) { var m = apiReady(opt.model != null ? opt.model : trM()); if (m) { showError(errEl, m); return false; } }
+          if (progOp || state.aiBusy || state.busy) { showError(errEl, "یک کار دیگر در جریان است؛ صبر کنید تا تمام شود."); return false; }
+          state.aiBusy = true; state.cancel = false;
+          var pop = progStart(name, function () { state.cancel = true; });
+          stEl.hidden = false; stEl.textContent = name + "…"; progSet(0.04, name + "…");
+          logRun("شروع: " + name);
+          try {
+            var msg = await fn(stEl);
+            stEl.textContent = msg; logRun(name + ": " + msg);
+            return true;
+          } catch (e) {
+            var er = errOf(e, name + " ممکن نشد.");
+            showError(errEl, er.fa, er.raw); stEl.textContent = "متوقف شد.";
+            logRun("خطا در " + name + ": " + er.fa);
+            return false;
+          } finally { state.aiBusy = false; progEnd(pop); }
+        }
+        function piStage(stEl, text, frac) { stEl.textContent = text; progSet(frac, text); }
+        function seekTo(v, t) {
+          return new Promise(function (res) {
+            var done = false, fin = function () { if (done) return; done = true; v.removeEventListener("seeked", fin); setTimeout(res, 60); };
+            v.addEventListener("seeked", fin); setTimeout(fin, 4000);
+            try { v.currentTime = Math.max(0, t); } catch (e) { fin(); }
+          });
+        }
+
+        /* ---- device preview mockups ---- */
+        var pv = { dev: "tv", t: 0, last: 0 };
+        function pvRect(parent, cls, x, y, w, h, label) {
+          var d = el("div", cls); d.style.left = x + "px"; d.style.top = y + "px"; d.style.width = w + "px"; d.style.height = h + "px";
+          if (label) d.appendChild(el("span", null, label));
+          parent.appendChild(d); return d;
+        }
+        function pvRender() {
+          if ($("scr-look").hidden) return;
+          var d = pv.dev, stage = $("pvStage"), avail = Math.max(220, stage.clientWidth - 32), dev = $("pvDev"), scr = $("pvScreen");
+          var sw, sh;
+          if (d === "tv") { sw = Math.min(avail - 16, 640); sh = sw * 9 / 16; }
+          else if (d === "phone") { sh = Math.min(500, (avail - 20) * 19.5 / 9); sw = sh * 9 / 19.5; }
+          else if (d === "ig916") { sh = Math.min(500, (avail - 20) * 16 / 9); sw = sh * 9 / 16; }
+          else { sw = Math.min(avail - 20, 380); sh = sw; }
+          dev.className = "x-pv__dev" + (d === "tv" ? " is-tv" : d === "ig11" ? "" : " is-phone");
+          scr.style.width = sw + "px"; scr.style.height = sh + "px";
+          var vx = 0, vy = 0, vw = sw, vh = sh;
+          if (d === "phone") { vh = sw * 9 / 16; vy = (sh - vh) / 2; }
+          var box = $("pvVideo"); box.style.left = vx + "px"; box.style.top = vy + "px"; box.style.width = vw + "px"; box.style.height = vh + "px";
+          var cv = $("pvCanvas"), dpr = Math.min(2, window.devicePixelRatio || 1), ctx = cv.getContext("2d");
+          cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr);
+          var v = $("prevVideo");
+          if (v.readyState >= 2 && v.videoWidth) {
+            var cover = d === "ig916" || d === "ig11", k = cover ? Math.max(cv.width / v.videoWidth, cv.height / v.videoHeight) : Math.min(cv.width / v.videoWidth, cv.height / v.videoHeight);
+            var dw = v.videoWidth * k, dh = v.videoHeight * k;
+            ctx.fillStyle = "#000"; ctx.fillRect(0, 0, cv.width, cv.height);
+            try { ctx.drawImage(v, (cv.width - dw) / 2, (cv.height - dh) / 2, dw, dh); } catch (e) {}
+          } else {
+            var g = ctx.createLinearGradient(0, 0, 0, cv.height); g.addColorStop(0, "#5b7a99"); g.addColorStop(0.6, "#2d3b4a"); g.addColorStop(1, "#151b22");
+            ctx.fillStyle = g; ctx.fillRect(0, 0, cv.width, cv.height);
+          }
+          var s = segAt(v.currentTime || 0) || state.segments.filter(function (x) { return displayText(x); })[0] || null;
+          var txt = s ? burnText(displayText(s)) : "نمونهٔ زیرنویس فارسی\nبا دو خط متن", cap = $("pvCap");
+          cap.textContent = txt;
+          cap.style.fontSize = Math.max(4, vh * state.size / 100) + "px";
+          styleCap(cap, vh, !!(s && s.top));
+          cap.style.opacity = "1"; cap.style.transform = "translateX(-50%)";
+          var sc = spkColor(s); if (sc) cap.style.color = sc;
+          var lay = $("pvLayer"); lay.textContent = "";
+          var safe = null, info = [];
+          if (d === "tv") {
+            safe = { x: sw * 0.05, y: sh * 0.05, w: sw * 0.9, h: sh * 0.9 };
+            if ($("pvSafeOn").checked) { pvRect(lay, "x-pv__safe", sw * 0.035, sh * 0.035, sw * 0.93, sh * 0.93); pvRect(lay, "x-pv__safe is-inner", safe.x, safe.y, safe.w, safe.h); }
+            info.push("زرد: محدودهٔ امن تصویر (۹۳٪)، آبی: محدودهٔ امن متن (۹۰٪). در ۱۰۸۰p اندازهٔ متن حدود " + toFa(Math.round(1080 * state.size / 100)) + " پیکسل است.");
+          } else if (d === "phone") {
+            safe = { x: 0, y: vy, w: sw, h: vh };
+            lay.appendChild(el("i", "x-pv__notch")); lay.appendChild(el("i", "x-pv__home"));
+            info.push("ویدیوی افقی روی گوشی عمودی: متن حدود " + toFa(Math.round(390 * 9 / 16 * state.size / 100)) + " نقطه روی صفحهٔ ۳۹۰ نقطه‌ای می‌شود" + (state.size < 7 ? "؛ برای گوشی کمی بزرگ‌تر بهتر خوانده می‌شود." : "."));
+          } else if (d === "ig916") {
+            safe = { x: sw * 0.06, y: sh * 0.14, w: sw * 0.88, h: sh * 0.51 };
+            lay.appendChild(el("i", "x-pv__notch")); lay.appendChild(el("i", "x-pv__home"));
+            if ($("pvSafeOn").checked) {
+              pvRect(lay, "x-pv__ui", 0, 0, sw, sh * 0.14, "سربرگ");
+              pvRect(lay, "x-pv__ui", 0, sh * 0.65, sw, sh * 0.35, "متن پست و دکمه‌ها");
+              pvRect(lay, "x-pv__ui", sw * 0.86, sh * 0.4, sw * 0.14, sh * 0.25);
+              pvRect(lay, "x-pv__safe is-inner", safe.x, safe.y, safe.w, safe.h);
+            }
+            info.push("ریلز اینستاگرام: ۱۴٪ بالا و ۳۵٪ پایین زیر رابط برنامه می‌رود.");
+          } else {
+            safe = { x: sw * 0.05, y: sh * 0.05, w: sw * 0.9, h: sh * 0.9 };
+            if ($("pvSafeOn").checked) pvRect(lay, "x-pv__safe is-inner", safe.x, safe.y, safe.w, safe.h);
+            info.push("پست مربعی اینستاگرام: ۵٪ حاشیه از هر لبه.");
+          }
+          var bad = false;
+          if (cap.textContent) {
+            var r0 = scr.getBoundingClientRect(), rc = cap.getBoundingClientRect();
+            var x = rc.left - r0.left, y = rc.top - r0.top;
+            bad = x < safe.x - 1 || y < safe.y - 1 || x + rc.width > safe.x + safe.w + 1 || y + rc.height > safe.y + safe.h + 1;
+          }
+          if (bad) info.push(d === "ig916" ? "زیرنویس بیرون از محدودهٔ امن است و زیر دکمه‌ها یا متن پست می‌رود؛ «فاصله از لبه» را به حدود ۳۵٪ برسانید یا پیش‌تنظیم «شورتس» را بزنید." : "زیرنویس از محدودهٔ امن بیرون زده؛ «فاصله از لبه» را بیشتر یا متن را کوچک‌تر کنید.");
+          var pi = $("pvInfo"); pi.textContent = info.join(" "); pi.classList.toggle("x-pv__note", true); pi.classList.toggle("is-bad", bad);
+        }
+        function pvSoon() { clearTimeout(pv.t); pv.t = setTimeout(function () { try { pvRender(); } catch (e) {} }, 60); }
+        function pvInit() {
+          document.querySelectorAll("[data-pv]").forEach(function (b) {
+            b.addEventListener("click", function () {
+              pv.dev = b.getAttribute("data-pv");
+              document.querySelectorAll("[data-pv]").forEach(function (o) { o.setAttribute("aria-pressed", String(o === b)); });
+              pvRender();
+            });
+          });
+          $("pvSafeOn").addEventListener("change", pvRender);
+          $("pvRefresh").addEventListener("click", pvRender);
+          $("scr-look").addEventListener("input", pvSoon);
+          $("scr-look").addEventListener("change", pvSoon);
+          $("scr-look").addEventListener("click", function (e) { if (e.target.closest && e.target.closest("button")) pvSoon(); });
+          window.addEventListener("resize", pvSoon);
+          ["seeked", "loadeddata", "pause"].forEach(function (ev) { $("prevVideo").addEventListener(ev, pvSoon); });
+          $("prevVideo").addEventListener("timeupdate", function () { var n = Date.now(); if (n - pv.last > 400) { pv.last = n; pvSoon(); } });
+          if (window.MutationObserver) new MutationObserver(function () { if (!$("scr-look").hidden) setTimeout(pvRender, 50); }).observe($("scr-look"), { attributes: true, attributeFilter: ["hidden"] });
+        }
+
+        /* ---- compare with another subtitle ---- */
+        var cmp = { other: [], rows: [], shown: 150, name: "" };
+        function cmpCur(s) { return $("cmpField").value === "original" ? s.original || "" : s.text || ""; }
+        function cmpTol() { var t = parseFloat(latinNum($("cmpTol").value)); return isFinite(t) && t >= 0 ? t : 0.2; }
+        function cmpBuild() {
+          var A = state.segments, B = cmp.other, best = [], j0 = 0, owner = {}, used = {};
+          A.forEach(function (s, i) {
+            var bi = -1, bo = 0, bd = Infinity;
+            while (j0 < B.length && B[j0].start < s.start - 30) j0++;
+            for (var j = j0; j < B.length && B[j].start <= s.end + 2; j++) {
+              var o = Math.min(s.end, B[j].end) - Math.max(s.start, B[j].start), dd = Math.abs(B[j].start - s.start);
+              if (o > bo + 1e-6) { bo = o; bi = j; } else if (bo <= 0 && o <= 0 && dd < bd && dd <= 1.5) { bd = dd; bi = j; }
+            }
+            best[i] = { j: bi, o: bo };
+            if (bi >= 0) { var k = owner[bi]; if (k == null || best[k].o < bo) owner[bi] = i; }
+          });
+          cmp.rows = [];
+          A.forEach(function (s, i) { var j = best[i].j >= 0 && owner[best[i].j] === i ? best[i].j : -1; if (j >= 0) used[j] = 1; cmp.rows.push({ s: s, o: j >= 0 ? B[j] : null }); });
+          B.forEach(function (o, j) { if (!used[j]) cmp.rows.push({ s: null, o: o }); });
+          cmp.rows.sort(function (x, y) { return (x.s ? x.s.start : x.o.start) - (y.s ? y.s.start : y.o.start); });
+        }
+        function cmpKind(r) {
+          if (!r.s || !r.o) return { text: true, time: true, only: r.s ? "cur" : "other" };
+          var tol = cmpTol(), dS = r.o.start - r.s.start, dE = r.o.end - r.s.end;
+          return { text: flat(cmpCur(r.s)) !== flat(r.o.original), time: Math.abs(dS) > tol || Math.abs(dE) > tol, dS: dS, dE: dE };
+        }
+        function cmpSigned(x) { return (x > 0 ? "+" : x < 0 ? "−" : "") + toFa(Math.abs(x).toFixed(2)); }
+        function cmpAfter() { renderList(); refreshSrt(); updateCap(); cmpRender(); }
+        function cmpTake(r, what) {
+          if (!r.s || !r.o) return;
+          if (what !== "time") { if ($("cmpField").value === "original") r.s.original = r.o.original; else r.s.text = r.o.original; }
+          if (what !== "text") { r.s.start = r.o.start; r.s.end = r.o.end; }
+        }
+        function cmpRender() {
+          var L = $("cmpList"); L.textContent = "";
+          if (!cmp.other.length) { $("cmpSum").textContent = ""; $("cmpBulk").hidden = true; $("cmpMore").hidden = true; return; }
+          var only = $("cmpOnly").checked, nT = 0, nM = 0, nOnly = 0, list = [];
+          cmp.rows.forEach(function (r) {
+            if (r.s && state.segments.indexOf(r.s) < 0) return;
+            var k = cmpKind(r);
+            if (k.only) nOnly++; else { if (k.text) nT++; if (k.time) nM++; }
+            if (!only || k.only || k.text || k.time) list.push({ r: r, k: k });
+          });
+          $("cmpSum").textContent = "«" + cmp.name + "»: " + toFa(cmp.other.length) + " زیرنویس · " + toFa(nT) + " تفاوت متن · " + toFa(nM) + " تفاوت زمان · " + toFa(nOnly) + " بدون جفت.";
+          $("cmpBulk").hidden = !(nT || nM);
+          list.slice(0, cmp.shown).forEach(function (x) {
+            var r = x.r, k = x.k, row = el("div", "x-diff__row"), top = el("div", "x-diff__top"), bs = el("div", "x-btns");
+            top.appendChild(el("span", null, r.s ? "#" + toFa(state.segments.indexOf(r.s) + 1) : "فایل دوم"));
+            if (k.only) top.appendChild(el("span", "chip", k.only === "cur" ? "فقط در فایل فعلی" : "فقط در فایل دوم"));
+            else {
+              if (k.text) top.appendChild(el("span", "chip", "متن متفاوت"));
+              if (k.time) top.appendChild(el("span", "chip", "زمان: شروع " + cmpSigned(k.dS) + " · پایان " + cmpSigned(k.dE) + " ث"));
+              if (k.text) bs.appendChild(btn("متن از دوم", function () { cmpTake(r, "text"); cmpAfter(); }));
+              if (k.time) bs.appendChild(btn("زمان از دوم", function () { cmpTake(r, "time"); cmpAfter(); }));
+              if (k.text && k.time) bs.appendChild(btn("هر دو", function () { cmpTake(r, "both"); cmpAfter(); }));
+            }
+            if (k.only === "other") bs.appendChild(btn("افزودن", function () {
+              var n = { start: r.o.start, end: r.o.end, text: "", original: "" };
+              if ($("cmpField").value === "original") n.original = r.o.original; else n.text = r.o.original;
+              state.segments.push(n); state.segments.sort(function (a, b) { return a.start - b.start; });
+              r.s = n; cmpAfter();
+            }));
+            if (bs.childNodes.length) top.appendChild(bs);
+            row.appendChild(top);
+            var pair = el("div", "x-cmp__pair"), a = el("div", "x-cmp__side"), b = el("div", "x-cmp__side");
+            var parts = r.s && r.o ? wordDiff(cmpCur(r.s), r.o.original) : null;
+            if (r.s) {
+              a.appendChild(el("small", k.time && !k.only ? "is-off" : "", srtTime(r.s.start) + " → " + srtTime(r.s.end)));
+              var pa = el("p", "x-diff__old"); pa.dir = "auto"; if (parts) pa.appendChild(parts[0]); else pa.textContent = cmpCur(r.s) || "—"; a.appendChild(pa);
+            } else a.appendChild(el("p", "x-help", "—"));
+            if (r.o) {
+              b.appendChild(el("small", k.time && !k.only ? "is-off" : "", srtTime(r.o.start) + " → " + srtTime(r.o.end)));
+              var pb = el("p", "x-diff__new"); pb.dir = "auto"; if (parts) pb.appendChild(parts[1]); else pb.textContent = r.o.original; b.appendChild(pb);
+            } else b.appendChild(el("p", "x-help", "—"));
+            pair.appendChild(a); pair.appendChild(b); row.appendChild(pair);
+            L.appendChild(row);
+          });
+          $("cmpMore").hidden = list.length <= cmp.shown;
+        }
+        $("cmpFile").addEventListener("change", async function () {
+          var f = this.files && this.files[0]; this.value = ""; if (!f) return;
+          try {
+            var o = parseAnySub(await f.text(), f.name).sort(function (a, b) { return a.start - b.start; });
+            if (!o.length) throw new Error("no cues");
+            cmp.other = o; cmp.name = f.name; cmp.shown = 150; cmpBuild(); cmpRender();
+            $("cmpNote").hidden = true; logRun("مقایسه با «" + f.name + "» (" + toFa(o.length) + " زیرنویس)");
+          } catch (e) { showNote($("cmpNote"), "زیرنویسی در این فایل پیدا نشد."); }
+        });
+        ["cmpOnly", "cmpField", "cmpTol"].forEach(function (id) { $(id).addEventListener("change", cmpRender); });
+        $("cmpMore").addEventListener("click", function () { cmp.shown += 150; cmpRender(); });
+        $("cmpAllText").addEventListener("click", function () { var n = 0; cmp.rows.forEach(function (r) { if (r.s && r.o && state.segments.indexOf(r.s) >= 0 && cmpKind(r).text) { cmpTake(r, "text"); n++; } }); cmpAfter(); showNote($("cmpNote"), "متن " + toFa(n) + " زیرنویس از فایل دوم برداشته شد. «واگرد» برمی‌گرداند."); });
+        $("cmpAllTime").addEventListener("click", function () { var n = 0; cmp.rows.forEach(function (r) { if (r.s && r.o && state.segments.indexOf(r.s) >= 0 && cmpKind(r).time) { cmpTake(r, "time"); n++; } }); state.segments.sort(function (a, b) { return a.start - b.start; }); cmpAfter(); showNote($("cmpNote"), "زمان " + toFa(n) + " زیرنویس از فایل دوم برداشته شد. «واگرد» برمی‌گرداند."); });
+
+        /* ---- auto-sync an imported subtitle to the audio ---- */
+        var snc = { res: null, before: null };
+        function simNorm(t) { return String(t || "").toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim(); }
+        function trigrams(t) { var s = "_" + simNorm(t).replace(/ /g, "_") + "_", g = {}, n = 0; for (var i = 0; i < s.length - 2; i++) { var k = s.substr(i, 3); if (!g[k]) { g[k] = 1; n++; } } return { g: g, n: n }; }
+        function dice(a, b) { if (!a.n || !b.n) return 0; var c = 0; for (var k in a.g) if (b.g[k]) c++; return 2 * c / (a.n + b.n); }
+        function lsq(P) {
+          var n = P.length, sx = 0, sy = 0, sxx = 0, sxy = 0;
+          P.forEach(function (p) { sx += p.x; sy += p.y; sxx += p.x * p.x; sxy += p.x * p.y; });
+          var d = n * sxx - sx * sx, a = n > 1 && Math.abs(d) > 1e-9 ? (n * sxy - sx * sy) / d : 1;
+          if (!(a > 0.85 && a < 1.15)) a = 1;
+          return { a: a, b: (sy - a * sx) / n };
+        }
+        function robustFit(P) {
+          if (!P.length) return null;
+          var best = null, bestN = -1, tol = 1.0;
+          var tryLine = function (a, b) { var n = 0; P.forEach(function (p) { if (Math.abs(a * p.x + b - p.y) < tol) n++; }); if (n > bestN) { bestN = n; best = { a: a, b: b }; } };
+          P.forEach(function (p) { tryLine(1, p.y - p.x); });
+          for (var i = 0; i < P.length; i++) for (var j = i + 1; j < P.length; j++) {
+            var dx = P[j].x - P[i].x; if (Math.abs(dx) < 20) continue;
+            var a = (P[j].y - P[i].y) / dx; if (a > 0.9 && a < 1.1) tryLine(a, P[i].y - a * P[i].x);
+          }
+          var inl = P.filter(function (p) { return Math.abs(best.a * p.x + best.b - p.y) < tol; });
+          var f = inl.length >= 3 ? lsq(inl) : { a: 1, b: inl.reduce(function (s, p) { return s + p.y - p.x; }, 0) / Math.max(1, inl.length) };
+          inl = P.filter(function (p) { return Math.abs(f.a * p.x + f.b - p.y) < 0.6; });
+          if (inl.length >= 3) f = lsq(inl);
+          var rms = Math.sqrt(inl.reduce(function (s, p) { var r = f.a * p.x + f.b - p.y; return s + r * r; }, 0) / Math.max(1, inl.length));
+          return { a: f.a, b: f.b, inl: inl, rms: rms, total: P.length };
+        }
+        function sncText(s) { var f = $("sncField").value; return f === "text" ? s.text || "" : f === "original" ? s.original || "" : s.original || s.text || ""; }
+        async function sncRun(stEl) {
+          if (!state.file) throw new ApiError("اول ویدیوی همین زیرنویس را در «ساخت» انتخاب کنید.", "no media", 0);
+          var model = sttM();
+          if (!model || !isSpeechModel(model)) throw new ApiError("برای هماهنگ‌سازی یک مدل گفتار به متن (مثل whisper-1) در «تنظیمات» لازم است.", "stt model: " + (model || "—"), 0);
+          piStage(stEl, "در حال استخراج صدا…", 0.05);
+          var mono = await extractMono(state.file);
+          if (!mono || !mono.length) throw new ApiError("صدای این فایل در مرورگر خوانده نشد.", "decode", 0);
+          if (stopAsked()) throw cancelErr();
+          var D = mono.length / RATE, mode = $("sncMode").value, wins = [];
+          if (mode === "full") for (var o = 0; o < D; o += CHUNK_SEC) wins.push([o, Math.min(D, o + CHUNK_SEC)]);
+          else {
+            var N = mode === "s3" ? 3 : mode === "s8" ? 8 : 5, Ls = mode === "s8" ? 90 : 60;
+            for (var k = 0; k < N; k++) { var c = D * (k + 0.5) / N, a0 = Math.max(0, Math.min(D - Ls, c - Ls / 2)); wins.push([a0, Math.min(D, a0 + Ls)]); }
+          }
+          var heard = [];
+          for (var w = 0; w < wins.length; w++) {
+            if (stopAsked()) throw cancelErr();
+            piStage(stEl, "رونویسی تکهٔ " + toFa(w + 1) + " از " + toFa(wins.length) + "…", 0.1 + 0.7 * w / wins.length);
+            var seg = mono.subarray(Math.floor(wins[w][0] * RATE), Math.floor(wins[w][1] * RATE));
+            var r = await transcribe(wavBlob(seg), "sync.wav", model, $("lang").value, wins[w][1] - wins[w][0], retryNote(stEl), false);
+            r.forEach(function (x) { var t = String(x.text || "").trim(); if (t && isFinite(+x.start)) heard.push({ t: +x.start + wins[w][0], g: trigrams(t), text: t }); });
+          }
+          mono = null;
+          piStage(stEl, "در حال جفت کردن جمله‌ها…", 0.85);
+          var cuesG = state.segments.map(function (s) { return trigrams(sncText(s)); });
+          var useH = heard.filter(function (h) { return simNorm(h.text).length >= 12; });
+          if (useH.length > 200) { var step = useH.length / 200, pick = []; for (var q = 0; q < 200; q++) pick.push(useH[Math.floor(q * step)]); useH = pick; }
+          var P = [];
+          useH.forEach(function (h) {
+            var b1 = 0, b2 = 0, bi = -1;
+            for (var i = 0; i < state.segments.length; i++) {
+              var sc = dice(h.g, cuesG[i]);
+              if (i + 1 < state.segments.length) sc = Math.max(sc, dice(h.g, trigrams(sncText(state.segments[i]) + " " + sncText(state.segments[i + 1]))) * 0.98);
+              if (sc > b1) { b2 = b1; b1 = sc; bi = i; } else if (sc > b2) b2 = sc;
+            }
+            if (bi >= 0 && b1 >= 0.5 && b1 - b2 >= 0.08) P.push({ x: state.segments[bi].start, y: h.t, i: bi, sc: b1, text: h.text });
+          });
+          var f = robustFit(P);
+          if (!f || !f.inl.length) throw new ApiError("جمله‌های صدا با متن زیرنویس جور نشدند. مطمئن شوید متن زیرنویس به زبان گفتار ویدیو است («مقایسه با: متن اصلی») یا «کل صدا» را امتحان کنید.", toFa(heard.length) + " جملهٔ شنیده‌شده، " + toFa(P.length) + " جفت", 0);
+          snc.res = f;
+          sncShow(f);
+          return "محاسبه شد: " + toFa(f.inl.length) + " جفت از " + toFa(f.total) + " به کار رفت. «اعمال» را بزنید.";
+        }
+        function sncShow(f) {
+          var drift = (f.a - 1) * 100, st = $("sncStats"); st.textContent = "";
+          [[cmpSigned(f.b) + " ث", "جابه‌جایی"], [(drift >= 0 ? "+" : "−") + toFa(Math.abs(drift).toFixed(3)) + "٪", "رانش (کش‌آمدن)"], [toFa(f.inl.length), "جفت معتبر"], [toFa(f.rms.toFixed(2)) + " ث", "خطای میانگین"]].forEach(function (x) {
+            var d = el("div", "stat"); d.appendChild(el("span", "stat__fig", x[0])); d.appendChild(el("span", "stat__label", x[1])); st.appendChild(d);
+          });
+          var hint = "";
+          [[25 / 23.976, "۲۳٫۹۷۶ → ۲۵"], [23.976 / 25, "۲۵ → ۲۳٫۹۷۶"], [1.001, "۲۴ → ۲۳٫۹۷۶"], [1 / 1.001, "۲۳٫۹۷۶ → ۲۴"], [25 / 24, "۲۴ → ۲۵"], [24 / 25, "۲۵ → ۲۴"]].forEach(function (r) { if (!hint && Math.abs(f.a - r[0]) < 0.0006) hint = " این رانش با تفاوت نرخ فریم " + r[1] + " جور است."; });
+          $("sncInfo").textContent = "زمان درست = " + toFa(f.a.toFixed(5)) + " × زمان فعلی " + (f.b >= 0 ? "+ " : "− ") + toFa(Math.abs(f.b).toFixed(3)) + " ثانیه." + (f.inl.length < 3 ? " جفت‌ها کم بود؛ فقط جابه‌جایی حساب شد." : "") + hint;
+          var pl = $("sncPairs"); pl.textContent = "";
+          f.inl.slice(0, 80).forEach(function (p) { var r = el("div", "x-queue__row"); r.appendChild(el("span", null, "#" + toFa(p.i + 1) + " · " + srtTime(p.x) + " → " + srtTime(p.y) + " · " + p.text.slice(0, 60))); pl.appendChild(r); });
+          $("sncPairsN").textContent = toFa(f.inl.length);
+          $("sncResult").hidden = false; $("sncApply").disabled = false;
+        }
+        $("sncRun").addEventListener("click", function () { piRun("هماهنگ‌سازی خودکار", $("sncStatus"), $("sncError"), sncRun, { model: sttM() || trM() }); });
+        $("sncApply").addEventListener("click", function () {
+          var f = snc.res; if (!f) return;
+          snc.before = state.segments.map(function (s) { return [s, s.start, s.end]; });
+          state.segments.forEach(function (s) { s.start = Math.max(0, f.a * s.start + f.b); s.end = Math.max(s.start + 0.2, f.a * s.end + f.b); });
+          renderList(); refreshSrt(); updateCap();
+          $("sncApply").disabled = true; $("sncUndo").disabled = false;
+          showNote($("sncStatus"), "اعمال شد روی " + toFa(state.segments.length) + " زیرنویس.");
+          logRun("هماهنگ‌سازی خودکار اعمال شد: جابه‌جایی " + f.b.toFixed(3) + " ث، ضریب " + f.a.toFixed(5));
+        });
+        $("sncUndo").addEventListener("click", function () {
+          if (!snc.before) return;
+          snc.before.forEach(function (x) { x[0].start = x[1]; x[0].end = x[2]; });
+          snc.before = null; renderList(); refreshSrt(); updateCap();
+          $("sncUndo").disabled = true; $("sncApply").disabled = false;
+          showNote($("sncStatus"), "زمان‌ها به قبل از هماهنگ‌سازی برگشتند.");
+        });
+        /* ---- multi-language tracks ---- */
+        var ML = { fa: ["فارسی", "Persian (Farsi)"], en: ["انگلیسی", "English"], ar: ["عربی", "Arabic"], tr: ["ترکی", "Turkish"], ku: ["کردی", "Kurdish (Sorani, Arabic script)"], ps: ["پشتو", "Pashto"], fr: ["فرانسوی", "French"], de: ["آلمانی", "German"], es: ["اسپانیایی", "Spanish"], ru: ["روسی", "Russian"] };
+        state.mlLangs = state.mlLangs || []; state.viewLang = state.viewLang || "";
+        function mlActive() { return state.viewLang || tgt(); }
+        function mlExtras() { var m = tgt(); return (state.mlLangs || []).filter(function (k) { return k !== m && ML[k]; }); }
+        function mlAll() {
+          var out = [tgt()];
+          mlExtras().forEach(function (k) { if (out.indexOf(k) < 0) out.push(k); });
+          state.segments.forEach(function (s) { if (s.tr) Object.keys(s.tr).forEach(function (k) { if (out.indexOf(k) < 0 && ML[k] && s.tr[k]) out.push(k); }); });
+          if (out.indexOf(mlActive()) < 0) out.push(mlActive());
+          return out;
+        }
+        function mlText(s, L) { return L === mlActive() ? s.text || "" : (s.tr && s.tr[L]) || ""; }
+        function mlPut(s, L, t) { if (L === mlActive()) s.text = t; else { s.tr = s.tr || {}; s.tr[L] = t; } }
+        function mlSwap(L) {
+          var cur = mlActive(); if (L === cur) return;
+          state.segments.forEach(function (s) { s.tr = s.tr || {}; s.tr[cur] = s.text || ""; s.text = s.tr[L] || ""; delete s.tr[L]; });
+          state.viewLang = L === tgt() ? "" : L;
+        }
+        function mlSetView(L) {
+          if (L === mlActive()) return;
+          mlSwap(L);
+          renderList(); refreshSrt(); updateCap(); mlRenderSwitch(); markDirty();
+          logRun("زبان در حال ویرایش: " + (ML[L] ? ML[L][0] : L));
+        }
+        function withLang(L, fn) {
+          var prev = mlActive(), rlm = $("ptRlm").checked;
+          undo.mute = true;
+          try {
+            mlSwap(L);
+            if (!/^(fa|ar|ku|ps)$/.test(L)) $("ptRlm").checked = false;
+            return fn();
+          } finally { mlSwap(prev); $("ptRlm").checked = rlm; undo.mute = false; }
+        }
+        function mlRenderSwitch() {
+          var all = mlAll(), box = $("mlSwitch"), act = mlActive(); box.textContent = "";
+          all.forEach(function (k) {
+            var b = el("button", null, (ML[k] ? ML[k][0] : k) + (k === tgt() ? " (اصلی)" : ""));
+            b.type = "button"; b.setAttribute("aria-pressed", String(k === act));
+            b.addEventListener("click", function () { mlSetView(k); });
+            box.appendChild(b);
+          });
+          $("mlSwitchBox").hidden = all.length < 2;
+          var n = mlExtras().length;
+          $("mlPill").textContent = n ? toFa(n) + " زبان اضافه" : "فقط زبان اصلی";
+          mlOutRender();
+        }
+        function mlSyncChecks() {
+          var box = $("mlLangs"), m = tgt(); box.textContent = "";
+          Object.keys(ML).forEach(function (k) {
+            if (k === m) return;
+            var l = el("label", "x-check"), c = el("input"); c.type = "checkbox"; c.checked = state.mlLangs.indexOf(k) >= 0;
+            c.addEventListener("change", function () {
+              state.mlLangs = state.mlLangs.filter(function (x) { return x !== k; });
+              if (c.checked) state.mlLangs.push(k);
+              markDirty(); mlRenderSwitch();
+            });
+            l.appendChild(c); l.appendChild(document.createTextNode(" " + ML[k][0])); box.appendChild(l);
+          });
+        }
+        async function mlTranslate(L, stEl, frac0, span) {
+          var main = tgt(), model = trM(), SIZE = 40, src = state.segments.map(function (s) { return flat(s.original || mlText(s, main)); });
+          var sys = "You translate subtitles into natural, fluent " + ML[L][1] + ". Return ONLY a JSON array of strings, same length and order as \"lines\", no extra text. \"previous\" is context only. Each subtitle must fit in at most " + state.rules.lines + " line(s) of at most " + state.rules.cpl + " characters; break lines with \\n only at word boundaries.";
+          var out = new Array(src.length), done = 0, starts = [];
+          for (var i = 0; i < src.length; i += SIZE) starts.push(i);
+          await pool(concurrency(), starts, async function (i0) {
+            if (stopAsked()) throw cancelErr();
+            var batch = src.slice(i0, i0 + SIZE), prev = src.slice(Math.max(0, i0 - 3), i0);
+            var r = await askArr(sys, { previous: prev, lines: batch }, model, 0.2, retryNote(stEl));
+            if (!r.arr || r.arr.length !== batch.length) r = await askArr(sys, { previous: prev, lines: batch }, model, 0.2, retryNote(stEl));
+            var arr = r.arr && r.arr.length === batch.length ? r.arr.map(asText) : batch.map(function () { return ""; });
+            arr.forEach(function (t, j) { out[i0 + j] = String(t || "").replace(/\\n/g, "\n").trim(); });
+            done += batch.length;
+            piStage(stEl, "ترجمه به " + ML[L][0] + "… " + toFa(done) + " از " + toFa(src.length), frac0 + span * done / src.length);
+          });
+          var miss = 0;
+          state.segments.forEach(function (s, k) { if (out[k]) mlPut(s, L, out[k]); else if (src[k]) miss++; });
+          return miss;
+        }
+        async function mlRunAll(stEl) {
+          var L = mlExtras(); if (!L.length) throw new ApiError("اول زبان‌های اضافه را در «زبان‌های بیشتر» انتخاب کنید.", "no languages", 0);
+          var msgs = [];
+          for (var i = 0; i < L.length; i++) {
+            var miss = await mlTranslate(L[i], stEl, i / L.length, 1 / L.length);
+            msgs.push(ML[L[i]][0] + (miss ? " (" + toFa(miss) + " خط بی‌ترجمه)" : ""));
+          }
+          renderList(); refreshSrt(); updateCap(); mlRenderSwitch(); markDirty();
+          return "ترجمه شد به: " + msgs.join("، ") + ".";
+        }
+        $("mlRun").addEventListener("click", function () { piRun("ترجمه به زبان‌های بیشتر", $("mlStatus"), $("mlError"), mlRunAll); });
+        async function mlAfterMain(st) {
+          if (!$("mlAuto").checked || !mlExtras().length || !state.segments.length) return;
+          try {
+            var L = mlExtras();
+            for (var i = 0; i < L.length; i++) {
+              setStatus(st, "در حال ترجمه به " + ML[L[i]][0] + "…", "مدل: " + trM());
+              await mlTranslate(L[i], st, 0.9, 0.1);
+            }
+            logRun("ترجمهٔ زبان‌های بیشتر انجام شد: " + L.map(function (k) { return ML[k][0]; }).join("، "));
+          } catch (e) {
+            if (e && e.status === -1) throw e;
+            var er = errOf(e, "ترجمهٔ زبان‌های بیشتر ممکن نشد.");
+            logRun("ترجمهٔ زبان‌های بیشتر ناتمام ماند: " + er.fa + " · " + String(er.raw || "").slice(0, 160));
+            toast("ترجمهٔ اصلی آماده است؛ زبان‌های بیشتر ناتمام ماند. در «ساخت» دوباره بزنید.");
+          }
+          mlRenderSwitch();
+        }
+        function mlFileBase() { return baseName().replace(/[.-](fa|en|ar|tr|ku|ps|fr|de|es|ru)$/, ""); }
+        function mlDownload(L) {
+          var fmt = FMTS[$("fmt").value] ? $("fmt").value : "srt";
+          var txt = withLang(L, function () { return buildOut(); });
+          download(encodeOut(txt, FMTS[fmt][1]), mlFileBase() + "." + L + "." + fmt, $("mlOutNote"), "اگر دانلود شروع نشد، مرورگر این صفحه اجازهٔ دانلود نمی‌دهد.");
+        }
+        function mlCombinedAss() {
+          var langs = mlAll(), main = withLang(langs[0], function () { return buildAss(); });
+          var styleLine = (main.match(/^Style: Default,.*$/m) || [""])[0], head = main.split("[V4+ Styles]")[0];
+          var f = styleLine.replace(/^Style: /, "").split(","), fs = +f[2] || 40, mv = +f[21] || 40;
+          var styles = langs.map(function (L, i) {
+            var g = f.slice(); g[0] = L;
+            g[18] = i % 2 === 0 ? "2" : "8";
+            g[21] = String(Math.round(mv + Math.floor(i / 2) * fs * 2.6));
+            return "Style: " + g.join(",");
+          });
+          var ev = [];
+          langs.forEach(function (L) {
+            var a = withLang(L, function () { return buildAss(); });
+            a.split("\n").forEach(function (l) { if (/^Dialogue:/.test(l)) ev.push(l.replace(/^(Dialogue: [^,]*,[^,]*,[^,]*,)Default,/, "$1" + L + ",").replace(/\{\\an8\}/, "")); });
+          });
+          return head + "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n" + styles.join("\n") + "\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n" + ev.join("\n") + "\n";
+        }
+        function mlOutRender() {
+          var all = mlAll(), box = $("mlOutOne"); box.textContent = "";
+          all.forEach(function (L) { box.appendChild(btn((ML[L] ? ML[L][0] : L) + " ." + L, function () { if (state.segments.length) mlDownload(L); }, "دانلود زبان " + (ML[L] ? ML[L][0] : L))); });
+          $("mlOutInfo").textContent = toFa(all.length) + " زبان: " + all.map(function (L) { var n = state.segments.filter(function (s) { return mlText(s, L).trim(); }).length; return (ML[L] ? ML[L][0] : L) + " " + toFa(n) + " خط"; }).join(" · ");
+        }
+        $("mlDlEach").addEventListener("click", function () {
+          if (!state.segments.length) return;
+          mlAll().forEach(function (L, i) { setTimeout(function () { mlDownload(L); }, i * 400); });
+        });
+        $("mlDlAss").addEventListener("click", function () {
+          if (!state.segments.length) return;
+          download(encodeOut(mlCombinedAss(), "text/x-ssa"), mlFileBase() + "." + mlAll().join("-") + ".ass", $("mlOutNote"), "اگر دانلود شروع نشد، مرورگر این صفحه اجازهٔ دانلود نمی‌دهد.");
+        });
+
+        /* ---- on-screen text translation (vision model) ---- */
+        var ocr = { items: [] };
+        function ocrModel() { return $("ocrModel").value.trim() || trM(); }
+        function grabFrame(v) {
+          var k = Math.min(1, 1024 / Math.max(v.videoWidth, v.videoHeight)), c = document.createElement("canvas");
+          c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
+          c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+          return c.toDataURL("image/jpeg", 0.8);
+        }
+        async function ocrAsk(url, stEl) {
+          var prompt = "Read every piece of meaningful on-screen text in this video frame (signs, documents, phone screens, captions written into the scene, titles). Ignore existing burned-in dialogue subtitles at the bottom, channel logos, watermarks and UI. Translate each into natural " + ML[tgt()][1] + ". Return ONLY JSON {\"items\": [{\"text\": original text, \"translation\": translation}]}; {\"items\": []} if there is none.";
+          var c = await chatCall({ model: ocrModel(), temperature: 0, messages: [{ role: "user", content: [{ type: "text", text: prompt }, { type: "image_url", image_url: { url: url } }] }] }, retryNote(stEl));
+          var o = parseObj(c), arr = o && Array.isArray(o.items) ? o.items : parseArr(c) || [];
+          return arr.map(function (x) { return { text: String((x && x.text) || "").trim(), fa: String((x && (x.translation || x.fa)) || "").trim() }; }).filter(function (x) { return x.fa; });
+        }
+        async function ocrTimes(times, stEl) {
+          var v = $("prevVideo");
+          if (!state.url || !v.src) throw new ApiError("اول ویدیو را در «ساخت» انتخاب کنید.", "no video", 0);
+          if (v.readyState < 1) await once(v, "loadedmetadata");
+          v.pause();
+          var dur = parseFloat(latinNum($("ocrDur").value)) || 3, back = v.currentTime, found = 0;
+          for (var i = 0; i < times.length; i++) {
+            if (stopAsked()) throw cancelErr();
+            piStage(stEl, "فریم " + toFa(i + 1) + " از " + toFa(times.length) + " (" + tStamp(times[i]) + ")…", (i + 0.2) / times.length);
+            if (Math.abs(v.currentTime - times[i]) > 0.05) await seekTo(v, times[i]);
+            var url = grabFrame(v), res = await ocrAsk(url, stEl);
+            res.forEach(function (x) {
+              var prev = ocr.items.filter(function (o) { return !o.done && o.text === x.text && times[i] - o.end <= Math.max(dur, 12); })[0];
+              if (prev) { prev.end = Math.max(prev.end, times[i] + dur); return; }
+              ocr.items.push({ start: times[i], end: times[i] + dur, text: x.text, fa: x.fa, img: url }); found++;
+            });
+            ocrRender();
+          }
+          await seekTo(v, back);
+          return toFa(times.length) + " فریم بررسی شد؛ " + toFa(found) + " متن تازه پیدا شد. هر کدام را تأیید کنید.";
+        }
+        function ocrAccept(o) {
+          var s = { start: o.start, end: Math.max(o.start + 0.5, o.end), text: prepText(o.fa), original: "[متن تصویر] " + (o.text || ""), spk: "", top: true, ocr: true };
+          state.segments.push(s); state.segments.sort(function (a, b) { return a.start - b.start; });
+          o.done = "ok";
+          if ($("results").hidden) showResults(); else { renderList(); refreshSrt(); updateCap(); }
+        }
+        function ocrRender() {
+          var L = $("ocrList"); L.textContent = "";
+          var open = ocr.items.filter(function (o) { return !o.done; }).length;
+          $("ocrBulk").hidden = !open;
+          ocr.items.forEach(function (o) {
+            var row = el("div", "x-diff__row" + (o.done ? " is-done" : "")), top = el("div", "x-diff__top");
+            top.appendChild(el("span", "chip", "[متن تصویر]"));
+            top.appendChild(el("span", null, tStamp(o.start) + " تا " + tStamp(o.end)));
+            if (!o.done) {
+              var bs = el("div", "x-btns");
+              bs.appendChild(btn("تأیید", function () { o.fa = ta.value; ocrAccept(o); ocrRender(); }));
+              bs.appendChild(btn("رد", function () { o.done = "no"; ocrRender(); }));
+              top.appendChild(bs);
+            } else top.appendChild(el("span", null, o.done === "ok" ? "اضافه شد (بالا)" : "رد شد"));
+            row.appendChild(top);
+            if (o.img && !o.done) { var im = el("img", "x-ocrimg"); im.src = o.img; im.alt = "فریم " + tStamp(o.start); row.appendChild(im); }
+            var p = el("p", "x-diff__old", o.text); p.dir = "auto"; row.appendChild(p);
+            var ta = el("textarea", "x-textarea"); ta.rows = 2; ta.dir = tgtDir(); ta.value = o.fa; ta.disabled = !!o.done; ta.setAttribute("aria-label", "ترجمهٔ متن تصویر");
+            row.appendChild(ta);
+            L.appendChild(row);
+          });
+        }
+        function ocrStart(timesFn) {
+          piRun("ترجمهٔ متن روی تصویر", $("ocrStatus"), $("ocrError"), function (stEl) { return ocrTimes(timesFn(), stEl); }, { needSubs: false, model: ocrModel() });
+        }
+        function ocrMax() { return Math.max(1, Math.min(200, parseInt(latinNum($("ocrMax").value), 10) || 30)); }
+        $("ocrNow").addEventListener("click", function () { ocrStart(function () { return [$("prevVideo").currentTime || 0]; }); });
+        $("ocrCues").addEventListener("click", function () {
+          ocrStart(function () {
+            var t = state.segments.map(function (s) { return (s.start + s.end) / 2; }), m = ocrMax();
+            if (t.length > m) { var st = t.length / m, p = []; for (var i = 0; i < m; i++) p.push(t[Math.floor(i * st)]); t = p; }
+            return t.length ? t : [$("prevVideo").currentTime || 0];
+          });
+        });
+        $("ocrEveryBtn").addEventListener("click", function () {
+          ocrStart(function () {
+            var n = Math.max(1, parseFloat(latinNum($("ocrEvery").value)) || 10), D = $("prevVideo").duration || mediaDur() || 0, t = [], m = ocrMax();
+            for (var x = Math.min(1, D / 2); x < D && t.length < m; x += n) t.push(x);
+            return t.length ? t : [0];
+          });
+        });
+        $("ocrAll").addEventListener("click", function () { ocr.items.forEach(function (o) { if (!o.done) ocrAccept(o); }); ocrRender(); });
+        $("ocrNone").addEventListener("click", function () { ocr.items.forEach(function (o) { if (!o.done) o.done = "no"; }); ocrRender(); });
+        $("ocrClear").addEventListener("click", function () { ocr.items = []; ocrRender(); });
+
+        /* ---- embedded text subtitles: MKV (EBML) and MP4 (tx3g / wvtt) ---- */
+        function binReader(file) { return { f: file, p0: 0, buf: null }; }
+        async function rdBytes(R, pos, n) {
+          if (R.buf && pos >= R.p0 && pos + n <= R.p0 + R.buf.length) return R.buf.subarray(pos - R.p0, pos - R.p0 + n);
+          var end = Math.min(R.f.size, pos + Math.max(n, 4 << 20));
+          R.buf = new Uint8Array(await R.f.slice(pos, end).arrayBuffer()); R.p0 = pos;
+          return R.buf.subarray(0, Math.min(n, R.buf.length));
+        }
+        function ebVint(b, i, keep) {
+          var x = b[i]; if (x === undefined || x === 0) return null;
+          var len = 1, mask = 0x80;
+          while (!(x & mask)) { mask >>= 1; len++; }
+          if (i + len > b.length) return null;
+          var v = keep ? x : x & (mask - 1), ones = (x & (mask - 1)) === mask - 1;
+          for (var k = 1; k < len; k++) { v = v * 256 + b[i + k]; if (b[i + k] !== 255) ones = false; }
+          return { v: v, len: len, unknown: !keep && ones };
+        }
+        async function ebHead(R, pos) {
+          var b = await rdBytes(R, pos, Math.min(12, R.f.size - pos));
+          var id = ebVint(b, 0, true); if (!id || id.len > 4) return null;
+          var sz = ebVint(b, id.len, false); if (!sz) return null;
+          return { id: id.v, start: pos + id.len + sz.len, size: sz.unknown ? -1 : sz.v };
+        }
+        function ebUint(b) { var v = 0; for (var i = 0; i < b.length; i++) v = v * 256 + b[i]; return v; }
+        function ebStr(b) { return new TextDecoder("utf-8").decode(b).replace(/\0+$/, ""); }
+        function ebKids(b) {
+          var out = [], i = 0;
+          while (i < b.length) {
+            var id = ebVint(b, i, true); if (!id) break;
+            var sz = ebVint(b, i + id.len, false); if (!sz) break;
+            var s = i + id.len + sz.len, e = sz.unknown ? b.length : Math.min(b.length, s + sz.v);
+            out.push({ id: id.v, d: b.subarray(s, e) }); i = e;
+          }
+          return out;
+        }
+        async function inflate(data) {
+          if (!window.DecompressionStream) throw new Error("no DecompressionStream");
+          var ds = new DecompressionStream("deflate"), w = ds.writable.getWriter(); w.write(data); w.close();
+          return new Uint8Array(await new Response(ds.readable).arrayBuffer());
+        }
+        function mkvTracks(b) {
+          var tracks = [];
+          ebKids(b).forEach(function (te) {
+            if (te.id !== 0xAE) return;
+            var t = { num: 0, type: 0, codec: "", lang: "", name: "", comp: null, cues: [] };
+            ebKids(te.d).forEach(function (k) {
+              if (k.id === 0xD7) t.num = ebUint(k.d);
+              else if (k.id === 0x83) t.type = ebUint(k.d);
+              else if (k.id === 0x86) t.codec = ebStr(k.d);
+              else if (k.id === 0x22B59C) { if (!t.lang) t.lang = ebStr(k.d); }
+              else if (k.id === 0x22B59D) t.lang = ebStr(k.d);
+              else if (k.id === 0x536E) t.name = ebStr(k.d);
+              else if (k.id === 0x6D80) ebKids(k.d).forEach(function (ce) {
+                if (ce.id !== 0x6240) return;
+                ebKids(ce.d).forEach(function (c) {
+                  if (c.id !== 0x5034) return;
+                  var algo = 0, set = null;
+                  ebKids(c.d).forEach(function (x) { if (x.id === 0x4254) algo = ebUint(x.d); else if (x.id === 0x4255) set = x.d.slice(); });
+                  t.comp = { algo: algo, set: set };
+                });
+              });
+            });
+            if (t.type === 17 || /^S_TEXT\//.test(t.codec)) tracks.push(t);
+          });
+          return tracks;
+        }
+        async function mkvBlockText(t, data) {
+          if (t.comp) {
+            if (t.comp.algo === 3 && t.comp.set) { var m = new Uint8Array(t.comp.set.length + data.length); m.set(t.comp.set); m.set(data, t.comp.set.length); data = m; }
+            else if (t.comp.algo === 0) data = await inflate(data);
+          }
+          var s = ebStr(data);
+          if (/ASS|SSA/i.test(t.codec)) { var p = s.split(","); s = p.length > 8 ? p.slice(8).join(",") : s; }
+          return cleanTags(s);
+        }
+        async function scanMkv(file, stEl) {
+          var R = binReader(file), pos = 0, end = file.size, scale = 1e6, ctime = 0, tracks = null, byNum = {}, lastP = 0, blocks = 0;
+          async function onBlock(start, size, dur) {
+            var hb = await rdBytes(R, start, Math.min(12, size)), tn = ebVint(hb, 0, false); if (!tn) return;
+            var t = byNum[tn.v]; if (!t) return;
+            var rel = (hb[tn.len] << 8 | hb[tn.len + 1]); if (rel & 0x8000) rel -= 0x10000;
+            var flags = hb[tn.len + 2]; if (flags & 0x06) return;
+            var hl = tn.len + 3, data = (await rdBytes(R, start + hl, size - hl)).slice();
+            var txt = ""; try { txt = await mkvBlockText(t, data); } catch (e) { t.err = true; return; }
+            var st = (ctime + rel) * scale / 1e9;
+            if (txt) t.cues.push({ start: st, end: dur > 0 ? st + dur * scale / 1e9 : NaN, text: "", original: txt });
+            blocks++;
+          }
+          while (pos < end) {
+            if (stopAsked()) throw cancelErr();
+            if (pos - lastP > 32 << 20) { lastP = pos; piStage(stEl, "خواندن MKV… " + toFa(Math.round(100 * pos / file.size)) + "٪", 0.05 + 0.9 * pos / file.size); }
+            var h = await ebHead(R, pos); if (!h) break;
+            var len = h.size < 0 ? -1 : h.size;
+            if (h.id === 0x18538067) { end = len < 0 ? file.size : Math.min(file.size, h.start + len); pos = h.start; continue; }
+            if (h.id === 0x1F43B675) { pos = h.start; continue; }
+            if (len < 0) break;
+            if (h.id === 0x1549A966) { ebKids(await rdBytes(R, h.start, len)).forEach(function (k) { if (k.id === 0x2AD7B1) scale = ebUint(k.d) || 1e6; }); }
+            else if (h.id === 0x1654AE6B) { tracks = mkvTracks((await rdBytes(R, h.start, len)).slice()); tracks.forEach(function (t) { byNum[t.num] = t; }); if (!tracks.length) return []; }
+            else if (h.id === 0xE7) ctime = ebUint(await rdBytes(R, h.start, len));
+            else if (h.id === 0xA3) await onBlock(h.start, len, 0);
+            else if (h.id === 0xA0) {
+              var gp = h.start, ge = h.start + len, bl = null, dur = 0;
+              while (gp < ge) { var g = await ebHead(R, gp); if (!g || g.size < 0) break; if (g.id === 0xA1) bl = [g.start, g.size]; else if (g.id === 0x9B) dur = ebUint(await rdBytes(R, g.start, g.size)); gp = g.start + g.size; }
+              if (bl) await onBlock(bl[0], bl[1], dur);
+            }
+            pos = h.start + len;
+          }
+          if (!tracks) throw new ApiError("بخش Tracks در این MKV پیدا نشد.", "no Tracks", 0);
+          tracks.forEach(function (t) {
+            t.cues.sort(function (a, b) { return a.start - b.start; });
+            t.cues.forEach(function (c, i) { if (!isFinite(c.end)) c.end = t.cues[i + 1] ? Math.min(t.cues[i + 1].start, c.start + 6) : c.start + 3; });
+            t.label = (t.name || "بی‌نام") + " · " + (t.lang || "und") + " · " + t.codec;
+          });
+          return tracks;
+        }
+        /* MP4 */
+        function u32(b, i) { return ((b[i] << 24) >>> 0) + (b[i + 1] << 16) + (b[i + 2] << 8) + b[i + 3]; }
+        function boxes(b, s, e) {
+          var out = [];
+          while (s + 8 <= e) {
+            var sz = u32(b, s), ty = String.fromCharCode(b[s + 4], b[s + 5], b[s + 6], b[s + 7]), hl = 8;
+            if (sz === 1) { sz = u32(b, s + 8) * 4294967296 + u32(b, s + 12); hl = 16; } else if (sz === 0) sz = e - s;
+            if (sz < hl) break;
+            out.push({ t: ty, s: s + hl, e: Math.min(e, s + sz) }); s += sz;
+          }
+          return out;
+        }
+        function child(b, bx, t) { return boxes(b, bx.s, bx.e).filter(function (x) { return x.t === t; })[0] || null; }
+        function path(b, bx, ts) { for (var i = 0; i < ts.length && bx; i++) bx = child(b, bx, ts[i]); return bx; }
+        async function mp4Moov(file) {
+          var R = binReader(file), pos = 0;
+          while (pos + 8 <= file.size) {
+            var h = await rdBytes(R, pos, 16), sz = u32(h, 0), ty = String.fromCharCode(h[4], h[5], h[6], h[7]), hl = 8;
+            if (sz === 1) { sz = u32(h, 8) * 4294967296 + u32(h, 12); hl = 16; } else if (sz === 0) sz = file.size - pos;
+            if (sz < 8) break;
+            if (ty === "moov") { var b = new Uint8Array(await file.slice(pos, pos + sz).arrayBuffer()); return { b: b, box: { t: "moov", s: hl, e: b.length } }; }
+            pos += sz;
+          }
+          return null;
+        }
+        function mp4Tracks(m) {
+          var b = m.b, out = [];
+          boxes(b, m.box.s, m.box.e).filter(function (x) { return x.t === "trak"; }).forEach(function (tk, ti) {
+            var mdia = child(b, tk, "mdia"), hd = mdia && child(b, mdia, "hdlr"), md = mdia && child(b, mdia, "mdhd"), stbl = mdia && path(b, mdia, ["minf", "stbl"]);
+            if (!hd || !md || !stbl) return;
+            var handler = String.fromCharCode(b[hd.s + 8], b[hd.s + 9], b[hd.s + 10], b[hd.s + 11]);
+            var stsd = child(b, stbl, "stsd"), entry = stsd ? boxes(b, stsd.s + 8, stsd.e)[0] : null;
+            var fmt = entry ? entry.t : "";
+            if (!/^(text|sbtl|subt)$/.test(handler) && !/^(tx3g|wvtt)$/.test(fmt)) return;
+            var v1 = b[md.s] === 1, ts = v1 ? u32(b, md.s + 20) : u32(b, md.s + 12), lp = v1 ? md.s + 32 : md.s + 20, lc = (b[lp] << 8) | b[lp + 1];
+            var lang = String.fromCharCode(((lc >> 10) & 31) + 0x60, ((lc >> 5) & 31) + 0x60, (lc & 31) + 0x60);
+            var name = ebStr(b.subarray(hd.s + 24, hd.e)).trim();
+            out.push({ idx: ti, fmt: fmt, ts: ts || 1000, lang: lang, name: name, stbl: stbl, label: (name || "بی‌نام") + " · " + lang + " · " + (fmt || handler), ok: /^(tx3g|wvtt)$/.test(fmt) });
+          });
+          return out;
+        }
+        async function mp4Read(file, m, t, stEl) {
+          var b = m.b, st = t.stbl, g = function (n) { return child(b, st, n); };
+          var stts = g("stts"), stsc = g("stsc"), stsz = g("stsz"), stco = g("stco"), co64 = g("co64");
+          if (!stts || !stsc || !stsz || !(stco || co64)) throw new ApiError("جدول نمونه‌های این ترک کامل نیست (شاید MP4 تکه‌تکه باشد).", "missing stbl boxes", 0);
+          var times = [], durs = [], tcur = 0, n = u32(b, stts.s + 4);
+          for (var i = 0; i < n; i++) { var c = u32(b, stts.s + 8 + i * 8), d = u32(b, stts.s + 12 + i * 8); for (var k = 0; k < c; k++) { times.push(tcur); durs.push(d); tcur += d; } }
+          var fixed = u32(b, stsz.s + 4), cnt = u32(b, stsz.s + 8), sizes = [];
+          for (i = 0; i < cnt; i++) sizes.push(fixed || u32(b, stsz.s + 12 + i * 4));
+          var offs = [], nc = u32(b, (stco || co64).s + 4);
+          for (i = 0; i < nc; i++) offs.push(stco ? u32(b, stco.s + 8 + i * 4) : u32(b, co64.s + 8 + i * 8) * 4294967296 + u32(b, co64.s + 12 + i * 8));
+          var sc = [], ns = u32(b, stsc.s + 4);
+          for (i = 0; i < ns; i++) sc.push([u32(b, stsc.s + 8 + i * 12), u32(b, stsc.s + 12 + i * 12)]);
+          var R = binReader(file), si = 0, cues = [];
+          for (var ch = 0; ch < offs.length && si < sizes.length; ch++) {
+            var per = 0; for (var q = 0; q < sc.length; q++) if (sc[q][0] <= ch + 1) per = sc[q][1];
+            var p = offs[ch];
+            for (var k2 = 0; k2 < per && si < sizes.length; k2++, si++) {
+              if (stopAsked()) throw cancelErr();
+              var sz = sizes[si]; if (!sz) continue;
+              var d0 = (await rdBytes(R, p, sz)).slice(); p += sz;
+              var a = times[si] / t.ts, e = a + (durs[si] || 0) / t.ts, txt = "";
+              if (t.fmt === "tx3g") {
+                var L = (d0[0] << 8) | d0[1];
+                if (L > 0) txt = L >= 2 && d0[2] === 0xFE && d0[3] === 0xFF ? new TextDecoder("utf-16be").decode(d0.subarray(4, 2 + L)) : ebStr(d0.subarray(2, 2 + L));
+              } else {
+                boxes(d0, 0, d0.length).forEach(function (bx) { if (bx.t !== "vttc") return; var pl = child(d0, bx, "payl"); if (pl) txt += (txt ? "\n" : "") + ebStr(d0.subarray(pl.s, pl.e)); });
+              }
+              txt = cleanTags(txt || "");
+              if (txt) cues.push({ start: a, end: e > a ? e : a + 3, text: "", original: txt });
+            }
+            if (ch % 50 === 0) piStage(stEl, "خواندن نمونه‌ها… " + toFa(si) + " از " + toFa(sizes.length), 0.1 + 0.85 * si / Math.max(1, sizes.length));
+          }
+          return cues;
+        }
+        var emb = { file: null, kind: "", tracks: [], moov: null };
+        function embKind(f) {
+          return new Promise(function (res) {
+            f.slice(0, 12).arrayBuffer().then(function (ab) {
+              var b = new Uint8Array(ab);
+              if (b[0] === 0x1A && b[1] === 0x45 && b[2] === 0xDF && b[3] === 0xA3) res("mkv");
+              else if (String.fromCharCode(b[4], b[5], b[6], b[7]) === "ftyp" || /\.(mp4|m4v|mov)$/i.test(f.name)) res("mp4");
+              else res("");
+            }, function () { res(""); });
+          });
+        }
+        function embRender() {
+          var L = $("embList"); L.textContent = "";
+          if (!emb.tracks.length) return;
+          emb.tracks.forEach(function (t) {
+            var r = el("div", "x-queue__row");
+            r.appendChild(el("span", null, t.label + (emb.kind === "mkv" ? " · " + toFa(t.cues.length) + " زیرنویس" : "")));
+            var ok = emb.kind === "mkv" ? t.cues.length > 0 : t.ok;
+            var b = btn(ok ? "وارد کردن" : "پشتیبانی نمی‌شود", function () { embImport(t); }, "وارد کردن ترک " + t.label);
+            b.disabled = !ok; r.appendChild(b); L.appendChild(r);
+          });
+        }
+        function embImport(t) {
+          var go = function (cues) {
+            if (!cues.length) throw new ApiError("این ترک زیرنویس متنی ندارد.", "empty track", 0);
+            var nm = emb.file.name.replace(/\.[^.]+$/, "") + "." + (t.lang || "und") + ".srt";
+            importCues(cues.map(function (c) { return Object.assign({}, c); }), nm);
+            logRun("زیرنویس داخلی وارد شد: " + t.label + " (" + toFa(cues.length) + ")");
+            return toFa(cues.length) + " زیرنویس از «" + t.label + "» وارد شد.";
+          };
+          if (emb.kind === "mkv") { try { $("embStatus").hidden = false; $("embStatus").textContent = go(t.cues); } catch (e) { showError($("embError"), errOf(e, "وارد کردن ممکن نشد.").fa); } return; }
+          piRun("خواندن زیرنویس MP4", $("embStatus"), $("embError"), async function (stEl) { return go(await mp4Read(emb.file, emb.moov, t, stEl)); }, { needSubs: false, api: false });
+        }
+        function embScan(f) {
+          if (!f) { showError($("embError"), "اول ویدیو را در «ساخت» انتخاب کنید یا یک فایل MKV/MP4 بدهید."); return; }
+          emb = { file: f, kind: "", tracks: [], moov: null }; embRender();
+          piRun("جستجوی زیرنویس داخلی", $("embStatus"), $("embError"), async function (stEl) {
+            emb.kind = await embKind(f);
+            if (emb.kind === "mkv") emb.tracks = await scanMkv(f, stEl);
+            else if (emb.kind === "mp4") {
+              piStage(stEl, "خواندن moov…", 0.1);
+              emb.moov = await mp4Moov(f);
+              if (!emb.moov) throw new ApiError("بخش moov در این فایل پیدا نشد.", "no moov", 0);
+              emb.tracks = mp4Tracks(emb.moov);
+            } else throw new ApiError("این فایل MKV یا MP4 نیست.", f.name, 0);
+            embRender();
+            return emb.tracks.length ? toFa(emb.tracks.length) + " ترک زیرنویس پیدا شد؛ یکی را وارد کنید." : "ترک زیرنویس متنی در این فایل نیست.";
+          }, { needSubs: false, api: false });
+        }
+        $("embScan").addEventListener("click", function () { embScan(state.file); });
+        $("embFile").addEventListener("change", function () { var f = this.files && this.files[0]; this.value = ""; if (f) embScan(f); });
+
+        function piInit() {
+          gloSyncUi(); gloScopes(); statsRender(); learnShow(); libTagsFill();
+          mlSyncChecks(); mlRenderSwitch(); pvInit();
+          $("qTarget").addEventListener("change", function () { mlSyncChecks(); mlRenderSwitch(); });
+          /* a transcription model that is not a speech model: recommend direct audio-to-chat */
+          function sttCheck() {
+            var m = sttM();
+            if (m && !isSpeechModel(m) && $("mode").value === "whisper") {
+              $("mode").value = "chat"; updateMode(); markDirty();
+              $("modeHelp").textContent = "«" + m + "» مدل گفتار به متن (Whisper) نیست، پس روش «مدل صوتی» انتخاب شد: صدا مستقیم به مدل چت فرستاده می‌شود. اگر سرویس‌دهنده Whisper دارد، نامش را در «مدل گفتار» بنویسید و روش را برگردانید.";
+              toast("روش «مدل صوتی» انتخاب شد؛ «" + m + "» مدل Whisper نیست.");
+            }
+          }
+          ["sttModel", "sttSelect"].forEach(function (id) { $(id).addEventListener("change", sttCheck); });
+          setTimeout(sttCheck, 400);
+        }
+
+        $("sncGo").addEventListener("click", function () { showTab("make"); setTimeout(function () { $("sncCard").scrollIntoView({ behavior: "smooth", block: "start" }); }, 60); });
+
         /* ---- PASS G: app screens ---- */
         var TAB_IDS = ["lib", "make", "edit", "look", "out", "ai", "set"];
         var curTab = "make", pwHome = null;
@@ -6594,7 +8146,7 @@
         function syncQuick() {
           var q = $("quickProf"), p = $("profSel");
           q.innerHTML = p.innerHTML; q.value = p.value;
-          var stt = $("sttModel").value.trim(), tr = $("trModel").value.trim(), miss = [];
+          var stt = sttM(), tr = trM(), miss = [];
           if (!$("baseUrl").value.trim()) miss.push("Base URL");
           if (!$("apiKey").value.trim()) miss.push("کلید API");
           $("quickProfInfo").textContent = (miss.length ? miss.join(" و ") + " هنوز وارد نشده · " : "") + "گفتار: " + (stt || "—") + " · ترجمه: " + (tr || "—");
@@ -6652,7 +8204,7 @@
             var files = e.dataTransfer.files, zone = e.target && e.target.closest ? e.target.closest(".x-drop, .x-file") : null;
             var inp = zone ? zone.querySelector('input[type="file"]') : null;
             if (!inp) {
-              inp = files[0] && /\.(srt|vtt|ass|ssa)$/i.test(files[0].name) ? $("subFile") : $("file");
+              inp = files[0] && /\.(srt|vtt|ass|ssa|sbv|ttml|dfxp|sub)$/i.test(files[0].name) ? $("subFile") : $("file");
               showTab("make");
             }
             feedInput(inp, files);
@@ -6675,6 +8227,7 @@
         });
         guard("ابزارهای هوشمند", function () { renderAi(); $("aiCard").hidden = $("results").hidden; });
         guard("گوینده‌ها", renderSpk);
+        guard("ابزارهای تازه (PASS I)", piInit);
         guard("ذخیرهٔ خودکار", function () { persistInit().catch(function (e) { bootLog("ذخیرهٔ خودکار راه نیفتاد: " + String((e && e.message) || e)); }); });
         guard("نصب برنامه (PWA)", pwaInit);
         guard("فایل اشتراکی", function () { shareTargetInit().catch(function () {}); });
