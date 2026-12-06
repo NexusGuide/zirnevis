@@ -1300,6 +1300,25 @@
                   <button class="btn x-btn" id="ofCancel" type="button" disabled>لغو</button>
                   <button class="btn x-btn" id="ofDelete" type="button" data-pro>حذف مدل‌های دانلودشده</button>
                 </div>
+                <details class="x-fold" id="hyFold">
+                  <summary>ترجمهٔ ترکیبی (آفلاین + آنلاین)</summary>
+                  <div class="x-fold__body">
+                    <label class="x-check"><input id="hyOn" type="checkbox" /> اول آفلاین (رایگان)، بعد فقط خط‌های ضعیف با مدل آنلاین</label>
+                    <span class="x-help">کیفیت هر خط از روی نشانه‌ها سنجیده می‌شود: متن لاتین ترجمه‌نشده، خط خالی، نسبت طول، تکرار واژه و نشانهٔ پرسش. (مدل‌های آفلاین مرورگر عدد اطمینان نمی‌دهند.)</span>
+                    <div class="x-row">
+                      <label class="x-field"><span>انتخاب خط‌های ضعیف</span>
+                        <select class="x-select" id="hyPick"><option value="thr">زیر آستانهٔ کیفیت</option><option value="pct">ضعیف‌ترین درصد خط‌ها</option></select>
+                      </label>
+                      <label class="x-field" id="hyThrRow"><span>آستانهٔ کیفیت (۰ تا ۱)</span><input class="x-input x-mono" id="hyThr" type="number" min="0" max="1" step="0.05" inputmode="decimal" /></label>
+                      <label class="x-field" id="hyPctRow"><span>درصد ضعیف‌ترین خط‌ها</span><input class="x-input x-mono" id="hyPct" type="number" min="1" max="100" step="1" inputmode="numeric" /></label>
+                    </div>
+                    <div class="x-row">
+                      <label class="x-field"><span>حداکثر سهم آنلاین (٪)</span><input class="x-input x-mono" id="hyMax" type="number" min="0" max="100" step="5" inputmode="numeric" /></label>
+                      <label class="x-field"><span>مدل آنلاین</span><input class="x-input x-mono" id="hyModel" type="text" autocomplete="off" spellcheck="false" /></label>
+                    </div>
+                    <p class="x-note" id="hyReport" aria-live="polite"></p>
+                  </div>
+                </details>
                 <div class="x-bar" id="ofBarBox" hidden><i id="ofBar"></i></div>
                 <p class="x-status" id="ofStatus" aria-live="polite"></p>
                 <div class="x-urlrow">
@@ -2804,7 +2823,7 @@
         }
         async function translateAll(texts, model, onProgress, onRetry, cache) {
           cache = cache || {};
-          if (offEng()) return ofTranslateAll(texts, onProgress, cache);
+          if (offEng()) return hyTranslateAll(texts, onProgress, onRetry, cache);
           var SIZE = 40, starts = [], doneN = 0;
           function cacheOut() { var o = []; Object.keys(cache).forEach(function (k) { cache[k].forEach(function (t, j) { o[+k + j] = t; }); }); return o; }
           for (var i0 = 0; i0 < texts.length; i0 += SIZE) { if (cache[i0]) doneN += cache[i0].length; else starts.push(i0); }
@@ -12620,6 +12639,103 @@
           $("bqSum").textContent = (on ? "زیرنویس آنلاین" + (bq.sync !== "never" ? " ← هماهنگ‌سازی" : "") + (bq.translate ? " ← ترجمه" : "") : "رونویسی و ترجمه") + (bq.exp === "file" ? " ← فایل" : "");
         }
         function bqInit() { x6Bind(bq, BQ_MAP, bqUi); bqUi(); }
+        /* ==== prices (USD per 1M tokens, per audio minute) — shared by hybrid translation and the cost dashboard ==== */
+        var PRICE_DEF = {
+          "gpt-4o-mini": [0.15, 0.6], "gpt-4o": [2.5, 10], "gpt-4.1-mini": [0.4, 1.6], "gpt-4.1-nano": [0.1, 0.4], "gpt-4.1": [2, 8],
+          "gpt-5-mini": [0.25, 2], "gpt-5-nano": [0.05, 0.4], "gpt-5": [1.25, 10], "o4-mini": [1.1, 4.4],
+          "gemini-2.5-flash": [0.3, 2.5], "gemini-2.5-flash-lite": [0.1, 0.4], "gemini-2.5-pro": [1.25, 10], "gemini-2.0-flash": [0.1, 0.4],
+          "claude-3-5-haiku": [0.8, 4], "claude-haiku-4-5": [1, 5], "claude-sonnet-4": [3, 15], "claude-sonnet-4-5": [3, 15],
+          "deepseek-chat": [0.27, 1.1], "llama-3.3-70b": [0.6, 0.6], "mistral-small": [0.1, 0.3],
+          "whisper-1": [0, 0, 0.006], "gpt-4o-transcribe": [2.5, 10, 0.006], "gpt-4o-mini-transcribe": [1.25, 5, 0.003], "whisper-large-v3": [0, 0, 0.0018], "whisper-large-v3-turbo": [0, 0, 0.0007]
+        };
+        /* user overrides live in X6.cost.prices: { model: [in, out, perMin] } */
+        function priceOf(model) {
+          var m = String(model || "").toLowerCase().replace(/^.*\//, ""), own = (X6.cost && X6.cost.prices) || {}, k;
+          if (own[m]) return own[m];
+          for (k in own) if (own.hasOwnProperty(k) && m.indexOf(k.toLowerCase()) === 0) return own[k];
+          if (PRICE_DEF[m]) return PRICE_DEF[m];
+          var best = ""; for (k in PRICE_DEF) if (m.indexOf(k) === 0 && k.length > best.length) best = k;
+          return best ? PRICE_DEF[best] : null;
+        }
+        function estTok(t) { t = String(t || ""); var fa = (t.match(/[\u0600-\u06FF]/g) || []).length; return Math.ceil((t.length - fa) / 4 + fa / 2); }
+        function fmtUsd(x) { x = +x || 0; return "$" + (x >= 1 ? x.toFixed(2) : x >= 0.01 ? x.toFixed(3) : x > 0 ? x.toPrecision(2) : "0"); }
+
+        /* ==== 4. hybrid translation: offline engine first, re-translate weak lines online ==== */
+        var HY_DEF = { on: false, pick: "thr", thr: 0.6, pct: 20, maxShare: 30, model: "" };
+        var hy = x6Get("hy", HY_DEF), hyLast = null, hyTestOf = null;
+        var HY_MAP = { on: "hyOn", pick: "hyPick", thr: "hyThr", pct: "hyPct", maxShare: "hyMax", model: "hyModel" };
+        /* 0 (bad) … 1 (fine) */
+        function hyScore(src, out) {
+          var s = flat(src), t = flat(out), why = [];
+          if (!s) return { v: 1, why: why };
+          if (!t) return { v: 0, why: ["خالی"] };
+          if (t.toLowerCase() === s.toLowerCase()) return { v: 0.05, why: ["ترجمه نشده"] };
+          var v = 1, rtl = isRtlTgt();
+          if (rtl) {
+            var lat = (t.match(/[A-Za-z]/g) || []).length, fa = (t.match(/[\u0600-\u06FF]/g) || []).length;
+            var share = lat / Math.max(1, lat + fa);
+            if (share > 0.5) { v -= 0.8; why.push("بیشترش لاتین مانده"); }
+            else if (share > 0.15) { v -= 0.35; why.push("واژهٔ لاتین مانده"); }
+          }
+          var r = t.length / Math.max(1, s.length);
+          if (s.length >= 12 && (r < 0.35 || r > 2.4)) { v -= 0.45; why.push("طول نامتناسب"); }
+          else if (s.length >= 12 && (r < 0.5 || r > 1.9)) { v -= 0.2; why.push("طول کمی نامتناسب"); }
+          var ws = t.split(" "), rep = 0, cnt = {}, mx = 0;
+          for (var i = 1; i < ws.length; i++) if (ws[i] === ws[i - 1] && ws[i].length > 1) rep++;
+          ws.forEach(function (w) { if (w.length > 1) { cnt[w] = (cnt[w] || 0) + 1; mx = Math.max(mx, cnt[w]); } });
+          if (rep >= 2 || (ws.length >= 6 && mx / ws.length > 0.4)) { v -= 0.5; why.push("تکرار"); }
+          if (/(.{3,}?)\1{2,}/.test(t.replace(/\s/g, ""))) { v -= 0.3; if (why.indexOf("تکرار") < 0) why.push("تکرار"); }
+          if (/[?؟]\s*$/.test(s) !== /[?؟]\s*$/.test(t)) { v -= 0.1; why.push("نشانهٔ پرسش"); }
+          return { v: Math.max(0, Math.min(1, v)), why: why };
+        }
+        function hyOnline() { return !!(/^https?:\/\//i.test(baseUrl()) && apiKey()); }
+        function hyModelName() { return String(hy.model || "").trim() || trM(); }
+        /* the translate flow calls this when an offline engine is selected */
+        async function hyTranslateAll(texts, onProgress, onRetry, cache) {
+          var out = hyTestOf ? await hyTestOf(texts) : await ofTranslateAll(texts, onProgress, cache);
+          if (!hy.on) return out;
+          var sc = texts.map(function (t, i) { return hyScore(t, out[i]); }), idx = texts.map(function (_, i) { return i; }).filter(function (i) { return flat(texts[i]); });
+          idx.sort(function (a, b) { return sc[a].v - sc[b].v; });
+          var cap = Math.floor(idx.length * Math.max(0, Math.min(100, hy.maxShare)) / 100);
+          var weak = hy.pick === "pct" ? idx.slice(0, Math.min(cap, Math.round(idx.length * hy.pct / 100))) : idx.filter(function (i) { return sc[i].v < hy.thr; }).slice(0, cap);
+          var model = hyModelName(), res = { total: idx.length, weak: weak.length, done: 0, model: model, why: {}, skipped: "" };
+          weak.forEach(function (i) { sc[i].why.forEach(function (w) { res.why[w] = (res.why[w] || 0) + 1; }); });
+          if (weak.length && !hyOnline()) res.skipped = "سرویس آنلاین (Base URL و کلید) تنظیم نشده؛ فقط ترجمهٔ آفلاین ماند.";
+          else if (weak.length && !model) res.skipped = "مدل آنلاین مشخص نیست.";
+          else if (weak.length) {
+            logRun("ترجمهٔ ترکیبی: " + toFa(weak.length) + " خط ضعیف از " + toFa(idx.length) + " با «" + model + "» دوباره ترجمه می‌شود.");
+            weak.sort(function (a, b) { return a - b; });
+            for (var k = 0; k < weak.length; k += 30) {
+              if (state.cancel) throw cancelErr();
+              var part = weak.slice(k, k + 30), src = part.map(function (i) { return texts[i]; });
+              var r = await translateBatch(src, model, onRetry, prevFor(texts, out, part[0]));
+              if (!r.arr) r = await translateBatch(src, model, onRetry, []);
+              if (r.arr) part.forEach(function (i, j) { var t = String(r.arr[j] || "").trim(); if (t) { out[i] = t; res.done++; } });
+              progSet(Math.min(1, (k + part.length) / weak.length), "ترجمهٔ آنلاین خط‌های ضعیف…");
+            }
+          }
+          /* cost: everything online vs. only the weak lines */
+          var P = priceOf(model), allIn = 0, allOut = 0, wIn = 0, wOut = 0, sys = 250;
+          idx.forEach(function (i) { var a = estTok(texts[i]), b = estTok(out[i]); allIn += a; allOut += b; });
+          weak.forEach(function (i) { wIn += estTok(texts[i]); wOut += estTok(out[i]); });
+          allIn += sys * Math.ceil(idx.length / 40); wIn += weak.length ? sys * Math.ceil(weak.length / 30) : 0;
+          res.allTok = allIn + allOut; res.usedTok = wIn + wOut;
+          if (P) { res.allCost = (allIn * P[0] + allOut * P[1]) / 1e6; res.usedCost = (wIn * P[0] + wOut * P[1]) / 1e6; }
+          res.at = Date.now(); hyLast = res; hy.last = { total: res.total, weak: res.weak, done: res.done, model: model, allCost: res.allCost, usedCost: res.usedCost, allTok: res.allTok, usedTok: res.usedTok, at: res.at }; x6Save();
+          hyReport();
+          logRun("ترجمهٔ ترکیبی · " + $("hyReport").textContent);
+          return out;
+        }
+        function hyReport() {
+          var L = hyLast || hy.last, n = $("hyReport"); if (!n) return;
+          if (!L) { n.textContent = "هنوز اجرا نشده."; return; }
+          var saved = L.allTok ? Math.round(100 * (1 - L.usedTok / Math.max(1, L.allTok))) : 100;
+          n.textContent = toFa(L.total) + " خط آفلاین ترجمه شد؛ " + toFa(L.done || 0) + " از " + toFa(L.weak) + " خط ضعیف با «" + (L.model || "—") + "» دوباره ترجمه شد. " +
+            "صرفه‌جویی تقریبی: " + toFa(saved) + "٪ توکن" + (L.allCost != null ? " (" + fmtUsd(L.usedCost || 0) + " به‌جای " + fmtUsd(L.allCost) + ")" : " (قیمت این مدل در «هزینهٔ سرویس» ثبت نشده)") + "." +
+            (L.why && Object.keys(L.why).length ? " دلیل‌ها: " + Object.keys(L.why).map(function (k) { return k + " " + toFa(L.why[k]); }).join("، ") + "." : "") + (L.skipped ? " " + L.skipped : "");
+        }
+        function hyUi() { $("hyThrRow").hidden = hy.pick !== "thr"; $("hyPctRow").hidden = hy.pick !== "pct"; $("hyModel").placeholder = "خالی = " + (trM() || "مدل ترجمهٔ پروفایل"); }
+        function hyInit() { x6Bind(hy, HY_MAP, hyUi); hyUi(); hyReport(); $("trModel").addEventListener("change", hyUi); }
         /* ---- init: each step on its own, so one failure never stops the others ---- */
         guard("صفحه‌های برنامه", initScreens);
         guard("پروفایل‌ها", function () { renderProfiles(); loadProfToUi(curProf()); syncQuick(); });
@@ -12646,7 +12762,8 @@
         guard("سرعت خواندن", rsInit);
         guard("کات‌های تصویر", shotInit);
         guard("مراحل صف", bqInit);
-        if (PKT.lineDir) window.__pl = { state: state, X6: X6, x6Save: x6Save, dualTrack: dualTrack, dualAt: dualAt, buildAss: buildAss, drawSub: drawSub, dualDraw: dualDraw, liveAt: liveAt, rsScan: rsScan, rsFixOne: rsFixOne, shotDetect: shotDetect, shotSnap: shotSnap, shotCur: shotCur, shotCache: shotCache, shotKey: shotKey, fcScan: fcScan, lib: lib, newSeries: newSeries, libChanged: libChanged, queue: function () { return queue; } };
+        guard("ترجمهٔ ترکیبی", hyInit);
+        if (PKT.lineDir) window.__pl = { state: state, X6: X6, x6Save: x6Save, dualTrack: dualTrack, dualAt: dualAt, buildAss: buildAss, drawSub: drawSub, dualDraw: dualDraw, liveAt: liveAt, rsScan: rsScan, rsFixOne: rsFixOne, shotDetect: shotDetect, shotSnap: shotSnap, shotCur: shotCur, shotCache: shotCache, shotKey: shotKey, fcScan: fcScan, lib: lib, newSeries: newSeries, libChanged: libChanged, queue: function () { return queue; }, hyScore: hyScore, priceOf: priceOf, hySetOffline: function (f) { hyTestOf = f; }, hyLast: function () { return hyLast; } };
         guard("ذخیرهٔ خودکار", function () { persistInit().catch(function (e) { bootLog("ذخیرهٔ خودکار راه نیفتاد: " + String((e && e.message) || e)); }); });
         guard("نصب برنامه (PWA)", pwaInit);
         guard("فایل اشتراکی", function () { shareTargetInit().catch(function () {}); });
