@@ -290,11 +290,12 @@
                     <div class="x-actions">
                       <button class="btn x-btn" id="hsPreview" type="button">پیش‌نمایش چند خط اول</button>
                       <button class="x-primary" id="hsStart" type="button">شروع استخراج</button>
+                      <button class="btn x-btn" id="hsResume" type="button" hidden>ادامه</button>
                     </div>
                     <div class="x-stack" id="hsProg" hidden>
                       <div class="x-bar"><i id="hsBar"></i></div>
                       <p class="x-status" id="hsStatus" aria-live="polite"></p>
-                      <button class="btn x-btn" id="hsCancel" type="button">لغو</button>
+                      <div class="x-btns"><button class="btn x-btn" id="hsPause" type="button">توقف</button><button class="btn x-btn" id="hsCancel" type="button">لغو</button></div>
                     </div>
                     <div class="x-error" id="hsError" role="alert" hidden></div>
                     <div class="x-stack" id="hsResult" hidden>
@@ -823,6 +824,47 @@
               </div>
             </div>
           </section>
+          <section class="x-screen" id="scr-memory" data-screen="memory" data-group="set" hidden>
+            <div class="x-page">
+              <div class="x-page__body">
+                <section class="x-card" id="tmCard" aria-labelledby="h-tm">
+                  <div class="x-headrow"><h2 class="x-card__title" id="h-tm">حافظه و تنظیمات</h2><span class="pill" id="tmPill">—</span></div>
+                  <p class="x-help">هر خطی که ترجمه یا ویرایش می‌شود با متن اصلی‌اش اینجا می‌ماند. پیش از فرستادن به سرویس ترجمه، خط‌هایی که دقیقاً همان‌اند (بدون توجه به حروف بزرگ و کوچک، فاصله و نشانه‌گذاری) از حافظه پر می‌شوند و برایشان درخواستی فرستاده نمی‌شود. ویرایش شما همیشه بر ترجمهٔ ماشینی برتری دارد.</p>
+                  <label class="x-check"><input id="tmOn" type="checkbox" checked /> پر کردن خودکار خط‌های یکسان از حافظه</label>
+                  <label class="x-check"><input id="tmFuzzy" type="checkbox" checked /> پیشنهاد برای خط‌های مشابه در ویرایشگر (بدون اعمال خودکار)</label>
+                  <div class="x-row">
+                    <label class="x-field"><span>کمترین شباهت برای پیشنهاد (٪)</span><input class="x-input x-mono" id="tmThr" type="number" min="70" max="99" step="1" inputmode="numeric" /></label>
+                    <label class="x-field"><span>خط‌های تازه ذخیره شوند در</span><select class="x-select" id="tmSave"><option value="series">حافظهٔ همان مجموعه (اگر قسمتی باز است)</option><option value="global">حافظهٔ سراسری</option></select></label>
+                  </div>
+                  <label class="x-check"><input id="tmCross" type="checkbox" checked /> از حافظهٔ مجموعه‌های دیگر هم استفاده شود</label>
+                  <label class="x-check"><input id="tmUserOnly" type="checkbox" /> فقط خط‌هایی که خودتان ویرایش یا تأیید کرده‌اید</label>
+                  <label class="x-check"><input id="tmSameTone" type="checkbox" checked /> ترجمهٔ ماشینی فقط با همان «لحن ترجمه» به کار رود</label>
+                  <p class="x-count" id="tmStats" aria-live="polite"></p>
+                </section>
+                <section class="x-card" aria-labelledby="h-tmlist">
+                  <h2 class="x-card__title" id="h-tmlist">مدخل‌ها</h2>
+                  <div class="x-row">
+                    <label class="x-field"><span>جستجو</span><input class="x-input" id="tmQ" type="search" dir="auto" autocomplete="off" placeholder="متن اصلی یا ترجمه" /></label>
+                    <label class="x-field"><span>دامنه</span><select class="x-select" id="tmScope"></select></label>
+                  </div>
+                  <div class="x-tmlist" id="tmList"></div>
+                  <button class="btn x-btn" id="tmMore" type="button" hidden>نمایش بیشتر</button>
+                </section>
+                <section class="x-card" aria-labelledby="h-tmio">
+                  <h2 class="x-card__title" id="h-tmio">ساخت، ورود و خروج</h2>
+                  <div class="x-actions">
+                    <button class="btn x-btn" id="tmSugNow" type="button">پر کردن و پیشنهاد برای زیرنویس فعلی</button>
+                    <button class="btn x-btn" id="tmHarvest" type="button">افزودن از کتابخانه و پروژه‌ها</button>
+                    <button class="btn x-btn" id="tmExport" type="button">خروجی JSON</button>
+                    <label class="btn x-btn x-file">ورود JSON<input id="tmImport" type="file" accept=".json,application/json" /></label>
+                    <button class="btn x-btn x-danger" id="tmClear" type="button">پاک کردن همه</button>
+                  </div>
+                  <span class="x-help">حافظه با کتابخانه در پشتیبان کامل، فایل کتابخانه و همگام‌سازی Gist/Drive می‌رود. ورود JSON با حافظهٔ فعلی ادغام می‌شود (ویرایش شما و مدخل تازه‌تر برنده است).</span>
+                  <p class="x-note" id="tmNote" hidden></p>
+                </section>
+              </div>
+            </div>
+          </section>
           <section class="x-screen" id="scr-usage" data-screen="usage" data-group="set" hidden>
             <div class="x-page">
               <div class="x-page__body">
@@ -866,6 +908,12 @@
                     </div>
                   </details>
                   <p class="x-note" id="coNote" hidden></p>
+                </section>
+                <section class="x-card" id="tmUseCard" aria-labelledby="h-tmuse">
+                  <div class="x-headrow"><h2 class="x-card__title" id="h-tmuse">صرفه‌جویی حافظهٔ ترجمه</h2><span class="pill" id="tmUsePill">—</span></div>
+                  <p class="x-help">خط‌هایی که از «حافظهٔ ترجمه» پر شدند و به سرویس فرستاده نشدند. درخواست و هزینه تقریبی‌اند: هر ۴۰ خط یک درخواست، توکن از روی طول متن و قیمت مدل ترجمه.</p>
+                  <p class="x-count" id="tmUseInfo"></p>
+                  <div class="x-btns"><a class="btn x-btn" href="#/memory" data-page="memory">مدیریت حافظهٔ ترجمه</a></div>
                 </section>
               </div>
             </div>
@@ -1083,6 +1131,7 @@
                 <div class="x-queue" id="queueList"></div>
                 <div class="x-actions">
                   <button class="btn x-btn" id="queueStart" type="button" disabled>شروع صف</button>
+                  <button class="btn x-btn" id="queuePause" type="button" disabled>توقف صف</button>
                   <button class="btn x-btn" id="queueCancel" type="button" disabled>لغو صف</button>
                 </div>
                 <p class="x-note" id="queueNote" hidden></p>
@@ -1283,10 +1332,26 @@
             <label class="x-field">
               <span>لحن ترجمه</span>
               <select class="x-select" id="tone">
-                <option value="natural" selected>طبیعی</option>
-                <option value="formal">رسمی</option>
-                <option value="colloquial">محاوره‌ای</option>
+                <optgroup label="پایه">
+                  <option value="natural" selected>طبیعی</option>
+                  <option value="formal">رسمی و کتابی</option>
+                  <option value="colloquial">محاوره‌ای</option>
+                </optgroup>
+                <optgroup label="گفتاری">
+                  <option value="tehrani">محاوره‌ای خودمانی (تهرانی)</option>
+                  <option value="teen">نوجوانانه و عامیانهٔ امروزی</option>
+                </optgroup>
+                <optgroup label="ژانر و مخاطب">
+                  <option value="cinematic">سینمایی دراماتیک</option>
+                  <option value="humor">طنز و شوخ</option>
+                  <option value="kids">کودکانه</option>
+                  <option value="literary">ادبی</option>
+                  <option value="news">خبری و مستند</option>
+                  <option value="edu">علمی‌-آموزشی</option>
+                  <option value="dub">دوبله‌ای (کوتاه و هم‌آهنگ با لب)</option>
+                </optgroup>
               </select>
+              <span class="x-help" id="toneHelp"></span>
             </label>
             <details class="x-fold" id="lrFold">
               <summary>قواعد خط و کیفیت <span class="x-count" id="lrSum"></span></summary>
@@ -1442,6 +1507,7 @@
               <div class="x-bar"><i id="genBar"></i></div>
               <p class="x-status" id="genStatus" aria-live="polite"></p>
               <p class="x-note" id="genNote" hidden></p>
+              <p class="x-note" id="tmGenNote" hidden></p>
             </div>
             <div class="x-error" id="genError" role="alert" hidden></div>
           </section>
@@ -2094,6 +2160,7 @@
         <div class="x-op__top">
           <span class="x-op__name" id="opName"></span>
           <span class="x-op__pct" id="opPct">۰٪</span>
+          <button class="btn x-btn" id="opPause" type="button" hidden>توقف</button>
           <button class="btn x-btn" id="opCancel" type="button">لغو</button>
         </div>
         <div class="x-bar"><i id="opBar"></i></div>
@@ -2698,45 +2765,64 @@
         }
         var TR_SYSTEM = "You translate subtitles into natural, fluent Persian (Farsi). Return ONLY a JSON array of strings, same length and order as the input array, no extra text.";
         function asText(x) { return typeof x === "string" ? x : x && typeof x === "object" ? String(x.text || x.translation || "") : String(x == null ? "" : x); }
-        var TONES = { natural: "natural, everyday", formal: "formal, written (کتابی)", colloquial: "colloquial, spoken Tehrani (محاوره‌ای)" };
-        function promptExtras() {
-          var x = tgt() === "fa" ? " Use a " + (TONES[$("tone").value] || TONES.natural) + " Persian register." : "";
+        /* لحن ترجمه: h = the help line under the selector, p = the instruction sent to the model (old stored values natural/formal/colloquial keep working) */
+        var TONES = {
+          natural: { h: "روان و روزمره؛ نه خشک، نه عامیانه.", p: "a natural, everyday Persian register: fluent and idiomatic, neither stiff nor slangy" },
+          formal: { h: "فارسی نوشتاری با فعل‌های کامل (می‌روم، نمی‌دانم)، بدون شکسته‌نویسی.", p: "a formal, written (کتابی) Persian register: standard written grammar and full verb forms (می‌روم، نمی‌دانم), no colloquial contractions, polite «شما» unless the relationship clearly calls for «تو»" },
+          colloquial: { h: "فارسی گفتاری تهرانی و تمیز (می‌رم، نمی‌دونم).", p: "a colloquial, spoken Tehrani (محاوره‌ای) Persian register: spoken verb forms (می‌رم، نمی‌دونم، اینو) as people actually talk, but clean and clear" },
+          tehrani: { h: "خیلی خودمانی، مثل حرف زدن دوستان و خانواده؛ «تو» به‌طور پیش‌فرض.", p: "a very casual, intimate spoken Tehrani register as between close friends and family: contractions and everyday idioms (چطوری؟، ولش کن، دمت گرم، بی‌خیال), informal «تو» by default, short punchy sentences; no crude slang unless the source itself is crude" },
+          teen: { h: "زبان امروزی نوجوان‌ها و جوان‌ها، با اصطلاحات رایج اما نه بی‌ادبانه.", p: "the current youth/teen Persian street register young Iranians use today: trendy everyday slang where it fits (e.g. خفن، باحال، ضایع، اوکی، پایه‌ای؟), playful and quick; keep it understandable and not vulgar, and do not overload every line with slang" },
+          cinematic: { h: "دیالوگ پرحس و پرتنش مثل یک فیلم خوب ترجمه‌شده.", p: "dramatic, cinematic Persian: emotionally charged, vivid, expressive dialogue that carries tension, pauses and intensity like a well-translated feature film; strong verbs and memorable phrasing, spoken register in dialogue and a more elevated one in speeches" },
+          humor: { h: "شوخی‌ها، جناس‌ها و طعنه‌ها با معادل خندهٔ فارسی، نه ترجمهٔ لفظی.", p: "witty, humorous Persian: keep and sharpen the comedy; render jokes, puns and sarcasm with natural Persian equivalents and comic timing so a Persian viewer laughs where the original audience laughs, never a flat literal translation; lively spoken register" },
+          kids: { h: "جمله‌های کوتاه، ساده و مهربان با واژه‌های آشنا برای کودک؛ بدون عامیانهٔ بد.", p: "Persian for children's content: very simple, short, warm and gentle sentences with everyday words a young child knows, friendly spoken tone (e.g. «بیا با هم بازی کنیم!»); soften anything scary or violent and never use slang, insults or innuendo" },
+          literary: { h: "واژه‌های سنجیده و جمله‌های آهنگین؛ ادبی اما قابل فهم.", p: "literary, elegant Persian: rich vocabulary, well-crafted rhythmic phrasing, written verb forms, an occasional poetic or classical turn where the source is lyrical; never so archaic that it is hard to follow" },
+          news: { h: "روایت خبری یا مستند: دقیق، بی‌طرف و رسمی.", p: "a neutral news/documentary narration register (news anchor or documentary narrator): precise, objective, formal written grammar, standard terminology and the usual Persian spelling of names and places; no slang and no emotional colouring" },
+          edu: { h: "اصطلاح علمی درست و جمله‌های روشن برای یادگیری.", p: "clear educational/scientific Persian: accurate standard technical terms (the common English term in parentheses on first use when it helps), simple explanatory sentences for learners, written register and consistent terminology throughout" },
+          dub: { h: "مثل دوبلهٔ فارسی: کوتاه، گفتنی و هم‌اندازهٔ گفتار اصلی.", p: "the style of Persian film dubbing (دوبله): natural spoken lines an actor can say aloud, each about as long as the original speech (similar syllable count) so it fits mouth movements and timing; prefer short words, drop filler, keep the emotional beat in the same place in the line" }
+        };
+        function promptExtras(spk) {
+          var x = tgt() === "fa" ? " Tone: write " + (TONES[$("tone").value] || TONES.natural).p + "." : "";
           var g = effGlossary();
           if (g.length) x += " Always use this glossary (source = " + tgtName() + "): " + g.join("; ") + ".";
           var c = effContext();
           if (c) x += " Context about the video: " + c;
           var R = state.rules;
           x += " Each subtitle must fit in at most " + R.lines + " line(s) of at most " + R.cpl + " characters each (reading speed at most " + R.cps + " characters per second); condense wording if needed and break lines with \\n only at word boundaries.";
-          return x + qExtras();
+          return x + qExtras() + charPrompt(spk);
         }
         function prevFor(texts, out, k) {
           var p = [];
           for (var m = Math.max(0, k - 3); m < k; m++) p.push({ source: texts[m], persian: out[m] || "" });
           return p;
         }
-        async function translateBatch(texts, model, onRetry, prev) {
-          var sys = trSystem() + " The user message is JSON {previous, lines}: translate only \"lines\"; \"previous\" holds the cues just before them, for context only, never return them." + promptExtras();
-          var c = await chatCall({ model: model, temperature: 0.2, messages: [{ role: "system", content: sys }, { role: "user", content: JSON.stringify({ previous: prev || [], lines: texts }) }] }, onRetry);
+        async function translateBatch(texts, model, onRetry, prev, spk) {
+          var hasSpk = !!(spk && spk.length === texts.length && spk.some(Boolean));
+          var sys = trSystem() + " The user message is JSON {previous, lines" + (hasSpk ? ", speakers" : "") + "}: translate only \"lines\"; \"previous\" holds the cues just before them, for context only, never return them." + (hasSpk ? " \"speakers\" gives the speaker label of each item of \"lines\" (same order, empty = unknown); use it to choose the right register and never put it in the output." : "") + promptExtras(hasSpk ? spk : null);
+          var pl = { previous: prev || [], lines: texts }; if (hasSpk) pl.speakers = spk;
+          var c = await chatCall({ model: model, temperature: 0.2, messages: [{ role: "system", content: sys }, { role: "user", content: JSON.stringify(pl) }] }, onRetry);
           var arr = parseArr(c);
           return { arr: arr && arr.length === texts.length ? arr.map(asText) : null, raw: c };
         }
-        async function translateAll(texts, model, onProgress, onRetry, cache) {
+        async function translateAllRaw(texts, model, onProgress, onRetry, cache) {
           cache = cache || {};
           if (offEng()) return hyTranslateAll(texts, onProgress, onRetry, cache);
+          var SPK = trSpkCur;
           var SIZE = 40, starts = [], doneN = 0;
           function cacheOut() { var o = []; Object.keys(cache).forEach(function (k) { cache[k].forEach(function (t, j) { o[+k + j] = t; }); }); return o; }
           for (var i0 = 0; i0 < texts.length; i0 += SIZE) { if (cache[i0]) doneN += cache[i0].length; else starts.push(i0); }
           if (doneN) { logRun("ادامهٔ ترجمه: " + toFa(doneN) + " از " + toFa(texts.length) + " خط از قبل انجام شده بود."); onProgress(doneN, texts.length); }
           await pool(concurrency(), starts, async function (i) {
             var batch = texts.slice(i, i + SIZE), out = cacheOut();
-            var r = await translateBatch(batch, model, onRetry, prevFor(texts, out, i));
-            if (!r.arr) r = await translateBatch(batch, model, onRetry, prevFor(texts, out, i));
+            var bs = SPK ? SPK.slice(i, i + SIZE) : null;
+            var r = await translateBatch(batch, model, onRetry, prevFor(texts, out, i), bs);
+            if (!r.arr) r = await translateBatch(batch, model, onRetry, prevFor(texts, out, i), bs);
             var res = r.arr;
             if (!res) {
               res = [];
               for (var j = 0; j < batch.length; j++) {
                 if (state.cancel) throw cancelErr();
-                var one = await translateBatch([batch[j]], model, onRetry, prevFor(texts, out.slice(0, i).concat(res), i + j));
+                if (state.pausing) throw pauseErr();
+                var one = await translateBatch([batch[j]], model, onRetry, prevFor(texts, out.slice(0, i).concat(res), i + j), bs ? [bs[j]] : null);
                 res.push(one.arr ? one.arr[0] : one.raw.replace(/```(?:json)?/gi, "").trim().replace(/^\[\s*"?|"?\s*\]$/g, ""));
               }
             }
@@ -2803,6 +2889,7 @@
         async function generate(opts) {
           opts = opts || {};
           if (state.busy) return false;
+          if (state.queueResume) { opts.resume = true; state.queueResume = false; }
           var errBox = $("genError");
           errBox.hidden = true;
           var mode = $("mode").value, lang = $("lang").value, modeNote = "", sttOk = false;
@@ -2833,7 +2920,8 @@
           $("genProg").hidden = false;
           $("genNote").hidden = true;
           if (!opts.resume && !state.imported) { aiData().lang = ""; renderLang(); }
-          var pop = progStart(queueRunning ? "صف · ساخت زیرنویس" : "ساخت زیرنویس", function () { state.cancel = true; if (queueRunning) state.queueCancel = true; releaseTerms(); });
+          state.pausing = false;
+          var pop = progStart(queueRunning ? "صف · ساخت زیرنویس" : "ساخت زیرنویس", function () { state.cancel = true; if (queueRunning) state.queueCancel = true; releaseTerms(); }, false, function () { state.pausing = true; if (queueRunning) state.queuePause = true; releaseTerms(); });
           var notes = [], wantWords = mode === "whisper" && $("optWords").checked, wordsMissing = false, wantSpk = $("optSpk").checked;
           if (modeNote) notes.push(modeNote);
           setBar(bar, 0.02);
@@ -2843,15 +2931,16 @@
               run = startRun(["imp", trModel, src.length, hashStr(src.join("\u0001"))].join("|"), opts.resume);
               setStatus(st, "در حال ترجمه به فارسی…", "مدل: " + trModel);
               if (!opts.resume && !offT) await termsGate(src, st);
+              run.nLines = src.length;
               var tr = await translateAll(src, trModel, function (done, n) {
                 setBar(bar, 0.05 + 0.95 * (done / n));
                 setStatus(st, "در حال ترجمه به فارسی… " + toFa(done) + " از " + toFa(n), "مدل: " + trModel);
-              }, function (err, wait) { setStatus(st, "در حال تلاش دوباره…", toFa(Math.round(wait / 1000)) + " ثانیه صبر · " + err.raw.slice(0, 160)); }, run.tr);
+              }, function (err, wait) { setStatus(st, "در حال تلاش دوباره…", toFa(Math.round(wait / 1000)) + " ثانیه صبر · " + err.raw.slice(0, 160)); }, run.tr, state.segments);
               state.segments.forEach(function (s, k) { var t = String(tr[k] || "").trim(); if (t) s.text = rebreak(t); });
               postTranslate();
               await mlAfterMain(st, bar);
               setStatus(st, "تمام شد: " + toFa(state.segments.length) + " زیرنویس ترجمه شد.");
-              run.done = true;
+              run.done = true; runForget();
               showResults();
               genDone();
               maybeReview();
@@ -2980,7 +3069,7 @@
               var fa = await translateAll(state.segments.map(function (s) { return s.text; }), trModel, function (done, n) {
                 setBar(bar, 0.7 + 0.3 * (done / n));
                 setStatus(st, "در حال ترجمه به فارسی… " + toFa(done) + " از " + toFa(n), "مدل: " + trModel);
-              }, retryFor("ترجمه"), run.tr);
+              }, retryFor("ترجمه"), run.tr, state.segments);
               state.segments.forEach(function (s, k) { var t = String(fa[k] || "").trim(); if (t) s.text = rebreak(t); });
             }
             if (state.segments.length) { postTranslate(); await mlAfterMain(st, bar); }
@@ -2989,18 +3078,27 @@
             } else {
               setStatus(st, "تمام شد: " + toFa(state.segments.length) + " زیرنویس ساخته شد.");
             }
-            run.done = true;
+            run.done = true; runForget();
             showResults();
             genDone();
             maybeReview();
             return true;
           } catch (e) {
             var err = e instanceof ApiError ? e : new ApiError("خطای غیرمنتظره رخ داد.", String((e && e.message) || e), 0);
+            if (err.status === -2 || (err.status === -1 && pop && pop.keep)) {
+              await runPersist(err.status === -2 ? "pause" : "cancel");
+              setStatus(st, (err.status === -2 ? "متوقف شد؛ " : "لغو شد؛ ") + "پیشرفت ذخیره شد. «" + runLabel(state.run) + "» را بزنید (حتی بعد از بستن برنامه).");
+              toast(err.status === -2 ? "متوقف شد؛ پیشرفت ذخیره شد." : "لغو شد؛ پیشرفت نگه داشته شد.");
+              return false;
+            }
+            if (err.status === -1 && pop && pop.discard) { state.run = null; runForget(); setStatus(st, "لغو شد؛ پیشرفت دور ریخته شد."); showError(errBox, err.fa, ""); return false; }
+            if (state.run && !state.run.done) runPersist("error");
             showError(errBox, err.fa, err.raw);
             setStatus(st, "متوقف شد.");
             return false;
           } finally {
             progEnd(pop);
+            state.pausing = false;
             state.busy = false; wakeOff();
             $("genBtn").disabled = false;
             updateResumeBtn();
@@ -3200,10 +3298,11 @@
             ta.setAttribute("aria-label", "متن زیرنویس " + toFa(i + 1));
             ta.addEventListener("input", function () { s.text = ta.value; refreshSrt(); updateCap(); });
             ta.addEventListener("focus", function () { ta.dataset.before = s.text || ""; });
-            ta.addEventListener("change", function () { try { learnEdit(s, ta.dataset.before || "", ta.value); } catch (e) {} ta.dataset.before = ta.value; });
+            ta.addEventListener("change", function () { try { learnEdit(s, ta.dataset.before || "", ta.value); } catch (e) {} try { tmEdited(s, ta.value); } catch (e) {} ta.dataset.before = ta.value; });
             row.appendChild(top);
             if (s.original && s.original !== s.text) { var og = document.createElement("p"); og.className = "x-help"; og.dir = "auto"; og.textContent = s.original; row.appendChild(og); }
             row.appendChild(ta);
+            if (s.tmSug) { var sg = tmSugRow(s, ta); if (sg) row.appendChild(sg); }
             list.appendChild(row);
           });
           edAfterRender();
@@ -3362,6 +3461,7 @@
           if (maxLine > R.cpl) out.push(["chars", "خط بلند (" + toFa(maxLine) + " نویسه)", false]);
           if (lines.length > R.lines) out.push(["lines", "بیش از " + toFa(R.lines) + " خط", false]);
           if (txt && $("ptSpell").checked && isRtlTgt()) out = out.concat(spellIssues(txt));
+          if (regNow && regNow.segs === segs && regNow.m[i]) out.push(["reg", regNow.m[i], false]);
           return out;
         }
         function jumpTo(i) {
@@ -3375,6 +3475,7 @@
         function runQc() {
           var segs = state.segments, list = $("qcList"), rows = $("segList").children, total = 0, cuesBad = 0;
           list.textContent = "";
+          regRefresh();
           segs.forEach(function (s, i) {
             var iss = cueIssues(s, i, segs), row = rows[i];
             total += iss.length;
@@ -3738,11 +3839,11 @@
         $("rtBulk").addEventListener("click", function () {
           retranslate(state.segments.filter(function (s) { return s.sel; }), null);
         });
-        function ctxCue(s) { return { source: (s.original || "").trim() || null, persian: (s.text || "").trim() }; }
+        function ctxCue(s) { var o = { source: (s.original || "").trim() || null, persian: (s.text || "").trim() }; if (s.spk) o.speaker = s.spk; return o; }
         async function retranslateOne(s, model, onRetry) {
           var segs = state.segments, i = segs.indexOf(s);
           var prev = segs.slice(Math.max(0, i - 3), i).map(ctxCue), next = segs.slice(i + 1, i + 4).map(ctxCue);
-          var sys = trSystem() + " The user message is JSON {previous, line, next}: return a JSON array with exactly one string, the new Persian subtitle for \"line\". \"previous\" and \"next\" are the neighbouring cues, for context only. If line.source is null, rewrite line.persian into better, more natural Persian. Give a fresh translation, not a copy of line.persian." + promptExtras();
+          var sys = trSystem() + " The user message is JSON {previous, line, next}: return a JSON array with exactly one string, the new Persian subtitle for \"line\". \"previous\" and \"next\" are the neighbouring cues, for context only. If line.source is null, rewrite line.persian into better, more natural Persian. Give a fresh translation, not a copy of line.persian." + promptExtras(s.spk ? [s.spk] : null);
           var c = await chatCall({ model: model, temperature: 0.5, messages: [{ role: "system", content: sys }, { role: "user", content: JSON.stringify({ previous: prev, line: ctxCue(s), next: next }) }] }, onRetry);
           var arr = parseArr(c);
           var t = arr && arr.length ? asText(arr[0]) : c.replace(/```(?:json)?/gi, "").trim().replace(/^\[\s*"?|"?\s*\]$/g, "");
@@ -3756,7 +3857,7 @@
           var lines = batch.map(function (s, j) { var i = idx[j], o = ctxCue(s); o.before = nb(i - 1); o.after = nb(i + 1); return o; });
           var first = idx[0], last = idx[idx.length - 1];
           var payload = { previous: segs.slice(Math.max(0, first - 3), first).map(ctxCue), lines: lines, next: segs.slice(last + 1, last + 4).map(ctxCue) };
-          var sys = trSystem() + " The user message is JSON {previous, lines, next}. Return ONLY a JSON array with exactly " + lines.length + " strings, one new Persian subtitle per item of \"lines\", in the same order. Each line may carry \"before\" and \"after\": its neighbouring cues, for context only (null when that neighbour is itself in \"lines\"). \"previous\" and \"next\" are the cues around the whole batch, for context only. If a line's source is null, rewrite its persian into better, more natural Persian. Give fresh translations, not copies of persian." + promptExtras();
+          var sys = trSystem() + " The user message is JSON {previous, lines, next}. Return ONLY a JSON array with exactly " + lines.length + " strings, one new Persian subtitle per item of \"lines\", in the same order. Each line may carry \"before\" and \"after\": its neighbouring cues, for context only (null when that neighbour is itself in \"lines\"). \"previous\" and \"next\" are the cues around the whole batch, for context only. If a line's source is null, rewrite its persian into better, more natural Persian. Give fresh translations, not copies of persian." + promptExtras(batch.map(function (s) { return s.spk || ""; }));
           var c = await chatCall({ model: model, temperature: 0.5, messages: [{ role: "system", content: sys }, { role: "user", content: JSON.stringify(payload) }] }, onRetry);
           var arr = parseArr(c);
           if (!arr || arr.length !== lines.length) throw new ApiError("پاسخ دسته با تعداد زیرنویس‌ها جور نبود.", "expected " + lines.length + ", got " + (arr ? arr.length : "no array"), 200);
@@ -3781,6 +3882,7 @@
             if (!t) return;
             var i = state.segments.indexOf(s); if (i < 0) return;
             s.text = rebreak(t); done++;
+            if (!offEng()) tmPut(s.original, s.text, false);
             var row = $("segList").children[i], ta = row && row.querySelector("textarea");
             if (ta) ta.value = s.text;
           };
@@ -4606,6 +4708,7 @@
           async function worker() {
             while (!err && next < items.length) {
               if (state.cancel) { err = err || cancelErr(); break; }
+              if (state.pausing) { err = err || pauseErr(); break; }
               var k = next++;
               try { await fn(items[k], k); } catch (e) { err = err || e; }
             }
@@ -4620,19 +4723,17 @@
         function startRun(key, resume) {
           if (resume && state.run && state.run.key === key && !state.run.done) return state.run;
           if (resume && state.run && state.run.key !== key) logRun("فایل یا تنظیمات عوض شده؛ اجرا از اول شروع می‌شود.");
-          state.run = { key: key, chunks: {}, tr: {}, segs: null, nChunks: 0, done: false };
+          state.run = { key: key, chunks: {}, tr: {}, segs: null, nChunks: 0, done: false, scope: runScope() };
+          state.runRec = null;
           return state.run;
         }
         function updateResumeBtn() {
           var r = state.run, b = $("resumeBtn");
-          var has = !!(r && !r.done && (Object.keys(r.chunks || {}).length || Object.keys(r.tr || {}).length || r.segs));
+          var has = !!(r && !r.done && runInfo(r).any);
           b.hidden = !has || state.busy;
           if (!has) return;
-          var parts = [];
-          if (r.nChunks) parts.push(toFa(Object.keys(r.chunks).length) + " از " + toFa(r.nChunks) + " بخش صدا");
-          var tn = Object.keys(r.tr).length;
-          if (tn) parts.push(toFa(tn) + " دستهٔ ترجمه");
-          b.textContent = "ادامه از جای قطع‌شده" + (parts.length ? " (" + parts.join("، ") + " انجام شده)" : "");
+          var rec = state.runRec;
+          b.textContent = runLabel(r) + (rec && rec.at && rec.run && rec.run.key === r.key ? " · " + (rec.why === "pause" ? "متوقف‌شده" : "ذخیره‌شده") + " " + faTime(rec.at) : "");
         }
 
         /* ---- provider profiles + backup ---- */
@@ -4875,7 +4976,7 @@
           return null;
         }
         function curPair() { return state.cur ? findEp(state.cur) : null; }
-        function newSeries(name) { var s = { id: uid("s"), name: name, glossary: "", context: "", style: null, seasons: [], episodes: [] }; lib.series.push(s); return s; }
+        function newSeries(name) { var s = { id: uid("s"), name: name, glossary: "", context: "", style: null, chars: [], pairs: [], seasons: [], episodes: [] }; lib.series.push(s); return s; }
         function nextEpNum(s, season) { var m = 0; s.episodes.forEach(function (e) { if ((e.season || 0) === (season || 0)) m = Math.max(m, e.num || 0); }); return m + 1; }
         function addEp(s, season, num, title) {
           if (season && s.seasons.indexOf(season) < 0) { s.seasons.push(season); s.seasons.sort(function (a, b) { return a - b; }); }
@@ -4967,7 +5068,7 @@
             $("subName").textContent = state.subName; $("subCount").textContent = toFa(state.segments.length) + " زیرنویس";
             setImported(!!d.imported);
             $("glossary").value = d.glossary || ""; $("context").value = d.context || "";
-            if (d.tone) $("tone").value = d.tone;
+            if (d.tone && TONES[d.tone]) { $("tone").value = d.tone; toneHelp(); }
             if (d.mode) { $("mode").value = d.mode; updateMode(); }
             if (d.lang != null) $("lang").value = d.lang;
             var lp = d.lrProfile || "yt";
@@ -5042,6 +5143,7 @@
           openSer[target.s.id] = true;
           markDirty(); renderLib(); renderCrumb();
           logRun("قسمت باز شد: " + epLabel(target.s, target.e));
+          runRestoreSoon();
         }
         function renderCrumb() {
           var p = curPair(), c = $("crumb");
@@ -5172,6 +5274,7 @@
             cx.addEventListener("input", function () { s.context = cx.value; markDirty(); updateInheritHelp(); });
             var cL = el("label", "x-field"); cL.appendChild(el("span", null, "توضیح مجموعه")); cL.appendChild(cx); body.appendChild(cL);
             try { seriesExtras(s, body); } catch (e) { bootLog("برچسب و جلد مجموعه نمایش داده نشد: " + String((e && e.message) || e)); }
+            try { charsUi(s, body); } catch (e) { bootLog("شخصیت‌های مجموعه نمایش داده نشد: " + String((e && e.message) || e)); }
             body.appendChild(el("span", "x-help", s.style ? "سبک زیرنویس مشترک دارد؛ قسمت‌هایی که سبک خودشان را ندارند از آن استفاده می‌کنند." : "سبک مشترک ندارد؛ در «ظاهر» می‌توانید تعیین کنید."));
             var bar = el("div", "x-btns");
             bar.appendChild(btn("+ فصل", function () { var n = (s.seasons.length ? Math.max.apply(null, s.seasons) : 0) + 1; s.seasons.push(n); openSer[s.id] = true; libChanged(); }));
@@ -5234,12 +5337,13 @@
         $("libSave").addEventListener("click", function () {
           saveCurrent();
           var stamp = new Date().toISOString().slice(0, 10);
-          jsonDownload({ app: "zirnevis-farsi", kind: "library", version: 1, savedAt: new Date().toISOString(), current: state.cur, profiles: profilesNoKey(), backup: state.backupId, stylePresets: state.userPresets, series: lib.series, glossaryGlobal: lib.glossary || "", learn: lib.learn || {}, looseStats: lib.looseStats || null }, "library-" + stamp + ".json");
+          jsonDownload({ app: "zirnevis-farsi", kind: "library", version: 1, savedAt: new Date().toISOString(), current: state.cur, profiles: profilesNoKey(), backup: state.backupId, stylePresets: state.userPresets, series: lib.series, glossaryGlobal: lib.glossary || "", learn: lib.learn || {}, looseStats: lib.looseStats || null, tm: tmPack() }, "library-" + stamp + ".json");
           markClean(); logRun("کتابخانه ذخیره شد (" + toFa(lib.series.length) + " مجموعه).");
         });
         function normSeries(s) {
           return { id: s.id || uid("s"), name: String(s.name || "بی‌نام"), glossary: String(s.glossary || ""), context: String(s.context || ""), style: s.style || null,
             tags: normTags(s.tags), cover: typeof s.cover === "string" && /^data:image\//.test(s.cover) ? s.cover : "", stats: normStats(s.stats),
+            chars: normChars(s.chars), pairs: normPairs(s.pairs, normChars(s.chars)),
             seasons: (s.seasons || []).map(Number).filter(function (n) { return n > 0; }),
             episodes: (s.episodes || []).map(function (e) { return { id: e.id || uid("e"), season: +e.season || 0, num: +e.num || 0, title: String(e.title || ""), status: STATUSES.indexOf(e.status) >= 0 ? e.status : STATUSES[0], notes: String(e.notes || ""), data: e.data || null, updated: +e.updated || 0, stats: normStats(e.stats) }; }) };
         }
@@ -5266,6 +5370,7 @@
             if (!ex) { lib.series.push(s); return; }
             if (!ex.glossary) ex.glossary = s.glossary; if (!ex.context) ex.context = s.context; if (!ex.style) ex.style = s.style;
             if (!ex.cover) ex.cover = s.cover; if (!ex.tags) ex.tags = s.tags;
+            if (!(ex.chars && ex.chars.length) && s.chars.length) { ex.chars = s.chars; ex.pairs = s.pairs; }
             s.seasons.forEach(function (n) { if (ex.seasons.indexOf(n) < 0) ex.seasons.push(n); }); ex.seasons.sort(function (a, b) { return a - b; });
             s.episodes.forEach(function (e) {
               var m = ex.episodes.filter(function (x) { return x.season === e.season && x.num === e.num; })[0];
@@ -5274,6 +5379,7 @@
             });
             sortEps(ex);
           });
+          if (data.tm && typeof data.tm === "object") { try { tmLoad(data.tm, !merge); } catch (e) { bootLog("حافظهٔ ترجمه از این داده خوانده نشد: " + String((e && e.message) || e)); } }
           importProfiles(data.profiles);
           lib.series.forEach(function (s) { openSer[s.id] = openSer[s.id] || false; });
           var n = lib.series.reduce(function (a, s) { return a + s.episodes.length; }, 0);
@@ -5340,7 +5446,7 @@
 
         /* ---- batch queue ---- */
         var queue = [], queueRunning = false;
-        var Q_LABEL = { wait: "در صف", run: "در حال ساخت", done: "انجام شد", fail: "خطا", cancel: "لغو شد" };
+        var Q_LABEL = { wait: "در صف", run: "در حال ساخت", done: "انجام شد", fail: "خطا", cancel: "لغو شد", paused: "متوقف" };
         function renderQueue() {
           var list = $("queueList"); list.textContent = "";
           queue.forEach(function (q) {
@@ -5351,9 +5457,11 @@
             if (q.st === "wait" || (q.st === "fail" && !queueRunning)) r.appendChild(btn("حذف", function () { queue = queue.filter(function (x) { return x !== q; }); renderQueue(); }, "حذف از صف"));
             list.appendChild(r);
           });
-          var waiting = queue.filter(function (q) { return q.st === "wait"; }).length;
+          var waiting = queue.filter(function (q) { return q.st === "wait" || q.st === "paused"; }).length, pausedN = queue.filter(function (q) { return q.st === "paused"; }).length;
           $("queueBadge").textContent = toFa(queue.length);
           $("queueStart").disabled = queueRunning || !waiting;
+          $("queueStart").textContent = pausedN && !queueRunning ? "ادامهٔ صف (" + toFa(waiting) + " مانده)" : "شروع صف";
+          $("queuePause").disabled = !queueRunning || !!state.queuePause;
           $("queueCancel").disabled = !queueRunning && !waiting;
         }
         $("queueFiles").addEventListener("change", function () {
@@ -5377,12 +5485,13 @@
         });
         $("queueStart").addEventListener("click", async function () {
           if (queueRunning || state.busy) return;
-          queueRunning = true; state.queueCancel = false; renderQueue();
+          queueRunning = true; state.queueCancel = false; state.queuePause = false; renderQueue();
           logRun("شروع صف پردازش");
           for (var i = 0; i < queue.length; i++) {
             var q = queue[i];
-            if (q.st !== "wait") continue;
-            if (state.queueCancel) break;
+            if (q.st !== "wait" && q.st !== "paused") continue;
+            if (state.queueCancel || state.queuePause) break;
+            var wasPaused = q.st === "paused";
             if (!findEp(q.epId)) { q.st = "fail"; q.msg = "قسمت حذف شده"; continue; }
             q.st = "run"; renderQueue();
             openEpisode(q.epId, { force: state.cur === q.epId });
@@ -5392,8 +5501,11 @@
             $("libNote").hidden = true;
             var p = findEp(q.epId);
             if (p && p.e.status === STATUSES[0]) p.e.status = STATUSES[1];
+            if (wasPaused && q.kind !== "hs") { try { await runRestore(); } catch (e) {} state.queueResume = true; }
             var ok = q.kind === "hs" ? await hsQueueRun(q) : await bqRun(q);
+            state.queueResume = false;
             if (state.queueCancel) { q.st = "cancel"; q.msg = ""; }
+            else if (!ok && state.queuePause) { q.st = "paused"; q.msg = state.run && !state.run.done ? runLabel(state.run).replace("ادامه از ", "") : ""; }
             else if (ok) {
               q.st = "done"; q.msg = toFa(state.segments.length) + " زیرنویس" + (q.bqDone ? " · " + q.bqDone : "");
               if (p && STATUSES.indexOf(p.e.status) < 2) p.e.status = STATUSES[2];
@@ -5405,12 +5517,27 @@
             saveCurrent(); markDirty(); renderLib(); renderQueue();
             logRun("صف: " + (p ? epLabel(p.s, p.e) : "") + " → " + Q_LABEL[q.st]);
           }
-          if (state.queueCancel) queue.forEach(function (q) { if (q.st === "wait") q.st = "cancel"; });
-          queueRunning = false; state.queueCancel = false; renderQueue();
+          if (state.queueCancel) queue.forEach(function (q) { if (q.st === "wait" || q.st === "paused") q.st = "cancel"; });
+          var qPaused = !!state.queuePause && !state.queueCancel;
+          queueRunning = false; state.queueCancel = false; state.queuePause = false; renderQueue();
+          if (qPaused) {
+            var left = queue.filter(function (q) { return q.st === "wait" || q.st === "paused"; }).length;
+            showNote($("queueNote"), "صف متوقف شد؛ " + toFa(left) + " ویدیو مانده. پیشرفت قسمت نیمه‌کاره ذخیره شد؛ «ادامهٔ صف» را بزنید. (اگر برنامه را ببندید، خود صف پاک می‌شود ولی پیشرفت آن قسمت می‌ماند و از «ساخت» ادامه می‌دهید.)");
+            logRun("صف متوقف شد · " + toFa(left) + " مانده");
+            return;
+          }
           var dn = queue.filter(function (q) { return q.st === "done"; }).length;
           showNote($("queueNote"), "صف تمام شد: " + toFa(dn) + " از " + toFa(queue.length) + " انجام شد. یادتان باشد «ذخیرهٔ کتابخانه» را بزنید.");
           notifyDone("صف پردازش تمام شد", toFa(dn) + " از " + toFa(queue.length) + " ویدیو");
           logRun("پایان صف · " + toFa(dn) + " انجام شد");
+        });
+        $("queuePause").addEventListener("click", function () {
+          if (!queueRunning) return;
+          state.queuePause = true;
+          if (progOp && progOp.onPause) $("opPause").click(); else state.pausing = true;
+          renderQueue();
+          showNote($("queueNote"), "صف پس از بخش فعلی متوقف می‌شود…");
+          logRun("توقف صف درخواست شد");
         });
         $("queueCancel").addEventListener("click", function () {
           if (queueRunning) { state.queueCancel = true; state.cancel = true; showNote($("queueNote"), "در حال لغو… درخواست‌های در جریان تمام می‌شوند."); logRun("لغو صف درخواست شد"); }
@@ -6588,10 +6715,11 @@
           $("opTime").textContent = "گذشته " + fmtDur(el) + (eta != null ? " · مانده حدود " + fmtDur(eta) : "");
           pjBgProgress(progOp);
         }
-        function progStart(name, onCancel, parse) {
+        function progStart(name, onCancel, parse, onPause, keepAsPause) {
           if (progOp) return null;
-          progOp = { name: name, stage: "", t0: Date.now(), frac: 0, parse: !!parse, onCancel: onCancel || null, ctl: window.AbortController ? new AbortController() : null };
+          progOp = { name: name, stage: "", t0: Date.now(), frac: 0, parse: !!parse, onCancel: onCancel || null, onPause: onPause || null, keepAsPause: !!keepAsPause, ctl: window.AbortController ? new AbortController() : null };
           $("opCancel").disabled = false;
+          $("opPause").hidden = !onPause; $("opPause").disabled = false;
           $("opProg").hidden = false;
           progPaint();
           clearInterval(progTimer);
@@ -6607,6 +6735,7 @@
         function progEnd(op) {
           if (!progOp || !op || op !== progOp) return;
           progOp = null;
+          state.pausing = false;
           clearInterval(progTimer);
           pjBgProgress(null);
           $("opProg").hidden = true;
@@ -6621,10 +6750,30 @@
           }
           progPaint();
         }
-        $("opCancel").addEventListener("click", function () {
+        $("opPause").addEventListener("click", function () {
+          var op = progOp;
+          if (!op || !op.onPause || op.stopping) return;
+          this.disabled = true; $("opCancel").disabled = false;
+          op.stage = "توقف پس از پایان بخش فعلی…"; op.stopping = true; op.pausing = true; progPaint();
+          logRun("توقف «" + op.name + "» درخواست شد (پس از بخش فعلی)");
+          op.onPause();
+        });
+        $("opCancel").addEventListener("click", async function () {
           var op = progOp;
           if (!op) return;
-          this.disabled = true;
+          if (op.onPause) {
+            var c = await ask3("لغو «" + op.name + "»", "کار قطع می‌شود. پیشرفت تا اینجا نگه داشته شود تا بعداً از همان‌جا ادامه دهید (بدون فرستادن دوبارهٔ بخش‌های انجام‌شده)؟", [["back", "ادامهٔ کار"], ["drop", "دور ریختن پیشرفت", "btn x-btn x-danger"], ["keep", "نگه داشتن و لغو", "x-primary"]]);
+            if (c === "back" || progOp !== op) return;
+            if (c === "keep") op.keep = true; else op.discard = true;
+            if (c === "keep" && op.keepAsPause) {
+              this.disabled = true; $("opPause").disabled = true;
+              op.stage = "در حال ذخیرهٔ پیشرفت…"; op.stopping = true; progPaint();
+              logRun("لغو «" + op.name + "» با نگه داشتن پیشرفت");
+              op.onPause();
+              return;
+            }
+          }
+          this.disabled = true; $("opPause").disabled = true;
           op.stage = "در حال توقف…"; op.stopping = true; progPaint();
           logRun("لغو «" + op.name + "» درخواست شد");
           if (op.ctl) { try { op.ctl.abort(); } catch (e) {} }
@@ -7184,7 +7333,7 @@
         function libPayload() {
           var p = curPair();
           if (p) { var d = captureProject(); if (JSON.stringify(d) !== JSON.stringify(p.e.data)) { p.e.data = d; p.e.updated = Date.now(); } }
-          return { app: "zirnevis-farsi", kind: "library", version: 1, current: state.cur, profiles: profilesNoKey(), backup: state.backupId, stylePresets: state.userPresets, series: lib.series, glossaryGlobal: lib.glossary || "", learn: lib.learn || {}, looseStats: lib.looseStats || null,
+          return { app: "zirnevis-farsi", kind: "library", version: 1, current: state.cur, profiles: profilesNoKey(), backup: state.backupId, stylePresets: state.userPresets, series: lib.series, glossaryGlobal: lib.glossary || "", learn: lib.learn || {}, looseStats: lib.looseStats || null, tm: tmPack(),
             loose: !p && (state.segments.length || state.subName) ? captureProject() : null };
         }
         function payloadMeta(o) { return { n: o.series.length, e: o.series.reduce(function (a, s) { return a + s.episodes.length; }, 0), c: o.loose ? (o.loose.segments || []).length : 0 }; }
@@ -7200,7 +7349,7 @@
           try {
             var o = libPayload(), j = JSON.stringify(o);
             if (!force && j === store.last) { store.fresh = true; return; }
-            var empty = !o.series.length && !o.loose && !o.glossaryGlobal;
+            var empty = !o.series.length && !o.loose && !o.glossaryGlobal && !(o.tm && o.tm.e.length);
             if (empty && !store.last) { store.fresh = true; return; }
             await idbPut("kv", "current", { at: Date.now(), json: j });
             store.last = j; store.fresh = true;
@@ -9448,8 +9597,10 @@
             job.cues.push(cur);
             return a;
           };
-          for (var i = 0; i <= N; i++) {
+          job.N = N;
+          for (var i = Math.max(0, Math.min(N, opt.from || 0)); i <= N; i++) {
             if (stopAsked() || job.cancel) throw cancelErr();
+            if (opt.pausable && state.pausing) { job.pausedAt = i; stage("توقف: خواندن خط‌های در جریان و ذخیرهٔ پیشرفت…", 0.9); break; }
             if (job.err) throw job.err;
             var t = Math.min(D - 0.02, i * dt);
             var ts = Date.now();
@@ -9494,27 +9645,39 @@
           job.cues.forEach(function (c) { if (c.end == null) c.end = c.last + dt; });
           var res = hsFinalize(job.cues, cfg, dt);
           hs.running = null;
-          return { cues: res.cues, conf: res.conf, dropped: res.dropped, frames: N + 1, sec: (Date.now() - t0w) / 1000 };
+          return { cues: res.cues, conf: res.conf, dropped: res.dropped, frames: N + 1, sec: (Date.now() - t0w) / 1000, paused: job.pausedAt != null ? { from: job.pausedAt, N: N } : null };
         }
         var hsRenderT = 0;
         function hsRenderSoon() { if (hsRenderT) return; hsRenderT = setTimeout(function () { hsRenderT = 0; if (hs.running) hsRenderList(hs.running.cues, true); }, 250); }
 
-        async function hsRun(preview) {
+        async function hsRun(preview, resume) {
           var errEl = $("hsError");
           errEl.hidden = true;
           if (!hs.url) { showError(errEl, "اول ویدیو را انتخاب کنید."); return; }
           if (progOp || state.busy || state.aiBusy) { showError(errEl, "یک کار دیگر در جریان است؛ صبر کنید تا تمام شود."); return; }
-          var cfg = hsSnap(); hs.cfg = cfg;
-          state.aiBusy = true; state.cancel = false;
+          var rec = resume && hsResumeOk() ? hs.saved : null;
+          if (resume && !rec) { showError(errEl, "برای ادامه، همان ویدیوی قبلی را انتخاب کنید."); return; }
+          var cfg = rec ? rec.cfg : hsSnap(); hs.cfg = cfg;
+          state.aiBusy = true; state.cancel = false; state.pausing = false;
           var name = preview ? "پیش‌نمایش استخراج زیرنویس چسبیده" : "استخراج زیرنویس چسبیده";
-          var pop = progStart(name, function () { state.cancel = true; if (hs.running) hs.running.cancel = true; });
-          $("hsProg").hidden = false; $("hsResult").hidden = true; $("hsStart").disabled = $("hsPreview").disabled = true;
+          var pop = progStart(name, function () { state.cancel = true; if (hs.running) hs.running.cancel = true; }, false, preview ? null : function () { state.pausing = true; }, true);
+          $("hsProg").hidden = false; $("hsResult").hidden = true; $("hsStart").disabled = $("hsPreview").disabled = true; $("hsResume").hidden = true; $("hsPause").hidden = !!preview; $("hsPause").disabled = false;
           $("hsList").textContent = "";
           wakeOn(); askNotify();
           logRun("شروع: " + name + " · " + (cfg.engine === "vision" ? "مدل تصویری " + cfg.model : "Tesseract " + pjTessLang(cfg.lang)) + " · " + toFa(cfg.fps) + " فریم در ثانیه");
           try {
-            var r = await hsExtract(cfg, { preview: preview });
+            var r = await hsExtract(cfg, { preview: preview, pausable: !preview, from: rec ? rec.from : 0 });
+            if (rec) { var base = rec.cues.length; r.conf = (rec.conf || []).concat(r.conf.map(function (k) { return k + base; })); r.cues = rec.cues.map(function (c) { return Object.assign({}, c); }).concat(r.cues); logRun(name + ": ادامه از فریم " + toFa(rec.from + 1) + " با " + toFa(base) + " خط قبلی"); }
             hs.cues = r.cues; hs.conf = r.conf; hs.imported = false; hs.preview = !!preview;
+            if (r.paused) {
+              await hsPersist({ v: 1, at: Date.now(), cfg: cfg, from: r.paused.from, N: r.paused.N, cues: hsPack(hs.cues), conf: hs.conf.slice(), name: hs.file ? hs.file.name : "", size: hs.file ? hs.file.size : 0 });
+              hsRenderList(hs.cues, false); hsRenderConf(); $("hsResult").hidden = !hs.cues.length;
+              setStatus($("hsStatus"), "متوقف شد؛ " + toFa(hs.cues.length) + " خط تا فریم " + toFa(r.paused.from) + " ذخیره شد. «ادامه» را بزنید (حتی بعد از بستن برنامه).");
+              toast("استخراج متوقف شد؛ پیشرفت ذخیره شد.");
+              logRun(name + ": متوقف شد در فریم " + toFa(r.paused.from + 1) + " از " + toFa(r.paused.N + 1));
+              return;
+            }
+            if (!preview) hsForget();
             hsRenderList(hs.cues, false); hsRenderConf();
             $("hsResult").hidden = !hs.cues.length;
             var msg = toFa(hs.cues.length) + " خط از " + toFa(r.frames) + " فریم در " + fmtDur(r.sec) + (r.dropped ? " · " + toFa(r.dropped) + " خط لوگو/تکراری حذف شد" : "") + (hs.conf.length ? " · " + toFa(hs.conf.length) + " خط خوانش متفاوت دارد" : "");
@@ -9533,8 +9696,10 @@
             if (hs.running && hs.running.cues.length) { hsRenderList(hs.running.cues, true); }
             logRun("خطا در " + name + ": " + er.fa);
           } finally {
-            hs.running = null; state.aiBusy = false; progEnd(pop); wakeOff();
+            if (pop && pop.discard && !preview) hsForget();
+            hs.running = null; state.aiBusy = false; state.pausing = false; progEnd(pop); wakeOff();
             $("hsStart").disabled = $("hsPreview").disabled = false;
+            hsResumeUi();
           }
         }
 
@@ -9670,6 +9835,7 @@
           if (hs.url && hs.url !== state.url) URL.revokeObjectURL(hs.url);
           hs.file = f; hs.name = f.name; hs.url = f === state.file && state.url ? state.url : URL.createObjectURL(f);
           hs.cues = []; hs.conf = []; hs.detect = null; hs.imported = false;
+          setTimeout(hsRestore, 0);
           var v = $("hsVideo"); v.src = hs.url; $("hsWork").dataset.src = ""; 
           $("hsBody").hidden = false; $("hsResult").hidden = true; $("hsList").textContent = ""; $("hsDetect").hidden = true;
           $("hsPill").textContent = f.name.length > 28 ? f.name.slice(0, 26) + "…" : f.name;
@@ -9712,7 +9878,9 @@
           });
           $("hsStart").addEventListener("click", function () { hsRun(false); });
           $("hsPreview").addEventListener("click", function () { hsRun(true); });
-          $("hsCancel").addEventListener("click", function () { state.cancel = true; if (hs.running) hs.running.cancel = true; if (progOp && progOp.ctl) { try { progOp.ctl.abort(); } catch (e) {} } });
+          $("hsCancel").addEventListener("click", function () { if (progOp && progOp.onPause) { $("opCancel").click(); return; } state.cancel = true; if (hs.running) hs.running.cancel = true; if (progOp && progOp.ctl) { try { progOp.ctl.abort(); } catch (e) {} } });
+          $("hsPause").addEventListener("click", function () { if (progOp && progOp.onPause) { this.disabled = true; $("opPause").click(); } });
+          $("hsResume").addEventListener("click", function () { hsRun(false, true); });
           $("hsToEditor").addEventListener("click", async function () {
             if (state.segments.length && !hs.imported && !(await uiConfirm("زیرنویس فعلی ویرایشگر با خط‌های استخراج‌شده جایگزین شود؟", { title: "جایگزینی زیرنویس", ok: "جایگزین شود", danger: true }))) return;
             hsToEditor(); showTab("edit");
@@ -10634,8 +10802,8 @@
           }
           return s.replace(/^\ufeff|ï»¿/g, "").replace(/[\u0080-\u009F\uFFFD]/g, "");
         }
-        var FC_KIND = { empty: "خط خالی", order: "ترتیب زمان به‌هم‌ریخته", overlap: "هم‌پوشانی زمان", short: "مدت خیلی کوتاه", long: "مدت خیلی بلند", enc: "نویسهٔ خراب یا کدگذاری اشتباه", tags: "برچسب سبک باقی‌مانده", ads: "تبلیغ یا اعتبار سایت زیرنویس", rs: "سرعت خواندن و طول خط" };
-        function fcScan() {
+        var FC_KIND = { reg: "لحن خطاب ناهمخوان (تو/شما)", empty: "خط خالی", order: "ترتیب زمان به‌هم‌ریخته", overlap: "هم‌پوشانی زمان", short: "مدت خیلی کوتاه", long: "مدت خیلی بلند", enc: "نویسهٔ خراب یا کدگذاری اشتباه", tags: "برچسب سبک باقی‌مانده", ads: "تبلیغ یا اعتبار سایت زیرنویس", rs: "سرعت خواندن و طول خط" };
+        function fcScan(withReg) {
           var S = state.segments, R = state.rules, D = mediaDur() || (S.length ? S[S.length - 1].end : 0), out = [];
           var minD = Math.max(0.3, (R.minDur || 0.8) * 0.75), maxD = Math.max(10, (R.maxDur || 7) * 1.5);
           S.forEach(function (s, i) {
@@ -10650,6 +10818,7 @@
             if ($("fcAds").checked && both.split("\n").some(function (l) { return l.trim() && fcIsAd(l, s, D); })) out.push(["ads", i]);
           });
           if (rs.on && rs.fc) rsScan().forEach(function (x) { out.push(["rs", x.i]); });
+          if (withReg) try { regScan().forEach(function (x) { out.push(["reg", x.i]); }); } catch (e) {}
           return out;
         }
         function fcRender(list) {
@@ -11101,7 +11270,7 @@
           if (typeof pjCover !== "function") return;
           ["cvOn", "cvKind", "cvSrc", "cvWhen"].forEach(function (id) { $(id).addEventListener("change", pjCoverHelp); });
           pjCoverHelp();
-          $("fcRun").addEventListener("click", function () { fcRender(fcScan()); });
+          $("fcRun").addEventListener("click", function () { fcRender(fcScan(true)); });
           $("fcFixAll").addEventListener("click", fcFixAll);
           $("fcClean").addEventListener("click", function () {
             var c = fcClean($("fcAds").checked, $("fcTags").checked);
@@ -13584,6 +13753,622 @@
           logRun("«پروژه‌ها» آماده است: " + toFa(prj.list.length) + " پروژه · ذخیرهٔ ویدیو: " + (prj.where === "opfs" ? "OPFS" : prj.where === "idb" ? "IndexedDB" : "ندارد") + ".");
         }
 
+        /* ==== 8. حافظهٔ ترجمه (translation memory), per-character forms of address (تو/شما), pause + resume that outlives a reload ==== */
+        /* TM lives in lib.tm-free closure state `tm` and rides inside libPayload() as "tm", so autosave, snapshots, the library file,
+           the full backup and Gist/Drive sync all carry it; payloads without "tm" (older backups) leave the memory as it is. */
+        var TM_DEF = { on: true, fuzzy: true, thr: 90, cross: true, userOnly: false, save: "series", sameTone: true };
+        var TM_MAX = 30000, TM_BATCH = 40;
+        var tm = { cfg: Object.assign({}, TM_DEF), e: {}, st: { lines: 0, chars: 0, req: 0, cost: 0, runs: 0 } };
+        var tmIdx = null, tmLenIdx = null, tmPageT = 0, tmShown = 60, trSpkCur = null;
+        var TM_PUNCT = (function () { try { return new RegExp("[\\p{P}\\p{S}]+", "gu"); } catch (e) { return /[!-\/:-@\[-`{-~\u00a1-\u00bf\u2000-\u206f\u060c\u061b\u061f\u066a-\u066d\u06d4\u00ab\u00bb]+/g; } })();
+        function tmNorm(s) {
+          var t = String(s == null ? "" : s).replace(/<[^>]*>|\{\\[^}]*\}/g, " ").replace(/\\[Nn]/g, " ").replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e]/g, " ");
+          try { t = t.normalize("NFKC"); } catch (e) {}
+          return t.toLowerCase().replace(TM_PUNCT, " ").replace(/\s+/g, " ").trim();
+        }
+        function tmKey(l, c, n) { return l + "\u0001" + c + "\u0001" + n; }
+        function tmLang() { try { return tgt() || "fa"; } catch (e) { return "fa"; } }
+        function tmSer() { var p = curPair(); return p ? p.s.id : ""; }
+        function curTone() { var v = $("tone").value; return TONES[v] ? v : "natural"; }
+        function tmCount() { return Object.keys(tm.e).length; }
+        function tmPrune() {
+          var ks = Object.keys(tm.e);
+          if (ks.length <= TM_MAX) return;
+          ks.sort(function (a, b) { var x = tm.e[a], y = tm.e[b]; return (x.u - y.u) || (x.a - y.a); });
+          ks.slice(0, ks.length - TM_MAX).forEach(function (k) { delete tm.e[k]; });
+        }
+        function tmChanged() {
+          tmIdx = null; tmLenIdx = null; tmPrune();
+          try { autoSoon(); } catch (e) {}
+          try { dsTouched(); } catch (e) {}
+          tmPageSoon();
+        }
+        /* one source → target pair; a user edit always wins over machine output and machine output never overwrites a user edit */
+        function tmPut(src, out, user, scope, quiet) {
+          var n = tmNorm(src), t = String(out == null ? "" : out).trim();
+          if (!n || n.length < 2 || !t || tmNorm(t) === n) return false;
+          var l = tmLang(), c = scope != null ? scope : (tm.cfg.save === "global" ? "" : tmSer()), k = tmKey(l, c, n), ex = tm.e[k];
+          if (ex && ex.u && !user) return false;
+          if (ex && ex.t === t && (!user || ex.u)) return false;
+          tm.e[k] = { s: String(src).trim().slice(0, 600), t: t.slice(0, 800), l: l, c: c, u: user ? 1 : 0, a: Date.now(), n: ex ? ex.n || 0 : 0, o: curTone() };
+          if (!quiet) tmChanged();
+          return true;
+        }
+        function tmIndex() {
+          if (tmIdx) return tmIdx;
+          tmIdx = {};
+          Object.keys(tm.e).forEach(function (k) { var p = k.split("\u0001"), ik = p[0] + "\u0001" + p[2]; (tmIdx[ik] = tmIdx[ik] || []).push(k); });
+          return tmIdx;
+        }
+        function tmUsable(x, sid) {
+          if (!x || (tm.cfg.userOnly && !x.u)) return -1;
+          var sc = x.c === (sid || "") ? 3 : x.c === "" ? 2 : tm.cfg.cross ? 1 : -1;
+          if (sc < 0) return -1;
+          if (tm.cfg.sameTone && !x.u && x.o && x.o !== curTone()) return -1;
+          return sc * 2 + (x.u ? 1 : 0);
+        }
+        /* exact match after normalisation (case, whitespace, punctuation): this series first, then global, then other series */
+        function tmFind(src, sid) {
+          var n = tmNorm(src); if (!n) return null;
+          var ks = tmIndex()[tmLang() + "\u0001" + n]; if (!ks) return null;
+          var best = null, bs = -1;
+          ks.forEach(function (k) { var x = tm.e[k], sc = tmUsable(x, sid); if (sc > bs || (sc === bs && sc >= 0 && x.a > best.a)) { bs = sc; best = x; } });
+          return bs >= 0 ? best : null;
+        }
+        function tmLev(a, b, max) {
+          var la = a.length, lb = b.length;
+          if (Math.abs(la - lb) > max) return max + 1;
+          var prev = [], cur = [], i, j;
+          for (j = 0; j <= lb; j++) prev[j] = j;
+          for (i = 1; i <= la; i++) {
+            cur[0] = i; var lo = i, ca = a.charCodeAt(i - 1);
+            for (j = 1; j <= lb; j++) {
+              var v = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca === b.charCodeAt(j - 1) ? 0 : 1));
+              cur[j] = v; if (v < lo) lo = v;
+            }
+            if (lo > max) return max + 1;
+            var t = prev; prev = cur; cur = t;
+          }
+          return prev[lb];
+        }
+        /* fuzzy match (similarity ≥ threshold) for the editor's suggestion row; never applied on its own */
+        function tmFuzzy(src, sid) {
+          var n = tmNorm(src); if (!n || n.length < 6) return null;
+          var thr = Math.max(70, Math.min(99, +tm.cfg.thr || 90)) / 100, l = tmLang();
+          if (!tmLenIdx) {
+            tmLenIdx = {};
+            Object.keys(tm.e).forEach(function (k) { var p = k.split("\u0001"), L = tmLenIdx[p[0]] = tmLenIdx[p[0]] || {}; (L[p[2].length] = L[p[2].length] || []).push({ n: p[2], k: k }); });
+          }
+          var L = tmLenIdx[l]; if (!L) return null;
+          var maxD = Math.ceil(n.length * (1 - thr) / thr), best = null, bd = maxD + 1;
+          for (var len = Math.max(1, n.length - maxD); len <= n.length + maxD; len++) {
+            var arr = L[len]; if (!arr) continue;
+            for (var q = 0; q < arr.length; q++) {
+              var it = arr[q]; if (it.n === n) continue;
+              var x = tm.e[it.k]; if (tmUsable(x, sid) < 0) continue;
+              var d = tmLev(n, it.n, bd - 1 < 0 ? 0 : Math.min(maxD, bd));
+              if (d < bd || (d === bd && best && x.u && !best.x.u)) { bd = d; best = { x: x, d: d, len: it.n.length }; }
+            }
+          }
+          if (!best) return null;
+          var sim = 1 - best.d / Math.max(n.length, best.len);
+          return sim >= thr ? { t: best.x.t, s: best.x.s, p: Math.floor(sim * 100) } : null;
+        }
+        function tmCredit(texts, plan, model) {
+          var nf = 0, ch = 0;
+          Object.keys(plan.fill).forEach(function (i) { nf++; ch += String(texts[+i] || "").length; });
+          if (!nf) return;
+          var req = Math.ceil(texts.length / TM_BATCH) - Math.ceil(plan.rest.length / TM_BATCH), c = 0;
+          try { if (!offEng()) { var P = priceOf(model); if (P) c = (Math.ceil(ch / 3.5) * P[0] + Math.ceil(ch * 1.3 / 3.5) * P[1]) / 1e6; } } catch (e) {}
+          tm.st.lines += nf; tm.st.chars += ch; tm.st.req += Math.max(0, req); tm.st.cost += c; tm.st.runs++;
+          plan.saved = { lines: nf, req: Math.max(0, req), cost: c };
+        }
+        /* the one entry point every text translation goes through: memory first, then only the rest to the model */
+        async function translateAll(texts, model, onProgress, onRetry, cache, segs) {
+          cache = cache || {};
+          var plan = cache.tm, sid = tmSer(), total = texts.length;
+          if (!plan || plan.n !== total) {
+            plan = { n: total, fill: {}, rest: [], sub: {} };
+            texts.forEach(function (src, i) {
+              var hit = tm.cfg.on ? tmFind(src, sid) : null;
+              if (hit && segs && segs[i] && segs[i].spk && !regFits(hit.t, segs[i].spk, i, segs)) hit = null;
+              if (hit) { plan.fill[i] = hit.t; hit.n = (hit.n || 0) + 1; } else plan.rest.push(i);
+            });
+            cache.tm = plan;
+            tmCredit(texts, plan, model);
+          }
+          var filled = Object.keys(plan.fill).length, sug = 0;
+          if (segs && tm.cfg.on && tm.cfg.fuzzy && tmCount()) plan.rest.forEach(function (i) { var s = segs[i]; if (!s) return; var f = tmFuzzy(texts[i], sid); if (f) { s.tmSug = f; sug++; } else delete s.tmSug; });
+          state.tmLast = { filled: filled, total: total, sug: sug, saved: plan.saved || null };
+          if (filled) logRun("حافظهٔ ترجمه: " + toFa(filled) + " از " + toFa(total) + " خط از حافظه پر شد و به سرویس فرستاده نشد" + (plan.saved && plan.saved.req ? " (حدود " + toFa(plan.saved.req) + " درخواست کمتر)" : "") + ".");
+          tmGenNote();
+          var out = new Array(total);
+          Object.keys(plan.fill).forEach(function (i) { out[+i] = plan.fill[i]; });
+          if (plan.rest.length) {
+            var sub = plan.rest.map(function (i) { return texts[i]; }), res;
+            trSpkCur = segs ? plan.rest.map(function (i) { return segs[i] ? segs[i].spk || "" : ""; }) : null;
+            try { res = await translateAllRaw(sub, model, function (d) { onProgress(Math.min(total, filled + d), total); }, onRetry, plan.sub); }
+            finally { trSpkCur = null; }
+            var keep = !offEng();
+            plan.rest.forEach(function (i, j) { out[i] = res[j]; if (keep && res[j]) tmPut(texts[i], res[j], false, null, true); });
+            tmChanged();
+          } else { onProgress(total, total); tmChanged(); }
+          return out;
+        }
+        function tmGenNote() {
+          var n = $("tmGenNote"), L = state.tmLast;
+          if (!L || (!L.filled && !L.sug)) { n.hidden = true; return; }
+          showNote(n, "حافظهٔ ترجمه: " + toFa(L.filled) + " از " + toFa(L.total) + " خط از حافظه پر شد" + (L.saved && L.saved.req ? " · حدود " + toFa(L.saved.req) + " درخواست کمتر" : "") + (L.sug ? " · " + toFa(L.sug) + " پیشنهاد مشابه در ویرایشگر" : "") + ".");
+        }
+        /* editor: a typed edit is a confirmed pair; a fuzzy suggestion is a row the user applies or dismisses */
+        function tmEdited(s, text) { if (s && s.original && String(text || "").trim()) tmPut(s.original, text, true); }
+        function tmSugRow(s, ta) {
+          if (!s.tmSug || !s.tmSug.t || s.tmSug.t === s.text) return null;
+          var r = el("div", "x-tmsug");
+          r.appendChild(el("span", "chip", "حافظه " + toFa(s.tmSug.p) + "٪"));
+          var t = el("span", "x-tmsug__t", s.tmSug.t); t.dir = "auto"; t.title = "برای: " + s.tmSug.s; r.appendChild(t);
+          r.appendChild(btn("اعمال", function () { s.text = rebreak(s.tmSug.t); if (ta) ta.value = s.text; tmEdited(s, s.text); delete s.tmSug; r.remove(); refreshSrt(); updateCap(); markDirty(); }, "اعمال پیشنهاد حافظهٔ ترجمه"));
+          r.appendChild(btn("رد", function () { delete s.tmSug; r.remove(); }, "رد پیشنهاد حافظهٔ ترجمه"));
+          return r;
+        }
+        /* the current subtitles: fill untranslated lines from exact matches, attach fuzzy suggestions to the rest */
+        function tmApplyNow() {
+          var sid = tmSer(), f = 0, g = 0;
+          state.segments.forEach(function (s, i) {
+            if (!s.original) return;
+            var blank = !String(s.text || "").trim() || tmNorm(s.text) === tmNorm(s.original);
+            var hit = blank ? tmFind(s.original, sid) : null;
+            if (hit && s.spk && !regFits(hit.t, s.spk, i, state.segments)) hit = null;
+            if (hit) { s.text = rebreak(hit.t); hit.n = (hit.n || 0) + 1; f++; delete s.tmSug; return; }
+            var z = tm.cfg.fuzzy ? tmFuzzy(s.original, sid) : null;
+            if (z && z.t !== s.text) { s.tmSug = z; g++; } else delete s.tmSug;
+          });
+          if (f) { trackUndo(); refreshSrt(); updateCap(); markDirty(); }
+          renderList();
+          return { filled: f, sug: g };
+        }
+        function tmHarvestSegs(list, sid, user) {
+          var n = 0;
+          (list || []).forEach(function (s) { if (s && s.original && s.text && tmPut(s.original, s.text, user, sid, true)) n++; });
+          return n;
+        }
+        async function tmHarvest() {
+          var n = 0, seen = {};
+          lib.series.forEach(function (s) {
+            s.episodes.forEach(function (e) {
+              if (!e.data || !e.data.segments) return;
+              seen[e.id] = 1;
+              n += tmHarvestSegs(e.data.segments, tm.cfg.save === "global" ? "" : s.id, STATUSES.indexOf(e.status) >= 3);
+            });
+          });
+          try {
+            (prj.list || []).forEach(function (p) {
+              if (!p || !p.data || !p.data.segments || (p.epId && seen[p.epId])) return;
+              var ep = p.epId ? findEp(p.epId) : null;
+              n += tmHarvestSegs(p.data.segments, ep && tm.cfg.save !== "global" ? ep.s.id : "", false);
+            });
+          } catch (e) {}
+          if (state.segments.length && !state.cur) n += tmHarvestSegs(state.segments, "", false);
+          tmChanged();
+          return n;
+        }
+        function tmPack() {
+          var e = [];
+          Object.keys(tm.e).forEach(function (k) { var x = tm.e[k]; e.push({ s: x.s, t: x.t, l: x.l, c: x.c, u: x.u, a: x.a, n: x.n, o: x.o }); });
+          return { v: 1, cfg: Object.assign({}, tm.cfg), st: Object.assign({}, tm.st), e: e };
+        }
+        /* replace = a restore or a sync pull; otherwise merge (a user edit wins, then the newer entry) */
+        function tmLoad(o, replace, names) {
+          if (!o || typeof o !== "object") return 0;
+          var list = Array.isArray(o.e) ? o.e : Array.isArray(o.entries) ? o.entries : [], n = 0;
+          if (replace) { tm.e = {}; if (o.cfg && typeof o.cfg === "object") tm.cfg = Object.assign({}, TM_DEF, o.cfg); if (o.st && typeof o.st === "object") tm.st = Object.assign({ lines: 0, chars: 0, req: 0, cost: 0, runs: 0 }, o.st); }
+          list.forEach(function (x) {
+            if (!x || typeof x.s !== "string" || typeof x.t !== "string") return;
+            var nn = tmNorm(x.s); if (!nn || !x.t.trim()) return;
+            var c = typeof x.c === "string" ? x.c : "";
+            if (c && !lib.series.some(function (s) { return s.id === c; })) {
+              var byName = x.cn ? lib.series.filter(function (s) { return s.name === x.cn; })[0] : null;
+              if (byName) c = byName.id; else if (names) c = "";
+            }
+            var l = typeof x.l === "string" && x.l ? x.l : "fa", k = tmKey(l, c, nn), ex = tm.e[k];
+            var it = { s: x.s.slice(0, 600), t: x.t.slice(0, 800), l: l, c: c, u: x.u ? 1 : 0, a: +x.a || Date.now(), n: +x.n || 0, o: typeof x.o === "string" ? x.o : "" };
+            if (ex && !replace && ((ex.u && !it.u) || (ex.u === it.u && ex.a >= it.a))) return;
+            tm.e[k] = it; n++;
+          });
+          tmChanged(); tmCfgUi();
+          return n;
+        }
+        function tmSerName(id) { if (!id) return "سراسری"; var s = lib.series.filter(function (x) { return x.id === id; })[0]; return s ? s.name : "مجموعهٔ حذف‌شده"; }
+
+        /* ---- settings page: «تنظیمات › حافظهٔ ترجمه» ---- */
+        var TM_MAP = { on: "tmOn", fuzzy: "tmFuzzy", thr: "tmThr", cross: "tmCross", userOnly: "tmUserOnly", save: "tmSave", sameTone: "tmSameTone" };
+        function tmCfgUi() { Object.keys(TM_MAP).forEach(function (k) { var e = $(TM_MAP[k]); if (e.type === "checkbox") e.checked = !!tm.cfg[k]; else e.value = String(tm.cfg[k]); }); }
+        function tmPageSoon() { clearTimeout(tmPageT); tmPageT = setTimeout(function () { try { if (ZUI.current() === "memory") tmRender(); else if (ZUI.current() === "usage") tmUseRender(); } catch (e) {} }, 300); }
+        function tmMoney(c) { return !(c > 0) ? "—" : c < 0.0001 ? "کمتر از $" + toFa("0.0001") : "≈ $" + toFa(c < 0.01 ? c.toFixed(4) : c.toFixed(2)); }
+        function tmUseRender() {
+          var S = tm.st;
+          $("tmUsePill").textContent = toFa(S.lines) + " خط";
+          $("tmUseInfo").textContent = S.lines ? toFa(S.lines) + " خط از حافظه پر شد (" + toFa(S.chars) + " نویسه)" + (S.req ? " · حدود " + toFa(S.req) + " درخواست کمتر" : "") + (S.cost > 0 ? " · صرفه‌جویی تقریبی " + tmMoney(S.cost) : "") + " · در " + toFa(S.runs) + " اجرا" : "هنوز خطی از حافظه پر نشده است.";
+        }
+        function tmRender() {
+          var all = Object.keys(tm.e).map(function (k) { return { k: k, x: tm.e[k] }; });
+          var user = all.filter(function (r) { return r.x.u; }).length;
+          $("tmPill").textContent = toFa(all.length) + " مدخل";
+          $("tmStats").textContent = toFa(all.length) + " مدخل (" + toFa(user) + " ویرایش یا تأیید شما) · تا امروز " + toFa(tm.st.lines) + " خط از حافظه پر شده" + (tm.st.req ? " · حدود " + toFa(tm.st.req) + " درخواست کمتر" : "") + (tm.st.cost > 0 ? " · صرفه‌جویی " + tmMoney(tm.st.cost) : "");
+          var sc = $("tmScope"), sv = sc.value || "*";
+          sc.textContent = "";
+          sc.appendChild(new Option("همه", "*")); sc.appendChild(new Option("سراسری", ""));
+          lib.series.forEach(function (s) { sc.appendChild(new Option(s.name, s.id)); });
+          sc.value = Array.prototype.some.call(sc.options, function (o) { return o.value === sv; }) ? sv : "*";
+          var q = tmNorm($("tmQ").value), qt = $("tmQ").value.trim();
+          var view = all.filter(function (r) {
+            if (sc.value !== "*" && r.x.c !== sc.value) return false;
+            return !qt || tmNorm(r.x.s).indexOf(q) >= 0 || r.x.t.indexOf(qt) >= 0;
+          }).sort(function (a, b) { return b.x.a - a.x.a; });
+          var box = $("tmList"); box.textContent = "";
+          if (!view.length) box.appendChild(el("p", "x-help", all.length ? "مدخلی با این جستجو پیدا نشد." : "حافظه خالی است. بعد از اولین ترجمه یا با «افزودن از کتابخانه و پروژه‌ها» پر می‌شود."));
+          view.slice(0, tmShown).forEach(function (r) { box.appendChild(tmRow(r.k, r.x)); });
+          $("tmMore").hidden = view.length <= tmShown;
+          $("tmMore").textContent = "نمایش بیشتر (" + toFa(view.length - Math.min(view.length, tmShown)) + " مدخل دیگر)";
+        }
+        function tmRow(k, x) {
+          var r = el("div", "x-tmrow");
+          var top = el("div", "x-tmrow__top");
+          var src = el("span", "x-tmrow__src", x.s); src.dir = "auto"; top.appendChild(src);
+          top.appendChild(el("span", "chip" + (x.u ? " chip--solid" : ""), x.u ? "ویرایش شما" : "ماشینی"));
+          if (x.n) top.appendChild(el("span", "pill", toFa(x.n) + " بار"));
+          r.appendChild(top);
+          var ta = el("textarea", "x-textarea"); ta.rows = 1; ta.dir = "auto"; ta.value = x.t; ta.setAttribute("aria-label", "ترجمهٔ «" + x.s.slice(0, 40) + "»");
+          ta.addEventListener("change", function () { var v = ta.value.trim(); if (!v) { ta.value = x.t; return; } x.t = v; x.u = 1; x.a = Date.now(); tmChanged(); });
+          r.appendChild(ta);
+          var acts = el("div", "x-tmrow__acts");
+          var sel = el("select", "x-select"); sel.setAttribute("aria-label", "دامنهٔ مدخل");
+          sel.appendChild(new Option("سراسری", ""));
+          lib.series.forEach(function (s) { sel.appendChild(new Option(s.name, s.id)); });
+          if (x.c && !lib.series.some(function (s) { return s.id === x.c; })) sel.appendChild(new Option(tmSerName(x.c), x.c));
+          sel.value = x.c;
+          sel.addEventListener("change", function () { var p = k.split("\u0001"), nk = tmKey(p[0], sel.value, p[2]); delete tm.e[k]; x.c = sel.value; x.a = Date.now(); tm.e[nk] = x; k = nk; tmChanged(); });
+          acts.appendChild(sel);
+          acts.appendChild(btn("حذف", function () { delete tm.e[k]; r.remove(); tmChanged(); }, "حذف مدخل «" + x.s.slice(0, 40) + "»"));
+          r.appendChild(acts);
+          return r;
+        }
+        function tmInit() {
+          tmCfgUi();
+          Object.keys(TM_MAP).forEach(function (k) {
+            $(TM_MAP[k]).addEventListener("change", function () {
+              var e = $(TM_MAP[k]);
+              tm.cfg[k] = e.type === "checkbox" ? e.checked : k === "thr" ? Math.max(70, Math.min(99, parseInt(latinNum(e.value), 10) || 90)) : e.value;
+              if (k === "thr") e.value = tm.cfg.thr;
+              tmChanged();
+            });
+          });
+          var qT = 0;
+          $("tmQ").addEventListener("input", function () { clearTimeout(qT); qT = setTimeout(function () { tmShown = 60; tmRender(); }, 200); });
+          $("tmScope").addEventListener("change", function () { tmShown = 60; tmRender(); });
+          $("tmMore").addEventListener("click", function () { tmShown += 120; tmRender(); });
+          $("tmHarvest").addEventListener("click", async function () {
+            var n = await tmHarvest();
+            showNote($("tmNote"), n ? toFa(n) + " مدخل تازه از قسمت‌های کتابخانه و پروژه‌ها اضافه شد (قسمت‌های «بازبینی‌شده» و «تمام‌شده» به‌عنوان ترجمهٔ تأییدشده)." : "مدخل تازه‌ای پیدا نشد؛ همهٔ خط‌ها از قبل در حافظه بودند.");
+            tmRender();
+          });
+          $("tmSugNow").addEventListener("click", function () {
+            if (!state.segments.length) { showNote($("tmNote"), "اول یک زیرنویس باز کنید."); return; }
+            var r = tmApplyNow();
+            showNote($("tmNote"), toFa(r.filled) + " خط ترجمه‌نشده از حافظه پر شد و " + toFa(r.sug) + " پیشنهاد مشابه در «ویرایشگر» کنار خط‌ها آمد.");
+          });
+          $("tmExport").addEventListener("click", function () {
+            var o = tmPack();
+            o.e.forEach(function (x) { if (x.c) x.cn = tmSerName(x.c); });
+            download(new Blob([JSON.stringify({ app: "zirnevis-farsi", kind: "tm", version: 1, savedAt: new Date().toISOString(), tm: o }, null, 1)], { type: "application/json" }), "translation-memory-" + new Date().toISOString().slice(0, 10) + ".json", $("tmNote"), "اگر دانلود شروع نشد، مرورگر این صفحه اجازهٔ دانلود نمی‌دهد.");
+          });
+          $("tmImport").addEventListener("change", async function () {
+            var f = this.files && this.files[0]; this.value = "";
+            if (!f) return;
+            try {
+              var d = JSON.parse(await f.text()), o = d && (d.kind === "tm" ? d.tm : d.tm || (d.lib && d.lib.tm));
+              if (!o) throw new Error("no tm");
+              var n = tmLoad(o, false, true);
+              showNote($("tmNote"), toFa(n) + " مدخل از «" + f.name + "» وارد یا به‌روز شد.");
+              tmRender();
+            } catch (e) { showNote($("tmNote"), "این فایل حافظهٔ ترجمهٔ معتبر نیست (" + String((e && e.message) || e).slice(0, 60) + ")."); }
+          });
+          $("tmClear").addEventListener("click", async function () {
+            var n = tmCount();
+            if (!n) { showNote($("tmNote"), "حافظه از قبل خالی است."); return; }
+            if (!(await uiConfirm("همهٔ " + toFa(n) + " مدخل حافظهٔ ترجمه پاک شود؟ این کار برنمی‌گردد؛ اگر لازم دارید اول «خروجی JSON» بگیرید.", { title: "پاک کردن حافظهٔ ترجمه", ok: "پاک کن", danger: true }))) return;
+            tm.e = {}; tm.st = { lines: 0, chars: 0, req: 0, cost: 0, runs: 0 }; tmChanged(); tmRender();
+            showNote($("tmNote"), "حافظهٔ ترجمه پاک شد.");
+            logRun("حافظهٔ ترجمه پاک شد (" + toFa(n) + " مدخل).");
+          });
+          document.addEventListener("zf:page", function (e) { var p = e.detail && e.detail.page; if (p === "memory") tmRender(); if (p === "usage") tmUseRender(); if (p === "create") runRestore(); if (p === "hardsub") hsRestore(); });
+          $("tone").addEventListener("change", toneHelp); toneHelp();
+          try { var cp = ZUI.current(); if (cp === "memory") tmRender(); else if (cp === "usage") tmUseRender(); } catch (e) {}
+        }
+
+        /* ---- tones ---- */
+        function toneHelp() { var t = TONES[$("tone").value]; $("toneHelp").textContent = t ? t.h : ""; }
+
+        /* ---- characters of a series and their forms of address (تو / شما) ---- */
+        var REG_FA = { to: "تو", shoma: "شما", mixed: "ترکیبی" };
+        function normChars(list) {
+          return (Array.isArray(list) ? list : []).filter(function (c) { return c && typeof c === "object"; }).map(function (c) {
+            return { id: String(c.id || uid("c")), name: String(c.name || "").slice(0, 60), al: (Array.isArray(c.al) ? c.al : String(c.al || "").split(/[,،]/)).map(function (a) { return String(a).trim().slice(0, 30); }).filter(Boolean).slice(0, 8), reg: REG_FA[c.reg] ? c.reg : "", note: String(c.note || "").slice(0, 160) };
+          });
+        }
+        function normPairs(list, chars) {
+          var ids = {}; chars.forEach(function (c) { ids[c.id] = 1; });
+          return (Array.isArray(list) ? list : []).filter(function (r) { return r && ids[r.a] && ids[r.b] && r.a !== r.b && (r.reg === "to" || r.reg === "shoma"); }).map(function (r) { return { a: String(r.a), b: String(r.b), reg: r.reg, both: !!r.both }; });
+        }
+        function charOf(s, spk) {
+          if (!s || !spk || !s.chars) return null;
+          var k = String(spk).trim().toLowerCase();
+          if (!k) return null;
+          return s.chars.filter(function (c) { return (c.name && c.name.toLowerCase() === k) || c.al.some(function (a) { return a.toLowerCase() === k; }); })[0] || null;
+        }
+        function charById(s, id) { return (s.chars || []).filter(function (c) { return c.id === id; })[0] || null; }
+        function pairRule(s, a, b) {
+          var r = (s.pairs || []).filter(function (x) { return (x.a === a.id && x.b === b.id) || (x.both && x.a === b.id && x.b === a.id); })[0];
+          return r ? r.reg : "";
+        }
+        /* who a line is said to: the nearest other speaker just before (or else just after), within a few seconds */
+        function addressee(i, S) {
+          var s = S[i]; if (!s || !s.spk) return "";
+          for (var d = 1; d <= 2; d++) {
+            var p = S[i - d]; if (p && p.spk && p.spk !== s.spk && s.start - p.end < 6) return p.spk;
+            if (p && p.spk === s.spk) break;
+          }
+          var n = S[i + 1]; if (n && n.spk && n.spk !== s.spk && n.start - s.end < 6) return n.spk;
+          return "";
+        }
+        var REG_W = {
+          shoma: ["شما", "شماها", "شمارو", "شمام", "شماست", "بفرمایید", "بفرمایین", "بفرما", "حضرتعالی", "جنابعالی", "سرکار", "بهتون", "ازتون", "باهاتون", "براتون", "واستون", "خودتون", "خودتان", "بهتان", "ازتان", "برایتان", "مالتون", "پیشتون", "دستتون", "هستید", "هستین", "دارید", "دارین", "ندارید", "ندارین", "باشید", "باشین", "کنید", "کنین", "بیایید", "بیاین", "برید", "برین", "بگید", "بگین", "بدید", "بدین", "ببخشید"],
+          to: ["تورو", "ترا", "بهت", "ازت", "باهات", "برات", "واست", "خودت", "مالت", "پیشت", "دستت", "هستی", "داری", "نداری", "باشی", "بکنی", "کنی", "بیا", "برو", "بگو", "ببین", "بشین", "بخور", "بده", "بزن", "بکن", "بذار", "بمون", "بپر", "بشنو", "بخون", "ببخش", "ببخشی", "ببخشین"]
+        };
+        var REG_SET = { shoma: {}, to: {} };
+        REG_W.shoma.forEach(function (w) { REG_SET.shoma[w] = 1; });
+        REG_W.to.forEach(function (w) { if (!REG_SET.shoma[w]) REG_SET.to[w] = 1; });
+        var REG_NOT = { "میادین": 1, "میدان": 1, "میلیون": 1, "میانی": 1, "میهنی": 1, "میمونی": 0, "بعید": 1, "بید": 1, "ستون": 1, "اکنون": 1, "کنون": 1, "قانون": 1, "پیستون": 1, "میزی": 1, "میوه": 1, "میخی": 1 };
+        /* register of one Persian line: "to" (تو), "shoma" (شما), "both" or "" — wording heuristics only */
+        function regOf(text) {
+          var t = String(text || ""); if (!/[\u0600-\u06FF]/.test(t)) return "";
+          var to = 0, sh = 0;
+          if (/(^|[^\u0600-\u06FF])تو\s+(رو|را)(?![\u0600-\u06FF])/.test(t)) to++;
+          if (/(^|[^\u0600-\u06FF])شما\s+(رو|را)(?![\u0600-\u06FF])/.test(t)) sh++;
+          t.split(/[^\u0620-\u065F\u0670-\u06D3\u200c]+/).forEach(function (w0) {
+            var w = w0.replace(/\u200c/g, ""); if (w.length < 2 || REG_NOT[w]) return;
+            if (REG_SET.shoma[w]) { sh++; return; }
+            if (REG_SET.to[w]) { to++; return; }
+            var mi = /^ن?می/.test(w) && w.length >= 5;
+            if (mi && /(ید|ین)$/.test(w)) { sh++; return; }
+            if (mi && /[^ی]ی$/.test(w)) { to++; return; }
+            if (/^ب/.test(w) && w.length >= 5 && /ید$/.test(w)) { sh++; return; }
+            if (w.length >= 5 && /(تان|تون)$/.test(w) && !/س(تان|تون)$/.test(w)) { sh++; return; }
+          });
+          return sh && to ? "both" : sh ? "shoma" : to ? "to" : "";
+        }
+        function regWant(s, ch, i, S) {
+          if (!ch) return "";
+          var to = addressee(i, S), tc = to ? charOf(s, to) : null;
+          var pr = tc ? pairRule(s, ch, tc) : "";
+          return { want: pr || (ch.reg === "to" || ch.reg === "shoma" ? ch.reg : ""), to: tc, pair: !!pr };
+        }
+        /* a memory hit is only used for a speaker when it does not break that speaker's rule */
+        function regFits(text, spk, i, S) {
+          var p = curPair(); if (!p || tgt() !== "fa") return true;
+          var ch = charOf(p.s, spk); if (!ch) return true;
+          var w = regWant(p.s, ch, i, S || state.segments).want, r = regOf(text);
+          return !w || !r || r === "both" || r === w;
+        }
+        /* quality check: rule breaks, and lines that go against what a speaker (to the same listener) says almost everywhere else */
+        function regScan() {
+          var S = state.segments, out = [], p = curPair();
+          if (tgt() !== "fa" || !S.some(function (s) { return s.spk; })) return out;
+          var ser = p ? p.s : null, regs = S.map(function (s) { return s.spk ? regOf(s.text) : ""; }), groups = {};
+          S.forEach(function (s, i) {
+            var r = regs[i]; if (!s.spk || !r || r === "both") return;
+            var ch = ser ? charOf(ser, s.spk) : null, W = ch ? regWant(ser, ch, i, S) : null;
+            if (W && W.want) {
+              if (r !== W.want) out.push({ i: i, msg: "لحن خطاب: «" + ch.name + "»" + (W.pair && W.to ? " با «" + W.to.name + "»" : "") + " باید «" + REG_FA[W.want] + "» بگوید، این خط «" + REG_FA[r] + "» است" });
+              return;
+            }
+            var to = addressee(i, S), tc = to && ser ? charOf(ser, to) : null;
+            var gk = (ch ? ch.id : "spk:" + s.spk) + "→" + (tc ? tc.id : to || "?");
+            (groups[gk] = groups[gk] || { who: ch ? ch.name : s.spk, L: [] }).L.push(i);
+          });
+          Object.keys(groups).forEach(function (gk) {
+            var G = groups[gk], L = G.L; if (L.length < 4) return;
+            var nt = L.filter(function (i) { return regs[i] === "to"; }).length, ns = L.length - nt, maj = nt >= ns ? "to" : "shoma", share = Math.max(nt, ns) / L.length;
+            if (share < 0.75 || share === 1) return;
+            L.forEach(function (i) { if (regs[i] !== maj) out.push({ i: i, msg: "لحن خطاب ناهمخوان: «" + G.who + "» بیشتر جاها «" + REG_FA[maj] + "» می‌گوید" }); });
+          });
+          return out.sort(function (a, b) { return a.i - b.i; });
+        }
+        var regNow = null;
+        function regRefresh() { var m = {}; try { regScan().forEach(function (x) { m[x.i] = x.msg; }); } catch (e) {} regNow = { segs: state.segments, m: m }; return m; }
+        /* prompt: characters in this batch (by speaker label) and their rules; every character when the batch has no labels */
+        function charPrompt(spk) {
+          var p = curPair(); if (!p || tgt() !== "fa") return "";
+          var C = (p.s.chars || []).filter(function (c) { return c.name; });
+          if (!C.length) return "";
+          var used = null;
+          if (spk && spk.some(Boolean)) {
+            used = {};
+            spk.forEach(function (sp) { var c = charOf(p.s, sp); if (c) used[c.id] = 1; });
+            var hit = Object.keys(used).length;
+            if (!hit) return "";
+            (p.s.pairs || []).forEach(function (r) { if (used[r.a] || used[r.b]) { used[r.a] = 1; used[r.b] = 1; } });
+          }
+          var list = C.filter(function (c) { return !used || used[c.id]; }).slice(0, 16);
+          var REGP = { to: "informal «تو»: singular second person in pronouns and verbs (e.g. «تو»، «می‌دونی»، «بیا»، «بهت»)", shoma: "formal, polite «شما»: plural second person in pronouns and verbs (e.g. «شما»، «می‌دونید/می‌دانید»، «بفرمایید»، «بهتون»)", mixed: "a mix: «تو» or «شما» depending on whom they speak to; follow the pair rules below, otherwise what fits the relationship" };
+          var x = " Characters and forms of address (keep each character's Persian register consistent in every line they say; speaker labels map to these names):";
+          list.forEach(function (c) { x += " - " + c.name + (c.al.length ? " (labels: " + c.al.join(", ") + ")" : "") + (c.reg ? ": addresses others with " + REGP[c.reg] : "") + (c.note ? "; note: " + c.note : "") + "."; });
+          (p.s.pairs || []).forEach(function (r) {
+            var A = charById(p.s, r.a), B = charById(p.s, r.b);
+            if (!A || !B || (used && !used[r.a] && !used[r.b])) return;
+            x += " Rule: when " + A.name + " speaks to " + B.name + ", use «" + REG_FA[r.reg] + "»" + (r.both ? " (the same when " + B.name + " speaks to " + A.name + ")" : "") + "; this overrides the speaker's default.";
+          });
+          return x;
+        }
+        var openChars = {};
+        function charsUi(s, body) {
+          s.chars = normChars(s.chars); s.pairs = normPairs(s.pairs, s.chars);
+          var d = el("details", "x-fold x-chars"); d.open = !!openChars[s.id];
+          d.addEventListener("toggle", function () { openChars[s.id] = d.open; });
+          var sum = el("summary", null, "شخصیت‌ها و لحن خطاب ");
+          sum.appendChild(el("span", "x-badge", toFa(s.chars.length)));
+          d.appendChild(sum);
+          var b = el("div", "x-fold__body");
+          b.appendChild(el("p", "x-help", "برای هر شخصیت بگویید با دیگران «تو» می‌گوید یا «شما». نام یا نام مستعار باید با برچسب گوینده در زیرنویس یکی باشد (مثلاً A یا Walt). این قاعده‌ها در درخواست ترجمه گفته می‌شوند و «کنترل کیفیت» خط‌های ناهمخوان را نشان می‌دهد."));
+          var touch = function () { markDirty(); };
+          s.chars.forEach(function (c) {
+            var r = el("div", "x-charrow");
+            var nm = el("input", "x-input"); nm.type = "text"; nm.dir = "auto"; nm.value = c.name; nm.placeholder = "نام شخصیت"; nm.setAttribute("aria-label", "نام شخصیت");
+            nm.addEventListener("change", function () { c.name = nm.value.trim().slice(0, 60); touch(); });
+            var al = el("input", "x-input"); al.type = "text"; al.dir = "auto"; al.value = c.al.join("، "); al.placeholder = "برچسب‌ها/نام مستعار: A، Walt"; al.setAttribute("aria-label", "نام‌های مستعار " + (c.name || "شخصیت"));
+            al.addEventListener("change", function () { c.al = al.value.split(/[,،]/).map(function (a) { return a.trim().slice(0, 30); }).filter(Boolean).slice(0, 8); touch(); });
+            var rg = el("select", "x-select"); rg.setAttribute("aria-label", "لحن خطاب " + (c.name || "شخصیت"));
+            [["", "بدون قاعده"], ["to", "تو (خودمانی)"], ["shoma", "شما (رسمی)"], ["mixed", "ترکیبی"]].forEach(function (o) { rg.appendChild(new Option(o[1], o[0])); });
+            rg.value = c.reg;
+            rg.addEventListener("change", function () { c.reg = rg.value; touch(); });
+            var nt = el("input", "x-input"); nt.type = "text"; nt.dir = "auto"; nt.value = c.note; nt.placeholder = "یادداشت (اختیاری)"; nt.setAttribute("aria-label", "یادداشت " + (c.name || "شخصیت"));
+            nt.addEventListener("change", function () { c.note = nt.value.trim().slice(0, 160); touch(); });
+            r.appendChild(nm); r.appendChild(al); r.appendChild(rg); r.appendChild(nt);
+            r.appendChild(btn("حذف", function () { s.chars = s.chars.filter(function (x) { return x !== c; }); s.pairs = normPairs(s.pairs, s.chars); openChars[s.id] = true; libChanged(); }, "حذف شخصیت " + (c.name || "")));
+            b.appendChild(r);
+          });
+          var bar = el("div", "x-btns");
+          bar.appendChild(btn("+ شخصیت", function () { s.chars.push({ id: uid("c"), name: "", al: [], reg: "", note: "" }); openChars[s.id] = true; libChanged(); }));
+          var cp = curPair();
+          if (cp && cp.s === s && state.segments.some(function (x) { return x.spk; })) {
+            bar.appendChild(btn("از گوینده‌های این قسمت", function () {
+              var n = 0;
+              spkStats().forEach(function (x) { if (!charOf(s, x.id)) { s.chars.push({ id: uid("c"), name: x.id, al: [], reg: "", note: "" }); n++; } });
+              openChars[s.id] = true; libChanged();
+              showNote($("libNote"), n ? toFa(n) + " گوینده به شخصیت‌های «" + s.name + "» اضافه شد؛ نامشان را کامل و لحنشان را انتخاب کنید." : "همهٔ گوینده‌ها از قبل شخصیت دارند.");
+            }));
+          }
+          b.appendChild(bar);
+          if (s.chars.length > 1) {
+            b.appendChild(el("p", "x-help", "قاعدهٔ دو نفره (اختیاری): مثلاً «جسی» با «والتر» همیشه «شما» می‌گوید، حتی اگر با بقیه «تو» بگوید."));
+            s.pairs.forEach(function (pr) {
+              var r = el("div", "x-charrow x-charrow--pair");
+              var sa = el("select", "x-select"), sb = el("select", "x-select"), sr = el("select", "x-select x-charrow__reg");
+              sa.setAttribute("aria-label", "گوینده"); sb.setAttribute("aria-label", "شنونده"); sr.setAttribute("aria-label", "لحن");
+              s.chars.forEach(function (c) { sa.appendChild(new Option(c.name || "بی‌نام", c.id)); sb.appendChild(new Option(c.name || "بی‌نام", c.id)); });
+              [["to", "«تو» می‌گوید"], ["shoma", "«شما» می‌گوید"]].forEach(function (o) { sr.appendChild(new Option(o[1], o[0])); });
+              sa.value = pr.a; sb.value = pr.b; sr.value = pr.reg;
+              var both = el("label", "x-check"), bc = el("input"); bc.type = "checkbox"; bc.checked = pr.both; both.appendChild(bc); both.appendChild(document.createTextNode(" دوطرفه"));
+              var upd = function () { if (sa.value === sb.value) { sa.value = pr.a; sb.value = pr.b; return; } pr.a = sa.value; pr.b = sb.value; pr.reg = sr.value; pr.both = bc.checked; touch(); };
+              [sa, sb, sr, bc].forEach(function (x) { x.addEventListener("change", upd); });
+              r.appendChild(sa); r.appendChild(el("span", "x-charrow__lb", "با")); r.appendChild(sb); r.appendChild(sr); r.appendChild(both);
+              r.appendChild(btn("حذف", function () { s.pairs = s.pairs.filter(function (x) { return x !== pr; }); openChars[s.id] = true; libChanged(); }, "حذف قاعدهٔ دو نفره"));
+              b.appendChild(r);
+            });
+            b.appendChild(btn("+ قاعدهٔ دو نفره", function () { s.pairs.push({ a: s.chars[0].id, b: s.chars[1].id, reg: "shoma", both: false }); openChars[s.id] = true; libChanged(); }));
+          }
+          d.appendChild(b);
+          body.appendChild(d);
+        }
+
+        /* ---- pause + resume: the run state of «PASS A: resume» saved to IndexedDB per episode / project ---- */
+        function pauseErr() { return new ApiError("کار متوقف شد؛ بعداً از همین‌جا ادامه می‌دهید.", "paused", -2); }
+        function runScope() { if (state.cur) return "ep:" + state.cur; try { if (prj && prj.cur) return "prj:" + prj.cur; } catch (e) {} return "loose"; }
+        function runScopes() { var k = []; if (state.cur) k.push("ep:" + state.cur); else { try { if (prj && prj.cur) k.push("prj:" + prj.cur); } catch (e) {} k.push("loose"); } return k; }
+        function runInfo(r) {
+          if (!r) return { any: false };
+          var ch = Object.keys(r.chunks || {}).length, nC = r.nChunks || 0, tr = r.tr || {}, done = 0, tot = 0;
+          Object.keys(tr).forEach(function (k) { if (/^\d+$/.test(k) && Array.isArray(tr[k])) done += tr[k].length; });
+          if (tr.tm) { done += Object.keys(tr.tm.fill || {}).length; Object.keys(tr.tm.sub || {}).forEach(function (k) { if (Array.isArray(tr.tm.sub[k])) done += tr.tm.sub[k].length; }); tot = tr.tm.n || 0; }
+          if (!tot) tot = r.segs ? r.segs.length : r.nLines || 0;
+          var trStage = !!r.segs || (!nC && (done || r.nLines));
+          var stt = !trStage && nC;
+          return { any: !!(ch || done || r.segs), stage: trStage ? "tr" : "stt", x: trStage ? done : ch, y: trStage ? tot : nC, label: trStage ? "ترجمه" : stt ? "رونویسی صدا" : "رونویسی", unit: trStage ? "خط" : "بخش" };
+        }
+        function runLabel(r) {
+          var I = runInfo(r);
+          return "ادامه از " + I.label + " (" + toFa(I.x) + " از " + toFa(I.y || "؟") + " " + I.unit + ")";
+        }
+        async function runPersist(why) {
+          var r = state.run;
+          if (!r || r.done || !runInfo(r).any) return false;
+          r.scope = r.scope || runScope();
+          var rec = { v: 1, job: "gen", why: why, at: Date.now(), scope: r.scope, run: JSON.parse(JSON.stringify(r)), file: state.file ? { name: state.file.name, size: state.file.size } : null, imported: !!state.imported };
+          state.runRec = rec;
+          try { saveCurrent(); } catch (e) {}
+          if (store.ok) {
+            try { await idbPut("kv", "run:" + rec.scope, rec); } catch (e) { logRun("ذخیرهٔ پیشرفت ممکن نشد: " + String((e && e.message) || e).slice(0, 120)); }
+            try { await autosave(true); } catch (e) {}
+          }
+          try { prjSave(true); } catch (e) {}
+          logRun("پیشرفت ذخیره شد (" + runLabel(r) + ").");
+          updateResumeBtn();
+          return true;
+        }
+        async function runForget() {
+          var ks = runScopes(); if (state.runRec && ks.indexOf(state.runRec.scope) < 0) ks.push(state.runRec.scope);
+          if (state.run && state.run.scope && ks.indexOf(state.run.scope) < 0) ks.push(state.run.scope);
+          state.runRec = null;
+          if (!store.ok) return;
+          for (var i = 0; i < ks.length; i++) { try { await idbDel("kv", "run:" + ks[i]); } catch (e) {} }
+        }
+        var runToastSeen = {};
+        async function runRestore() {
+          if (!store.ok || state.busy) { updateResumeBtn(); return; }
+          var ks = runScopes(), rec = null;
+          for (var i = 0; i < ks.length && !rec; i++) { try { rec = await idbGet("kv", "run:" + ks[i]); } catch (e) {} }
+          if (state.busy) return;
+          if (rec && rec.run && !rec.run.done) {
+            if (!state.run || state.run.done || state.run.key !== rec.run.key) state.run = rec.run;
+            state.runRec = rec;
+            var tk = rec.scope + "|" + rec.at;
+            if (!runToastSeen[tk]) { runToastSeen[tk] = 1; toast("کار نیمه‌تمام پیدا شد: " + runLabel(rec.run) + " · در «ساخت»"); }
+          } else if (state.run && !state.run.done && state.run.scope && ks.indexOf(state.run.scope) < 0) { state.run = null; state.runRec = null; }
+          updateResumeBtn();
+        }
+        function runRestoreSoon() { clearTimeout(runRestoreSoon.t); runRestoreSoon.t = setTimeout(function () { runRestore().catch(function () {}); }, 400); }
+        /* cancel: keep the progress for a later resume, throw it away, or go back to the job */
+        function ask3(title, msg, choices) {
+          return new Promise(function (resolve) {
+            var d = document.createElement("dialog"); d.className = "x-dlg"; d.setAttribute("aria-labelledby", "ask3T");
+            var h = el("h3", null, title); h.id = "ask3T"; d.appendChild(h);
+            d.appendChild(el("p", "x-dlg__msg", msg));
+            var acts = el("div", "x-dlg__acts x-dlg__acts--3");
+            choices.forEach(function (c) { var b = el("button", c[2] || "btn x-btn", c[1]); b.type = "button"; b.dataset.v = c[0]; acts.appendChild(b); });
+            d.appendChild(acts);
+            var done = false;
+            function fin(v) { if (done) return; done = true; try { d.close(); } catch (e) {} d.remove(); resolve(v); }
+            d.addEventListener("click", function (e) { var b = e.target.closest ? e.target.closest("[data-v]") : null; if (b) fin(b.dataset.v); else if (e.target === d) fin(choices[0][0]); });
+            d.addEventListener("cancel", function (e) { e.preventDefault(); fin(choices[0][0]); });
+            document.body.appendChild(d);
+            try { d.showModal(); } catch (e) { fin(window.confirm(msg) ? choices[choices.length - 1][0] : choices[0][0]); return; }
+            setTimeout(function () { var b = acts.lastChild; if (b) b.focus(); }, 30);
+          });
+        }
+        /* OCR (زیرنویس روی تصویر): cues read so far + the next frame, per episode/project and video */
+        function hsKey() { return "hs:" + runScope(); }
+        async function hsPersist(rec) {
+          hs.saved = rec;
+          if (store.ok) { try { await idbPut("kv", hsKey(), rec); } catch (e) {} }
+          hsResumeUi();
+        }
+        async function hsForget() { hs.saved = null; if (store.ok) { try { await idbDel("kv", hsKey()); } catch (e) {} } hsResumeUi(); }
+        async function hsRestore() {
+          if (!store.ok || hs.running) { hsResumeUi(); return; }
+          try { var r = await idbGet("kv", hsKey()); if (r && r.cues) hs.saved = r; } catch (e) {}
+          hsResumeUi();
+        }
+        function hsResumeOk() { var r = hs.saved; return !!(r && hs.file && r.name === hs.file.name && r.size === hs.file.size); }
+        function hsResumeUi() {
+          var b = $("hsResume"), r = hs.saved;
+          b.hidden = !r || !!hs.running;
+          if (!r) return;
+          b.textContent = "ادامه از فریم " + toFa(r.from + 1) + " از " + toFa(r.N + 1) + " (" + toFa(r.cues.length) + " خط خوانده شده)";
+          b.disabled = !hsResumeOk();
+          b.title = hsResumeOk() ? "" : "اول همان ویدیو («" + r.name + "») را انتخاب کنید";
+        }
+        function hsPack(cues) { return cues.map(function (c) { return { start: c.start, end: c.end, text: c.text, pos: c.pos || null, thumb: c.thumb || "", alts: c.alts || [] }; }); }
+
         /* ---- init: each step on its own, so one failure never stops the others ---- */
         guard("صفحه‌های برنامه", initScreens);
         guard("پروفایل‌ها", function () { renderProfiles(); loadProfToUi(curProf()); syncQuick(); });
@@ -13613,9 +14398,14 @@
         guard("ترجمهٔ ترکیبی", hyInit);
         guard("همگام‌سازی بین دستگاه‌ها", dsInit);
         guard("هزینهٔ سرویس", costInit);
+        guard("حافظهٔ ترجمه", tmInit);
         if (PKT.lineDir) window.__pl = { state: state, X6: X6, x6Save: x6Save, dualTrack: dualTrack, dualAt: dualAt, buildAss: buildAss, drawSub: drawSub, dualDraw: dualDraw, liveAt: liveAt, rsScan: rsScan, rsFixOne: rsFixOne, shotDetect: shotDetect, shotSnap: shotSnap, shotCur: shotCur, shotCache: shotCache, shotKey: shotKey, fcScan: fcScan, lib: lib, newSeries: newSeries, libChanged: libChanged, queue: function () { return queue; }, hyScore: hyScore, priceOf: priceOf, hySetOffline: function (f) { hyTestOf = f; }, hyLast: function () { return hyLast; }, ds: ds, dsPayload: dsPayload, dsApply: dsApply, shareHandle: shareHandle, CR: CR, cost: cost, costRender: costRender, costBalance: costBalance };
         guard("ذخیرهٔ خودکار", function () { store.ready = persistInit().catch(function (e) { bootLog("ذخیرهٔ خودکار راه نیفتاد: " + String((e && e.message) || e)); }); });
         guard("پروژه‌ها", function () { prjInit().catch(function (e) { bootLog("«پروژه‌ها» راه نیفتاد: " + String((e && e.message) || e)); }); });
+        guard("ادامهٔ کار نیمه‌تمام", function () {
+          Promise.resolve(store.ready).then(function () { return sleep(1200); }).then(runRestore).then(function () { return sleep(2500); }).then(function () { runRestore(); hsRestore(); }).catch(function () {});
+          if (window.__pk) Object.assign(window.__pk, { tm: tm, tmPut: tmPut, tmFind: tmFind, tmFuzzy: tmFuzzy, tmNorm: tmNorm, tmPack: tmPack, tmLoad: tmLoad, tmApplyNow: tmApplyNow, regOf: regOf, regScan: regScan, charPrompt: charPrompt, promptExtras: promptExtras, translateAll: translateAll, runInfo: runInfo, runRestore: runRestore, libPayload: libPayload, applyLib: applyLib, dsPayload: dsPayload, dsApply: dsApply, lib: lib, runQc: runQc, fcScan: fcScan, renderLib: renderLib, openEpisode: openEpisode, newSeries: newSeries, addEp: addEp, hs: hs, hsRestore: hsRestore });
+        });
         guard("نصب برنامه (PWA)", pwaInit);
         guard("فایل اشتراکی", function () { shareInit(); shareTargetRead().catch(function (e) { logRun("خواندن فایل اشتراک‌گذاشته‌شده ممکن نشد: " + String((e && e.message) || e).slice(0, 160)); }); });
         guard("راهنما", function () {
