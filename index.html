@@ -1154,6 +1154,49 @@
                 <p class="x-help">چند ویدیو انتخاب کنید؛ هر کدام با شمارهٔ نام فایل (مثل S01E03) قسمتی از مجموعهٔ انتخاب‌شده می‌شود و یکی‌یکی ساخته می‌شود. تنظیمات «ساخت» و «تنظیمات» برای همه به کار می‌رود.</p>
                 <label class="x-field"><span>مجموعهٔ مقصد</span><select class="x-select" id="queueSeries"></select></label>
                 <label class="btn x-btn x-file">انتخاب چند ویدیو<input id="queueFiles" type="file" accept="video/*,audio/*,.mkv,.mp4,.webm,.mov,.m4a,.mp3,.wav" multiple /></label>
+                <details class="x-fold" id="bqFold">
+                  <summary>مراحل خودکار هر قسمت <span class="x-count" id="bqSum"></span></summary>
+                  <div class="x-fold__body">
+                    <label class="x-check"><input id="bqSearch" type="checkbox" /> اول زیرنویس آماده را آنلاین پیدا کن (از نام فایل: فصل و قسمت، و هش ویدیو)</label>
+                    <div class="x-stack" id="bqLangRow">
+                      <label class="x-field"><span>زبان‌ها به ترتیب اولویت</span><input class="x-input x-mono" id="bqLangs" type="text" dir="ltr" autocomplete="off" spellcheck="false" placeholder="fa,en" /></label>
+                      <span class="x-help">کد دوحرفی، با ویرگول. اگر زیرنویس فارسی پیدا شود ترجمه لازم نیست. منبع‌ها و کلیدها همان «پیدا کردن زیرنویس آنلاین» است.</span>
+                    </div>
+                    <div class="x-stack" id="bqSearchOpts">
+                      <label class="x-check"><input id="bqHash" type="checkbox" /> اولویت با تطابق هش فایل</label>
+                      <label class="x-check"><input id="bqNoHi" type="checkbox" /> بدون نسخهٔ ناشنوایان (SDH)</label>
+                      <div class="x-row">
+                        <label class="x-field"><span>هماهنگ‌سازی خودکار با صدا</span>
+                          <select class="x-select" id="bqSync">
+                            <option value="nonTarget">فقط وقتی زیرنویس فارسی نیست</option>
+                            <option value="always">همیشه</option>
+                            <option value="never">هرگز</option>
+                          </select>
+                        </label>
+                        <label class="x-field"><span>اگر زیرنویسی پیدا نشد</span>
+                          <select class="x-select" id="bqFallback">
+                            <option value="transcribe">رونویسی و ترجمه از صدا</option>
+                            <option value="skip">رد شود (خطا)</option>
+                          </select>
+                        </label>
+                      </div>
+                      <span class="x-help">هماهنگ‌سازی با پروفایل و مدل کارت «هماهنگ‌سازی خودکار» در «ساخت» انجام می‌شود.</span>
+                      <label class="x-check"><input id="bqTr" type="checkbox" /> ترجمه به فارسی وقتی زیرنویس فارسی نیست</label>
+                    </div>
+                    <div class="x-row">
+                      <label class="x-field"><span>بعد از هر قسمت</span>
+                        <select class="x-select" id="bqExp">
+                          <option value="none">فقط در کتابخانه ذخیره شود</option>
+                          <option value="file">فایل زیرنویس هم ذخیره شود</option>
+                        </select>
+                      </label>
+                      <label class="x-field" id="bqFmtRow"><span>قالب فایل</span>
+                        <select class="x-select" id="bqFmt"><option value="srt">SRT</option><option value="ass">ASS</option><option value="vtt">VTT</option></select>
+                      </label>
+                    </div>
+                    <span class="x-help">فایل‌ها در «پوشهٔ پیش‌فرض ذخیره» (خروجی) ذخیره می‌شوند اگر انتخاب شده باشد؛ وگرنه دانلود می‌شوند.</span>
+                  </div>
+                </details>
                 <div class="x-queue" id="queueList"></div>
                 <div class="x-actions">
                   <button class="btn x-btn" id="queueStart" type="button" disabled>شروع صف</button>
@@ -5429,13 +5472,13 @@
             $("libNote").hidden = true;
             var p = findEp(q.epId);
             if (p && p.e.status === STATUSES[0]) p.e.status = STATUSES[1];
-            var ok = q.kind === "hs" ? await hsQueueRun(q) : await generate({});
+            var ok = q.kind === "hs" ? await hsQueueRun(q) : await bqRun(q);
             if (state.queueCancel) { q.st = "cancel"; q.msg = ""; }
             else if (ok) {
-              q.st = "done"; q.msg = toFa(state.segments.length) + " زیرنویس";
+              q.st = "done"; q.msg = toFa(state.segments.length) + " زیرنویس" + (q.bqDone ? " · " + q.bqDone : "");
               if (p && STATUSES.indexOf(p.e.status) < 2) p.e.status = STATUSES[2];
             } else {
-              q.st = "fail"; q.msg = ($("genError").querySelector("strong") || {}).textContent || "";
+              q.st = "fail"; q.msg = q.bqErr || ($("genError").querySelector("strong") || {}).textContent || "";
               q.msg = q.msg.slice(0, 80);
               if (/Base URL|کلید API|مدل .* را در «تنظیمات»/.test(q.msg)) { renderQueue(); showNote($("queueNote"), "صف متوقف شد: سرویس‌دهنده در «تنظیمات» کامل نیست."); break; }
             }
@@ -12475,6 +12518,108 @@
           ["srcVideo", "prevVideo"].forEach(function (id) { $(id).addEventListener("loadedmetadata", shotUi); });
           shotUi();
         }
+        /* ==== 3. batch queue steps per episode: online subtitle → auto-sync → translate → export (fallback: transcribe) ==== */
+        var BQ_DEF = { search: false, langs: "fa,en", hash: true, noHi: false, sync: "nonTarget", translate: true, fallback: "transcribe", exp: "none", fmt: "srt" };
+        var bq = x6Get("bq", BQ_DEF);
+        var BQ_MAP = { search: "bqSearch", langs: "bqLangs", hash: "bqHash", noHi: "bqNoHi", sync: "bqSync", translate: "bqTr", fallback: "bqFallback", exp: "bqExp", fmt: "bqFmt" };
+        function bqLangList() { return String(bq.langs || "").toLowerCase().split(/[\s,،;]+/).map(function (x) { return x.trim(); }).filter(function (x) { return /^[a-z]{2}$/.test(x); }); }
+        async function bqFind(q) {
+          var f = q.file, rel = parseRelease(f.name), p = findEp(q.epId);
+          var season = rel.season || (p && p.e.season ? String(p.e.season) : ""), ep = rel.episode || (p && p.e.num != null ? String(p.e.num) : "");
+          var Q = { q: rel.title || (p ? p.s.name : ""), year: rel.year || "", season: season, ep: ep, imdb: "", langs: bqLangList(), hash: "", size: f.size };
+          if (bq.hash) { try { Q.hash = await osHash(f); } catch (e) {} }
+          if (!Q.q && !Q.hash) return null;
+          var prov = $("fsProv").value, jobs = [];
+          if (prov === "auto" || prov === "os") jobs.push(fsOs);
+          if (prov === "auto" || prov === "sd") jobs.push(fsSd);
+          if (prov === "auto" || prov === "leg") jobs.push(fsLeg);
+          var res = await Promise.all(jobs.map(function (fn) { return fn(Q).catch(function (e) { logRun("صف · جستجوی زیرنویس: " + errOf(e, "خطا").fa); return { list: [] }; }); }));
+          var list = [];
+          res.forEach(function (r) { if (r && r.list) list = list.concat(r.list); });
+          var L = Q.langs;
+          list = list.filter(function (r) { return (!L.length || L.indexOf(r.lang) >= 0) && !(bq.noHi && r.hi) && (r.ep == null || !ep || +r.ep === +ep); });
+          list.sort(function (a, b) {
+            if (bq.hash && a.hash !== b.hash) return a.hash ? -1 : 1;
+            var la = L.indexOf(a.lang), lb = L.indexOf(b.lang); la = la < 0 ? 99 : la; lb = lb < 0 ? 99 : lb;
+            if (la !== lb) return la - lb;
+            return b.downloads - a.downloads;
+          });
+          return list.length ? { r: list[0], Q: Q, n: list.length } : null;
+        }
+        async function bqDownload(r, Q) {
+          var bytes, name = r.file || r.release || "subtitle.srt";
+          if (r.prov === "os") {
+            var d = await fsJson(osBase() + "/download", { method: "POST", headers: osHeaders(true), body: JSON.stringify({ file_id: r.fileId }) }, "OpenSubtitles.com");
+            if (!d || !d.link) throw new ApiError("OpenSubtitles.com لینک دانلود نداد.", JSON.stringify(d || {}).slice(0, 300), 200);
+            name = d.file_name || name;
+            bytes = new Uint8Array(await (await fsFetch(d.link, {}, "OpenSubtitles.com")).arrayBuffer());
+          } else {
+            var res = await fsFetch(r.url, {}, r.provName);
+            if (!res.ok) throw new ApiError(r.provName + ": دانلود نشد (" + toFa(res.status) + ").", "HTTP " + res.status, res.status);
+            bytes = new Uint8Array(await res.arrayBuffer());
+          }
+          if (bytes[0] === 0x1f && bytes[1] === 0x8b) bytes = await fsInflate(bytes, "gzip");
+          if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
+            var ents = await unzipSubs(bytes); if (!ents.length) throw new ApiError("داخل فایل فشرده زیرنویسی نبود.", "zip", 0);
+            var pick = ents[0];
+            if (ents.length > 1 && Q.season && Q.ep) { var re = new RegExp("S0*" + Q.season + "[ ._-]?E0*" + Q.ep + "(?!\\d)|\\b" + Q.season + "x0*" + Q.ep + "\\b", "i"); pick = ents.filter(function (e) { return re.test(e.name); })[0] || pick; }
+            name = pick.name; bytes = await pick.get();
+          }
+          return { bytes: bytes, name: name };
+        }
+        async function bqExport(q, steps) {
+          if (bq.exp !== "file" || !state.segments.length) return;
+          var fmt = FMTS[bq.fmt] ? bq.fmt : "srt", keep = $("fmt").value;
+          $("fmt").value = fmt;
+          try { download(encodeOut(buildOut(), FMTS[fmt][1]), baseName() + "." + fmt, $("queueNote"), "مرورگر دانلود خودکار را اجازه نداد."); steps.push("فایل " + fmt.toUpperCase() + " ذخیره شد"); }
+          finally { $("fmt").value = keep; }
+        }
+        async function bqRun(q) {
+          q.bqErr = ""; q.bqDone = "";
+          var steps = [], say = function (t) { q.msg = t; renderQueue(); };
+          var finish = async function (ok) { if (ok) await bqExport(q, steps); q.bqDone = steps.join("، "); return ok; };
+          if (!bq.search) return finish(await generate({}));
+          say("جستجوی زیرنویس…");
+          var found = null, isTgt = false;
+          try { found = await bqFind(q); } catch (e) { logRun("صف · جستجو: " + errOf(e, "خطا").fa); }
+          if (found) {
+            say("دریافت از " + found.r.provName + "…");
+            try {
+              var got = await bqDownload(found.r, found.Q), text = decodeSubBytes(got.bytes, found.r.enc, found.r.lang);
+              var segs = isMicroDvd(text) ? parseMicroDvd(text, mdvdFps()) : parseSubs(text);
+              if (!segs.length) throw new ApiError("فایل زیرنویس خوانده نشد.", got.name, 0);
+              isTgt = found.r.lang === tgt();
+              if (isTgt) segs.forEach(function (s) { s.text = s.original; });
+              importCues(segs, got.name);
+              steps.push("زیرنویس " + (FS_LFA[found.r.lang] || found.r.lang) + (found.r.hash ? " (هش دقیق)" : "") + " از " + found.r.provName);
+              logRun("صف · زیرنویس آنلاین: " + got.name + " (" + found.r.provName + ")");
+            } catch (e) { logRun("صف · دریافت زیرنویس نشد: " + errOf(e, "خطا").fa); found = null; }
+          }
+          if (!found) {
+            if (bq.fallback === "transcribe") { steps.push("زیرنویس پیدا نشد → رونویسی"); say("رونویسی…"); return finish(await generate({})); }
+            q.bqErr = "زیرنویس آنلاین پیدا نشد"; return false;
+          }
+          if (state.queueCancel) return false;
+          if (bq.sync === "always" || (bq.sync === "nonTarget" && !isTgt)) {
+            say("هماهنگ‌سازی با صدا…");
+            var okS = await piRun("هماهنگ‌سازی خودکار", $("sncStatus"), $("sncError"), sncRun, { api: false });
+            if (okS && snc.res) { $("sncApply").click(); steps.push("هماهنگ شد"); } else steps.push("هماهنگ نشد");
+          }
+          if (state.queueCancel) return false;
+          if (bq.translate && !isTgt) {
+            say("ترجمه…");
+            if (!(await generate({}))) return false;
+            steps.push("ترجمه شد");
+          }
+          return finish(true);
+        }
+        function bqUi() {
+          var on = !!bq.search;
+          ["bqLangRow", "bqSearchOpts"].forEach(function (id) { $(id).hidden = !on; });
+          $("bqFmtRow").hidden = bq.exp !== "file";
+          $("bqSum").textContent = (on ? "زیرنویس آنلاین" + (bq.sync !== "never" ? " ← هماهنگ‌سازی" : "") + (bq.translate ? " ← ترجمه" : "") : "رونویسی و ترجمه") + (bq.exp === "file" ? " ← فایل" : "");
+        }
+        function bqInit() { x6Bind(bq, BQ_MAP, bqUi); bqUi(); }
         /* ---- init: each step on its own, so one failure never stops the others ---- */
         guard("صفحه‌های برنامه", initScreens);
         guard("پروفایل‌ها", function () { renderProfiles(); loadProfToUi(curProf()); syncQuick(); });
@@ -12500,7 +12645,8 @@
         guard("زیرنویس دوگانه", dualInit);
         guard("سرعت خواندن", rsInit);
         guard("کات‌های تصویر", shotInit);
-        if (PKT.lineDir) window.__pl = { state: state, X6: X6, x6Save: x6Save, dualTrack: dualTrack, dualAt: dualAt, buildAss: buildAss, drawSub: drawSub, dualDraw: dualDraw, liveAt: liveAt, rsScan: rsScan, rsFixOne: rsFixOne, shotDetect: shotDetect, shotSnap: shotSnap, shotCur: shotCur, shotCache: shotCache, shotKey: shotKey, fcScan: fcScan };
+        guard("مراحل صف", bqInit);
+        if (PKT.lineDir) window.__pl = { state: state, X6: X6, x6Save: x6Save, dualTrack: dualTrack, dualAt: dualAt, buildAss: buildAss, drawSub: drawSub, dualDraw: dualDraw, liveAt: liveAt, rsScan: rsScan, rsFixOne: rsFixOne, shotDetect: shotDetect, shotSnap: shotSnap, shotCur: shotCur, shotCache: shotCache, shotKey: shotKey, fcScan: fcScan, lib: lib, newSeries: newSeries, libChanged: libChanged, queue: function () { return queue; } };
         guard("ذخیرهٔ خودکار", function () { persistInit().catch(function (e) { bootLog("ذخیرهٔ خودکار راه نیفتاد: " + String((e && e.message) || e)); }); });
         guard("نصب برنامه (PWA)", pwaInit);
         guard("فایل اشتراکی", function () { shareTargetInit().catch(function () {}); });
