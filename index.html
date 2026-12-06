@@ -400,6 +400,8 @@
       .x-sync__val.is-on { color: var(--accent, #0a84ff); }
       .x-sync__row .x-select { flex: 1 1 9em; min-width: 0; width: auto; }
       .x-sync__tp { display: grid; grid-template-columns: minmax(0, 5em) minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+      html[data-x-tab="look"] #prevCap { pointer-events: auto; cursor: grab; touch-action: none; outline: 1px dashed rgb(255 255 255 / 0.55); outline-offset: 3px; }
+      html[data-x-tab="look"] #prevCap.is-drag { cursor: grabbing; outline-color: #ffd60a; }
     </style>
   </head>
   <body>
@@ -736,7 +738,7 @@
                 </section>
                 <section class="x-card" aria-labelledby="h-lsize">
                   <h2 class="x-card__title" id="h-lsize">اندازه، جا و زبان</h2>
-                  <div class="x-slot" data-move="styleRow biField"></div>
+                  <div class="x-slot" data-move="styleRow posBox biField"></div>
                 </section>
                 <section class="x-card" aria-labelledby="h-lstyle">
                   <h2 class="x-card__title" id="h-lstyle">سبک، قلم و جلوه‌ها</h2>
@@ -1388,7 +1390,31 @@
                 <div class="x-seg-tabs" role="group" aria-label="جای زیرنویس">
                   <button type="button" data-pos="bottom" aria-pressed="true">پایین</button>
                   <button type="button" data-pos="top" aria-pressed="false">بالا</button>
+                  <button type="button" data-pos="custom" aria-pressed="false">دلخواه</button>
                 </div>
+              </div>
+            </div>
+            <div class="x-stack" id="posBox">
+              <p class="x-help" id="posHelp">در «ظاهر»، زیرنویس روی پیش‌نمایش را بکشید تا جایش «دلخواه» شود. SRT جای زیرنویس را نگه نمی‌دارد؛ برای حفظ جا و چینش، خروجی ASS بگیرید یا ویدیوی زیرنویس‌دار بسازید.</p>
+              <label class="x-check"><input id="posDragLine" type="checkbox" /> کشیدن فقط جای خطی را که الان روی تصویر است عوض کند</label>
+              <div class="x-stack" data-pro>
+                <div class="x-field">
+                  <span>چینش افقی</span>
+                  <div class="x-seg-tabs" role="group" aria-label="چینش افقی">
+                    <button type="button" data-ha="r" aria-pressed="false">راست</button>
+                    <button type="button" data-ha="c" aria-pressed="true">وسط</button>
+                    <button type="button" data-ha="l" aria-pressed="false">چپ</button>
+                  </div>
+                </div>
+                <div class="x-row">
+                  <label class="x-field"><span>فاصله از بالا/پایین <span class="x-count" id="posMVal"></span></span><input class="x-range" id="posM" type="range" min="0" max="40" step="0.5" value="6" /></label>
+                  <label class="x-field"><span>فاصله از کنارها <span class="x-count" id="posHVal"></span></span><input class="x-range" id="posH" type="range" min="0" max="30" step="0.5" value="5" /></label>
+                </div>
+                <div class="x-row" id="posXY" hidden>
+                  <label class="x-field"><span>جای عمودی (از بالا) <span class="x-count" id="posVYVal"></span></span><input class="x-range" id="posVY" type="range" min="3" max="97" step="0.5" value="82" /></label>
+                  <label class="x-field"><span>جای افقی (از چپ) <span class="x-count" id="posHXVal"></span></span><input class="x-range" id="posHX" type="range" min="5" max="95" step="0.5" value="50" /></label>
+                </div>
+                <button class="btn x-btn" id="posLineReset" type="button">برگرداندن جای همهٔ خط‌ها به حالت عمومی <span class="x-badge" id="posLineN">۰</span></button>
               </div>
             </div>
             <div class="x-field" id="biField">
@@ -1953,7 +1979,7 @@
 
         var state = { file: null, url: null, duration: 0, segments: [], busy: false, size: 5.5, pos: "bottom", bi: "fa", imported: false, subName: "", burn: null, outBlob: null, outName: "", ac: null, acSrc: null, acDest: null,
           rules: { cpl: 42, lines: 2, cps: 17, minDur: 0.8, maxDur: 7, gap: 0.08 },
-          st: { font: "Vazirmatn", color: "#ffffff", ocolor: "#000000", ow: 0, box: true, bcolor: "#000000", bop: 62, bold: true, margin: 6, shadow: 0, lh: 1.45, anim: "none", kara: false, kcolor: "#ffd60a" }, rt: false,
+          st: { font: "Vazirmatn", color: "#ffffff", ocolor: "#000000", ow: 0, box: true, bcolor: "#000000", bop: 62, bold: true, margin: 6, shadow: 0, lh: 1.45, anim: "none", kara: false, kcolor: "#ffd60a", ha: "c", mh: 5, hx: 50, vy: 82 }, rt: false,
           wm: { text: "", img: "", pos: "tr", op: 70 }, userPresets: [] };
 
         /* ---------- UI helpers ---------- */
@@ -2847,7 +2873,7 @@
           return SPK_COLORS[spkIndex(s.spk) % SPK_COLORS.length];
         }
         function cues() {
-          return state.segments.map(function (s) { return { start: s.start, end: s.end, t: outText(displayText(s)), c: spkColor(s), top: !!s.top }; }).filter(function (c) { return c.t; });
+          return state.segments.map(function (s) { return { start: s.start, end: s.end, t: outText(displayText(s)), c: spkColor(s), top: !!s.top, lp: s.lp || null }; }).filter(function (c) { return c.t; });
         }
         function buildSrt() {
           return cues().map(function (c, i) { return i + 1 + "\n" + srtTime(c.start) + " --> " + srtTime(c.end) + "\n" + c.t + "\n"; }).join("\n");
@@ -2865,15 +2891,21 @@
           var fs = Math.round(720 * state.size / 100), top = state.pos === "top", S = state.st;
           var bgr = function (hex, alpha) { var h = hex.replace("#", ""); return "&H" + pad(alpha.toString(16).toUpperCase(), 2) + (h.slice(4, 6) + h.slice(2, 4) + h.slice(0, 2)).toUpperCase(); };
           var boxA = Math.round(255 * (1 - S.bop / 100));
-          var mv = Math.round(720 * S.margin / 100);
+          var mv = Math.round(720 * S.margin / 100), ha = S.ha || "c", mhp = Math.round(1280 * (S.mh != null ? S.mh : 5) / 100), mhx = ha === "c" ? 64 : mhp;
+          /* numpad alignment: 1-3 bottom, 7-9 top; left/centre/right */
+          var anNum = function (v) { return (v === "top" ? 7 : 1) + (ha === "l" ? 0 : ha === "c" ? 1 : 2); };
           var styleLine = "Style: Default," + S.font + "," + fs + "," + bgr(S.kara ? S.kcolor : S.color, 0) + "," + bgr(S.color, 0) + "," +
             (S.box ? bgr(S.bcolor, boxA) + "," + bgr(S.bcolor, boxA) : bgr(S.ocolor, 0) + ",&H80000000") + "," + (S.bold ? -1 : 0) + ",0,0,0,100,100,0,0," +
-            (S.box ? "3," + Math.max(1, Math.round(fs * 0.3)) : "1," + S.ow) + "," + (+S.shadow || 0) + "," + (top ? 8 : 2) + ",64,64," + mv + ",1\n\n";
+            (S.box ? "3," + Math.max(1, Math.round(fs * 0.3)) : "1," + S.ow) + "," + (+S.shadow || 0) + "," + anNum(top ? "top" : "bottom") + "," + mhx + "," + mhx + "," + mv + ",1\n\n";
           var assEv = function (c) {
-            var up = top || c.top, tags = c.top && !top ? "\\an8" : "", y = up ? mv : 720 - mv;
+            /* position: per-line override (\pos), a line moved to the top, a custom global spot, or the style's own corner */
+            var P = c.lp ? { mode: "xy", x: c.lp.x, y: c.lp.y } : c.top && !top ? { mode: "top" } : state.pos === "custom" ? { mode: "xy", x: S.hx, y: S.vy } : { mode: top ? "top" : "bottom" };
+            var tags = "", px, y;
+            if (P.mode === "xy") { px = Math.round(P.x * 12.8); y = Math.round(P.y * 7.2); tags = "\\an5" + (S.anim === "slide" ? "" : "\\pos(" + px + "," + y + ")"); }
+            else { var an = anNum(P.mode); if (an !== anNum(top ? "top" : "bottom")) tags = "\\an" + an; y = P.mode === "top" ? mv : 720 - mv; px = ha === "l" ? mhp : ha === "r" ? 1280 - mhp : 640; }
             if (S.anim === "fade") tags += "\\fad(220,0)";
             else if (S.anim === "pop") tags += "\\fad(120,0)\\fscx80\\fscy80\\t(0,160,\\fscx100\\fscy100)";
-            else if (S.anim === "slide") tags += (tags ? "" : up ? "\\an8" : "\\an2") + "\\fad(200,0)\\move(640," + (y + 24) + ",640," + y + ",0,220)";
+            else if (S.anim === "slide") tags += (tags ? "" : "\\an" + anNum(P.mode)) + "\\fad(200,0)\\move(" + px + "," + (y + 24) + "," + px + "," + y + ",0,220)";
             if (c.c) tags += S.kara ? "\\2c" + bgr(c.c, 0).replace("&H00", "&H") + "&" : "\\c" + bgr(c.c, 0).replace("&H00", "&H") + "&";
             var body = c.t.split("\n").map(assBidi).join("\\N");
             if (S.kara) {
@@ -2971,9 +3003,13 @@
               top.appendChild(spk);
             }
             var upb = document.createElement("button"); upb.type = "button"; upb.className = "btn x-btn"; upb.textContent = "بالا";
-            upb.setAttribute("aria-pressed", String(!!s.top));
-            upb.setAttribute("aria-label", "نمایش زیرنویس " + toFa(i + 1) + " در بالای تصویر");
-            upb.addEventListener("click", function () { s.top = !s.top; upb.setAttribute("aria-pressed", String(s.top)); markDirty(); refreshSrt(); updateCap(); });
+            upb.setAttribute("aria-pressed", String(!!(s.top || s.lp)));
+            if (s.lp) { upb.textContent = "جای دلخواه ✕"; upb.title = "این خط جای خودش را دارد؛ بزنید تا به جای عمومی برگردد"; }
+            upb.setAttribute("aria-label", s.lp ? "برگرداندن زیرنویس " + toFa(i + 1) + " به جای عمومی" : "نمایش زیرنویس " + toFa(i + 1) + " در بالای تصویر");
+            upb.addEventListener("click", function () {
+              if (s.lp) { delete s.lp; s.top = false; upb.textContent = "بالا"; } else s.top = !s.top;
+              upb.setAttribute("aria-pressed", String(!!(s.top || s.lp))); markDirty(); refreshSrt(); updateCap(); posUi();
+            });
             acts.appendChild(play); acts.appendChild(upb); acts.appendChild(rtb); acts.appendChild(cueToolsBtn(s, row)); acts.appendChild(del);
             top.appendChild(acts);
             var ta = document.createElement("textarea");
@@ -3029,10 +3065,10 @@
           }
           cap.style.fontSize = Math.max(12, vh * state.size / 100) + "px";
           cap.classList.toggle("is-top", state.pos === "top" || !!(s && s.top));
-          styleCap(cap, vh, !!(s && s.top));
+          styleCap(cap, vh, !!(s && s.top)); placeCap(cap, s);
           var an = animAt(s, vt, vh);
           cap.style.opacity = String(an.a);
-          cap.style.transform = "translateX(-50%) translateY(" + an.dy + "px) scale(" + an.sc + ")";
+          cap.style.transform = (cap.dataset.xf || "translateX(-50%)") + " translateY(" + an.dy + "px) scale(" + an.sc + ")";
           var sc = spkColor(s);
           if (sc) cap.style.color = sc;
           drawWmPreview();
@@ -3057,6 +3093,7 @@
             state.pos = b.dataset.pos;
             state.styleOwn = true; markDirty();
             document.querySelectorAll("[data-pos]").forEach(function (o) { o.setAttribute("aria-pressed", String(o === b)); });
+            posUi(); if (state.segments.length) refreshSrt();
             updateCap();
           });
         });
@@ -3344,6 +3381,7 @@
           $("stKara").checked = !!S.kara; $("stKColor").value = S.kcolor || "#ffd60a"; $("stKColor").disabled = !S.kara;
           $("stShadowVal").textContent = "(" + toFa(S.shadow || 0) + ")";
           $("stLhVal").textContent = "(" + toFa(S.lh || 1.45) + ")";
+          posUi();
         }
         function styleChanged() {
           state.styleOwn = true; markDirty(); syncSeriesStyleUi();
@@ -3676,28 +3714,36 @@
           ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
         }
         function drawSub(ctx, text, w, h, color, s, t) {
-          var px = Math.max(12, Math.round(h * state.size / 100)), S = state.st;
+          var px = Math.max(12, Math.round(h * state.size / 100)), S = state.st, P = subPlace(s), mh = w * (S.mh != null ? S.mh : 5) / 100;
           ctx.font = (S.bold ? "bold " : "") + px + "px \"" + S.font + "\", Vazirmatn, Tahoma, sans-serif";
           ctx.direction = tgtDir();
-          ctx.textAlign = "center";
+          ctx.textAlign = "left";
           ctx.textBaseline = "middle";
           var padX = px * 0.6, padY = px * 0.3, lh = px * (S.lh || 1.45);
+          var availW = P.mode === "xy" || P.ha === "c" ? w * 0.9 : Math.max(w * 0.3, w - 2 * mh);
           /* each source line keeps its own direction (first strong letter), and its wrapped pieces inherit it */
           var lines = [], dirs = [];
-          String(text || "").split(/\n/).forEach(function (p) { var d = lineDir(p); wrapLines(ctx, p, w * 0.9 - padX * 2).forEach(function (l) { lines.push(l); dirs.push(d); }); });
+          String(text || "").split(/\n/).forEach(function (p) { var d = lineDir(p); wrapLines(ctx, p, availW - padX * 2).forEach(function (l) { lines.push(l); dirs.push(d); }); });
           if (!lines.length) return;
-          var maxLine = 0;
-          lines.forEach(function (l) { maxLine = Math.max(maxLine, ctx.measureText(l).width); });
-          var boxW = Math.min(w * 0.9, maxLine + padX * 2), boxH = lines.length * lh + padY * 2;
-          var margin = h * S.margin / 100, top = state.pos === "top" || (s && s.top) ? margin : h - margin - boxH;
+          var maxLine = 0, lws = lines.map(function (l) { var x = ctx.measureText(l).width; maxLine = Math.max(maxLine, x); return x; });
+          var boxW = Math.min(availW, maxLine + padX * 2), boxH = lines.length * lh + padY * 2;
+          var margin = h * S.margin / 100, top, cx;
+          if (P.mode === "xy") { cx = w * P.x / 100; top = h * P.y / 100 - boxH / 2; }
+          else {
+            top = P.mode === "top" ? margin : h - margin - boxH;
+            cx = P.ha === "l" ? mh + boxW / 2 : P.ha === "r" ? w - mh - boxW / 2 : w / 2;
+          }
+          cx = Math.max(boxW / 2, Math.min(w - boxW / 2, cx)); top = Math.max(0, Math.min(h - boxH, top));
+          /* x of each line's left edge: centred in the box, or flush to the box side for left/right alignment */
+          var lx = function (i) { return P.mode !== "xy" && P.ha === "l" ? cx - boxW / 2 + padX : P.mode !== "xy" && P.ha === "r" ? cx + boxW / 2 - padX - lws[i] : cx - lws[i] / 2; };
           var an = animAt(s, t || 0, h);
           ctx.save();
           ctx.globalAlpha = an.a;
           var cy = top + boxH / 2;
-          ctx.translate(w / 2, cy + an.dy); ctx.scale(an.sc, an.sc); ctx.translate(-w / 2, -cy);
+          ctx.translate(cx, cy + an.dy); ctx.scale(an.sc, an.sc); ctx.translate(-cx, -cy);
           if (S.box) {
             ctx.fillStyle = hexA(S.bcolor, S.bop / 100);
-            roundRect(ctx, w / 2 - boxW / 2, top, boxW, boxH, px * 0.4);
+            roundRect(ctx, cx - boxW / 2, top, boxW, boxH, px * 0.4);
             ctx.fill();
           }
           var ow = S.ow * h / 720, sh = (+S.shadow || 0) * h / 720;
@@ -3705,25 +3751,25 @@
           if (sh > 0) {
             ctx.save(); ctx.shadowColor = "rgba(0,0,0,0.8)"; ctx.shadowBlur = sh; ctx.shadowOffsetX = sh; ctx.shadowOffsetY = sh;
             ctx.fillStyle = color || S.color;
-            lines.forEach(function (l, i) { ctx.direction = dirs[i]; ctx.fillText(l, w / 2, ly(i)); });
+            lines.forEach(function (l, i) { ctx.direction = dirs[i]; ctx.fillText(l, lx(i), ly(i)); });
             ctx.restore();
           }
           if (ow > 0) {
             ctx.lineJoin = "round"; ctx.lineWidth = ow * 2; ctx.strokeStyle = S.ocolor;
-            lines.forEach(function (l, i) { ctx.direction = dirs[i]; ctx.strokeText(l, w / 2, ly(i)); });
+            lines.forEach(function (l, i) { ctx.direction = dirs[i]; ctx.strokeText(l, lx(i), ly(i)); });
           }
           ctx.fillStyle = color || S.color;
-          lines.forEach(function (l, i) { ctx.direction = dirs[i]; ctx.fillText(l, w / 2, ly(i)); });
+          lines.forEach(function (l, i) { ctx.direction = dirs[i]; ctx.fillText(l, lx(i), ly(i)); });
           if (S.kara && s) {
             var left = karaCount(s, text, t || 0);
             lines.forEach(function (l, i) {
               if (left <= 0) return;
               var rtl = dirs[i] === "rtl"; ctx.direction = dirs[i];
               var ws = l.split(/\s+/).filter(Boolean), n = Math.min(left, ws.length); left -= ws.length;
-              var lw = ctx.measureText(l).width, pw = n >= ws.length ? lw : ctx.measureText(ws.slice(0, n).join(" ")).width;
-              var x0 = rtl ? w / 2 + lw / 2 - pw : w / 2 - lw / 2;
+              var lw = lws[i], pw = n >= ws.length ? lw : ctx.measureText(ws.slice(0, n).join(" ")).width;
+              var x0 = rtl ? lx(i) + lw - pw : lx(i);
               ctx.save(); ctx.beginPath(); ctx.rect(x0, ly(i) - lh / 2, pw, lh); ctx.clip();
-              ctx.fillStyle = S.kcolor; ctx.fillText(l, w / 2, ly(i));
+              ctx.fillStyle = S.kcolor; ctx.fillText(l, lx(i), ly(i));
               ctx.restore();
             });
           }
@@ -4579,7 +4625,7 @@
 
         /* ---- undo / redo ---- */
         var undo = { stack: [], redo: [], cur: "[]", t: 0, mute: false, typing: false };
-        function snapSegs() { return state.segments.map(function (s) { var o = { start: s.start, end: s.end, text: s.text || "", original: s.original || "", spk: s.spk || "", top: !!s.top }; if (s.ck != null) o.ck = s.ck; if (s.tr && Object.keys(s.tr).length) o.tr = Object.assign({}, s.tr); if (s.ocr) o.ocr = true; return o; }); }
+        function snapSegs() { return state.segments.map(function (s) { var o = { start: s.start, end: s.end, text: s.text || "", original: s.original || "", spk: s.spk || "", top: !!s.top }; if (s.ck != null) o.ck = s.ck; if (s.tr && Object.keys(s.tr).length) o.tr = Object.assign({}, s.tr); if (s.ocr) o.ocr = true; if (s.lp) o.lp = { x: s.lp.x, y: s.lp.y }; return o; }); }
         function updUndoBtns() { $("undoBtn").disabled = !undo.stack.length; $("redoBtn").disabled = !undo.redo.length; }
         function resetUndo() { undo.stack = []; undo.redo = []; undo.cur = JSON.stringify(snapSegs()); undo.t = 0; updUndoBtns(); }
         function trackUndo() {
@@ -4725,7 +4771,7 @@
           d = d || {};
           undo.mute = true;
           try {
-            state.segments = (d.segments || []).map(function (x) { var o = { start: +x.start || 0, end: +x.end || 0, text: String(x.text || ""), original: String(x.original || ""), spk: String(x.spk || ""), top: !!x.top }; if (x.ck != null && isFinite(x.ck)) o.ck = +x.ck; if (x.tr && typeof x.tr === "object") { o.tr = {}; Object.keys(x.tr).forEach(function (k) { o.tr[k] = String(x.tr[k] || ""); }); } if (x.ocr) o.ocr = true; return o; });
+            state.segments = (d.segments || []).map(function (x) { var o = { start: +x.start || 0, end: +x.end || 0, text: String(x.text || ""), original: String(x.original || ""), spk: String(x.spk || ""), top: !!x.top }; if (x.ck != null && isFinite(x.ck)) o.ck = +x.ck; if (x.tr && typeof x.tr === "object") { o.tr = {}; Object.keys(x.tr).forEach(function (k) { o.tr[k] = String(x.tr[k] || ""); }); } if (x.ocr) o.ocr = true; if (x.lp && isFinite(x.lp.x) && isFinite(x.lp.y)) o.lp = { x: +x.lp.x, y: +x.lp.y }; return o; });
             state.viewLang = typeof d.viewLang === "string" ? d.viewLang : "";
             state.mlLangs = Array.isArray(d.mlLangs) ? d.mlLangs.filter(function (k) { return typeof k === "string"; }) : [];
             state.subName = d.subName || "";
@@ -7756,8 +7802,8 @@
           var txt = s ? burnText(displayText(s)) : "نمونهٔ زیرنویس فارسی\nبا دو خط متن", cap = $("pvCap");
           cap.textContent = txt;
           cap.style.fontSize = Math.max(4, vh * state.size / 100) + "px";
-          styleCap(cap, vh, !!(s && s.top));
-          cap.style.opacity = "1"; cap.style.transform = "translateX(-50%)";
+          styleCap(cap, vh, !!(s && s.top)); placeCap(cap, s);
+          cap.style.opacity = "1"; cap.style.transform = cap.dataset.xf || "translateX(-50%)";
           var sc = spkColor(s); if (sc) cap.style.color = sc;
           var lay = $("pvLayer"); lay.textContent = "";
           var safe = null, info = [];
@@ -11192,6 +11238,77 @@
           $("sncProf").addEventListener("focus", function () { var v = this.value; sncFillProfs(); this.value = v; });
         }
         PKT.sncCfg = sncCfg; PKT.sncFillModels = sncFillModels; PKT.sncHear = sncHear;
+        /* ---- subtitle position: global (bottom/top/custom spot, alignment, margins) and per line (s.lp, % of the frame, centre) ---- */
+        function subPlace(s) {
+          var S = state.st;
+          if (s && s.lp) return { mode: "xy", x: +s.lp.x, y: +s.lp.y, ha: "c" };
+          if (s && s.top) return { mode: "top", ha: S.ha || "c" };
+          if (state.pos === "custom") return { mode: "xy", x: +S.hx || 50, y: +S.vy || 82, ha: "c" };
+          return { mode: state.pos === "top" ? "top" : "bottom", ha: S.ha || "c" };
+        }
+        function placeCap(cap, s) {
+          var P = subPlace(s), S = state.st, mh = S.mh != null ? S.mh : 5, xf = "translateX(-50%)";
+          cap.style.left = cap.style.right = "auto";
+          if (P.mode === "xy") {
+            cap.style.left = P.x + "%"; cap.style.top = P.y + "%"; cap.style.bottom = "auto"; xf = "translate(-50%, -50%)";
+            cap.style.maxWidth = Math.max(20, Math.min(90, 2 * Math.min(P.x, 100 - P.x))) + "%"; cap.style.textAlign = "center";
+          } else {
+            if (P.mode === "top") { cap.style.top = S.margin + "%"; cap.style.bottom = "auto"; } else { cap.style.bottom = S.margin + "%"; cap.style.top = "auto"; }
+            if (P.ha === "l") { cap.style.left = mh + "%"; xf = "translateX(0)"; cap.style.textAlign = "left"; cap.style.maxWidth = (100 - 2 * mh) + "%"; }
+            else if (P.ha === "r") { cap.style.right = mh + "%"; xf = "translateX(0)"; cap.style.textAlign = "right"; cap.style.maxWidth = (100 - 2 * mh) + "%"; }
+            else { cap.style.left = "50%"; cap.style.textAlign = "center"; cap.style.maxWidth = "90%"; }
+          }
+          cap.dataset.xf = xf;
+        }
+        function posUi() {
+          var S = state.st;
+          document.querySelectorAll("[data-ha]").forEach(function (o) { o.setAttribute("aria-pressed", String(o.dataset.ha === (S.ha || "c"))); });
+          $("posM").value = S.margin; $("posH").value = S.mh != null ? S.mh : 5; $("posVY").value = S.vy; $("posHX").value = S.hx;
+          $("posMVal").textContent = "(" + toFa(S.margin) + "٪)"; $("posHVal").textContent = "(" + toFa(S.mh != null ? S.mh : 5) + "٪)";
+          $("posVYVal").textContent = "(" + toFa(Math.round(S.vy)) + "٪)"; $("posHXVal").textContent = "(" + toFa(Math.round(S.hx)) + "٪)";
+          $("posXY").hidden = state.pos !== "custom";
+          var n = state.segments.filter(function (x) { return x.lp; }).length;
+          $("posLineN").textContent = toFa(n); $("posLineReset").disabled = !n;
+        }
+        function posSetGlobal(p) {
+          state.pos = p; state.styleOwn = true;
+          document.querySelectorAll("[data-pos]").forEach(function (o) { o.setAttribute("aria-pressed", String(o.dataset.pos === p)); });
+        }
+        function posChanged() { markDirty(); posUi(); updateCap(); if (state.segments.length) refreshSrt(); }
+        function posInit() {
+          document.querySelectorAll("[data-ha]").forEach(function (b) { b.addEventListener("click", function () { state.st.ha = b.dataset.ha; state.styleOwn = true; if (state.pos === "custom") posSetGlobal("bottom"); posChanged(); }); });
+          $("posM").addEventListener("input", function () { state.st.margin = parseFloat(this.value); syncStyleUi(); posChanged(); });
+          $("posH").addEventListener("input", function () { state.st.mh = parseFloat(this.value); posChanged(); });
+          $("posVY").addEventListener("input", function () { state.st.vy = parseFloat(this.value); posChanged(); });
+          $("posHX").addEventListener("input", function () { state.st.hx = parseFloat(this.value); posChanged(); });
+          $("posLineReset").addEventListener("click", function () { state.segments.forEach(function (x) { delete x.lp; }); renderList(); posChanged(); });
+          /* drag the caption on the preview (only in «ظاهر», so it never covers the player's own controls elsewhere) */
+          var cap = $("prevCap"), drag = null;
+          cap.addEventListener("pointerdown", function (e) {
+            if (curTab !== "look" || !cap.textContent) return;
+            var seg = liveAt(vidTime()).s;
+            drag = { id: e.pointerId, seg: $("posDragLine").checked ? seg : null };
+            try { cap.setPointerCapture(e.pointerId); } catch (x) {}
+            cap.classList.add("is-drag"); e.preventDefault();
+          });
+          cap.addEventListener("pointermove", function (e) {
+            if (!drag || e.pointerId !== drag.id) return;
+            var r = $("prevWrap").getBoundingClientRect(); if (!r.width || !r.height) return;
+            var x = Math.max(5, Math.min(95, (e.clientX - r.left) / r.width * 100)), y = Math.max(3, Math.min(97, (e.clientY - r.top) / r.height * 100));
+            x = Math.round(x * 2) / 2; y = Math.round(y * 2) / 2;
+            if (drag.seg) drag.seg.lp = { x: x, y: y };
+            else { state.st.hx = x; state.st.vy = y; if (state.pos !== "custom") posSetGlobal("custom"); }
+            drag.moved = true; updateCap(); posUi();
+          });
+          var end = function (e) {
+            if (!drag || (e && e.pointerId !== drag.id)) return;
+            var d = drag; drag = null; cap.classList.remove("is-drag");
+            if (d.moved) { if (d.seg) renderList(); posChanged(); toast(d.seg ? "جای این خط عوض شد (در «ویرایش» با «جای دلخواه ✕» برمی‌گردد)." : "جای زیرنویس «دلخواه» شد."); }
+          };
+          cap.addEventListener("pointerup", end); cap.addEventListener("pointercancel", end);
+          posUi();
+        }
+        PKT.subPlace = subPlace; PKT.posUi = posUi; PKT.buildAss = buildAss;
         /* ---- init: each step on its own, so one failure never stops the others ---- */
         guard("صفحه‌های برنامه", initScreens);
         guard("پروفایل‌ها", function () { renderProfiles(); loadProfToUi(curProf()); syncQuick(); });
@@ -11211,6 +11328,7 @@
         guard("استخراج و خروجی‌های تازه (PASS J)", pjInit);
         guard("همگام‌سازی دستی", msInit);
         guard("مدل هماهنگ‌سازی خودکار", sncInit);
+        guard("جای زیرنویس", posInit);
         guard("ذخیرهٔ خودکار", function () { persistInit().catch(function (e) { bootLog("ذخیرهٔ خودکار راه نیفتاد: " + String((e && e.message) || e)); }); });
         guard("نصب برنامه (PWA)", pwaInit);
         guard("فایل اشتراکی", function () { shareTargetInit().catch(function () {}); });
