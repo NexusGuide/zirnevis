@@ -408,6 +408,7 @@
       .x-fsrow > .x-btn { justify-self: start; }
       .x-badge--ok { background: #1f8f4e; color: #fff; }
       .x-fschoose .x-btn { font-family: "Geist Mono", ui-monospace, monospace; font-size: var(--size-small); overflow-wrap: anywhere; text-align: left; max-width: 100%; }
+      .x-cap2 { bottom: 24%; }
     </style>
   </head>
   <body>
@@ -788,6 +789,44 @@
                 <section class="x-card" aria-labelledby="h-lsize">
                   <h2 class="x-card__title" id="h-lsize">اندازه، جا و زبان</h2>
                   <div class="x-slot" data-move="styleRow posBox biField"></div>
+                </section>
+                <section class="x-card" id="dualCard" aria-labelledby="h-dual">
+                  <div class="x-headrow"><h2 class="x-card__title" id="h-dual">زیرنویس دوگانه</h2><span class="pill" id="dualPill">خاموش</span></div>
+                  <p class="x-help">یک ترک دوم (مثلاً متن انگلیسی اصلی) کنار زیرنویس فارسی، با سبک جدا، در پیش‌نمایش، ویدیوی نهایی و خروجی ASS (دو سبک جدا).</p>
+                  <label class="x-check"><input id="dualOn" type="checkbox" /> نمایش زیرنویس دوم</label>
+                  <label class="x-field"><span>منبع زیرنویس دوم</span><select class="x-select" id="dualSrc"></select></label>
+                  <label class="btn x-btn x-file">وارد کردن فایل زیرنویس دوم<input id="dualFile" type="file" accept=".srt,.vtt,.ass,.ssa,.sbv,.ttml,.dfxp,.xml,.sub,.txt,text/plain,application/octet-stream" /></label>
+                  <p class="x-count" id="dualInfo" aria-live="polite"></p>
+                  <details class="x-fold" id="dualFold" data-pro>
+                    <summary>جا و سبک زیرنویس دوم</summary>
+                    <div class="x-fold__body" id="dualMore">
+                      <div class="x-row">
+                        <label class="x-field"><span>کدام اصلی است (سبک اصلی)</span>
+                          <select class="x-select" id="dualMain"><option value="fa">زیرنویس فارسی</option><option value="sec">زیرنویس دوم</option></select>
+                        </label>
+                        <label class="x-field"><span>جای زیرنویس دوم</span>
+                          <select class="x-select" id="dualPos">
+                            <option value="above">درست بالای زیرنویس فارسی</option>
+                            <option value="below">درست زیر زیرنویس فارسی</option>
+                            <option value="top">بالای تصویر</option>
+                            <option value="bottom">پایین تصویر</option>
+                          </select>
+                        </label>
+                      </div>
+                      <span class="x-help">جای خود زیرنویس فارسی در کارت «اندازه، جا و زبان» است. سبکِ «غیراصلی» اندازه، رنگ و شفافیت پایین را می‌گیرد.</span>
+                      <div class="x-row">
+                        <label class="x-field"><span>اندازه نسبت به اصلی (٪)</span><input class="x-input x-mono" id="dualSize" type="number" min="30" max="150" step="5" inputmode="numeric" /></label>
+                        <label class="x-field"><span>شفافیت (٪)</span><input class="x-input x-mono" id="dualOp" type="number" min="10" max="100" step="5" inputmode="numeric" /></label>
+                      </div>
+                      <div class="x-row">
+                        <label class="x-field"><span>رنگ</span><input class="x-input" id="dualColor" type="color" /></label>
+                        <label class="x-field"><span>فاصله از زیرنویس اصلی (٪ ارتفاع)</span><input class="x-input x-mono" id="dualGap" type="number" min="0" max="10" step="0.5" inputmode="decimal" /></label>
+                      </div>
+                      <label class="x-check"><input id="dualBurn" type="checkbox" /> در ویدیوی زیرنویس‌دار هم بیاید</label>
+                      <label class="x-check"><input id="dualAss" type="checkbox" /> در خروجی ASS هم بیاید (سبک Second)</label>
+                    </div>
+                  </details>
+                  <p class="x-note" id="dualNote" hidden></p>
                 </section>
                 <section class="x-card" aria-labelledby="h-lstyle">
                   <h2 class="x-card__title" id="h-lstyle">سبک، قلم و جلوه‌ها</h2>
@@ -1394,6 +1433,7 @@
             <div class="x-player" id="prevWrap">
               <video id="prevVideo" controls playsinline preload="metadata"></video>
               <div class="x-cap" id="prevCap"></div>
+              <div class="x-cap x-cap2" id="prevCap2" aria-hidden="true"></div>
               <div class="x-wm" id="prevWm" hidden><i class="x-wm__img" id="prevWmImg" hidden></i><span id="prevWmText"></span></div>
             </div>
             <div class="x-btns x-ptools">
@@ -3002,7 +3042,8 @@
           var mv = Math.round(720 * S.margin / 100), ha = S.ha || "c", mhp = Math.round(1280 * (S.mh != null ? S.mh : 5) / 100), mhx = ha === "c" ? 64 : mhp;
           /* numpad alignment: 1-3 bottom, 7-9 top; left/centre/right */
           var anNum = function (v) { return (v === "top" ? 7 : 1) + (ha === "l" ? 0 : ha === "c" ? 1 : 2); };
-          var styleLine = "Style: Default," + S.font + "," + fs + "," + bgr(S.kara ? S.kcolor : S.color, 0) + "," + bgr(S.color, 0) + "," +
+          var DX = dualAssRoles(); if (DX) fs = Math.round(fs * DX.scale);
+          var styleLine = "Style: Default," + S.font + "," + fs + "," + bgr(DX ? DX.color : S.kara ? S.kcolor : S.color, DX ? DX.a : 0) + "," + bgr(DX ? DX.color : S.color, DX ? DX.a : 0) + "," +
             (S.box ? bgr(S.bcolor, boxA) + "," + bgr(S.bcolor, boxA) : bgr(S.ocolor, 0) + ",&H80000000") + "," + (S.bold ? -1 : 0) + ",0,0,0,100,100,0,0," +
             (S.box ? "3," + Math.max(1, Math.round(fs * 0.3)) : "1," + S.ow) + "," + (+S.shadow || 0) + "," + anNum(top ? "top" : "bottom") + "," + mhx + "," + mhx + "," + mv + ",1\n\n";
           var assEv = function (c) {
@@ -3028,11 +3069,12 @@
             }
             return (tags ? "{" + tags + "}" : "") + body;
           };
+          var CC = cues(), D2 = dualAss(CC, DX ? Math.round(720 * state.size / 100) : fs, mv, S, bgr, anNum);
           return "[Script Info]\nScriptType: v4.00+\nPlayResX: 1280\nPlayResY: 720\nWrapStyle: 0\nScaledBorderAndShadow: yes\n\n" +
             "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n" +
-            styleLine +
+            (D2 ? styleLine.replace(/\n\n$/, "\n") + D2.style + "\n" : styleLine) +
             "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n" +
-            cues().map(function (c) { return "Dialogue: 0," + assTime(c.start) + "," + assTime(c.end) + ",Default,,0,0,0,," + assEv(c); }).join("\n") + "\n";
+            CC.map(function (c, i) { return "Dialogue: 0," + assTime(c.start) + "," + assTime(c.end) + ",Default,,0,0," + (D2 && D2.mv[i] ? D2.mv[i] : 0) + ",," + assEv(c); }).join("\n") + (D2 && D2.ev.length ? "\n" + D2.ev.join("\n") : "") + "\n";
         }
         function buildTxt() { return cues().map(function (c) { return c.t; }).join("\n\n") + "\n"; }
         var FMTS = { srt: [buildSrt, "application/x-subrip"], vtt: [buildVtt, "text/vtt"], ass: [buildAss, "text/x-ssa"], sbv: [buildSbv, "text/plain"], ttml: [function () { return buildTtml(false); }, "application/ttml+xml"], dfxp: [function () { return buildTtml(true); }, "application/ttaf+xml"], txt: [buildTxt, "text/plain"] };
@@ -3180,6 +3222,7 @@
           var sc = spkColor(s);
           if (sc) cap.style.color = sc;
           drawWmPreview();
+          try { dualCap(LA, cap, vh); } catch (e) {}
           var idx = s ? state.segments.indexOf(s) : -1;
           if (idx !== lastActive) {
             var rows = $("segList").children;
@@ -3822,8 +3865,8 @@
           ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
           ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
         }
-        function drawSub(ctx, text, w, h, color, s, t) {
-          var px = Math.max(12, Math.round(h * state.size / 100)), S = state.st, P = subPlace(s), mh = w * (S.mh != null ? S.mh : 5) / 100;
+        function drawSub(ctx, text, w, h, color, s, t, o) {
+          var px = Math.max(10, Math.round(h * (o && o.size ? o.size : state.size) / 100)), S = state.st, P = o && o.P ? o.P : subPlace(s), mh = w * (S.mh != null ? S.mh : 5) / 100;
           ctx.font = (S.bold ? "bold " : "") + px + "px \"" + S.font + "\", Vazirmatn, Tahoma, sans-serif";
           ctx.direction = tgtDir();
           ctx.textAlign = "left";
@@ -3838,6 +3881,7 @@
           var boxW = Math.min(availW, maxLine + padX * 2), boxH = lines.length * lh + padY * 2;
           var margin = h * S.margin / 100, top, cx;
           if (P.mode === "xy") { cx = w * P.x / 100; top = h * P.y / 100 - boxH / 2; }
+          else if (P.mode === "abs") { cx = w / 2; top = P.anchor === "above" ? P.y - boxH : P.y; }
           else {
             top = P.mode === "top" ? margin : h - margin - boxH;
             cx = P.ha === "l" ? mh + boxW / 2 : P.ha === "r" ? w - mh - boxW / 2 : w / 2;
@@ -3847,7 +3891,7 @@
           var lx = function (i) { return P.mode !== "xy" && P.ha === "l" ? cx - boxW / 2 + padX : P.mode !== "xy" && P.ha === "r" ? cx + boxW / 2 - padX - lws[i] : cx - lws[i] / 2; };
           var an = animAt(s, t || 0, h);
           ctx.save();
-          ctx.globalAlpha = an.a;
+          ctx.globalAlpha = an.a * (o && o.alpha != null ? o.alpha : 1);
           var cy = top + boxH / 2;
           ctx.translate(cx, cy + an.dy); ctx.scale(an.sc, an.sc); ctx.translate(-cx, -cy);
           if (S.box) {
@@ -3869,7 +3913,7 @@
           }
           ctx.fillStyle = color || S.color;
           lines.forEach(function (l, i) { ctx.direction = dirs[i]; ctx.fillText(l, lx(i), ly(i)); });
-          if (S.kara && s) {
+          if (S.kara && s && !(o && o.noKara)) {
             var left = karaCount(s, text, t || 0);
             lines.forEach(function (l, i) {
               if (left <= 0) return;
@@ -3883,6 +3927,7 @@
             });
           }
           ctx.restore();
+          return { top: top, h: boxH, cx: cx, w: boxW };
         }
         var wmImgEl = null;
         function drawWm(ctx, w, h) {
@@ -3986,7 +4031,7 @@
               if (v.currentTime >= t1) { job.finish(); return; }
               paint();
               var LA = liveAt(v.currentTime), s = LA.s;
-              if (s) drawSub(ctx, burnText(displayText(s)), w, h, spkColor(s), s, LA.t);
+              dualDraw(ctx, w, h, LA, s);
               drawWm(ctx, w, h);
               if (dubSrc) dubSrc.check();
               var el = Math.max(0, v.currentTime - t0);
@@ -4432,7 +4477,7 @@
               }
               ctx.drawImage(v, dx, dy, dw, dh); pjCover(ctx, v.currentTime, dx, dy, dw, dh);
               var LA = liveAt(t), s = LA.s;
-              if (s) drawSub(ctx, burnText(displayText(s)), w, h, spkColor(s), s, LA.t);
+              dualDraw(ctx, w, h, LA, s);
               drawWm(ctx, w, h);
               var fr = new VideoFrame(canvas, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) });
               venc.encode(fr, { keyFrame: i % gop === 0 });
@@ -11939,6 +11984,176 @@
           setInterval(function () { if (state.file && state.file !== last) { last = state.file; fsPrepFile(); } }, 1500);
         }
         PKT.parseRelease = parseRelease; PKT.osHash = osHash; PKT.unzipSubs = unzipSubs; PKT.decodeSubBytes = decodeSubBytes; PKT.fsSearch = fsSearch; PKT.fs = fs; PKT.fsLoad = fsLoad;
+        /* ==== PASS L settings store: every new feature keeps its options here (localStorage "zf-x6") ==== */
+        var X6 = (function () { try { return JSON.parse(localStorage.getItem("zf-x6") || "null") || {}; } catch (e) { return {}; } })();
+        var x6Hooks = [];
+        function x6Get(sec, def) { X6[sec] = Object.assign({}, def, X6[sec] && typeof X6[sec] === "object" ? X6[sec] : {}); return X6[sec]; }
+        function x6Save() { try { localStorage.setItem("zf-x6", JSON.stringify(X6)); } catch (e) {} x6Hooks.forEach(function (f) { try { f(); } catch (e) {} }); }
+        /* two-way bind cfg keys to inputs (checkbox → bool, number/range → number, else string); onch(key) after each change */
+        function x6Bind(cfg, map, onch) {
+          Object.keys(map).forEach(function (k) {
+            var el = $(map[k]); if (!el) return;
+            var put = function () { if (el.type === "checkbox") el.checked = !!cfg[k]; else el.value = cfg[k] == null ? "" : cfg[k]; };
+            put();
+            var take = function () {
+              var v = el.type === "checkbox" ? el.checked : (el.type === "number" || el.type === "range") ? parseFloat(latinNum(el.value)) : el.value;
+              if (typeof v === "number" && !isFinite(v)) { put(); return; }
+              if (typeof v === "number") { if (el.min !== "" && v < +el.min) v = +el.min; if (el.max !== "" && v > +el.max) v = +el.max; }
+              cfg[k] = v; x6Save(); if (onch) onch(k);
+            };
+            el.addEventListener("change", take);
+            if (el.type === "range" || el.type === "color") el.addEventListener("input", take);
+            el._x6put = put;
+          });
+        }
+        function x6Refresh(map) { Object.keys(map).forEach(function (k) { var el = $(map[k]); if (el && el._x6put) el._x6put(); }); }
+
+        /* ==== 1. dual subtitles: a second track drawn beside the main one (preview, burn-in, ASS) ==== */
+        var DUAL_DEF = { on: false, src: "orig", main: "fa", pos: "above", size: 75, color: "#e6e6e6", op: 85, gap: 1, burn: true, ass: true };
+        var dual = x6Get("dual", DUAL_DEF);
+        var dualCues = { file: [], fileName: "" };
+        try { var dcs = JSON.parse(localStorage.getItem("zf-dual-file") || "null"); if (dcs && Array.isArray(dcs.cues)) { dualCues.file = dcs.cues; dualCues.fileName = dcs.name || ""; } } catch (e) {}
+        var DUAL_MAP = { on: "dualOn", src: "dualSrc", main: "dualMain", pos: "dualPos", size: "dualSize", color: "dualColor", op: "dualOp", gap: "dualGap", burn: "dualBurn", ass: "dualAss" };
+        function dualActive() { return !!(dual.on && state.segments.length); }
+        /* the second track as timed cues: from the segments (original text / another language) or from a separate track */
+        function dualTrack() {
+          var src = dual.src || "orig";
+          if (src === "orig") return state.segments.map(function (s) { return { start: s.start, end: s.end, t: String(s.original || "").trim(), s: s }; });
+          if (src.indexOf("ml:") === 0) { var L = src.slice(3); return state.segments.map(function (s) { return { start: s.start, end: s.end, t: String(mlText(s, L) || "").trim(), s: s }; }); }
+          if (src.indexOf("trk:") === 0) { var id = src.slice(4), tr = (typeof pjTracks !== "undefined" ? pjTracks : []).filter(function (x) { return String(x.id) === id; })[0]; return tr ? tr.cues.map(function (c) { return { start: c.start, end: c.end, t: String(c.t || "").trim() }; }) : []; }
+          if (src === "file") return dualCues.file.map(function (c) { return { start: c.start, end: c.end, t: String(c.t || "").trim() }; });
+          return [];
+        }
+        /* text of the second track at time t; tied tracks follow the main line's live delay */
+        function dualAt(t, LA) {
+          if (!dualActive()) return "";
+          var src = dual.src || "orig";
+          if (src === "orig" || src.indexOf("ml:") === 0) {
+            var s = LA ? LA.s : segAt(t); if (!s) return "";
+            return src === "orig" ? String(s.original || "").trim() : String(mlText(s, src.slice(3)) || "").trim();
+          }
+          var tt = t - (typeof ms !== "undefined" && ms.off ? ms.off : 0), list = dualTrack();
+          for (var i = 0; i < list.length; i++) if (tt >= list[i].start && tt < list[i].end && list[i].t) return list[i].t;
+          return "";
+        }
+        /* when the main text already shows both languages (bi=both), the second track would repeat it */
+        function dualDupe(fa, sec) { return !sec || flat(sec) === flat(fa) || (state.bi === "both" && fa.indexOf(sec) >= 0); }
+        function dualSecStyle() { return { size: state.size * (dual.size || 75) / 100, color: dual.color || "#e6e6e6", alpha: Math.max(0.05, (dual.op == null ? 85 : dual.op) / 100), noKara: true }; }
+        function dualSwapped() { return dualActive() && dual.main === "sec"; }
+        /* burn-in: main line (maybe in the secondary style), then the second track beside it */
+        function dualDraw(ctx, w, h, LA, s) {
+          var on = dualActive() && dual.burn, mt = s ? burnText(displayText(s)) : "";
+          var mb = s ? drawSub(ctx, mt, w, h, spkColor(s), s, LA.t, on && dual.main === "sec" ? dualSecStyle() : null) : null;
+          if (!on) return mb;
+          var sec = burnText(dualAt(LA.t, LA));
+          if (dualDupe(mt, sec)) return mb;
+          var o = dual.main === "sec" ? { size: state.size, color: state.st.color, alpha: 1, noKara: true } : dualSecStyle(), gap = h * (dual.gap || 0) / 100;
+          var p = dual.pos;
+          if ((p === "above" || p === "below") && mb) o.P = { mode: "abs", anchor: p, y: p === "above" ? mb.top - gap : mb.top + mb.h + gap };
+          else o.P = { mode: p === "top" || p === "below" && !mb && state.pos === "top" ? "top" : "bottom", ha: "c" };
+          if (!mb && (p === "above" || p === "below")) o.P = { mode: state.pos === "top" ? "top" : "bottom", ha: "c" };
+          drawSub(ctx, sec, w, h, o.color, null, LA.t, o);
+          return mb;
+        }
+        /* live preview: a second caption element positioned against the main one */
+        function dualCap(LA, cap, vh) {
+          var c2 = document.getElementById("prevCap2"); if (!c2) return;
+          var on = dualActive(), S = state.st, sec = on ? burnText(dualAt(LA.t, LA)) : "", mt = cap.textContent;
+          if (on && dual.main === "sec" && mt) {
+            cap.style.fontSize = Math.max(10, vh * state.size * (dual.size || 75) / 10000) + "px";
+            cap.style.color = dual.color; cap.style.opacity = String((+cap.style.opacity || 1) * Math.max(0.05, dual.op / 100));
+          }
+          if (!on || dualDupe(mt, sec)) { c2.textContent = ""; return; }
+          if (c2.textContent !== sec) c2.textContent = sec;
+          var main = dual.main !== "sec";
+          styleCap(c2, vh, false);
+          c2.style.direction = lineDir(sec);
+          c2.style.fontSize = Math.max(10, vh * state.size * (main ? (dual.size || 75) : 100) / 10000) + "px";
+          c2.style.color = main ? dual.color : S.color;
+          c2.style.opacity = String(main ? Math.max(0.05, dual.op / 100) : 1);
+          c2.style.left = "50%"; c2.style.transform = "translateX(-50%)"; c2.style.textAlign = "center";
+          var wrap = $("prevWrap"), H = wrap.clientHeight || vh, gap = H * (dual.gap || 0) / 100, p = dual.pos, hasMain = !!mt && cap.offsetHeight > 0;
+          if ((p === "above" || p === "below") && hasMain) {
+            if (p === "above") { c2.style.top = "auto"; c2.style.bottom = Math.max(0, H - cap.offsetTop + gap) + "px"; }
+            else { c2.style.bottom = "auto"; c2.style.top = Math.min(H - 10, cap.offsetTop + cap.offsetHeight + gap) + "px"; }
+          } else if (p === "top" || (!hasMain && state.pos === "top")) { c2.style.top = S.margin + "%"; c2.style.bottom = "auto"; }
+          else { c2.style.bottom = S.margin + "%"; c2.style.top = "auto"; }
+        }
+        /* ASS: style "Second" for the other track; above/below placed with per-event MarginV (or \pos next to a positioned line) */
+        function dualAssRoles() {
+          if (!(dualActive() && dual.ass && dual.main === "sec")) return null;
+          return { scale: (dual.size || 75) / 100, color: dual.color, a: Math.round(255 * (1 - Math.max(0.05, dual.op / 100))) };
+        }
+        function dualAss(CC, fs, mv, S, bgr, anNum) {
+          if (!(dualActive() && dual.ass)) return null;
+          var swapped = dual.main === "sec", sfs = Math.round(swapped ? 720 * state.size / 100 : fs * (dual.size || 75) / 100);
+          var col = swapped ? S.color : dual.color, alpha = swapped ? 0 : Math.round(255 * (1 - Math.max(0.05, dual.op / 100)));
+          var boxA = Math.round(255 * (1 - S.bop / 100)), p = dual.pos, mainTop = state.pos === "top";
+          var al = p === "top" || (p !== "bottom" && mainTop) ? 8 : 2;
+          var style = "Style: Second," + S.font + "," + sfs + "," + bgr(col, alpha) + "," + bgr(col, alpha) + "," +
+            (S.box ? bgr(S.bcolor, boxA) + "," + bgr(S.bcolor, boxA) : bgr(S.ocolor, alpha) + ",&H80000000") + "," + (S.bold ? -1 : 0) + ",0,0,0,100,100,0,0," +
+            (S.box ? "3," + Math.max(1, Math.round(sfs * 0.3)) : "1," + S.ow) + "," + (+S.shadow || 0) + "," + al + ",64,64," + mv + ",1\n";
+          var lh = function (t, f) { var n = 0; String(t).split("\n").forEach(function (l) { n += Math.max(1, Math.ceil(l.length * f * 0.55 / (1280 * 0.9))); }); return n * f * 1.25 + (S.box ? f * 0.6 : 0); };
+          var gap = Math.round(720 * (dual.gap || 0) / 100), mfs = swapped ? Math.round(fs * (dual.size || 75) / 100) : fs, main = CC, mvs = main.map(function () { return 0; });
+          var secList = dualTrack().filter(function (c) { return c.t; }).map(function (c) { return { start: c.start, end: c.end, t: outText(c.t), s: c.s }; });
+          var ev = [];
+          secList.forEach(function (c) {
+            var ov = main.filter(function (m) { return m.start < c.end && m.end > c.start; });
+            if (ov.some(function (m) { return dualDupe(m.t, c.t); })) return;
+            var m = ov[0], tags = "", emv = 0, body = c.t.split("\n").map(assBidi).join("\\N");
+            if ((p === "above" || p === "below") && m) {
+              var mh = lh(m.t, mfs), sh = lh(c.t, sfs), xy = m.lp || (!m.top && state.pos === "custom");
+              if (xy) {
+                var px = m.lp ? m.lp.x : S.hx, py = m.lp ? m.lp.y : S.vy, cy = py * 7.2 + (p === "above" ? -1 : 1) * (mh / 2 + gap + sh / 2);
+                tags = "{\\an5\\pos(" + Math.round(px * 12.8) + "," + Math.round(Math.max(sh / 2, Math.min(720 - sh / 2, cy))) + ")}";
+              } else {
+                var mtop = mainTop || m.top;
+                if (mtop) { tags = "{\\an8}"; if (p === "below") emv = mv + mh + gap; else { emv = mv; main.forEach(function (x, i) { if (x === m || (x.start < c.end && x.end > c.start)) mvs[i] = Math.max(mvs[i], mv + sh + gap); }); } }
+                else { tags = "{\\an2}"; if (p === "above") emv = mv + mh + gap; else { emv = mv; main.forEach(function (x, i) { if (x.start < c.end && x.end > c.start) mvs[i] = Math.max(mvs[i], mv + sh + gap); }); } }
+              }
+            }
+            ev.push("Dialogue: 0," + assTime(c.start) + "," + assTime(c.end) + ",Second,,0,0," + Math.round(emv) + ",," + tags + body);
+          });
+          return { style: style, mv: mvs.map(Math.round), ev: ev };
+        }
+        function dualSrcOptions() {
+          var sel = $("dualSrc"); if (!sel) return;
+          var cur = dual.src, opts = [["orig", "متن اصلی خط‌های ترجمه‌شده"]];
+          try { mlAll().forEach(function (L) { if (L !== mlActive()) opts.push(["ml:" + L, "ترجمهٔ " + (ML[L] ? ML[L][0] : L)]); }); } catch (e) {}
+          try { pjTracks.forEach(function (t, i) { opts.push(["trk:" + t.id, "ترک استخراج‌شده " + toFa(i + 1) + " (" + (t.name || t.lang) + ")"]); }); } catch (e) {}
+          opts.push(["file", "فایل زیرنویس دوم" + (dualCues.fileName ? " (" + dualCues.fileName + ")" : "")]);
+          if (opts.every(function (o) { return o[0] !== cur; })) opts.push([cur, "منبع قبلی (در دسترس نیست)"]);
+          sel.textContent = "";
+          opts.forEach(function (o) { var op = document.createElement("option"); op.value = o[0]; op.textContent = o[1]; sel.appendChild(op); });
+          sel.value = cur;
+        }
+        function dualInfo() {
+          var n = $("dualInfo"); if (!n) return;
+          if (!dual.on) { n.textContent = "خاموش"; return; }
+          var list = dualTrack().filter(function (c) { return c.t; });
+          n.textContent = state.segments.length ? toFa(list.length) + " خط در زیرنویس دوم" + (list.length ? "" : " — این منبع متنی ندارد") : "بعد از ساخت یا ورود زیرنویس نشان داده می‌شود";
+          $("dualPill").textContent = dual.on ? "روشن" : "خاموش";
+        }
+        function dualChanged() { dualInfo(); $("dualPill").textContent = dual.on ? "روشن" : "خاموش"; if (state.segments.length) { refreshSrt(); updateCap(); try { pvSoon(); } catch (e) {} } }
+        function dualInit() {
+          dualSrcOptions();
+          x6Bind(dual, DUAL_MAP, dualChanged);
+          $("dualSrc").addEventListener("focus", dualSrcOptions);
+          $("dualFile").addEventListener("change", async function () {
+            var f = this.files && this.files[0]; if (!f) return;
+            try {
+              var txt = decodeSubBytes(new Uint8Array(await f.arrayBuffer())), segs = parseAnySub(txt, f.name);
+              if (!segs.length) throw new Error("no cues");
+              dualCues.file = segs.map(function (c) { return { start: c.start, end: c.end, t: String(c.original || c.text || "").trim() }; });
+              dualCues.fileName = f.name;
+              try { localStorage.setItem("zf-dual-file", JSON.stringify({ name: f.name, cues: dualCues.file })); } catch (e) {}
+              dual.src = "file"; dual.on = true; x6Save(); dualSrcOptions(); x6Refresh(DUAL_MAP); dualChanged();
+              showNote($("dualNote"), "«" + f.name + "» با " + toFa(segs.length) + " خط زیرنویس دوم شد.");
+            } catch (e) { showNote($("dualNote"), "زیرنویسی در این فایل پیدا نشد."); }
+            this.value = "";
+          });
+          dualInfo();
+        }
         /* ---- init: each step on its own, so one failure never stops the others ---- */
         guard("صفحه‌های برنامه", initScreens);
         guard("پروفایل‌ها", function () { renderProfiles(); loadProfToUi(curProf()); syncQuick(); });
@@ -11961,6 +12176,8 @@
         guard("جای زیرنویس", posInit);
         guard("ترجمهٔ آفلاین", ofInit);
         guard("جستجوی زیرنویس آنلاین", fsInit);
+        guard("زیرنویس دوگانه", dualInit);
+        if (PKT.lineDir) window.__pl = { state: state, X6: X6, x6Save: x6Save, dualTrack: dualTrack, dualAt: dualAt, buildAss: buildAss, drawSub: drawSub, dualDraw: dualDraw, liveAt: liveAt };
         guard("ذخیرهٔ خودکار", function () { persistInit().catch(function (e) { bootLog("ذخیرهٔ خودکار راه نیفتاد: " + String((e && e.message) || e)); }); });
         guard("نصب برنامه (PWA)", pwaInit);
         guard("فایل اشتراکی", function () { shareTargetInit().catch(function () {}); });
