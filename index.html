@@ -440,14 +440,31 @@
                 <div class="x-slot" data-move="inCard"></div>
                 <section class="x-card" id="embCard" aria-labelledby="h-emb">
                   <h2 class="x-card__title" id="h-emb">زیرنویس داخل فایل ویدیو</h2>
-                  <p class="x-help">زیرنویس‌های متنی جاسازی‌شده در MKV (SRT و ASS) و MP4 (tx3g و WebVTT) را پیدا می‌کند تا یکی را وارد کنید. زیرنویس تصویری (PGS، VobSub) و MP4 تکه‌تکه پشتیبانی نمی‌شود.</p>
+                  <p class="x-help">همهٔ ترک‌های زیرنویس فایل با زبان، تعداد خط و بازهٔ زمانی فهرست می‌شوند: متنی در MKV (SRT، ASS) و MP4 (tx3g، WebVTT)، تصویری PGS و VobSub (داخل MKV یا فایل ‎.sup‎ و ‎.idx‎ همراه ‎.sub‎) و زیرنویس بستهٔ CEA-608 در MP4 و TS. ترک‌های تصویری با همان موتورهای خواندن متن به متن تبدیل می‌شوند.</p>
                   <div class="x-actions">
                     <button class="btn x-btn" id="embScan" type="button">جستجو در ویدیوی انتخاب‌شده</button>
-                    <label class="btn x-btn x-file">انتخاب فایل MKV یا MP4<input id="embFile" type="file" accept=".mkv,.mka,.mks,.webm,.mp4,.m4v,.mov,video/*" /></label>
+                    <label class="btn x-btn x-file">انتخاب فایل (MKV، MP4، TS، SUP، IDX+SUB)<input id="embFile" type="file" accept=".mkv,.mka,.mks,.webm,.mp4,.m4v,.mov,.ts,.m2ts,.mts,.sup,.idx,.sub,video/*" multiple /></label>
                   </div>
                   <p class="x-status" id="embStatus" aria-live="polite" hidden></p>
                   <div class="x-error" id="embError" role="alert" hidden></div>
-                  <div class="x-queue" id="embList"></div>
+                  <div class="x-stack" id="embOv" hidden>
+                    <div class="x-btns">
+                      <button class="btn x-btn" id="embAll" type="button">انتخاب همه</button>
+                      <button class="btn x-btn" id="embNone" type="button">هیچ‌کدام</button>
+                    </div>
+                    <div class="x-queue" id="embList"></div>
+                    <div class="x-row" id="embOcrRow" hidden>
+                      <label class="x-field"><span>موتور خواندن ترک تصویری</span>
+                        <select class="x-select" id="embEngine">
+                          <option value="tess" selected>Tesseract (رایگان و آفلاین)</option>
+                          <option value="vision">مدل تصویری پروفایل</option>
+                        </select>
+                      </label>
+                      <label class="x-field"><span>زبان و خط</span><select class="x-select pj-ocrlang" id="embLang"></select></label>
+                    </div>
+                    <button class="x-primary" id="embGo" type="button" disabled>استخراج انتخاب‌شده‌ها</button>
+                    <p class="x-help">اولین ترک استخراج‌شده به ویرایشگر می‌رود؛ همه در «خروجی › بستهٔ ترک‌ها» برای ‎.mks‎ و نام‌گذاری Plex آماده‌اند.</p>
+                  </div>
                 </section>
                 <section class="x-card" id="hsCard" aria-labelledby="h-hs">
                   <div class="x-headrow"><h2 class="x-card__title" id="h-hs">استخراج زیرنویس چسبیده (روی تصویر)</h2><span class="pill" id="hsPill">—</span></div>
@@ -8257,8 +8274,8 @@
             return emb.tracks.length ? toFa(emb.tracks.length) + " ترک زیرنویس پیدا شد؛ یکی را وارد کنید." : "ترک زیرنویس متنی در این فایل نیست.";
           }, { needSubs: false, api: false });
         }
-        $("embScan").addEventListener("click", function () { embScan(state.file); });
-        $("embFile").addEventListener("change", function () { var f = this.files && this.files[0]; this.value = ""; if (f) embScan(f); });
+        $("embScan").addEventListener("click", function () { pjEmbScan([state.file]); });
+        $("embFile").addEventListener("change", function () { var fs = Array.prototype.slice.call(this.files || []); this.value = ""; if (fs.length) pjEmbScan(fs); });
 
         function piInit() {
           gloSyncUi(); gloScopes(); statsRender(); learnShow(); libTagsFill();
@@ -9270,6 +9287,808 @@
           hs.imported = true;
           if (cfg.translate) return await generate({});
           return true;
+        }
+        /* ================= PASS J: image subtitle tracks (PGS, VobSub), CEA-608, track overview ================= */
+        function ebFloat(b) { var dv = new DataView(b.buffer, b.byteOffset, b.byteLength); return b.length === 4 ? dv.getFloat32(0) : b.length === 8 ? dv.getFloat64(0) : 0; }
+        function pjCat(list) { var n = 0, i; for (i = 0; i < list.length; i++) n += list[i].length; var o = new Uint8Array(n), p = 0; for (i = 0; i < list.length; i++) { o.set(list[i], p); p += list[i].length; } return o; }
+        function mkvEntry(te) {
+          var t = { num: 0, uid: 0, type: 0, codec: "", lang: "", name: "", def: 1, forced: 0, hi: 0, priv: null, comp: null, rate: 0, ch: 0, bits: 0, vw: 0, vh: 0, uidRaw: null };
+          ebKids(te.d).forEach(function (k) {
+            if (k.id === 0xD7) t.num = ebUint(k.d);
+            else if (k.id === 0x73C5) { t.uid = ebUint(k.d); t.uidRaw = k.d.slice(); }
+            else if (k.id === 0x83) t.type = ebUint(k.d);
+            else if (k.id === 0x86) t.codec = ebStr(k.d);
+            else if (k.id === 0x22B59C) { if (!t.lang) t.lang = ebStr(k.d); }
+            else if (k.id === 0x22B59D) t.lang = ebStr(k.d);
+            else if (k.id === 0x536E) t.name = ebStr(k.d);
+            else if (k.id === 0x88) t.def = ebUint(k.d);
+            else if (k.id === 0x55AA) t.forced = ebUint(k.d);
+            else if (k.id === 0x55AB) t.hi = ebUint(k.d);
+            else if (k.id === 0x63A2) t.priv = k.d.slice();
+            else if (k.id === 0xE1) ebKids(k.d).forEach(function (a) { if (a.id === 0xB5) t.rate = ebFloat(a.d); else if (a.id === 0x9F) t.ch = ebUint(a.d); else if (a.id === 0x6264) t.bits = ebUint(a.d); });
+            else if (k.id === 0xE0) ebKids(k.d).forEach(function (a) { if (a.id === 0xB0) t.vw = ebUint(a.d); else if (a.id === 0xBA) t.vh = ebUint(a.d); });
+            else if (k.id === 0x6D80) ebKids(k.d).forEach(function (ce) {
+              if (ce.id !== 0x6240) return;
+              ebKids(ce.d).forEach(function (c) {
+                if (c.id !== 0x5034) return;
+                var algo = 0, set = null;
+                ebKids(c.d).forEach(function (x) { if (x.id === 0x4254) algo = ebUint(x.d); else if (x.id === 0x4255) set = x.d.slice(); });
+                t.comp = { algo: algo, set: set };
+              });
+            });
+          });
+          if (t.lang === "und") t.lang = "";
+          return t;
+        }
+        async function mkvDecomp(t, data) {
+          if (!t.comp) return data;
+          if (t.comp.algo === 3 && t.comp.set) { var m = new Uint8Array(t.comp.set.length + data.length); m.set(t.comp.set); m.set(data, t.comp.set.length); return m; }
+          if (t.comp.algo === 0) return await inflate(data);
+          return data;
+        }
+        /* frames of one (Simple)Block payload after its 4-byte header; lacing per Matroska spec */
+        function mkvFrames(b, flags) {
+          var lace = flags & 0x06;
+          if (!lace) return [b];
+          var n = b[0] + 1, p = 1, sizes = [], i;
+          if (lace === 0x02) { for (i = 0; i < n - 1; i++) { var s = 0, v; do { v = b[p++]; s += v; } while (v === 255); sizes.push(s); } }
+          else if (lace === 0x06) {
+            var f = ebVint(b, p, false); sizes.push(f.v); p += f.len;
+            for (i = 1; i < n - 1; i++) { var d = ebVint(b, p, false); p += d.len; sizes.push(sizes[i - 1] + d.v - (Math.pow(2, 7 * d.len - 1) - 1)); }
+          }
+          var used = sizes.reduce(function (a, x) { return a + x; }, 0), rest = b.length - p - used;
+          if (lace === 0x04) { var each = Math.floor((b.length - p) / n); sizes = []; for (i = 0; i < n; i++) sizes.push(each); } else sizes.push(rest);
+          var out = []; for (i = 0; i < sizes.length; i++) { out.push(b.subarray(p, p + sizes[i])); p += sizes[i]; }
+          return out;
+        }
+        /* walk every block of an MKV once; want(track) says which tracks' payloads to read */
+        async function mkvWalk(file, want, onBlock, stEl, label) {
+          var R = binReader(file), pos = 0, end = file.size, scale = 1e6, ctime = 0, tracks = null, byNum = {}, lastP = 0, dur = 0, segStart = 0;
+          async function block(start, size, bdur, simple) {
+            var hb = await rdBytes(R, start, Math.min(16, size)), tn = ebVint(hb, 0, false); if (!tn) return;
+            var t = byNum[tn.v]; if (!t || !want(t)) return;
+            var rel = (hb[tn.len] << 8 | hb[tn.len + 1]); if (rel & 0x8000) rel -= 0x10000;
+            var flags = hb[tn.len + 2], hl = tn.len + 3;
+            var data = (await rdBytes(R, start + hl, size - hl)).slice();
+            await onBlock(t, (ctime + rel) * scale / 1e9, bdur > 0 ? bdur * scale / 1e9 : 0, data, flags, simple ? !!(flags & 0x80) : true);
+          }
+          while (pos < end) {
+            if (stopAsked()) throw cancelErr();
+            if (pos - lastP > 32 << 20) { lastP = pos; piStage(stEl, label + " " + toFa(Math.round(100 * pos / file.size)) + "٪", 0.03 + 0.9 * pos / file.size); }
+            var h = await ebHead(R, pos); if (!h) break;
+            var len = h.size < 0 ? -1 : h.size;
+            if (h.id === 0x18538067) { segStart = h.start; end = len < 0 ? file.size : Math.min(file.size, h.start + len); pos = h.start; continue; }
+            if (h.id === 0x1F43B675) { pos = h.start; continue; }
+            if (len < 0) break;
+            if (h.id === 0x1549A966) ebKids(await rdBytes(R, h.start, len)).forEach(function (k) { if (k.id === 0x2AD7B1) scale = ebUint(k.d) || 1e6; else if (k.id === 0x4489) dur = ebFloat(k.d); });
+            else if (h.id === 0x1654AE6B) { tracks = ebKids((await rdBytes(R, h.start, len)).slice()).filter(function (k) { return k.id === 0xAE; }).map(mkvEntry); tracks.forEach(function (t) { byNum[t.num] = t; }); if (!tracks.some(want)) break; }
+            else if (h.id === 0xE7) ctime = ebUint(await rdBytes(R, h.start, len));
+            else if (h.id === 0xA3) await block(h.start, len, 0, true);
+            else if (h.id === 0xA0) {
+              var gp = h.start, ge = h.start + len, bl = null, bd = 0;
+              while (gp < ge) { var g = await ebHead(R, gp); if (!g || g.size < 0) break; if (g.id === 0xA1) bl = [g.start, g.size]; else if (g.id === 0x9B) bd = ebUint(await rdBytes(R, g.start, g.size)); gp = g.start + g.size; }
+              if (bl) await block(bl[0], bl[1], bd, false);
+            }
+            pos = h.start + len;
+          }
+          if (!tracks) throw new ApiError("بخش Tracks در این MKV پیدا نشد.", "no Tracks", 0);
+          return { tracks: tracks, duration: dur * scale / 1e9 };
+        }
+
+        /* ---- PGS (HDMV presentation graphics) ---- */
+        function ycc(Y, Cr, Cb, A, hd) {
+          var r, g, b;
+          if (hd) { r = Y + 1.5748 * (Cr - 128); g = Y - 0.1873 * (Cb - 128) - 0.4681 * (Cr - 128); b = Y + 1.8556 * (Cb - 128); }
+          else { r = Y + 1.402 * (Cr - 128); g = Y - 0.344136 * (Cb - 128) - 0.714136 * (Cr - 128); b = Y + 1.772 * (Cb - 128); }
+          var c = function (x) { return x < 0 ? 0 : x > 255 ? 255 : Math.round(x); };
+          return [c(r), c(g), c(b), A];
+        }
+        function PgsDec() { this.pal = {}; this.obj = {}; this.pcs = null; this.ev = []; this.open = null; this.W = 1920; this.H = 1080; }
+        PgsDec.prototype.seg = function (type, d, t) {
+          var self = this;
+          if (type === 0x16 && d.length >= 11) {
+            var st = d[7], n = d[10], objs = [], p = 11;
+            this.W = (d[0] << 8) | d[1]; this.H = (d[2] << 8) | d[3];
+            if (st & 0x80) { this.obj = {}; this.pal = {}; }
+            for (var i = 0; i < n && p + 8 <= d.length; i++) { var o = { id: (d[p] << 8) | d[p + 1], x: (d[p + 4] << 8) | d[p + 5], y: (d[p + 6] << 8) | d[p + 7] }; var crop = d[p + 3] & 0x80; p += 8 + (crop ? 8 : 0); objs.push(o); }
+            this.pcs = { t: t, palId: d[9], objs: objs };
+          } else if (type === 0x14 && d.length >= 2) {
+            var id = d[0], pal = this.pal[id] ? this.pal[id].slice() : new Array(256);
+            for (var q = 2; q + 4 < d.length + 0; q += 5) pal[d[q]] = ycc(d[q + 1], d[q + 2], d[q + 3], d[q + 4], this.H > 576);
+            this.pal[id] = pal;
+          } else if (type === 0x15 && d.length >= 4) {
+            var oid = (d[0] << 8) | d[1], seq = d[3];
+            if (seq & 0x80) { if (d.length >= 11) this.obj[oid] = { w: (d[7] << 8) | d[8], h: (d[9] << 8) | d[10], parts: [d.slice(11)] }; }
+            else if (this.obj[oid]) this.obj[oid].parts.push(d.slice(4));
+          } else if (type === 0x80) {
+            var pc = this.pcs; this.pcs = null;
+            if (!pc) return;
+            var key = "", ok = [];
+            pc.objs.forEach(function (o) {
+              var ob = self.obj[o.id]; if (!ob || !ob.w || !ob.h) return;
+              if (ob.parts.length > 1) { ob.rle = pjCat(ob.parts); ob.parts = [ob.rle]; } else ob.rle = ob.parts[0];
+              ok.push({ x: o.x, y: o.y, w: ob.w, h: ob.h, rle: ob.rle, pal: self.pal[pc.palId] || [] });
+              key += o.id + ":" + o.x + "," + o.y + ":" + ob.rle.length + ":" + hashStr(String.fromCharCode.apply(null, ob.rle.subarray(0, 64))) + ";";
+            });
+            if (this.open && (key !== this.open.key)) { this.open.end = pc.t; this.open = null; }
+            if (ok.length && !this.open) { this.open = { start: pc.t, end: null, objs: ok, key: key, W: this.W, H: this.H }; this.ev.push(this.open); }
+          }
+        };
+        PgsDec.prototype.done = function () {
+          this.ev.forEach(function (e, i, a) { if (e.end == null || e.end <= e.start) e.end = a[i + 1] ? Math.min(a[i + 1].start, e.start + 8) : e.start + 4; });
+          return this.ev;
+        };
+        function pgsRle(rle, w, h) {
+          var out = new Uint8Array(w * h), p = 0, x = 0, y = 0, n = rle.length;
+          while (p < n && y < h) {
+            var b = rle[p++], run = 1, col = 0;
+            if (b) col = b;
+            else {
+              var f = rle[p++];
+              if (f === 0) { x = 0; y++; continue; }
+              run = (f & 0x40) ? ((f & 0x3F) << 8) | rle[p++] : f & 0x3F;
+              col = (f & 0x80) ? rle[p++] : 0;
+            }
+            var o = y * w + x, e = Math.min(w - x, run);
+            if (col) for (var k = 0; k < e; k++) out[o + k] = col;
+            x += run;
+          }
+          return out;
+        }
+        async function pgsParseSup(file) {
+          var b = new Uint8Array(await file.arrayBuffer()), dec = new PgsDec(), p = 0;
+          while (p + 13 <= b.length) {
+            if (b[p] !== 0x50 || b[p + 1] !== 0x47) { p++; continue; }
+            var pts = ((b[p + 2] << 24) >>> 0) + (b[p + 3] << 16) + (b[p + 4] << 8) + b[p + 5], type = b[p + 10], sz = (b[p + 11] << 8) | b[p + 12];
+            dec.seg(type, b.subarray(p + 13, p + 13 + sz), pts / 90000);
+            p += 13 + sz;
+          }
+          return dec.done();
+        }
+        function pgsBlock(dec, d, t) { var p = 0; while (p + 3 <= d.length) { var type = d[p], sz = (d[p + 1] << 8) | d[p + 2]; dec.seg(type, d.subarray(p + 3, p + 3 + sz), t); p += 3 + sz; } }
+
+        /* ---- VobSub (DVD SPU) ---- */
+        function idxParse(text) {
+          var o = { w: 720, h: 480, pal: [], langs: [], delay: 0 }, cur = null;
+          String(text).split(/\r?\n/).forEach(function (l) {
+            var m;
+            if ((m = /^size:\s*(\d+)x(\d+)/i.exec(l))) { o.w = +m[1]; o.h = +m[2]; }
+            else if ((m = /^palette:\s*(.+)$/i.exec(l))) o.pal = m[1].split(",").map(function (x) { var v = parseInt(x.trim(), 16) || 0; return [(v >> 16) & 255, (v >> 8) & 255, v & 255]; });
+            else if ((m = /^id:\s*([a-z]{2,3}|--)?\s*,\s*index:\s*(\d+)/i.exec(l))) { cur = { lang: m[1] && m[1] !== "--" ? m[1] : "", index: +m[2], ents: [] }; o.langs.push(cur); }
+            else if ((m = /^delay:\s*(-?)(\d+):(\d+):(\d+)[:.](\d+)/i.exec(l))) o.delay = (m[1] ? -1 : 1) * (+m[2] * 3600 + +m[3] * 60 + +m[4] + +m[5] / 1000);
+            else if ((m = /^timestamp:\s*(\d+):(\d+):(\d+)[:.](\d+),\s*filepos:\s*([0-9a-f]+)/i.exec(l)) && cur) cur.ents.push({ t: +m[1] * 3600 + +m[2] * 60 + +m[3] + +m[4] / 1000 + o.delay, pos: parseInt(m[5], 16) });
+          });
+          return o;
+        }
+        function spuParse(p) {
+          if (p.length < 4) return null;
+          var size = Math.min(p.length, (p[0] << 8) | p[1]), co = (p[2] << 8) | p[3], pos = co, r = { start: 0, stop: null, pal: [0, 1, 2, 3], alpha: [0, 15, 15, 15], x1: 0, x2: 0, y1: 0, y2: 0, o1: 0, o2: 0, forced: false }, guard = 0;
+          while (pos + 4 <= size && guard++ < 64) {
+            var delay = ((p[pos] << 8) | p[pos + 1]) * 1024 / 90000, next = (p[pos + 2] << 8) | p[pos + 3], i = pos + 4, stop = false;
+            while (i < size && !stop) {
+              var c = p[i++];
+              if (c === 0x00) r.forced = true;
+              else if (c === 0x01) r.start = delay;
+              else if (c === 0x02) r.stop = delay;
+              else if (c === 0x03) { r.pal = [p[i + 1] & 15, p[i + 1] >> 4, p[i] & 15, p[i] >> 4]; i += 2; }
+              else if (c === 0x04) { r.alpha = [p[i + 1] & 15, p[i + 1] >> 4, p[i] & 15, p[i] >> 4]; i += 2; }
+              else if (c === 0x05) { r.x1 = (p[i] << 4) | (p[i + 1] >> 4); r.x2 = ((p[i + 1] & 15) << 8) | p[i + 2]; r.y1 = (p[i + 3] << 4) | (p[i + 4] >> 4); r.y2 = ((p[i + 4] & 15) << 8) | p[i + 5]; i += 6; }
+              else if (c === 0x06) { r.o1 = (p[i] << 8) | p[i + 1]; r.o2 = (p[i + 2] << 8) | p[i + 3]; i += 4; }
+              else stop = true;
+            }
+            if (next === pos || next <= pos) break;
+            pos = next;
+          }
+          r.w = r.x2 - r.x1 + 1; r.h = r.y2 - r.y1 + 1;
+          return r.w > 0 && r.h > 0 && r.o1 ? r : null;
+        }
+        function spuRle(p, r) {
+          var out = new Uint8Array(r.w * r.h);
+          [r.o1, r.o2].forEach(function (off, field) {
+            var nib = off * 2, get = function () { var b = p[nib >> 1]; var v = nib & 1 ? b & 15 : b >> 4; nib++; return v; };
+            for (var y = field; y < r.h; y += 2) {
+              var x = 0;
+              while (x < r.w && (nib >> 1) < p.length) {
+                var v = get();
+                if (v < 4) { v = (v << 4) | get(); if (v < 0x10) { v = (v << 4) | get(); if (v < 0x40) v = (v << 4) | get(); } }
+                var col = v & 3, run = v >> 2;
+                if (!run) run = r.w - x;
+                var e = Math.min(r.w - x, run), o = y * r.w + x;
+                for (var k = 0; k < e; k++) out[o + k] = col;
+                x += run;
+              }
+              if (nib & 1) nib++;
+            }
+          });
+          return out;
+        }
+        /* MPEG-PS packets from a .sub, starting at filepos, until one whole SPU of the wanted substream is gathered */
+        async function subSpu(R, pos, sid) {
+          var parts = [], got = 0, total = -1, guard = 0;
+          while (guard++ < 400 && pos + 6 < R.f.size) {
+            var h = await rdBytes(R, pos, 32);
+            if (h[0] !== 0 || h[1] !== 0 || h[2] !== 1) { pos++; continue; }
+            var code = h[3];
+            if (code === 0xBA) { pos += (h[4] & 0xC0) === 0x40 ? 14 + (h[13] & 7) : 12; continue; }
+            var len = (h[4] << 8) | h[5];
+            if (code === 0xBD) {
+              var hl = (h[6] & 0xC0) === 0x80 ? 9 + h[8] : 6, pk = await rdBytes(R, pos + hl, len + 6 - hl);
+              if (pk.length && (sid == null || pk[0] === sid)) {
+                var d = pk.slice(1); parts.push(d); got += d.length;
+                if (total < 0 && got >= 2) { var first = parts[0]; total = (first[0] << 8) | first[1]; }
+                if (total > 0 && got >= total) break;
+              }
+            }
+            pos += 6 + len;
+          }
+          var all = pjCat(parts);
+          return total > 0 ? all.subarray(0, total) : all;
+        }
+        /* bitmap event → RGBA canvas cropped to its content (on demand, so long films never hold every bitmap) */
+        function evCanvas(ev) {
+          var rects = [];
+          if (ev.objs) ev.objs.forEach(function (o) { rects.push({ x: o.x, y: o.y, w: o.w, h: o.h, idx: pgsRle(o.rle, o.w, o.h), pal: function (k) { return o.pal[k] || [0, 0, 0, 0]; } }); });
+          else if (ev.spu) {
+            var r = spuParse(ev.spu); if (!r) return null;
+            var P = ev.pal16 || [];
+            rects.push({ x: r.x1, y: r.y1, w: r.w, h: r.h, idx: spuRle(ev.spu, r), pal: function (k) { var c = P[r.pal[k]] || [k * 80, k * 80, k * 80]; return [c[0], c[1], c[2], Math.round(r.alpha[k] * 17)]; } });
+          }
+          if (!rects.length) return null;
+          var x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1;
+          rects.forEach(function (r) { x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, r.x + r.w); y1 = Math.max(y1, r.y + r.h); });
+          var W = x1 - x0, H = y1 - y0; if (W <= 0 || H <= 0 || W * H > 16e6) return null;
+          var c = document.createElement("canvas"); c.width = W; c.height = H;
+          var x = c.getContext("2d"), img = x.createImageData(W, H), d = img.data;
+          rects.forEach(function (r) {
+            var cache = {};
+            for (var yy = 0; yy < r.h; yy++) for (var xx = 0; xx < r.w; xx++) {
+              var k = r.idx[yy * r.w + xx]; if (!k && !ev.spu) continue;
+              var col = cache[k] || (cache[k] = r.pal(k)); if (!col[3]) continue;
+              var o = ((r.y - y0 + yy) * W + (r.x - x0 + xx)) * 4; d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = col[3];
+            }
+          });
+          x.putImageData(img, 0, 0);
+          c.pjPos = { x: (x0 + W / 2) / (ev.W || 1920), y: y1 / (ev.H || 1080) };
+          return c;
+        }
+        /* bright text with dark outline over transparency → black text on white for OCR */
+        function evOcrCanvas(c) {
+          var k = document.createElement("canvas"); k.width = c.width; k.height = c.height;
+          var x = k.getContext("2d"); x.fillStyle = "#000"; x.fillRect(0, 0, k.width, k.height); x.drawImage(c, 0, 0);
+          return pjPrep(k, 0, 0, k.width, k.height, { pol: "light", minThr: 110, runFilter: false, targetH: Math.max(60, Math.min(260, c.height * 1.6)) });
+        }
+        async function ocrEvents(evs, cfg, stEl, frac0, span) {
+          var cues = [], memo = {}, B = cfg.engine === "vision" ? Math.max(1, cfg.batch || 8) : 1, t0 = Date.now();
+          for (var i = 0; i < evs.length; i += B) {
+            if (stopAsked()) throw cancelErr();
+            var part = evs.slice(i, i + B), canv = [], map = [];
+            part.forEach(function (ev, k) {
+              var c = evCanvas(ev); if (!c) return;
+              var key = c.width + "x" + c.height + ":" + hashStr(c.toDataURL("image/png").slice(-400));
+              ev.key = key; ev.pos = c.pjPos;
+              if (memo[key] != null) return;
+              memo[key] = ""; canv.push(evOcrCanvas(c)); map.push(key);
+            });
+            if (canv.length) {
+              var res = await ocrRun(canv, cfg);
+              res.forEach(function (r, k) { memo[map[k]] = ocrClean(r.text, true); });
+            }
+            part.forEach(function (ev) { var t = ev.key ? memo[ev.key] : ""; if (t) cues.push({ start: ev.start, end: ev.end, text: "", original: t, pos: ev.pos }); });
+            var f = Math.min(1, (i + B) / evs.length), el2 = (Date.now() - t0) / 1000;
+            piStage(stEl, "خواندن زیرنویس تصویری… " + toFa(Math.min(evs.length, i + B)) + " از " + toFa(evs.length) + (f > 0.03 ? " · مانده حدود " + fmtDur(el2 * (1 - f) / f) : ""), frac0 + span * f);
+          }
+          var out = [];
+          cues.forEach(function (c) { var p = out[out.length - 1]; if (p && p.original === c.original && c.start - p.end < 0.3) p.end = Math.max(p.end, c.end); else out.push(c); });
+          return out;
+        }
+
+        /* ---- CEA-608 (line 21) decoder, channel CC1 ---- */
+        var C608_STD = {}; (function () { var m = { 0x27: "’", 0x2A: "á", 0x5C: "é", 0x5E: "í", 0x5F: "ó", 0x60: "ú", 0x7B: "ç", 0x7C: "÷", 0x7D: "Ñ", 0x7E: "ñ", 0x7F: "█" }; for (var i = 0x20; i < 0x80; i++) C608_STD[i] = m[i] || String.fromCharCode(i); })();
+        var C608_SPEC = "®°½¿™¢£♪à èâêîôû";
+        var C608_EXT2 = "ÁÉÓÚÜü‘¡*'—©℠•“”ÀÂÇÈÊËëÎÏïÔÙùÛ«»", C608_EXT3 = "ÃãÍÌìÒòÕõ{}\\^_|~ÄäÖöß¥¤│ÅåØø┌┐└┘";
+        var C608_ROW = [10, 0, 2, 11, 13, 4, 6, 8];
+        function Cea608() { this.mode = "pop"; this.disp = this.blank(); this.nond = this.blank(); this.row = 14; this.col = 0; this.ru = 2; this.cues = []; this.cur = null; this.lastCtl = -1; this.ch = 1; this.line = null; this.lineStart = null; this.dirty = false; this.lastT = 0; }
+        Cea608.prototype.blank = function () { var r = []; for (var i = 0; i < 15; i++) r.push(new Array(32).fill(" ")); return r; };
+        Cea608.prototype.txt = function (buf, rows) { var out = []; (rows || buf.map(function (_, i) { return i; })).forEach(function (i) { var s = buf[i].join("").replace(/\s+$/, "").replace(/^\s+/, ""); if (s) out.push(s); }); return out.join("\n"); };
+        Cea608.prototype.show = function (t) {
+          var s = this.txt(this.disp);
+          if (this.cur && this.cur.text === s) return;
+          if (this.cur) { this.cur.end = t; if (this.cur.end - this.cur.start > 0.05) this.cues.push(this.cur); }
+          this.cur = s ? { start: t, end: null, text: s } : null;
+        };
+        Cea608.prototype.target = function () { return this.mode === "pop" ? this.nond : this.disp; };
+        Cea608.prototype.put = function (ch, t) {
+          if (this.col > 31) this.col = 31;
+          this.target()[this.row][this.col] = ch; this.col++;
+          if (this.mode === "roll" && this.lineStart == null) this.lineStart = t;
+          if (this.mode === "paint") this.dirty = true;
+        };
+        Cea608.prototype.rollLine = function (t) {
+          var s = this.txt(this.disp, [this.row]);
+          if (this.line) { this.line.end = t; this.cues.push(this.line); this.line = null; }
+          if (s) this.line = { start: this.lineStart != null ? this.lineStart : t, end: null, text: s };
+          for (var r = Math.max(0, this.row - this.ru + 1); r < this.row; r++) this.disp[r] = this.disp[r + 1];
+          for (var q = 0; q < Math.max(0, this.row - this.ru + 1); q++) this.disp[q] = new Array(32).fill(" ");
+          this.disp[this.row] = new Array(32).fill(" ");
+          this.col = 0; this.lineStart = null;
+        };
+        Cea608.prototype.pair = function (a, b, t) {
+          a &= 0x7F; b &= 0x7F; this.lastT = t;
+          if (!a && !b) return;
+          if (this.mode === "paint" && this.dirty && (a < 0x20 || t - this.dirtyT > 0.6)) { this.show(t); this.dirty = false; }
+          if (a >= 0x10 && a <= 0x1F) {
+            var code = (a << 8) | b;
+            if (code === this.lastCtl) { this.lastCtl = -1; return; }
+            this.lastCtl = code;
+            this.ch = a & 0x08 ? 2 : 1;
+            if (this.ch !== 1) return;
+            var a7 = a & 0x07;
+            if ((a7 === 4 || a7 === 5) && b >= 0x20 && b <= 0x2F) {
+              switch (b) {
+                case 0x20: this.mode = "pop"; break;
+                case 0x21: if (this.col > 0) { this.col--; this.target()[this.row][this.col] = " "; } break;
+                case 0x24: for (var x = this.col; x < 32; x++) this.target()[this.row][x] = " "; break;
+                case 0x25: case 0x26: case 0x27:
+                  if (this.mode !== "roll") { this.disp = this.blank(); this.show(t); this.nond = this.blank(); }
+                  this.mode = "roll"; this.ru = b - 0x23; this.col = 0; break;
+                case 0x29: this.mode = "paint"; break;
+                case 0x2C: this.disp = this.blank(); if (this.line) { this.line.end = t; this.cues.push(this.line); this.line = null; } this.show(t); break;
+                case 0x2D: if (this.mode === "roll") this.rollLine(t); else { this.row = Math.min(14, this.row + 1); this.col = 0; } break;
+                case 0x2E: this.nond = this.blank(); break;
+                case 0x2F: var tmp = this.disp; this.disp = this.nond; this.nond = tmp; this.show(t); break;
+              }
+              return;
+            }
+            if (a7 === 7 && b >= 0x21 && b <= 0x23) { this.col = Math.min(31, this.col + b - 0x20); return; }
+            if (b >= 0x40 && b <= 0x7F) {
+              var row = C608_ROW[a7] + (a7 && (b & 0x20) ? 1 : 0);
+              if (this.mode === "roll" && row !== this.row) { var keep = this.disp; this.disp = this.blank(); for (var k = 0; k < this.ru; k++) if (this.row - k >= 0 && row - k >= 0) this.disp[row - k] = keep[this.row - k]; }
+              this.row = row; this.col = b & 0x10 ? ((b & 0x0E) >> 1) * 4 : 0;
+              return;
+            }
+            if (a7 === 1 && b >= 0x20 && b <= 0x2F) { this.put(" ", t); return; }
+            if (a7 === 1 && b >= 0x30 && b <= 0x3F) { this.put(C608_SPEC[b - 0x30] || " ", t); return; }
+            if ((a7 === 2 || a7 === 3) && b >= 0x20 && b <= 0x3F) { if (this.col > 0) this.col--; this.put((a7 === 2 ? C608_EXT2 : C608_EXT3)[b - 0x20] || " ", t); return; }
+            return;
+          }
+          this.lastCtl = -1;
+          if (this.ch !== 1) return;
+          if (a >= 0x20) this.put(C608_STD[a], t);
+          if (b >= 0x20) this.put(C608_STD[b], t);
+          if (this.mode === "paint") this.dirtyT = t;
+        };
+        Cea608.prototype.finish = function () {
+          var t = this.lastT + 2;
+          if (this.line) { this.line.end = Math.min(t, this.line.start + 5); this.cues.push(this.line); this.line = null; }
+          this.show(t); if (this.cur) { this.cur.end = t; this.cues.push(this.cur); this.cur = null; }
+          var out = this.cues.filter(function (c) { return c.text && c.end > c.start; }).sort(function (a, b) { return a.start - b.start; });
+          out.forEach(function (c, i) { if (out[i + 1] && c.end > out[i + 1].start && c.end - c.start > 7) c.end = out[i + 1].start; if (c.end - c.start > 10) c.end = c.start + 7; });
+          return out.map(function (c) { return { start: c.start, end: c.end, text: "", original: c.text }; });
+        }
+        function rbsp(b) { var out = [], z = 0; for (var i = 0; i < b.length; i++) { var x = b[i]; if (z >= 2 && x === 3) { z = 0; continue; } out.push(x); z = x === 0 ? z + 1 : 0; } return new Uint8Array(out); }
+        function ccFromA53(d, p, out) {
+          if (d[p] !== 0x03) return; p++;
+          var fl = d[p]; if (!(fl & 0x40)) return;
+          var n = fl & 0x1F; p += 2;
+          for (var i = 0; i < n && p + 2 < d.length; i++, p += 3) { var m = d[p]; if ((m & 4) && (m & 3) === 0) out.push(d[p + 1], d[p + 2]); }
+        }
+        function ccFromSei(nal, hdr, out) {
+          var d = rbsp(nal.subarray(hdr)), p = 0;
+          while (p + 2 < d.length) {
+            var type = 0, size = 0;
+            while (d[p] === 0xFF) { type += 255; p++; } type += d[p++];
+            while (d[p] === 0xFF) { size += 255; p++; } size += d[p++];
+            if (p + size > d.length) break;
+            if (type === 4 && d[p] === 0xB5) {
+              var prov = (d[p + 1] << 8) | d[p + 2];
+              if (prov === 0x31 && d[p + 3] === 0x47 && d[p + 4] === 0x41 && d[p + 5] === 0x39 && d[p + 6] === 0x34) ccFromA53(d.subarray(p, p + size), 7, out);
+              else if (prov === 0x2F) ccFromA53(d.subarray(p, p + size), 3, out);
+            }
+            p += size;
+            if (d[p] === 0x80) break;
+          }
+        }
+        function ccFromAnnexB(es, hevc, out) {
+          var i = 0, n = es.length, starts = [];
+          while (i + 3 < n) { if (es[i] === 0 && es[i + 1] === 0 && (es[i + 2] === 1 || (es[i + 2] === 0 && es[i + 3] === 1))) { var s = es[i + 2] === 1 ? i + 3 : i + 4; starts.push(s); i = s; } else i++; }
+          starts.forEach(function (s, k) {
+            var e = k + 1 < starts.length ? starts[k + 1] - 3 : n;
+            var t = hevc ? (es[s] >> 1) & 0x3F : es[s] & 0x1F;
+            if ((!hevc && t === 6) || (hevc && (t === 39 || t === 40))) ccFromSei(es.subarray(s, e), hevc ? 2 : 1, out);
+          });
+        }
+        function ccFromMpeg2(es, out) {
+          for (var i = 0; i + 8 < es.length; i++) {
+            if (es[i] === 0 && es[i + 1] === 0 && es[i + 2] === 1 && es[i + 3] === 0xB2 && es[i + 4] === 0x47 && es[i + 5] === 0x41 && es[i + 6] === 0x39 && es[i + 7] === 0x34) ccFromA53(es, i + 8, out);
+          }
+        }
+        function ccDecode(frames) {
+          frames.sort(function (a, b) { return a.t - b.t; });
+          var dec = new Cea608();
+          frames.forEach(function (f) { for (var i = 0; i + 1 < f.cc.length; i += 2) dec.pair(f.cc[i], f.cc[i + 1], f.t); });
+          return dec.finish();
+        }
+
+        /* ---- MP4: sample tables for any track ---- */
+        function mp4Samples(b, st) {
+          var g = function (n) { return child(b, st, n); };
+          var stts = g("stts"), stsc = g("stsc"), stsz = g("stsz"), stco = g("stco"), co64 = g("co64"), ctts = g("ctts");
+          if (!stts || !stsc || !stsz || !(stco || co64)) return null;
+          var dts = [], dur = [], cur = 0, n = u32(b, stts.s + 4), i, k;
+          for (i = 0; i < n; i++) { var c = u32(b, stts.s + 8 + i * 8), d = u32(b, stts.s + 12 + i * 8); for (k = 0; k < c; k++) { dts.push(cur); dur.push(d); cur += d; } }
+          var fixed = u32(b, stsz.s + 4), cnt = u32(b, stsz.s + 8), size = [];
+          for (i = 0; i < cnt; i++) size.push(fixed || u32(b, stsz.s + 12 + i * 4));
+          var cto = new Array(cnt).fill(0);
+          if (ctts) { var ver = b[ctts.s], ne = u32(b, ctts.s + 4), si = 0; for (i = 0; i < ne; i++) { var cc = u32(b, ctts.s + 8 + i * 8), off = u32(b, ctts.s + 12 + i * 8); if (ver === 1 && off > 0x7FFFFFFF) off -= 4294967296; for (k = 0; k < cc && si < cnt; k++) cto[si++] = off; } }
+          var offs = [], nc = u32(b, (stco || co64).s + 4);
+          for (i = 0; i < nc; i++) offs.push(stco ? u32(b, stco.s + 8 + i * 4) : u32(b, co64.s + 8 + i * 8) * 4294967296 + u32(b, co64.s + 12 + i * 8));
+          var sc = [], ns = u32(b, stsc.s + 4);
+          for (i = 0; i < ns; i++) sc.push([u32(b, stsc.s + 8 + i * 12), u32(b, stsc.s + 12 + i * 12)]);
+          var off2 = [], s2 = 0, q = 0;
+          for (var ch = 0; ch < offs.length && s2 < cnt; ch++) {
+            while (q + 1 < sc.length && sc[q + 1][0] <= ch + 1) q++;
+            var per = sc[q] ? sc[q][1] : 1, p = offs[ch];
+            for (k = 0; k < per && s2 < cnt; k++, s2++) { off2.push(p); p += size[s2]; }
+          }
+          return { n: Math.min(cnt, off2.length), off: off2, size: size, dts: dts, dur: dur, cto: cto, total: cur };
+        }
+        function mp4AllTracks(m) {
+          var b = m.b, out = [];
+          boxes(b, m.box.s, m.box.e).filter(function (x) { return x.t === "trak"; }).forEach(function (tk, ti) {
+            var mdia = child(b, tk, "mdia"), hd = mdia && child(b, mdia, "hdlr"), md = mdia && child(b, mdia, "mdhd"), stbl = mdia && path(b, mdia, ["minf", "stbl"]), th = child(b, tk, "tkhd");
+            if (!hd || !md || !stbl) return;
+            var handler = String.fromCharCode(b[hd.s + 8], b[hd.s + 9], b[hd.s + 10], b[hd.s + 11]);
+            var stsd = child(b, stbl, "stsd"), entry = stsd ? boxes(b, stsd.s + 8, stsd.e)[0] : null, fmt = entry ? entry.t : "";
+            var v1 = b[md.s] === 1, ts = v1 ? u32(b, md.s + 20) : u32(b, md.s + 12), lp = v1 ? md.s + 32 : md.s + 20, lc = (b[lp] << 8) | b[lp + 1];
+            var lang = lc ? String.fromCharCode(((lc >> 10) & 31) + 0x60, ((lc >> 5) & 31) + 0x60, (lc & 31) + 0x60) : "";
+            var name = ebStr(b.subarray(hd.s + 24, hd.e)).replace(/^[\x00-\x1f]+/, "").trim();
+            if (/^(Subtitle|Video|Sound|Text|Closed ?Caption|Timed ?Text)?\s*Handler$|^(Core Media|Apple|ISO|L-SMASH|GPAC)/i.test(name)) name = "";
+            var flags = th ? (b[th.s + 1] << 16) | (b[th.s + 2] << 8) | b[th.s + 3] : 1;
+            out.push({ idx: ti, handler: handler, fmt: fmt, entry: entry, ts: ts || 1000, lang: lang === "und" ? "" : lang, name: name, stbl: stbl, enabled: !!(flags & 1) });
+          });
+          return out;
+        }
+        async function mp4Cc(file, m, t, stEl, c608) {
+          var S = mp4Samples(m.b, t.stbl); if (!S) throw new ApiError("جدول نمونه‌های این ترک کامل نیست.", "stbl", 0);
+          var R = binReader(file), frames = [], hevc = /^(hvc1|hev1)$/.test(t.fmt), lenSize = 4;
+          if (!c608) {
+            var cfgBox = boxes(m.b, t.entry.s + 78, t.entry.e).filter(function (x) { return x.t === (hevc ? "hvcC" : "avcC"); })[0];
+            if (cfgBox) lenSize = hevc ? (m.b[cfgBox.s + 21] & 3) + 1 : (m.b[cfgBox.s + 4] & 3) + 1;
+          }
+          for (var i = 0; i < S.n; i++) {
+            if (i % 200 === 0) { if (stopAsked()) throw cancelErr(); piStage(stEl, "جستجوی زیرنویس بسته (CEA-608)… " + toFa(Math.round(100 * i / S.n)) + "٪", 0.05 + 0.85 * i / S.n); await sleep(0); }
+            var tm = (S.dts[i] + S.cto[i]) / t.ts, cc = [];
+            if (c608) {
+              var d = (await rdBytes(R, S.off[i], S.size[i])).slice();
+              boxes(d, 0, d.length).forEach(function (bx) { if (bx.t === "cdat") for (var q = bx.s; q + 1 < bx.e; q += 2) frames.push({ t: tm + (q - bx.s) / 2 / 29.97, cc: [d[q], d[q + 1]] }); });
+              continue;
+            }
+            var p = S.off[i], end = S.off[i] + S.size[i];
+            while (p + lenSize < end) {
+              var hb = await rdBytes(R, p, lenSize + 2), nl = 0;
+              for (var k = 0; k < lenSize; k++) nl = nl * 256 + hb[k];
+              if (nl <= 0 || p + lenSize + nl > end) break;
+              var nt = hevc ? (hb[lenSize] >> 1) & 0x3F : hb[lenSize] & 0x1F;
+              if ((!hevc && nt === 6) || (hevc && (nt === 39 || nt === 40))) ccFromSei((await rdBytes(R, p + lenSize, nl)).slice(), hevc ? 2 : 1, cc);
+              else if ((!hevc && nt >= 1 && nt <= 5) || (hevc && nt < 32)) break;
+              p += lenSize + nl;
+            }
+            if (cc.length) frames.push({ t: tm, cc: cc });
+          }
+          return ccDecode(frames);
+        }
+
+        /* ---- MPEG-TS: PAT/PMT, PES per PID ---- */
+        async function tsInfo(file) {
+          var head = new Uint8Array(await file.slice(0, Math.min(file.size, 8 << 20)).arrayBuffer());
+          var P = 188, o = 0;
+          for (var s = 0; s < 400; s++) { if (head[s] === 0x47 && head[s + 188] === 0x47 && head[s + 376] === 0x47) { o = s; P = 188; break; } if (head[s + 4] === 0x47 && head[s + 196] === 0x47 && head[s + 388] === 0x47) { o = s + 4; P = 192; break; } }
+          var pmtPid = -1, streams = null;
+          for (var p = o; p + 188 <= head.length && !streams; p += P) {
+            if (head[p] !== 0x47) continue;
+            var pid = ((head[p + 1] & 0x1F) << 8) | head[p + 2], pusi = head[p + 1] & 0x40, afc = (head[p + 3] >> 4) & 3, q = p + 4;
+            if (afc & 2) q += 1 + head[q];
+            if (!(afc & 1) || !pusi) continue;
+            q += 1 + head[q];
+            if (pid === 0 && pmtPid < 0) { var sl = ((head[q + 1] & 15) << 8) | head[q + 2]; for (var k = q + 8; k < q + 3 + sl - 4; k += 4) { var pn = (head[k] << 8) | head[k + 1]; if (pn) { pmtPid = ((head[k + 2] & 0x1F) << 8) | head[k + 3]; break; } } }
+            else if (pid === pmtPid) {
+              var sl2 = ((head[q + 1] & 15) << 8) | head[q + 2], pil = ((head[q + 10] & 15) << 8) | head[q + 11], e = q + 3 + sl2 - 4, r = q + 12 + pil;
+              streams = [];
+              while (r + 5 <= e) {
+                var st = head[r], ep = ((head[r + 1] & 0x1F) << 8) | head[r + 2], il = ((head[r + 3] & 15) << 8) | head[r + 4], lang = "", kind = "";
+                for (var d = r + 5; d + 2 <= r + 5 + il; d += 2 + head[d + 1]) {
+                  if (head[d] === 0x0A) lang = String.fromCharCode(head[d + 2], head[d + 3], head[d + 4]);
+                  else if (head[d] === 0x59) { kind = "dvbsub"; lang = String.fromCharCode(head[d + 2], head[d + 3], head[d + 4]); }
+                  else if (head[d] === 0x56) kind = "teletext";
+                  else if (head[d] === 0x6A) kind = "ac3";
+                  else if (head[d] === 0x7A) kind = "eac3";
+                }
+                streams.push({ type: st, pid: ep, lang: lang.replace(/[^a-z]/gi, ""), kind: kind });
+                r += 5 + il;
+              }
+            }
+          }
+          return { off: o, P: P, streams: streams || [] };
+        }
+        async function tsPes(file, info, pid, onPes, stEl, label) {
+          var CH = 8 << 20, pos = info.off, cur = null, P = info.P;
+          var done = function () {
+            if (!cur || !cur.parts.length) return;
+            var b = pjCat(cur.parts); cur = null;
+            if (b[0] !== 0 || b[1] !== 0 || b[2] !== 1) return;
+            var hl = 9 + b[8], pts = null;
+            if (b[7] & 0x80) pts = ((b[9] >> 1) & 7) * 1073741824 + b[10] * 4194304 + (b[11] >> 1) * 32768 + b[12] * 128 + (b[13] >> 1);
+            onPes(b.subarray(hl), pts != null ? pts / 90000 : null);
+          };
+          while (pos < file.size) {
+            if (stopAsked()) throw cancelErr();
+            var n = Math.min(CH - (CH % P), file.size - pos), b = new Uint8Array(await file.slice(pos, pos + n).arrayBuffer());
+            for (var p = 0; p + 188 <= b.length; p += P) {
+              if (b[p] !== 0x47) continue;
+              var id = ((b[p + 1] & 0x1F) << 8) | b[p + 2]; if (id !== pid) continue;
+              var afc = (b[p + 3] >> 4) & 3, q = p + 4; if (afc & 2) q += 1 + b[q]; if (!(afc & 1) || q >= p + 188) continue;
+              if (b[p + 1] & 0x40) { done(); cur = { parts: [] }; }
+              if (cur) cur.parts.push(b.slice(q, p + 188));
+            }
+            pos += n;
+            piStage(stEl, label + " " + toFa(Math.round(100 * pos / file.size)) + "٪", 0.05 + 0.85 * pos / file.size);
+          }
+          done();
+        }
+        async function tsCc(file, info, s, stEl) {
+          var frames = [], mp2 = s.type === 0x02 || s.type === 0x01, hevc = s.type === 0x24, base = null;
+          await tsPes(file, info, s.pid, function (es, t) {
+            var cc = []; if (mp2) ccFromMpeg2(es, cc); else ccFromAnnexB(es, hevc, cc);
+            if (t != null && base == null) base = t;
+            if (cc.length && t != null) frames.push({ t: t, cc: cc });
+          }, stEl, "جستجوی زیرنویس بسته (CEA-608)…");
+          frames.forEach(function (f) { f.t -= base || 0; });
+          return ccDecode(frames);
+        }
+
+        /* ---- track overview (embCard) ---- */
+        var ov = { file: null, files: [], kind: "", tracks: [], moov: null, ts: null };
+        var pjTracks = [];
+        function isSdhText(cues) {
+          if (!cues || cues.length < 5) return false;
+          var n = 0; cues.forEach(function (c) { if (/\[[^\]\n]{2,40}\]|\((?=[^)]*[A-Za-z\u0600-\u06FF])[^)\n]{2,40}\)|^[A-Z][A-Z .'-]{2,20}:/m.test(c.original || c.text || "")) n++; });
+          return n >= 3 && n / cues.length > 0.1;
+        }
+        function trkSpan(t) { return t.span ? tStamp(t.span[0]) + " تا " + tStamp(t.span[1]) : ""; }
+        function trkSetCues(t, cues) {
+          t.cues = cues; t.count = cues.length;
+          if (cues.length) t.span = [cues[0].start, cues[cues.length - 1].end];
+          var d = detectTextLang(cues.slice(0, 400).map(function (c) { return c.original || c.text; }));
+          t.det = d.conf > 0.5 ? d.code : "";
+          t.sdh = !!(t.hi || /sdh|hearing|\bcc\b|\bhi\b/i.test(t.name || "") || isSdhText(cues));
+        }
+        function trkGuessForced() {
+          var max = {};
+          ov.tracks.forEach(function (t) { var L = pjL(t.det || t.lang) || "?"; if (t.count) max[L] = Math.max(max[L] || 0, t.count); });
+          ov.tracks.forEach(function (t) {
+            var L = pjL(t.det || t.lang) || "?";
+            t.forcedGuess = !!(t.forced || /forced|اجباری|foreign/i.test(t.name || "") || (t.count && max[L] && t.count < max[L] * 0.3 && t.count < 300));
+          });
+        }
+        function trkLabel(t, i) { return toFa(i + 1) + ". " + (t.name || pjLangFa(t.det || t.lang) || "بی‌نام") + " · " + t.codecFa; }
+        function ovRender() {
+          var L = $("embList"); L.textContent = "";
+          $("embOv").hidden = !ov.tracks.length;
+          trkGuessForced();
+          ov.tracks.forEach(function (t, i) {
+            var row = el("div", "x-trk"), top = el("div", "x-trk__top");
+            var lb = el("label", "x-check"), cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !!t.sel; cb.disabled = !t.ok;
+            cb.addEventListener("change", function () { t.sel = cb.checked; ovSync(); });
+            lb.appendChild(cb); lb.appendChild(document.createTextNode(" " + trkLabel(t, i))); top.appendChild(lb);
+            if (t.state) top.appendChild(el("span", "chip" + (t.state === "done" ? " chip--solid" : ""), t.state === "done" ? "استخراج شد" : t.state === "run" ? "در حال استخراج" : t.state === "fail" ? "خطا" : ""));
+            row.appendChild(top);
+            var meta = el("div", "x-trk__meta");
+            var lang = t.lang ? "زبان: " + pjLangFa(t.lang) + " (" + t.lang + ")" : "زبان: بدون برچسب";
+            meta.appendChild(el("span", "chip", lang));
+            if (t.det && pjL(t.det) !== pjL(t.lang)) meta.appendChild(el("span", "chip is-warn", (t.lang ? "به نظر " : "تشخیص: ") + pjLangFa(t.det) + (t.lang ? " است، نه " + pjLangFa(t.lang) : "")));
+            meta.appendChild(el("span", "chip", t.count != null ? toFa(t.count) + " خط" : "تعداد پس از استخراج"));
+            if (t.span) meta.appendChild(el("span", "chip", trkSpan(t)));
+            if (t.def) meta.appendChild(el("span", "chip", "پیش‌فرض"));
+            if (t.forcedGuess) meta.appendChild(el("span", "chip" + (t.forced ? "" : " is-warn"), t.forced ? "اجباری" : "احتمالاً اجباری"));
+            if (t.sdh) meta.appendChild(el("span", "chip", "SDH"));
+            if (t.kind === "image") meta.appendChild(el("span", "chip", "تصویری · نیاز به خواندن متن"));
+            if (!t.ok) meta.appendChild(el("span", "chip is-warn", t.why || "پشتیبانی نمی‌شود"));
+            row.appendChild(meta);
+            if (t.err) row.appendChild(el("p", "x-help", t.err));
+            if (t.cues && t.cues.length) {
+              var bs = el("div", "x-btns");
+              bs.appendChild(btn("به ویرایشگر", function () { ovToEditor(t); }));
+              bs.appendChild(btn("دانلود SRT", function () { var nm = trkFileName(t, "srt"); download(encodeOut(srtOf(t.cues), "application/x-subrip"), nm, $("embStatus"), ""); }));
+              row.appendChild(bs);
+            }
+            L.appendChild(row);
+          });
+          ovSync();
+        }
+        function ovSync() {
+          var sel = ov.tracks.filter(function (t) { return t.sel && t.ok; });
+          $("embGo").disabled = !sel.length;
+          $("embGo").textContent = sel.length > 1 ? "استخراج " + toFa(sel.length) + " ترک انتخاب‌شده" : "استخراج ترک انتخاب‌شده";
+          $("embOcrRow").hidden = !ov.tracks.some(function (t) { return t.kind === "image" && t.sel; });
+        }
+        function srtOf(cues) { return cues.map(function (c, i) { return (i + 1) + "\n" + srtTime(c.start) + " --> " + srtTime(c.end) + "\n" + String(c.original || c.text || "").trim() + "\n"; }).join("\n"); }
+        function ovBase() { return ((ov.file && ov.file.name) || "video").replace(/\.[^.]+$/, ""); }
+        function trkFileName(t, ext) { return ovBase() + "." + pjPlexCode(t.det || t.lang) + (t.forcedGuess ? ".forced" : "") + (t.sdh ? ".sdh" : "") + "." + ext; }
+        function ovToEditor(t) {
+          if (!t.cues || !t.cues.length) return;
+          importCues(t.cues.map(function (c) { return { start: c.start, end: c.end, text: "", original: c.original || c.text }; }), trkFileName(t, "srt"));
+          var L = pjL(t.det || t.lang); if (L && L !== "fa" && !aiData().lang) { try { setDetectedLang(L, "track"); } catch (e) {} }
+          toast("«" + (t.name || pjLangFa(t.det || t.lang)) + "» به ویرایشگر رفت (" + toFa(t.cues.length) + " خط).");
+        }
+        function ovAddTrack(o) {
+          o.sel = false; o.ok = o.ok !== false;
+          o.codecFa = o.codecFa || o.codec;
+          if (o.cues) trkSetCues(o, o.cues);
+          ov.tracks.push(o);
+        }
+        async function ovScanMkv(f, stEl) {
+          var meta = {};
+          var res = await mkvWalk(f, function (t) { return t.type === 17 || /^S_/.test(t.codec); }, async function (t, time, dur, data) {
+            var m = meta[t.num] || (meta[t.num] = { cues: [], blocks: [], err: false });
+            if (/^S_TEXT\/|^S_SSA|^S_ASS/.test(t.codec)) {
+              try { data = await mkvDecomp(t, data); } catch (e) { m.err = true; return; }
+              var txt = await mkvBlockText({ codec: t.codec, comp: null }, data);
+              if (txt) m.cues.push({ start: time, end: dur > 0 ? time + dur : NaN, text: "", original: txt });
+            } else if (/S_HDMV\/PGS|S_VOBSUB/.test(t.codec)) m.blocks.push({ t: time, d: dur, data: data });
+          }, stEl, "خواندن MKV…");
+          res.tracks.forEach(function (t) {
+            if (!(t.type === 17 || /^S_/.test(t.codec))) return;
+            var m = meta[t.num] || { cues: [], blocks: [] }, base = { src: "mkv", num: t.num, codec: t.codec, lang: t.lang, name: t.name, def: !!t.def, forced: !!t.forced, hi: !!t.hi, comp: t.comp, priv: t.priv };
+            if (/^S_TEXT\/|^S_SSA|^S_ASS/.test(t.codec)) {
+              m.cues.sort(function (a, b) { return a.start - b.start; });
+              m.cues.forEach(function (c, i) { if (!isFinite(c.end)) c.end = m.cues[i + 1] ? Math.min(m.cues[i + 1].start, c.start + 6) : c.start + 3; });
+              ovAddTrack(Object.assign(base, { kind: "text", codecFa: /ASS|SSA/.test(t.codec) ? "ASS" : /WEBVTT/.test(t.codec) ? "WebVTT" : "SRT", cues: m.cues, ok: m.cues.length > 0, why: m.err ? "فشرده‌سازی ناشناخته" : "خالی" }));
+            } else if (/S_HDMV\/PGS/.test(t.codec)) {
+              var n = 0, sp = null;
+              m.blocks.forEach(function (b) { if (b.data.length > 13 && b.data[0] === 0x16) { if (b.data[13] > 0) { n++; sp = sp || [b.t, b.t]; sp[1] = b.t; } } else n += 0; });
+              ovAddTrack(Object.assign(base, { kind: "image", codecFa: "PGS", blocks: m.blocks, count: n || null, span: sp, ok: m.blocks.length > 0, why: "خالی" }));
+            } else if (/S_VOBSUB/.test(t.codec)) {
+              var b0 = m.blocks;
+              ovAddTrack(Object.assign(base, { kind: "image", codecFa: "VobSub", blocks: b0, count: b0.length, span: b0.length ? [b0[0].t, b0[b0.length - 1].t + (b0[b0.length - 1].d || 3)] : null, ok: b0.length > 0, why: "خالی" }));
+            } else ovAddTrack(Object.assign(base, { kind: "other", codecFa: t.codec, ok: false, why: "قالب " + t.codec + " پشتیبانی نمی‌شود" }));
+          });
+          var vid = res.tracks.filter(function (t) { return t.type === 1; })[0];
+          if (vid) ov.vw = vid.vw, ov.vh = vid.vh;
+        }
+        async function ovScanMp4(f, stEl) {
+          piStage(stEl, "خواندن moov…", 0.1);
+          ov.moov = await mp4Moov(f);
+          if (!ov.moov) throw new ApiError("بخش moov در این فایل پیدا نشد (شاید MP4 تکه‌تکه باشد).", "no moov", 0);
+          mp4AllTracks(ov.moov).forEach(function (t) {
+            var S = null;
+            if (/^(tx3g|wvtt)$/.test(t.fmt) || /^(text|sbtl|subt)$/.test(t.handler)) {
+              S = mp4Samples(ov.moov.b, t.stbl);
+              ovAddTrack({ src: "mp4", kind: "text", mp4: t, codec: t.fmt, codecFa: t.fmt === "wvtt" ? "WebVTT" : t.fmt === "tx3g" ? "tx3g" : t.fmt || t.handler, lang: t.lang, name: t.name, def: t.enabled, count: S ? S.n : null, span: S ? [0, S.total / t.ts] : null, ok: /^(tx3g|wvtt)$/.test(t.fmt), why: "قالب " + (t.fmt || t.handler) + " پشتیبانی نمی‌شود" });
+            } else if (t.fmt === "c608" || t.handler === "clcp") {
+              ovAddTrack({ src: "mp4", kind: "cc", mp4: t, c608: true, codec: "c608", codecFa: "CEA-608 (ترک QuickTime)", lang: t.lang || "en", name: t.name || "Closed Captions", def: false, count: null, ok: true });
+            } else if (t.handler === "vide" && /^(avc1|avc3|hvc1|hev1)$/.test(t.fmt)) {
+              ovAddTrack({ src: "mp4", kind: "cc", mp4: t, codec: "cea608", codecFa: "CEA-608 داخل ویدیو (" + (/^hv|^he/.test(t.fmt) ? "HEVC" : "H.264") + ")، اگر باشد", lang: "en", name: "Closed Captions (CC1)", def: false, count: null, ok: true });
+            }
+          });
+        }
+        async function ovScanTs(f) {
+          ov.ts = await tsInfo(f);
+          ov.ts.streams.forEach(function (s) {
+            if (s.type === 0x1B || s.type === 0x02 || s.type === 0x01 || s.type === 0x24) ovAddTrack({ src: "ts", kind: "cc", ts: s, codec: "cea608", codecFa: "CEA-608 داخل ویدیو (" + (s.type === 0x1B ? "H.264" : s.type === 0x24 ? "HEVC" : "MPEG-2") + ")، اگر باشد", lang: "en", name: "Closed Captions (CC1)", count: null, ok: true });
+            else if (s.kind === "dvbsub") ovAddTrack({ src: "ts", kind: "image", ts: s, codec: "dvbsub", codecFa: "DVB (تصویری)", lang: s.lang, ok: false, why: "زیرنویس تصویری DVB هنوز پشتیبانی نمی‌شود" });
+            else if (s.kind === "teletext") ovAddTrack({ src: "ts", kind: "other", ts: s, codec: "teletext", codecFa: "Teletext", lang: s.lang, ok: false, why: "Teletext پشتیبانی نمی‌شود" });
+          });
+        }
+        async function ovScanSup(f) {
+          var evs = await pgsParseSup(f);
+          var m = /\.([a-z]{2,3})(?:\.forced|\.sdh)?\.sup$/i.exec(f.name);
+          ovAddTrack({ src: "sup", kind: "image", events: evs, codec: "PGS", codecFa: "PGS (فایل SUP)", lang: m ? m[1] : "", name: f.name, forced: /forced/i.test(f.name), count: evs.length, span: evs.length ? [evs[0].start, evs[evs.length - 1].end] : null, ok: evs.length > 0, why: "تصویری در فایل نبود" });
+        }
+        async function ovScanIdx(idxF, subF) {
+          var ix = idxParse(await idxF.text());
+          if (!subF) throw new ApiError("فایل ‎.sub‎ همراه ‎.idx‎ را هم با هم انتخاب کنید.", idxF.name, 0);
+          ix.langs.forEach(function (Lg) {
+            var e = Lg.ents;
+            ovAddTrack({ src: "vobsub", kind: "image", idx: ix, lg: Lg, sub: subF, codec: "VobSub", codecFa: "VobSub (IDX+SUB)", lang: Lg.lang, name: idxF.name + " #" + Lg.index, count: e.length, span: e.length ? [e[0].t, e[e.length - 1].t + 3] : null, ok: e.length > 0, why: "خالی" });
+          });
+        }
+        async function pjEmbScan(files) {
+          files = (files || []).filter(Boolean);
+          if (!files.length) { showError($("embError"), "اول ویدیو را در «ساخت» انتخاب کنید یا فایل MKV، MP4، TS، SUP یا IDX+SUB بدهید."); return; }
+          ov = { file: files[0], files: files, kind: "", tracks: [], moov: null, ts: null };
+          ovRender();
+          await piRun("فهرست ترک‌های زیرنویس", $("embStatus"), $("embError"), async function (stEl) {
+            var idx = files.filter(function (f) { return /\.idx$/i.test(f.name); }), sub = files.filter(function (f) { return /\.sub$/i.test(f.name); });
+            for (var i = 0; i < files.length; i++) {
+              var f = files[i];
+              if (/\.sub$/i.test(f.name)) continue;
+              if (/\.idx$/i.test(f.name)) { var base = f.name.replace(/\.idx$/i, ""); await ovScanIdx(f, sub.filter(function (s) { return s.name.replace(/\.sub$/i, "") === base; })[0] || sub[0]); continue; }
+              if (/\.sup$/i.test(f.name)) { await ovScanSup(f); continue; }
+              var head = new Uint8Array(await f.slice(0, 400).arrayBuffer());
+              if (head[0] === 0x1A && head[1] === 0x45 && head[2] === 0xDF && head[3] === 0xA3) { ov.kind = "mkv"; await ovScanMkv(f, stEl); }
+              else if (String.fromCharCode(head[4], head[5], head[6], head[7]) === "ftyp" || /\.(mp4|m4v|mov)$/i.test(f.name)) { ov.kind = "mp4"; await ovScanMp4(f, stEl); }
+              else if ((head[0] === 0x47 && head[188] === 0x47) || (head[4] === 0x47 && head[196] === 0x47) || /\.(ts|m2ts|mts)$/i.test(f.name)) { ov.kind = "ts"; await ovScanTs(f); }
+              else if (head[0] === 0x50 && head[1] === 0x47) await ovScanSup(f);
+              else throw new ApiError("این فایل MKV، MP4، TS، SUP یا IDX نیست.", f.name, 0);
+            }
+            if (idx.length === 0 && sub.length && !files.some(function (f) { return !/\.sub$/i.test(f.name); })) throw new ApiError("برای VobSub فایل ‎.idx‎ را هم همراه ‎.sub‎ انتخاب کنید.", "", 0);
+            ov.tracks.forEach(function (t) { if (t.ok && t.kind !== "cc") t.sel = ov.tracks.filter(function (x) { return x.ok && x.kind !== "cc"; }).length <= 3; });
+            ovRender();
+            var n = ov.tracks.filter(function (t) { return t.ok; }).length;
+            return ov.tracks.length ? toFa(ov.tracks.length) + " ترک پیدا شد (" + toFa(n) + " قابل استخراج). انتخاب کنید و «استخراج» را بزنید." : "ترک زیرنویسی در این فایل نیست. اگر زیرنویس روی تصویر است، از «استخراج زیرنویس چسبیده» استفاده کنید.";
+          }, { needSubs: false, api: false });
+        }
+        async function ovExtractOne(t, stEl, f0, span) {
+          if (t.kind === "text" && t.src === "mkv") return t.cues;
+          if (t.kind === "text" && t.src === "mp4") return await mp4Read(ov.file, ov.moov, t.mp4, stEl);
+          if (t.kind === "cc") {
+            if (t.src === "mp4") return await mp4Cc(ov.file, ov.moov, t.mp4, stEl, !!t.c608);
+            return await tsCc(ov.file, ov.ts, t.ts, stEl);
+          }
+          var cfg = { engine: $("embEngine").value, lang: $("embLang").value, batch: 8, model: pjVisionModel(""), stEl: stEl, onStage: function (x) { piStage(stEl, x, f0); } };
+          if (cfg.lang === "auto" && t.lang) { var r = pjRow(t.lang); if (r && r[2]) cfg.lang = r[2]; }
+          if (cfg.engine === "vision") { var m = apiReady(cfg.model); if (m) throw new ApiError(m.replace("مدل ترجمه", "مدل تصویری"), "", 0); }
+          var evs = [];
+          if (t.src === "sup") evs = t.events;
+          else if (t.src === "vobsub") {
+            var R = binReader(t.sub), E = t.lg.ents, sid = 0x20 + t.lg.index;
+            for (var i = 0; i < E.length; i++) {
+              if (i % 50 === 0) { if (stopAsked()) throw cancelErr(); piStage(stEl, "خواندن VobSub… " + toFa(i) + " از " + toFa(E.length), f0 + span * 0.1 * i / E.length); }
+              var spu = (await subSpu(R, E[i].pos, sid)).slice(), r0 = spuParse(spu);
+              if (!r0) continue;
+              var st = E[i].t + (r0.start || 0), en = r0.stop != null && r0.stop > r0.start ? E[i].t + r0.stop : (E[i + 1] ? Math.min(E[i + 1].t, st + 6) : st + 4);
+              evs.push({ start: st, end: en, spu: spu, pal16: t.idx.pal, W: t.idx.w, H: t.idx.h });
+            }
+          } else if (t.src === "mkv" && /PGS/.test(t.codec)) {
+            var dec = new PgsDec();
+            for (var j = 0; j < t.blocks.length; j++) pgsBlock(dec, await mkvDecomp(t, t.blocks[j].data), t.blocks[j].t);
+            evs = dec.done();
+          } else if (t.src === "mkv" && /VOBSUB/.test(t.codec)) {
+            var ix = idxParse(t.priv ? ebStr(t.priv) : "");
+            for (var k = 0; k < t.blocks.length; k++) {
+              var b = t.blocks[k], sp = await mkvDecomp(t, b.data), r1 = spuParse(sp); if (!r1) continue;
+              var s1 = b.t + (r1.start || 0), e1 = r1.stop != null && r1.stop > r1.start ? b.t + r1.stop : b.d ? b.t + b.d : (t.blocks[k + 1] ? Math.min(t.blocks[k + 1].t, s1 + 6) : s1 + 4);
+              evs.push({ start: s1, end: e1, spu: sp, pal16: ix.pal, W: ix.w, H: ix.h });
+            }
+          }
+          if (!evs.length) throw new ApiError("تصویری در این ترک پیدا نشد.", t.codec, 0);
+          return await ocrEvents(evs, cfg, stEl, f0 + span * 0.12, span * 0.88);
+        }
+        async function ovExtract() {
+          var sel = ov.tracks.filter(function (t) { return t.sel && t.ok; });
+          if (!sel.length) return;
+          var replace = !state.segments.length || confirm("اولین ترک استخراج‌شده جای زیرنویس فعلی ویرایشگر را بگیرد؟ («لغو» = فقط آماده برای خروجی)");
+          await piRun("استخراج ترک‌های زیرنویس", $("embStatus"), $("embError"), async function (stEl) {
+            var okN = 0, first = null;
+            for (var i = 0; i < sel.length; i++) {
+              var t = sel[i]; t.state = "run"; t.err = ""; ovRender();
+              try {
+                var cues = await ovExtractOne(t, stEl, i / sel.length, 1 / sel.length);
+                cues.sort(function (a, b) { return a.start - b.start; });
+                trkSetCues(t, cues);
+                if (!cues.length) throw new ApiError(t.kind === "cc" ? "زیرنویس بسته‌ای (CEA-608) در این ویدیو نبود." : "متنی خوانده نشد.", "", 0);
+                t.state = "done"; okN++;
+                if (!first) first = t;
+                pjTrackPut(t);
+              } catch (e) {
+                if (e instanceof ApiError && e.status === -1) throw e;
+                t.state = "fail"; t.err = errOf(e, "استخراج ممکن نشد.").fa;
+              }
+              ovRender();
+            }
+            var rank = { text: 0, image: 1, cc: 2 };
+            first = sel.filter(function (t) { return t.state === "done"; }).sort(function (a, b) { return (rank[a.kind] || 3) - (rank[b.kind] || 3); })[0] || null;
+            if (first && replace) ovToEditor(first);
+            if (typeof bdRender === "function") bdRender();
+            notifyDone("استخراج ترک‌ها تمام شد", toFa(okN) + " از " + toFa(sel.length));
+            return toFa(okN) + " از " + toFa(sel.length) + " ترک استخراج شد" + (first && replace ? "؛ «" + (first.name || pjLangFa(first.det || first.lang)) + "» در ویرایشگر است." : ".") + " همه در «خروجی › بستهٔ ترک‌ها» هستند.";
+          }, { needSubs: false, api: false });
+        }
+        /* extracted tracks kept for the bundle (one per source track) */
+        function pjTrackPut(t) {
+          var id = (ov.file ? ov.file.name : "") + "|" + (t.num || t.idx || "") + "|" + t.codec + "|" + (t.name || "") + "|" + (t.lg ? t.lg.index : "");
+          pjTracks = pjTracks.filter(function (x) { return x.id !== id; });
+          pjTracks.push({ id: id, name: t.name || pjLangFa(t.det || t.lang), lang: pjL(t.det || t.lang) || "und", forced: !!t.forcedGuess, sdh: !!t.sdh, def: false, sel: true, cues: t.cues.map(function (c) { return { start: c.start, end: c.end, t: String(c.original || c.text || "").trim() }; }), base: ovBase() });
         }
         /* ================= PASS J: wiring ================= */
         function pjInit() {
