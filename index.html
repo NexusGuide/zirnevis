@@ -409,6 +409,9 @@
       .x-badge--ok { background: #1f8f4e; color: #fff; }
       .x-fschoose .x-btn { font-family: "Geist Mono", ui-monospace, monospace; font-size: var(--size-small); overflow-wrap: anywhere; text-align: left; max-width: 100%; }
       .x-cap2 { bottom: 24%; }
+      .x-rsrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+      .x-rsrow > span { flex: 1 1 10em; min-width: 0; overflow-wrap: anywhere; font: var(--type-small); }
+      .x-rslist { max-height: 320px; overflow-y: auto; overflow-x: hidden; }
     </style>
   </head>
   <body>
@@ -734,6 +737,75 @@
                   <button class="x-primary" type="button" data-go="make">رفتن به ساخت</button>
                 </section>
                 <div class="x-slot" data-move="results"></div>
+                <section class="x-card x-needsubs" id="rsCard" aria-labelledby="h-rs">
+                  <div class="x-headrow"><h2 class="x-card__title" id="h-rs">سرعت خواندن</h2><span class="pill" id="rsPill">—</span></div>
+                  <p class="x-help">نویسه در ثانیه (CPS) با آستانهٔ جدا برای فارسی و انگلیسی، طول و تعداد خط، کمترین و بیشترین مدت و فاصلهٔ بین زیرنویس‌ها. خط‌های مشکل‌دار در فهرست ویرایشگر علامت می‌خورند.</p>
+                  <label class="x-check"><input id="rsOn" type="checkbox" /> بررسی سرعت خواندن</label>
+                  <label class="x-field"><span>پیش‌تنظیم</span>
+                    <select class="x-select" id="rsPreset">
+                      <option value="netflix">نتفلیکس (بزرگسال)</option>
+                      <option value="netflixKids">نتفلیکس (کودک)</option>
+                      <option value="yt">یوتیوب/عمومی</option>
+                      <option value="bbc">BBC</option>
+                      <option value="shorts">شورتس ۹:۱۶</option>
+                      <option value="custom">سفارشی</option>
+                    </select>
+                  </label>
+                  <details class="x-fold" id="rsFold" data-pro>
+                    <summary>عددها</summary>
+                    <div class="x-fold__body">
+                      <div class="x-row3">
+                        <label class="x-field"><span>CPS فارسی</span><input class="x-input x-mono" id="rsCpsFa" type="number" min="5" max="40" step="0.5" inputmode="decimal" /></label>
+                        <label class="x-field"><span>CPS انگلیسی/لاتین</span><input class="x-input x-mono" id="rsCpsEn" type="number" min="5" max="40" step="0.5" inputmode="decimal" /></label>
+                        <label class="x-field"><span>نویسه در هر خط</span><input class="x-input x-mono" id="rsCpl" type="number" min="10" max="80" step="1" inputmode="numeric" /></label>
+                        <label class="x-field"><span>حداکثر خط</span><input class="x-input x-mono" id="rsLines" type="number" min="1" max="4" step="1" inputmode="numeric" /></label>
+                        <label class="x-field"><span>کمترین مدت (ث)</span><input class="x-input x-mono" id="rsMin" type="number" min="0.1" max="5" step="0.001" inputmode="decimal" /></label>
+                        <label class="x-field"><span>بیشترین مدت (ث)</span><input class="x-input x-mono" id="rsMax" type="number" min="1" max="20" step="0.1" inputmode="decimal" /></label>
+                        <label class="x-field"><span>کمترین فاصله (ث)</span><input class="x-input x-mono" id="rsGap" type="number" min="0" max="1" step="0.001" inputmode="decimal" /></label>
+                      </div>
+                      <span class="x-help">برای ویرایش عددها «سفارشی» را انتخاب کنید.</span>
+                      <label class="x-check"><input id="rsSpaces" type="checkbox" /> فاصله‌ها و نشانه‌ها هم شمرده شوند (روش نتفلیکس)</label>
+                      <label class="x-check"><input id="rsMoveStart" type="checkbox" /> رفع خودکار می‌تواند شروع را هم زودتر کند</label>
+                      <label class="x-check"><input id="rsFc" type="checkbox" /> در «بررسی نهایی» خروجی هم بیاید</label>
+                      <button class="btn x-btn" id="rsToRules" type="button">همین قواعد برای شکستن خط و ترجمه</button>
+                    </div>
+                  </details>
+                  <button class="btn x-btn" id="rsFixAll" type="button" disabled>رفع همه با یک لمس</button>
+                  <div class="x-stack x-rslist" id="rsList"></div>
+                  <p class="x-note" id="rsNote" hidden></p>
+                </section>
+                <section class="x-card x-needsubs" id="shotCard" aria-labelledby="h-shot">
+                  <div class="x-headrow"><h2 class="x-card__title" id="h-shot">چسباندن به کات‌های تصویر</h2><span class="pill" id="shPill">پیدا نشده</span></div>
+                  <p class="x-help">کات‌های صحنه با مقایسهٔ فریم‌های کوچک ویدیو در پس‌زمینه پیدا و برای همین ویدیو ذخیره می‌شوند؛ بعد شروع و پایان زیرنویس‌های نزدیک به کات روی آن می‌نشیند (مثل استاندارد نتفلیکس).</p>
+                  <div class="x-actions">
+                    <button class="btn x-btn" id="shRun" type="button">پیدا کردن کات‌ها</button>
+                    <button class="btn x-btn" id="shSnap" type="button" disabled>چسباندن زمان‌ها به کات‌ها</button>
+                    <button class="btn x-btn" id="shCancel" type="button" hidden>لغو</button>
+                  </div>
+                  <div class="x-stack" id="shProg" hidden><div class="x-bar"><i id="shBar"></i></div></div>
+                  <p class="x-status" id="shStatus" aria-live="polite" hidden></p>
+                  <div class="x-error" id="shError" role="alert" hidden></div>
+                  <details class="x-fold" id="shFold" data-pro>
+                    <summary>تنظیمات کات و چسباندن</summary>
+                    <div class="x-fold__body">
+                      <div class="x-row3">
+                        <label class="x-field"><span>آستانهٔ چسباندن (ms)</span><input class="x-input x-mono" id="shThr" type="number" min="20" max="2000" step="10" inputmode="numeric" /></label>
+                        <label class="x-field"><span>کمترین فاصله (ms)</span><input class="x-input x-mono" id="shMinGap" type="number" min="0" max="1000" step="1" inputmode="numeric" /></label>
+                        <label class="x-field"><span>پایان چند فریم پیش از کات</span><input class="x-input x-mono" id="shFrames" type="number" min="0" max="12" step="1" inputmode="numeric" /></label>
+                        <label class="x-field"><span>نرخ فریم</span><input class="x-input x-mono" id="shFps" type="number" min="10" max="120" step="0.001" inputmode="decimal" /></label>
+                        <label class="x-field"><span>حساسیت (۱ تا ۱۰)</span><input class="x-input x-mono" id="shSens" type="number" min="1" max="10" step="1" inputmode="numeric" /></label>
+                        <label class="x-field"><span>سرعت پخش پنهان</span><input class="x-input x-mono" id="shRate" type="number" min="1" max="16" step="1" inputmode="numeric" /></label>
+                      </div>
+                      <label class="x-check"><input id="shSnapStart" type="checkbox" /> شروع زیرنویس روی کات</label>
+                      <label class="x-check"><input id="shSnapEnd" type="checkbox" /> پایان زیرنویس پیش از کات</label>
+                      <label class="x-check"><input id="shRefine" type="checkbox" /> دقیق کردن زمان هر کات (چند جستجوی کوتاه)</label>
+                      <label class="x-check"><input id="shAuto" type="checkbox" /> بعد از پیدا شدن کات‌ها خودکار بچسبان</label>
+                      <label class="x-check"><input id="shMarks" type="checkbox" /> نمایش کات‌ها روی خط زمان</label>
+                      <button class="btn x-btn" id="shClear" type="button" hidden>پاک کردن کات‌های ذخیره‌شدهٔ این ویدیو</button>
+                    </div>
+                  </details>
+                  <p class="x-note" id="shNote" hidden></p>
+                </section>
                 <section class="x-card x-needsubs" id="cmpCard" aria-labelledby="h-cmp">
                   <h2 class="x-card__title" id="h-cmp">مقایسه با زیرنویس دیگر</h2>
                   <p class="x-help">یک SRT، VTT، ASS، SBV یا TTML دیگر بدهید؛ زیرنویس‌ها از روی زمان جفت می‌شوند و تفاوت متن و زمان هر جفت نشان داده می‌شود. از هر ردیف می‌توانید متن، زمان یا هر دو را از فایل دوم بردارید.</p>
@@ -3318,11 +3390,13 @@
           if (isRtlTgt() && txt && ((s.original && flat(s.original) === flat(txt) && !HAS_FA.test(txt)) || (!HAS_FA.test(txt) && HAS_LATIN.test(txt)))) out.push(["untr", "ترجمه نشده", true]);
           var next = segs[i + 1];
           if (next && s.end > next.start + 0.0005) out.push(["overlap", "هم‌پوشانی با " + toFa(i + 2), true]);
+          R = rsR();
           if (dur < R.minDur - 0.0005) out.push(["short", "خیلی کوتاه (" + toFa(dur.toFixed(2)) + " ث)", false]);
           if (dur > R.maxDur + 0.0005) out.push(["long", "خیلی طولانی (" + toFa(dur.toFixed(1)) + " ث)", false]);
-          var lines = txt.split("\n"), chars = flat(txt).length;
+          var lines = txt.split("\n"), chars = rsChars(txt, R), lim = rsLimit(txt, R);
           var cps = dur > 0 ? chars / dur : Infinity;
-          if (cps > R.cps) out.push(["cps", "سرعت خواندن بالا (" + toFa(isFinite(cps) ? cps.toFixed(1) : "∞") + " CPS)", false]);
+          if (cps > lim + 0.05) out.push(["cps", "سرعت خواندن بالا (" + toFa(isFinite(cps) ? cps.toFixed(1) : "∞") + " از " + toFa(lim) + " CPS)", false]);
+          if (rs && rs.on && next && next.start >= s.end - 0.0005 && next.start - s.end < R.gap - 0.0005) out.push(["gap", "فاصلهٔ کم با بعدی", false]);
           var maxLine = Math.max.apply(null, lines.map(function (l) { return l.trim().length; }));
           if (maxLine > R.cpl) out.push(["chars", "خط بلند (" + toFa(maxLine) + " نویسه)", false]);
           if (lines.length > R.lines) out.push(["lines", "بیش از " + toFa(R.lines) + " خط", false]);
@@ -6212,6 +6286,9 @@
               ctx.restore();
             }
           });
+          // shot cuts
+          var cutsT = typeof shotCfg !== "undefined" && shotCfg.marks ? shotCur() : null;
+          if (cutsT) { ctx.strokeStyle = "#ff9f0a"; ctx.lineWidth = 1; ctx.setLineDash([3, 3]); cutsT.forEach(function (c) { if (c < t0 || c > t1) return; var cx2 = Math.round((c - t0) * pps) + 0.5; ctx.beginPath(); ctx.moveTo(cx2, RULER); ctx.lineTo(cx2, TL_H); ctx.stroke(); }); ctx.setLineDash([]); }
           // playhead
           var hx = Math.round((now - t0) * pps) + 0.5;
           if (hx >= 0 && hx <= w) {
@@ -10612,7 +10689,7 @@
           }
           return s.replace(/^\ufeff|ï»¿/g, "").replace(/[\u0080-\u009F\uFFFD]/g, "");
         }
-        var FC_KIND = { empty: "خط خالی", order: "ترتیب زمان به‌هم‌ریخته", overlap: "هم‌پوشانی زمان", short: "مدت خیلی کوتاه", long: "مدت خیلی بلند", enc: "نویسهٔ خراب یا کدگذاری اشتباه", tags: "برچسب سبک باقی‌مانده", ads: "تبلیغ یا اعتبار سایت زیرنویس" };
+        var FC_KIND = { empty: "خط خالی", order: "ترتیب زمان به‌هم‌ریخته", overlap: "هم‌پوشانی زمان", short: "مدت خیلی کوتاه", long: "مدت خیلی بلند", enc: "نویسهٔ خراب یا کدگذاری اشتباه", tags: "برچسب سبک باقی‌مانده", ads: "تبلیغ یا اعتبار سایت زیرنویس", rs: "سرعت خواندن و طول خط" };
         function fcScan() {
           var S = state.segments, R = state.rules, D = mediaDur() || (S.length ? S[S.length - 1].end : 0), out = [];
           var minD = Math.max(0.3, (R.minDur || 0.8) * 0.75), maxD = Math.max(10, (R.maxDur || 7) * 1.5);
@@ -10627,6 +10704,7 @@
             if (FC_TAG.test(both)) out.push(["tags", i]);
             if ($("fcAds").checked && both.split("\n").some(function (l) { return l.trim() && fcIsAd(l, s, D); })) out.push(["ads", i]);
           });
+          if (rs.on && rs.fc) rsScan().forEach(function (x) { out.push(["rs", x.i]); });
           return out;
         }
         function fcRender(list) {
@@ -10679,8 +10757,9 @@
               tm++;
             }
           }
-          renderList(); refreshSrt(); updateCap(); markDirty();
-          var msg = "رفع شد: " + toFa(n0 - state.segments.length) + " خط حذف، " + toFa(c.lines) + " خط تبلیغ، " + toFa(c.tags) + " برچسب، " + toFa(enc) + " کدگذاری، " + toFa(tm) + " زمان.";
+          var rsn = rs.on && rs.fc ? rsFixAll() : 0;
+          renderList(); refreshSrt(); updateCap(); markDirty(); try { rsRender(); } catch (e) {}
+          var msg = (rsn ? "سرعت خواندن: " + toFa(rsn) + " خط · " : "") + "رفع شد: " + toFa(n0 - state.segments.length) + " خط حذف، " + toFa(c.lines) + " خط تبلیغ، " + toFa(c.tags) + " برچسب، " + toFa(enc) + " کدگذاری، " + toFa(tm) + " زمان.";
           logRun("بررسی نهایی · " + msg);
           var left = fcRender(fcScan());
           fcWarned = left.length ? left.length + ":" + state.segments.length : "";
@@ -12154,6 +12233,248 @@
           });
           dualInfo();
         }
+        /* ==== 2a. reading speed: language-aware thresholds, presets, violations list and one-tap fixes ==== */
+        var RS_PRESETS = {
+          netflix: { cpsFa: 17, cpsEn: 20, cpl: 42, lines: 2, minDur: 0.833, maxDur: 7, gap: 0.083 },
+          netflixKids: { cpsFa: 13, cpsEn: 17, cpl: 42, lines: 2, minDur: 0.833, maxDur: 7, gap: 0.083 },
+          yt: { cpsFa: 17, cpsEn: 21, cpl: 42, lines: 2, minDur: 0.8, maxDur: 7, gap: 0.08 },
+          bbc: { cpsFa: 15, cpsEn: 15, cpl: 37, lines: 2, minDur: 1, maxDur: 7, gap: 0.08 },
+          shorts: { cpsFa: 17, cpsEn: 20, cpl: 24, lines: 2, minDur: 0.6, maxDur: 5, gap: 0.08 }
+        };
+        var RS_DEF = Object.assign({ on: true, preset: "netflix", spaces: true, fc: true, moveStart: false }, RS_PRESETS.netflix);
+        var rs = x6Get("rs", RS_DEF);
+        var RS_MAP = { on: "rsOn", preset: "rsPreset", cpsFa: "rsCpsFa", cpsEn: "rsCpsEn", cpl: "rsCpl", lines: "rsLines", minDur: "rsMin", maxDur: "rsMax", gap: "rsGap", spaces: "rsSpaces", fc: "rsFc", moveStart: "rsMoveStart" };
+        /* the rules the editor checks against: the reading-speed card when on, else the translation line rules */
+        function rsR() {
+          if (!rs || !rs.on) { var R = state.rules; return { cpsFa: R.cps, cpsEn: R.cps, cpl: R.cpl, lines: R.lines, minDur: R.minDur, maxDur: R.maxDur, gap: R.gap, spaces: true }; }
+          return rs;
+        }
+        function rsChars(t, R) { var f = flat(t); return (R || rsR()).spaces ? f.length : f.replace(/\s/g, "").length; }
+        function rsLimit(t, R) { R = R || rsR(); return HAS_FA.test(t) ? R.cpsFa : R.cpsEn; }
+        function rsCps(s, R) { var d = s.end - s.start, n = rsChars(s.text || s.original || "", R); return d > 0 ? n / d : Infinity; }
+        var RS_KIND = { cps: "سرعت خواندن بالا", cpl: "خط بلند", lines: "خط‌های زیاد", short: "خیلی کوتاه", long: "خیلی طولانی", gap: "فاصلهٔ کم با بعدی" };
+        function rsIssues(s, i, segs, R) {
+          R = R || rsR();
+          var out = [], txt = String(s.text || s.original || "").trim(); if (!txt) return out;
+          var d = s.end - s.start, nx = segs[i + 1], lim = rsLimit(txt, R), cps = rsCps(s, R);
+          if (cps > lim + 0.05) out.push(["cps", "سرعت خواندن " + toFa(isFinite(cps) ? cps.toFixed(1) : "∞") + " از " + toFa(lim) + " CPS"]);
+          var lines = txt.split("\n"), ml = Math.max.apply(null, lines.map(function (l) { return l.trim().length; }));
+          if (ml > R.cpl) out.push(["cpl", "خط " + toFa(ml) + " نویسه (حداکثر " + toFa(R.cpl) + ")"]);
+          if (lines.length > R.lines) out.push(["lines", toFa(lines.length) + " خط (حداکثر " + toFa(R.lines) + ")"]);
+          if (d < R.minDur - 0.0005) out.push(["short", "مدت " + toFa(d.toFixed(2)) + " ث"]);
+          if (d > R.maxDur + 0.0005) out.push(["long", "مدت " + toFa(d.toFixed(1)) + " ث"]);
+          if (nx && nx.start >= s.end - 0.0005 && nx.start - s.end < R.gap - 0.0005) out.push(["gap", "فاصله " + toFa(Math.round((nx.start - s.end) * 1000)) + " ms"]);
+          return out;
+        }
+        function rsScan() { var segs = state.segments, R = rsR(), out = []; segs.forEach(function (s, i) { rsIssues(s, i, segs, R).forEach(function (x) { out.push({ i: i, k: x[0], msg: x[1] }); }); }); return out; }
+        /* one cue: extend into free room, trim, re-break, or split in two; returns what was done */
+        function rsFixOne(i, kinds) {
+          var segs = state.segments, s = segs[i], R = rsR(), done = []; if (!s) return done;
+          var want = function (k) { return !kinds || kinds.indexOf(k) >= 0; };
+          var nx = segs[i + 1], pv = segs[i - 1], total = mediaDur() || state.duration || Infinity;
+          if (want("cpl") || want("lines")) {
+            var keep = state.rules; state.rules = Object.assign({}, keep, { cpl: R.cpl, lines: R.lines });
+            try { var nb = rebreak(s.text); if (nb !== String(s.text || "").trim()) { s.text = nb; done.push("شکست خط"); } } finally { state.rules = keep; }
+            var tl = String(s.text || "").split("\n"), long = tl.length > R.lines || tl.some(function (l) { return l.length > R.cpl; });
+            if (long) {
+              var parts = splitText(s.text); if (parts) {
+                var dur = s.end - s.start, ratio = parts[0].length / (parts[0].length + parts[1].length), mid = s.start + dur * ratio, op = splitOrig(s.original, ratio);
+                var b = { start: Math.min(s.end - 0.1, mid + R.gap / 2), end: s.end, text: parts[1], original: op[1], spk: s.spk };
+                s.end = Math.max(s.start + 0.1, mid - R.gap / 2); s.text = parts[0]; s.original = op[0];
+                segs.splice(i + 1, 0, b); nx = b; done.push("تقسیم به دو زیرنویس");
+              }
+            }
+          }
+          if (want("cps") || want("short")) {
+            var need = Math.min(R.maxDur, Math.max(R.minDur, rsChars(s.text || s.original || "", R) / rsLimit(s.text || s.original || "", R)));
+            if (s.end - s.start < need - 0.0005) {
+              var room = nx ? nx.start - R.gap : total, ne = Math.min(s.start + need, room);
+              if (ne > s.end + 0.0005) { s.end = ne; done.push("تمدید پایان"); }
+              if (rs.moveStart && s.end - s.start < need - 0.0005) { var lo = pv ? pv.end + R.gap : 0, ns = Math.max(lo, s.end - need); if (ns < s.start - 0.0005) { s.start = ns; done.push("شروع زودتر"); } }
+            }
+          }
+          if (want("long") && s.end - s.start > R.maxDur + 0.0005) { s.end = s.start + R.maxDur; done.push("کوتاه کردن"); }
+          if (want("gap") && nx && nx.start >= s.end - 0.0005 && nx.start - s.end < R.gap - 0.0005) {
+            if (nx.start - R.gap - s.start >= R.minDur) s.end = nx.start - R.gap; else { nx.start = s.end + R.gap; if (nx.end < nx.start + 0.3) nx.end = nx.start + R.minDur; }
+            done.push("فاصله");
+          }
+          return done;
+        }
+        function rsFixAll() {
+          var n = 0;
+          for (var i = 0; i < state.segments.length; i++) { var iss = rsIssues(state.segments[i], i, state.segments); if (iss.length && rsFixOne(i, iss.map(function (x) { return x[0]; })).length) n++; }
+          return n;
+        }
+        function rsAfter() { renderList(); refreshSrt(); updateCap(); markDirty(); rsRender(); }
+        function rsRender() {
+          var L = $("rsList"); if (!L) return;
+          L.textContent = "";
+          var list = rs.on && state.segments.length ? rsScan() : [];
+          $("rsPill").textContent = !rs.on ? "خاموش" : list.length ? toFa(list.length) + " مورد" : "بی‌مشکل";
+          $("rsPill").classList.toggle("is-bad", !!list.length);
+          $("rsFixAll").disabled = !list.length;
+          list.slice(0, 200).forEach(function (x) {
+            var row = el("div", "x-rsrow"), go = el("button", "btn x-btn", "#" + toFa(x.i + 1)); go.type = "button";
+            go.addEventListener("click", function () { showTab("edit"); setTimeout(function () { jumpTo(x.i); }, 60); });
+            row.appendChild(go); row.appendChild(el("span", null, RS_KIND[x.k] + " · " + x.msg));
+            var fx = btn("رفع", function () { var d = rsFixOne(x.i, [x.k]); rsAfter(); showNote($("rsNote"), d.length ? "#" + toFa(x.i + 1) + ": " + d.join("، ") : "#" + toFa(x.i + 1) + ": جای خالی برای رفع خودکار نیست؛ متن را کوتاه کنید."); }, "رفع خودکار");
+            row.appendChild(fx); L.appendChild(row);
+          });
+          if (list.length > 200) L.appendChild(el("p", "x-count", "… و " + toFa(list.length - 200) + " مورد دیگر"));
+        }
+        function rsPresetApply(k) {
+          var p = RS_PRESETS[k]; if (p) Object.assign(rs, p);
+          rs.preset = k; x6Save(); x6Refresh(RS_MAP);
+          Object.keys(RS_MAP).forEach(function (key) { var e = $(RS_MAP[key]); if (e && e.type === "number") e.readOnly = k !== "custom"; });
+        }
+        function rsInit() {
+          x6Bind(rs, RS_MAP, function (k) {
+            if (k === "preset") rsPresetApply(rs.preset);
+            if (state.segments.length) { runQc(); rsRender(); }
+          });
+          rsPresetApply(rs.preset || "netflix");
+          $("rsFixAll").addEventListener("click", function () { var n = rsFixAll(); rsAfter(); showNote($("rsNote"), toFa(n) + " زیرنویس اصلاح شد." + ($("rsList").children.length ? " موارد باقی‌مانده جای خالی ندارند یا ویرایش دستی می‌خواهند." : "")); });
+          $("rsToRules").addEventListener("click", function () {
+            $("lrProfile").value = "custom"; applyProfile("custom");
+            var m = { cpl: rs.cpl, lines: rs.lines, cps: rs.cpsFa, minDur: rs.minDur, maxDur: rs.maxDur, gap: rs.gap };
+            Object.keys(m).forEach(function (k) { state.rules[k] = m[k]; $(LR_IDS[k]).value = m[k]; });
+            lrSummary(); markDirty(); showNote($("rsNote"), "قواعد شکستن خط و ترجمه هم همین شد (پروفایل «سفارشی»).");
+          });
+          var rr = function () { clearTimeout(rsInit.t); rsInit.t = setTimeout(rsRender, 250); };
+          document.addEventListener("input", function (e) { if (e.target && e.target.closest && e.target.closest("#segList")) rr(); });
+          document.addEventListener("click", function (e) { var g = e.target && e.target.closest ? e.target.closest('[data-tab="edit"], [data-tab="out"]') : null; if (g) setTimeout(rsRender, 40); });
+          rsRender();
+        }
+
+        /* ==== 2b. shot changes: low-res frame differencing in a hidden video, cached per file; snap cue edges to cuts ==== */
+        var SHOT_DEF = { rate: 4, sens: 6, refine: true, thrMs: 250, minGapMs: 83, framesBefore: 2, fps: 24, snapStart: true, snapEnd: true, auto: false, marks: true };
+        var shotCfg = x6Get("shot", SHOT_DEF);
+        var SHOT_MAP = { rate: "shRate", sens: "shSens", refine: "shRefine", thrMs: "shThr", minGapMs: "shMinGap", framesBefore: "shFrames", fps: "shFps", snapStart: "shSnapStart", snapEnd: "shSnapEnd", auto: "shAuto", marks: "shMarks" };
+        var shot = { cuts: null, key: "", job: null };
+        function shotKey(f) { return f ? [f.name, f.size, f.lastModified || 0].join("|") : ""; }
+        function shotCache(key, cuts) {
+          var all = {}; try { all = JSON.parse(localStorage.getItem("zf-shots") || "{}") || {}; } catch (e) {}
+          if (cuts === undefined) return all[key] ? all[key].cuts : null;
+          all[key] = { cuts: cuts.map(function (c) { return Math.round(c * 1000); }), at: Date.now() };
+          var ks = Object.keys(all).sort(function (a, b) { return all[b].at - all[a].at; }); ks.slice(30).forEach(function (k) { delete all[k]; });
+          try { localStorage.setItem("zf-shots", JSON.stringify(all)); } catch (e) {}
+        }
+        function shotCur() {
+          var k = shotKey(state.file); if (!k) return null;
+          if (shot.key !== k) { shot.key = k; var c = shotCache(k); shot.cuts = c ? c.map(function (x) { return x / 1000; }) : null; }
+          return shot.cuts;
+        }
+        var SH_W = 64, SH_H = 36;
+        function shotSig(ctx, v) {
+          ctx.drawImage(v, 0, 0, SH_W, SH_H);
+          var d = ctx.getImageData(0, 0, SH_W, SH_H).data, L = new Uint8Array(SH_W * SH_H), hist = new Float32Array(16);
+          for (var i = 0, j = 0; i < d.length; i += 4, j++) { var y = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8; L[j] = y; hist[y >> 4]++; }
+          for (var k = 0; k < 16; k++) hist[k] /= L.length;
+          return { L: L, h: hist };
+        }
+        function shotDiff(a, b) {
+          var s = 0, hd = 0; for (var i = 0; i < a.L.length; i++) s += Math.abs(a.L[i] - b.L[i]);
+          for (var k = 0; k < 16; k++) hd += Math.abs(a.h[k] - b.h[k]);
+          return Math.max(s / a.L.length / 255 * 3, hd / 2);
+        }
+        function shotSeek(v, t) { return new Promise(function (res) { var done = false, f = function () { if (done) return; done = true; v.removeEventListener("seeked", f); res(); }; v.addEventListener("seeked", f); v.currentTime = t; setTimeout(f, 3000); }); }
+        async function shotDetect() {
+          if (!state.file) throw new ApiError("اول ویدیو را در «ساخت» انتخاب کنید.", "no video", 0);
+          var job = shot.job = { stop: false }, v = document.createElement("video");
+          v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = state.url;
+          v.style.cssText = "position:fixed;width:2px;height:2px;opacity:0;pointer-events:none;bottom:0;inset-inline-start:0";
+          document.body.appendChild(v);
+          var cv = document.createElement("canvas"); cv.width = SH_W; cv.height = SH_H; var ctx = cv.getContext("2d", { willReadFrequently: true });
+          try {
+            await new Promise(function (res, rej) { if (v.readyState >= 1) res(); v.onloadedmetadata = res; v.onerror = function () { rej(new ApiError("مرورگر این ویدیو را پخش نمی‌کند.", "video error", 0)); }; });
+            var dur = v.duration || 0, thr = 0.55 - shotCfg.sens * 0.04, cuts = [], hist = [], prev = null, prevT = 0, cand = [];
+            var consider = function (sg, t) {
+              if (prev) {
+                var d = shotDiff(prev, sg), base = hist.length ? hist.reduce(function (a, b) { return a + b; }, 0) / hist.length : 0;
+                if (d > thr && d > base * 2.5 + 0.05 && (!cuts.length || t - cuts[cuts.length - 1] > 0.3)) { cuts.push(t); cand.push({ t0: prevT, t1: t, a: prev }); }
+                hist.push(d); if (hist.length > 8) hist.shift();
+              }
+              prev = sg; prevT = t;
+              shotSay("در حال پیدا کردن کات‌ها… " + toFa(Math.round(100 * t / Math.max(0.1, dur))) + "٪ · " + toFa(cuts.length) + " کات", t / Math.max(0.1, dur));
+            };
+            if (v.requestVideoFrameCallback) {
+              v.playbackRate = Math.max(1, Math.min(16, shotCfg.rate || 4));
+              await new Promise(function (res, rej) {
+                var tick = function (now, md) { if (job.stop) { res(); return; } consider(shotSig(ctx, v), md.mediaTime); if (!v.ended) v.requestVideoFrameCallback(tick); };
+                v.requestVideoFrameCallback(tick);
+                v.onended = function () { res(); };
+                v.play().catch(function (e) { rej(new ApiError("پخش پنهان ویدیو برای پیدا کردن کات‌ها شروع نشد.", String(e), 0)); });
+              });
+              v.pause();
+            } else {
+              for (var t = 0; t < dur && !job.stop; t += 0.1) { await shotSeek(v, t); consider(shotSig(ctx, v), t); }
+            }
+            if (job.stop) throw cancelErr();
+            /* refine each cut between the last frame before it and the first after it (bisection by seeking) */
+            if (shotCfg.refine) {
+              var fr = 1 / Math.max(10, shotCfg.fps || 24);
+              for (var i = 0; i < cand.length && !job.stop; i++) {
+                var lo = cand[i].t0, hi = cand[i].t1, a = cand[i].a, n = 0;
+                while (hi - lo > fr * 1.01 && n++ < 6) {
+                  var mid = (lo + hi) / 2; await shotSeek(v, mid);
+                  if (shotDiff(a, shotSig(ctx, v)) > thr * 0.6) hi = mid; else lo = mid;
+                }
+                cuts[i] = hi;
+                shotSay("دقیق کردن کات‌ها… " + toFa(i + 1) + " از " + toFa(cand.length), 1);
+              }
+            }
+            if (job.stop) throw cancelErr();
+            return cuts;
+          } finally { v.pause(); v.removeAttribute("src"); try { v.load(); } catch (e) {} v.remove(); if (shot.job === job) shot.job = null; }
+        }
+        function shotSay(t, frac) { var n = $("shStatus"); n.textContent = t; n.hidden = false; if (frac != null) setBar($("shBar"), frac); }
+        function shotUi() {
+          var c = shotCur(), has = !!(c && c.length >= 0 && c !== null);
+          $("shPill").textContent = c ? toFa(c.length) + " کات" : "پیدا نشده";
+          $("shSnap").disabled = !(c && c.length && state.segments.length);
+          $("shClear").hidden = !c;
+          try { drawTlSoon(); } catch (e) {}
+          return has;
+        }
+        /* snap: start → the cut itself; end → N frames before the cut; keep min gap and min duration */
+        function shotSnap() {
+          var cuts = shotCur(); if (!cuts || !cuts.length) return 0;
+          var C = shotCfg, thr = C.thrMs / 1000, fr = 1 / Math.max(10, C.fps || 24), before = C.framesBefore * fr, gap = C.minGapMs / 1000, R = rsR(), segs = state.segments, n = 0;
+          var near = function (t) { var best = null, bd = thr + 1e-6; cuts.forEach(function (c) { var d = Math.abs(c - t); if (d <= bd) { bd = d; best = c; } }); return best; };
+          segs.forEach(function (s, i) {
+            var moved = false;
+            if (C.snapStart) { var c0 = near(s.start); if (c0 != null && Math.abs(c0 - s.start) > 0.001) { var pv = segs[i - 1]; if (!pv || c0 >= pv.end + gap - 0.0005) { s.start = c0; moved = true; } } }
+            if (C.snapEnd) {
+              var c1 = near(s.end + before);
+              if (c1 != null) { var ne = Math.max(s.start + Math.min(0.3, R.minDur), c1 - before), nx = segs[i + 1]; if (nx && ne > nx.start - gap) ne = nx.start - gap; if (ne > s.start + 0.1 && Math.abs(ne - s.end) > 0.001) { s.end = ne; moved = true; } }
+            }
+            if (moved) n++;
+          });
+          return n;
+        }
+        async function shotRun() {
+          $("shRun").disabled = true; $("shCancel").hidden = false; $("shProg").hidden = false; $("shError").hidden = true;
+          var k = shotKey(state.file);
+          try {
+            var cuts = await shotDetect();
+            shotCache(k, cuts); shot.key = ""; shotCur();
+            shotSay("کات‌ها پیدا شد: " + toFa(cuts.length) + " (برای این ویدیو ذخیره شد).", 1);
+            logRun("کات‌های تصویر: " + cuts.length);
+            if (shotCfg.auto && state.segments.length) { var n = shotSnap(); renderList(); refreshSrt(); updateCap(); markDirty(); showNote($("shNote"), toFa(n) + " زیرنویس به کات‌ها چسبید."); }
+          } catch (e) {
+            if (e && e.raw === "cancelled") shotSay("لغو شد.", 0);
+            else showError($("shError"), (e && e.fa) || "پیدا کردن کات‌ها نشد.", String((e && (e.raw || e.message)) || e));
+          } finally { $("shRun").disabled = false; $("shCancel").hidden = true; shotUi(); }
+        }
+        function shotInit() {
+          x6Bind(shotCfg, SHOT_MAP, function () { try { drawTlSoon(); } catch (e) {} });
+          $("shRun").addEventListener("click", shotRun);
+          $("shCancel").addEventListener("click", function () { if (shot.job) shot.job.stop = true; });
+          $("shSnap").addEventListener("click", function () { var n = shotSnap(); renderList(); refreshSrt(); updateCap(); markDirty(); rsRender(); showNote($("shNote"), toFa(n) + " زیرنویس به کات‌ها چسبید (با «برگرداندن» در ویرایشگر قابل برگشت است)."); });
+          $("shClear").addEventListener("click", function () { var all = {}; try { all = JSON.parse(localStorage.getItem("zf-shots") || "{}"); } catch (e) {} delete all[shotKey(state.file)]; try { localStorage.setItem("zf-shots", JSON.stringify(all)); } catch (e) {} shot.key = ""; shot.cuts = null; shotUi(); });
+          ["srcVideo", "prevVideo"].forEach(function (id) { $(id).addEventListener("loadedmetadata", shotUi); });
+          shotUi();
+        }
         /* ---- init: each step on its own, so one failure never stops the others ---- */
         guard("صفحه‌های برنامه", initScreens);
         guard("پروفایل‌ها", function () { renderProfiles(); loadProfToUi(curProf()); syncQuick(); });
@@ -12177,7 +12498,9 @@
         guard("ترجمهٔ آفلاین", ofInit);
         guard("جستجوی زیرنویس آنلاین", fsInit);
         guard("زیرنویس دوگانه", dualInit);
-        if (PKT.lineDir) window.__pl = { state: state, X6: X6, x6Save: x6Save, dualTrack: dualTrack, dualAt: dualAt, buildAss: buildAss, drawSub: drawSub, dualDraw: dualDraw, liveAt: liveAt };
+        guard("سرعت خواندن", rsInit);
+        guard("کات‌های تصویر", shotInit);
+        if (PKT.lineDir) window.__pl = { state: state, X6: X6, x6Save: x6Save, dualTrack: dualTrack, dualAt: dualAt, buildAss: buildAss, drawSub: drawSub, dualDraw: dualDraw, liveAt: liveAt, rsScan: rsScan, rsFixOne: rsFixOne, shotDetect: shotDetect, shotSnap: shotSnap, shotCur: shotCur, shotCache: shotCache, shotKey: shotKey, fcScan: fcScan };
         guard("ذخیرهٔ خودکار", function () { persistInit().catch(function (e) { bootLog("ذخیرهٔ خودکار راه نیفتاد: " + String((e && e.message) || e)); }); });
         guard("نصب برنامه (PWA)", pwaInit);
         guard("فایل اشتراکی", function () { shareTargetInit().catch(function () {}); });
