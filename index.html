@@ -104,12 +104,12 @@
                   <p class="x-count" id="quickProfInfo"></p>
                   <div class="x-note" id="keyUnlock" hidden>
                     <p>کلید API ذخیره‌شده قفل است؛ رمزش را وارد کنید.</p>
-                    <div class="x-urlrow" style="margin-top: 8px">
+                    <div class="x-urlrow">
                       <input class="x-input" id="unlockPass" type="password" autocomplete="current-password" aria-label="رمز کلید ذخیره‌شده" />
                       <button class="btn x-btn" id="unlockBtn" type="button">باز کردن</button>
                     </div>
-                    <p id="unlockMsg" style="margin-top: 8px" hidden></p>
-                    <button class="btn x-btn" id="unlockSkip" type="button" style="margin-top: 8px">بعداً</button>
+                    <p id="unlockMsg" hidden></p>
+                    <button class="btn x-btn" id="unlockSkip" type="button">بعداً</button>
                   </div>
                   <div class="x-slot" data-move="modeField langField"></div>
                 </section>
@@ -235,7 +235,7 @@
                     </div>
                     <div class="x-field">
                       <span>سرعت بررسی</span>
-                      <div class="x-seg-tabs x-seg-tabs--wrap" role="group" aria-label="سرعت بررسی" style="width: fit-content">
+                      <div class="x-seg-tabs x-seg-tabs--wrap" role="group" aria-label="سرعت بررسی">
                         <button type="button" data-hsspeed="4" aria-pressed="true">معمولی</button>
                         <button type="button" data-hsspeed="2" aria-pressed="false">سریع</button>
                         <button type="button" data-hsspeed="1" aria-pressed="false">خیلی سریع</button>
@@ -902,7 +902,7 @@
                   <div class="x-error" id="dsError" role="alert" hidden></div>
                   <div class="x-note" id="dsConflict" hidden>
                     <p id="dsConflictText"></p>
-                    <div class="x-btns" style="margin-top: 8px">
+                    <div class="x-btns">
                       <button class="btn x-btn" id="dsUseNewer" type="button">جدیدتر بماند</button>
                       <button class="btn x-btn" id="dsUseBoth" type="button">هر دو (ادغام)</button>
                       <button class="btn x-btn" id="dsUseLocal" type="button">نسخهٔ این دستگاه</button>
@@ -964,7 +964,7 @@
                   <h2 class="x-card__title" id="h-sui">نمایش و راهنما</h2>
                   <div class="x-field">
                     <span>حالت</span>
-                    <div class="x-seg-tabs" role="group" aria-label="حالت نمایش" style="width: fit-content">
+                    <div class="x-seg-tabs" role="group" aria-label="حالت نمایش">
                       <button type="button" id="uiSimple" aria-pressed="false">ساده</button>
                       <button type="button" id="uiPro" aria-pressed="true">حرفه‌ای</button>
                     </div>
@@ -997,7 +997,7 @@
             </div>
             <div class="x-note" id="libMerge" hidden>
               <p id="libMergeText"></p>
-              <div class="x-btns" style="margin-top: 8px">
+              <div class="x-btns">
                 <button class="btn x-btn" id="libMergeBtn" type="button">ادغام با کتابخانهٔ فعلی</button>
                 <button class="btn x-btn x-danger" id="libReplaceBtn" type="button">جایگزینی کامل</button>
                 <button class="btn x-btn" id="libMergeCancel" type="button">انصراف</button>
@@ -1248,7 +1248,7 @@
             <p class="x-note" id="urlNote" aria-live="polite" hidden></p>
             <div id="srcBox" hidden>
               <div class="x-player"><video id="srcVideo" controls playsinline preload="metadata"></video></div>
-              <p class="x-meta" style="margin-top: 10px"><span id="fileName"></span><span class="pill" id="fileDur"></span><span class="pill" id="fileSize"></span></p>
+              <p class="x-meta"><span id="fileName"></span><span class="pill" id="fileDur"></span><span class="pill" id="fileSize"></span></p>
             </div>
             <div class="x-note" id="prjHint" hidden></div>
             <label class="x-drop x-drop--small" id="subDrop">
@@ -1258,7 +1258,7 @@
             </label>
             <div class="x-note" id="mdvdBox" hidden>
               <p id="mdvdText">این فایل MicroDVD است و زمانش بر حسب فریم است. نرخ فریم ویدیو را بدهید.</p>
-              <div class="x-urlrow" style="margin-top: 8px">
+              <div class="x-urlrow">
                 <input class="x-input x-mono" id="mdvdFps" type="text" inputmode="decimal" value="23.976" list="mdvdFpsList" aria-label="نرخ فریم (fps)" />
                 <datalist id="mdvdFpsList"><option value="23.976"></option><option value="24"></option><option value="25"></option><option value="29.97"></option><option value="30"></option></datalist>
                 <button class="btn x-btn" id="mdvdGo" type="button">وارد کردن</button>
@@ -1425,7 +1425,7 @@
                   <div class="x-error" id="qRevError" role="alert" hidden></div>
                   <div id="qDiffBox" hidden>
                     <p class="x-count" id="qDiffSum"></p>
-                    <div class="x-actions" style="margin: 8px 0">
+                    <div class="x-actions">
                       <button class="btn x-btn" id="qDiffAll" type="button">پذیرفتن همه</button>
                       <button class="btn x-btn" id="qDiffNone" type="button">رد همه</button>
                     </div>
@@ -1440,8 +1440,8 @@
             <button class="btn x-btn" id="resumeBtn" type="button" hidden>ادامه از جای قطع‌شده</button>
             <div id="genProg" hidden>
               <div class="x-bar"><i id="genBar"></i></div>
-              <p class="x-status" id="genStatus" style="margin-top: 10px" aria-live="polite"></p>
-              <p class="x-note" id="genNote" style="margin-top: 10px" hidden></p>
+              <p class="x-status" id="genStatus" aria-live="polite"></p>
+              <p class="x-note" id="genNote" hidden></p>
             </div>
             <div class="x-error" id="genError" role="alert" hidden></div>
           </section>
@@ -1478,7 +1478,7 @@
                   <span id="tlProbe" hidden></span>
                 </div>
                 <div class="x-sync" id="msBar" role="group" aria-labelledby="msTitle">
-                  <div class="x-headrow"><span class="x-card__title" id="msTitle" style="font-size: 1em">تأخیر زیرنویس</span><span class="pill" id="msPill" hidden>پیش‌نمایش زنده</span></div>
+                  <div class="x-headrow"><span class="x-card__title" id="msTitle">تأخیر زیرنویس</span><span class="pill" id="msPill" hidden>پیش‌نمایش زنده</span></div>
                   <div class="x-sync__row">
                     <button class="btn x-btn" id="msMinus" type="button" aria-label="زیرنویس زودتر (G)" title="زودتر (G یا ,)">−</button>
                     <output class="x-sync__val x-mono" id="msVal" aria-live="polite">۰ ms</output>
@@ -1964,15 +1964,15 @@
             <button class="x-primary" id="burnBtn" type="button">ساخت ویدیو با زیرنویس</button>
             <div id="burnProg" hidden>
               <div class="x-player"><canvas id="burnCanvas"></canvas></div>
-              <div class="x-bar" style="margin-top: 12px"><i id="burnBar"></i></div>
-              <p class="x-status" id="burnStatus" style="margin: 10px 0" aria-live="polite"></p>
+              <div class="x-bar"><i id="burnBar"></i></div>
+              <p class="x-status" id="burnStatus" aria-live="polite"></p>
               <button class="btn x-btn" id="burnCancel" type="button">لغو</button>
             </div>
             <div class="x-error" id="burnError" role="alert" hidden></div>
             <div id="outBox" hidden>
               <div class="x-player"><video id="outVideo" controls playsinline></video></div>
-              <div class="links" style="margin-top: 12px"><button class="x-primary" id="dlVideo" type="button">دانلود ویدیو</button><button class="btn x-btn" id="shVideo" type="button" hidden>اشتراک</button></div>
-              <p class="x-note" id="videoNote" style="margin-top: 10px" hidden></p>
+              <div class="links"><button class="x-primary" id="dlVideo" type="button">دانلود ویدیو</button><button class="btn x-btn" id="shVideo" type="button" hidden>اشتراک</button></div>
+              <p class="x-note" id="videoNote" hidden></p>
             </div>
             <video id="burnVideo" playsinline preload="auto" style="position: fixed; width: 2px; height: 2px; opacity: 0; pointer-events: none; inset-inline-start: 0; bottom: 0"></video>
           </section>
@@ -10723,7 +10723,7 @@
           fcRender(list);
           showNote($("srtNote"), "بررسی نهایی " + toFa(list.length) + " مورد پیدا کرد (در «خروجی › بررسی نهایی»). «رفع همه با یک لمس» را بزنید، یا دوباره «دانلود» را بزنید تا بدون تغییر دانلود شود.");
           var fcGo = document.createElement("button"); fcGo.type = "button"; fcGo.className = "btn x-btn"; fcGo.setAttribute("data-go", "check"); fcGo.textContent = "دیدن موارد";
-          var fcGoRow = document.createElement("div"); fcGoRow.className = "x-btns"; fcGoRow.style.marginTop = "8px"; fcGoRow.appendChild(fcGo); $("srtNote").appendChild(fcGoRow);
+          var fcGoRow = document.createElement("div"); fcGoRow.className = "x-btns"; fcGoRow.appendChild(fcGo); $("srtNote").appendChild(fcGoRow);
           toast("بررسی نهایی " + toFa(list.length) + " مورد پیدا کرد؛ برای دانلود بدون تغییر دوباره بزنید.");
         }
 
