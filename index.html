@@ -412,6 +412,16 @@
       .x-rsrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
       .x-rsrow > span { flex: 1 1 10em; min-width: 0; overflow-wrap: anywhere; font: var(--type-small); }
       .x-rslist { max-height: 320px; overflow-y: auto; overflow-x: hidden; }
+      .x-cochart { display: flex; align-items: flex-end; gap: 3px; height: 90px; padding-top: 4px; direction: ltr; }
+      .x-cochart__col { flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; }
+      .x-cochart__col i { display: block; width: 100%; background: var(--fill-primary, #4a7dff); border-radius: 3px 3px 0 0; }
+      .x-cochart__col span { font-size: 10px; color: var(--text-secondary); }
+      .x-cobudget.is-warn i { background: #ff9f0a; }
+      .x-cobudget.is-bad i { background: #ff453a; }
+      .x-costalert { margin-bottom: 12px; }
+      .x-costalert.is-bad { border-color: #ff453a; }
+      .x-copre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; margin: 0; max-height: 220px; overflow-y: auto; }
+      small.is-bad { color: #ff453a; }
     </style>
   </head>
   <body>
@@ -442,6 +452,10 @@
               <button class="x-tab" type="button" data-tab="set"><span class="x-tab__ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" /><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" /></svg></span><span class="x-tab__lb">تنظیمات</span></button>
             </nav>
 
+            <div class="x-note x-costalert" id="costAlert" role="alert" hidden>
+              <p id="costAlertText"></p>
+              <div class="x-btns" style="margin-top: 8px"><button class="btn x-btn" type="button" data-go="lib">هزینهٔ سرویس</button><button class="btn x-btn" type="button" data-go="set">تنظیمات</button><button class="btn x-btn" id="costAlertClose" type="button">بستن</button></div>
+            </div>
             <div class="x-screens">
               <section class="x-screen" id="scr-lib" data-screen="lib" aria-labelledby="h-lib" hidden>
                 <div class="x-screen__head"><h2 id="h-lib">کتابخانه</h2><p class="x-help">مجموعه‌ها، فصل‌ها و قسمت‌ها، ذخیره و باز کردن، و صف چند ویدیو.</p></div>
@@ -451,6 +465,41 @@
                   <p class="x-help">دقیقه‌های صدای پردازش‌شده، تعداد درخواست‌ها و توکن‌های ورودی و خروجی برای هر قسمت و مجموعه. توکن‌ها از فیلد usage پاسخ سرویس خوانده می‌شوند؛ اگر نیامد، از طول متن برآورد می‌شوند (با «≈»).</p>
                   <div id="statsBox"></div>
                   <button class="btn x-btn" id="statsReset" type="button">صفر کردن همهٔ آمار</button>
+                </section>
+                <section class="x-card" id="costCard" aria-labelledby="h-cost">
+                  <div class="x-headrow"><h2 class="x-card__title" id="h-cost">هزینهٔ سرویس</h2><span class="pill" id="coPill">—</span></div>
+                  <p class="x-help">هزینهٔ تقریبی هر پروفایل از روی توکن‌های گزارش‌شده در پاسخ‌ها (usage) و دقیقه‌های صدا، با قیمت هر مدل. اگر سرویس‌دهنده هزینهٔ واقعی را برگرداند (مثل OpenRouter)، همان ثبت می‌شود.</p>
+                  <label class="x-check"><input id="coOn" type="checkbox" /> ثبت هزینه و مصرف</label>
+                  <div id="coBox"></div>
+                  <div class="x-actions">
+                    <button class="btn x-btn" id="coBalBtn" type="button">بررسی اعتبار پروفایل فعلی</button>
+                  </div>
+                  <p class="x-count" id="coBal" aria-live="polite"></p>
+                  <details class="x-fold" id="coFold">
+                    <summary>بودجه، هشدار و قیمت‌ها</summary>
+                    <div class="x-fold__body">
+                      <label class="x-check"><input id="coBudgetOn" type="checkbox" /> سقف بودجه</label>
+                      <div class="x-stack" id="coBudgetBox">
+                        <div class="x-row3">
+                          <label class="x-field"><span>بودجه (دلار)</span><input class="x-input x-mono" id="coBudget" type="number" min="0" max="100000" step="0.5" inputmode="decimal" /></label>
+                          <label class="x-field"><span>دوره</span><select class="x-select" id="coPeriod"><option value="month">ماهانه</option><option value="day">روزانه</option></select></label>
+                          <label class="x-field"><span>هشدار از (٪ بودجه)</span><input class="x-input x-mono" id="coWarn" type="number" min="10" max="100" step="5" inputmode="numeric" /></label>
+                        </div>
+                        <label class="x-check"><input id="coStop" type="checkbox" /> بعد از تمام شدن بودجه، درخواست تازه فرستاده نشود</label>
+                      </div>
+                      <label class="x-check"><input id="coBalAuto" type="checkbox" /> هنگام باز شدن برنامه اعتبار بررسی شود</label>
+                      <label class="x-field"><span>هشدار اعتبار کم زیر (دلار)</span><input class="x-input x-mono" id="coBalWarn" type="number" min="0" max="10000" step="0.5" inputmode="decimal" /></label>
+                      <span class="x-help">بررسی اعتبار فقط برای سرویس‌هایی کار می‌کند که آن را می‌دهند (مثل OpenRouter، DeepSeek)؛ در بقیه بی‌صدا رد می‌شود.</span>
+                      <label class="x-field"><span>قیمت دلخواه (هر خط: مدل = ورودی، خروجی، دقیقهٔ صدا · دلار برای ۱ میلیون توکن)</span><textarea class="x-textarea x-mono" id="coPrices" rows="3" dir="ltr" placeholder="my-model = 0.5, 1.5&#10;whisper-large = 0, 0, 0.002"></textarea></label>
+                      <p class="x-count" id="coPriceInfo"></p>
+                      <details class="x-fold"><summary>قیمت‌های پیش‌فرض</summary><div class="x-fold__body"><pre class="x-mono x-copre" id="coDefaults" dir="ltr"></pre></div></details>
+                      <div class="x-actions">
+                        <button class="btn x-btn" id="coCsv" type="button">خروجی CSV</button>
+                        <button class="btn x-btn" id="coReset" type="button">پاک کردن تاریخچهٔ هزینه</button>
+                      </div>
+                    </div>
+                  </details>
+                  <p class="x-note" id="coNote" hidden></p>
                 </section>
               </section>
 
@@ -2672,6 +2721,7 @@
         async function apiCall(path, init, prof) {
           var url = /^https?:\/\//i.test(path) ? path : (prof ? String(prof.base || "").trim().replace(/\/+$/, "") : baseUrl()) + path, res;
           if (init && !init.signal && progSignal()) init.signal = progSignal();
+          if (/\/(audio\/transcriptions|chat\/completions)$/.test(path)) costCheckBudget(true);
           try { res = await fetch(url, init); }
           catch (e) { if (e && e.name === "AbortError") throw cancelErr(); throw new ApiError(NET_FA, "Network error: " + String((e && e.message) || e) + " · " + url, 0); }
           var txt, data = null;
@@ -2680,9 +2730,12 @@
           if (!res.ok) {
             var msg = errMsg(data, txt, res.statusText);
             var ra = parseFloat(res.headers.get("retry-after") || "") || 0;
+            var cf = null; try { cf = costCreditFail(res.status, msg + " " + String(txt || "").slice(0, 400), prof); } catch (e) {}
+            if (cf) throw new ApiError(cf, "HTTP " + res.status + ": " + msg, 402);
             throw new ApiError(faForStatus(res.status), "HTTP " + res.status + ": " + msg, res.status, ra * 1000);
           }
           try { usageHook(path, init, data, txt); } catch (e) {}
+          try { costRecord(path, init, data, txt, prof); } catch (e) {}
           return { data: data, text: txt };
         }
         /* model list: some OpenAI-compatible providers serve it outside <base>/models (e.g. /api/v1/models) */
@@ -13069,6 +13122,182 @@
             });
           }
         }
+        /* ==== 7. API cost dashboard, budget, low-credit warning, optional balance check ==== */
+        var COST_DEF = { on: true, budgetOn: false, budget: 5, period: "month", warnPct: 80, stop: false, balAuto: false, balWarn: 1, pricesText: "", prices: {} };
+        var cost = x6Get("cost", COST_DEF);
+        var COST_MAP = { on: "coOn", budgetOn: "coBudgetOn", budget: "coBudget", period: "coPeriod", warnPct: "coWarn", stop: "coStop", balAuto: "coBalAuto", balWarn: "coBalWarn", pricesText: "coPrices" };
+        var CR = (function () { try { return JSON.parse(localStorage.getItem("zf-cost") || "null") || {}; } catch (e) { return {}; } })();
+        CR.days = CR.days || {}; CR.names = CR.names || {}; CR.bal = CR.bal || {};
+        var crT = 0, costWarned = "";
+        function crSave() { clearTimeout(crT); crT = setTimeout(function () { try { localStorage.setItem("zf-cost", JSON.stringify(CR)); } catch (e) {} }, 300); }
+        function dayKey(t) { var d = new Date(t || Date.now()); return d.getFullYear() + "-" + pad(d.getMonth() + 1, 2) + "-" + pad(d.getDate(), 2); }
+        function costParsePrices(txt) {
+          var out = {};
+          String(txt || "").split("\n").forEach(function (l) {
+            var m = /^\s*([^=#]+?)\s*=\s*([\d.]+)\s*(?:[,،]\s*([\d.]+))?\s*(?:[,،]\s*([\d.]+))?/.exec(l.replace(/[۰-۹]/g, function (d) { return FA_DIGITS.indexOf(d); }));
+            if (m) out[m[1].toLowerCase()] = [+m[2] || 0, +(m[3] || 0), +(m[4] || 0)];
+          });
+          return out;
+        }
+        function costProfOf(prof) { var p = prof || curProf(), nm = !prof && $("profName") ? $("profName").value.trim() : ""; return p ? { id: p.id, name: nm || p.name || hostOf(p.base) } : { id: "default", name: nm || hostOf(baseUrl()) }; }
+        function costBucket(day, pid, model) {
+          var D = CR.days[day] = CR.days[day] || {}, P = D[pid] = D[pid] || { req: 0, sec: 0, inT: 0, outT: 0, cost: 0, est: 0, m: {} };
+          if (model && !P.m[model]) P.m[model] = { req: 0, cost: 0 };
+          return P;
+        }
+        /* one successful API response → usage and cost for that profile and day */
+        function costRecord(path, init, data, txt, prof) {
+          if (!cost.on) return;
+          var isTr = /\/audio\/transcriptions$/.test(path), isChat = /\/chat\/completions$/.test(path);
+          if (!isTr && !isChat) return;
+          var body = null, model = "";
+          try { if (typeof init.body === "string") body = JSON.parse(init.body); else if (init.body && init.body.get) model = String(init.body.get("model") || ""); } catch (e) {}
+          if (body) model = String(body.model || "");
+          model = model || (data && data.model) || "?";
+          var u = data && data.usage, inT = 0, outT = 0, sec = 0, est = false;
+          if (isTr) {
+            var f = init.body && init.body.get ? init.body.get("file") : null;
+            sec = data && +data.duration > 0 ? +data.duration : f && /\.wav$/i.test(f.name || "") ? wavSec(f) : 0;
+            if (u) { inT = +(u.input_tokens || u.prompt_tokens) || 0; outT = +(u.output_tokens || u.completion_tokens) || 0; }
+          } else {
+            var chars = 0;
+            ((body && body.messages) || []).forEach(function (m) { var c = m && m.content; if (typeof c === "string") chars += c.length; else if (Array.isArray(c)) c.forEach(function (p) { if (p && p.type === "text") chars += String(p.text || "").length; else if (p && p.type === "input_audio" && p.input_audio) sec += Math.max(0, (String(p.input_audio.data || "").length * 0.75 - 44) / (RATE * 2)); }); });
+            if (u && (u.prompt_tokens != null || u.input_tokens != null)) { inT = +(u.prompt_tokens != null ? u.prompt_tokens : u.input_tokens) || 0; outT = +(u.completion_tokens != null ? u.completion_tokens : u.output_tokens) || 0; }
+            else { est = true; var out = ""; try { out = contentOf({ data: data, text: txt }); } catch (e) {} inT = Math.ceil(chars / 3.5) + Math.round(sec * 25); outT = Math.ceil(String(out).length / 3.5); }
+          }
+          var P = priceOf(model), c = 0;
+          if (u && isFinite(+u.cost) && +u.cost > 0) c = +u.cost; /* OpenRouter-style: the provider reports the real charge */
+          else if (P) c = (inT * P[0] + outT * P[1]) / 1e6 + (isTr && !(inT || outT) ? sec / 60 * (P[2] || 0) : 0);
+          else est = true;
+          var who = costProfOf(prof), B = costBucket(dayKey(), who.id, model);
+          CR.names[who.id] = who.name;
+          B.req++; B.sec += sec; B.inT += inT; B.outT += outT; B.cost += c; if (est) B.est++;
+          B.m[model].req++; B.m[model].cost += c;
+          crSave(); costCheckBudget(false);
+          clearTimeout(costRecord.t); costRecord.t = setTimeout(function () { try { costRender(); } catch (e) {} }, 500);
+        }
+        function costSum(filter) {
+          var t = { req: 0, sec: 0, inT: 0, outT: 0, cost: 0, est: 0 };
+          Object.keys(CR.days).forEach(function (d) { Object.keys(CR.days[d]).forEach(function (pid) { if (filter && !filter(d, pid)) return; var b = CR.days[d][pid]; ["req", "sec", "inT", "outT", "cost", "est"].forEach(function (k) { t[k] += b[k] || 0; }); }); });
+          return t;
+        }
+        function costPeriodSum() { var today = dayKey(), mon = today.slice(0, 7); return costSum(function (d) { return cost.period === "day" ? d === today : d.slice(0, 7) === mon; }).cost; }
+        /* budget: warn past warnPct, and (if set) refuse new paid requests past 100% */
+        function costCheckBudget(before) {
+          if (!cost.on || !cost.budgetOn || !(cost.budget > 0)) return;
+          var spent = costPeriodSum(), pct = 100 * spent / cost.budget, per = cost.period === "day" ? "امروز" : "این ماه";
+          var lvl = pct >= 100 ? "over" : pct >= cost.warnPct ? "warn" : "";
+          var key = lvl + "|" + per + "|" + dayKey().slice(0, cost.period === "day" ? 10 : 7);
+          if (lvl && costWarned !== key) { costWarned = key; costAlert((lvl === "over" ? "بودجهٔ " + per + " تمام شد: " : "به " + toFa(Math.round(pct)) + "٪ بودجهٔ " + per + " رسیدید: ") + fmtUsd(spent) + " از " + fmtUsd(cost.budget) + (lvl === "over" && cost.stop ? ". درخواست‌های پولی تازه متوقف می‌شوند." : "."), lvl === "over"); }
+          if (before && cost.stop && pct >= 100) throw new ApiError("بودجهٔ " + per + " (" + fmtUsd(cost.budget) + ") تمام شده است (" + fmtUsd(spent) + " مصرف). برای ادامه بودجه را در «کتابخانه › هزینهٔ سرویس» بیشتر کنید یا «توقف» را بردارید.", "budget exceeded", 402);
+        }
+        function costAlert(msg, bad) {
+          var a = $("costAlert"); $("costAlertText").textContent = msg; a.hidden = false; a.classList.toggle("is-bad", !!bad);
+          toast(msg); logRun("هزینه · " + msg);
+        }
+        var CREDIT_RE = /insufficient[_ ]?(quota|credit|funds|balance)|credit balance|out of credits?|not enough credits?|payment required|billing|exceeded your current quota|balance is (too )?low|requires more credits|top ?up/i;
+        /* a failed response that means the account ran out of money */
+        function costCreditFail(status, msg, prof) {
+          if (!(status === 402 || CREDIT_RE.test(String(msg || "")))) return null;
+          var who = costProfOf(prof);
+          var fa = "اعتبار حساب در پروفایل «" + who.name + "» تمام شده یا کافی نیست" + (status ? " (" + toFa(status) + ")" : "") + ". حساب را شارژ کنید یا در «تنظیمات» پروفایل دیگری انتخاب کنید (اگر پروفایل پشتیبان دارید، خودکار امتحان می‌شود).";
+          CR.bal[who.id] = Object.assign({}, CR.bal[who.id] || {}, { low: Date.now() }); crSave();
+          costAlert(fa, true);
+          return fa;
+        }
+        /* optional balance endpoints; any that answers wins, failures stay silent */
+        async function costBalance(prof) {
+          var p = prof || curProf(), base = String((p && p.base) || baseUrl()).replace(/\/+$/, ""), key = p ? profKeys[p.id] || (p.id === state.profId ? apiKey() : "") : apiKey(), origin = "";
+          try { origin = new URL(base).origin; } catch (e) { return null; }
+          if (!key) return null;
+          var urls = [[base + "/credits", "or"], [origin + "/api/v1/credits", "or"], [base + "/key", "orkey"], [origin + "/api/v1/key", "orkey"], [base + "/user/balance", "ds"], [origin + "/user/balance", "ds"], [origin + "/dashboard/billing/credit_grants", "oai"], [base + "/dashboard/billing/credit_grants", "oai"], [origin + "/v1/credits", "or"]], seen = {};
+          for (var i = 0; i < urls.length; i++) {
+            var u = urls[i][0]; if (seen[u]) continue; seen[u] = 1;
+            try {
+              var r = await fetch(u, { headers: { Authorization: "Bearer " + key } }); if (!r.ok) continue;
+              var d = await r.json(), v = null, k = urls[i][1];
+              if (k === "or" && d && d.data && d.data.total_credits != null) v = { left: +d.data.total_credits - +(d.data.total_usage || 0), total: +d.data.total_credits };
+              else if (k === "orkey" && d && d.data && (d.data.limit_remaining != null || d.data.usage != null)) v = d.data.limit_remaining != null ? { left: +d.data.limit_remaining, total: +d.data.limit || null } : { used: +d.data.usage };
+              else if (k === "ds" && d && Array.isArray(d.balance_infos) && d.balance_infos[0]) v = { left: +d.balance_infos[0].total_balance, cur: d.balance_infos[0].currency };
+              else if (k === "oai" && d && d.total_available != null) v = { left: +d.total_available, total: +d.total_granted };
+              if (v && (isFinite(v.left) || isFinite(v.used))) { v.at = Date.now(); v.src = u; return v; }
+            } catch (e) {}
+          }
+          return null;
+        }
+        async function costBalanceUi(silent) {
+          var who = costProfOf(), n = $("coBal");
+          if (!silent) n.textContent = "در حال بررسی اعتبار «" + who.name + "»…";
+          var v = await costBalance();
+          if (!v) { if (!silent) n.textContent = "این سرویس‌دهنده راهی برای دیدن اعتبار نمی‌دهد (یا کلید اجازه نداد)."; return null; }
+          CR.bal[who.id] = Object.assign({}, CR.bal[who.id] || {}, v); crSave();
+          var cur = v.cur && v.cur !== "USD" ? " " + v.cur : "";
+          n.textContent = "اعتبار «" + who.name + "»: " + (isFinite(v.left) ? (cur ? toFa(v.left.toFixed(2)) + cur : fmtUsd(v.left)) + " باقی‌مانده" + (v.total ? " از " + fmtUsd(v.total) : "") : "مصرف‌شده " + fmtUsd(v.used)) + " · " + faTime(v.at);
+          if (isFinite(v.left) && v.left < (+cost.balWarn || 0)) costAlert("اعتبار پروفایل «" + who.name + "» کم است: " + (cur ? toFa(v.left.toFixed(2)) + cur : fmtUsd(v.left)) + " باقی مانده.", v.left <= 0);
+          return v;
+        }
+        function costRender() {
+          var box = $("coBox"); if (!box) return;
+          box.textContent = "";
+          var today = dayKey(), mon = today.slice(0, 7);
+          var tD = costSum(function (d) { return d === today; }), tM = costSum(function (d) { return d.slice(0, 7) === mon; }), tA = costSum();
+          $("coPill").textContent = "امروز " + fmtUsd(tD.cost) + " · این ماه " + fmtUsd(tM.cost);
+          if (cost.budgetOn && cost.budget > 0) {
+            var sp = costPeriodSum(), pc = Math.min(100, 100 * sp / cost.budget), bw = el("div", "x-bar x-cobudget"), bi = el("i");
+            bi.style.width = pc + "%"; if (pc >= 100) bw.classList.add("is-bad"); else if (pc >= cost.warnPct) bw.classList.add("is-warn");
+            bw.appendChild(bi); box.appendChild(el("p", "x-count", "بودجهٔ " + (cost.period === "day" ? "روزانه" : "ماهانه") + ": " + fmtUsd(sp) + " از " + fmtUsd(cost.budget) + " (" + toFa(Math.round(100 * sp / cost.budget)) + "٪)")); box.appendChild(bw);
+          }
+          if (!tA.req) { box.appendChild(el("p", "x-help", cost.on ? "هنوز درخواستی ثبت نشده." : "ثبت هزینه خاموش است.")); return; }
+          /* per profile: today / month / all */
+          var pids = {}; Object.keys(CR.days).forEach(function (d) { Object.keys(CR.days[d]).forEach(function (p) { pids[p] = 1; }); });
+          var wrap = el("div", "table-wrap"), tb = el("table"), th = el("thead"), hr = el("tr");
+          ["پروفایل", "امروز", "این ماه", "کل", "درخواست", "دقیقهٔ صدا", "توکن ورودی/خروجی"].forEach(function (h) { var c = el("th", null, h); c.scope = "col"; hr.appendChild(c); });
+          th.appendChild(hr); tb.appendChild(th); var bd = el("tbody");
+          Object.keys(pids).forEach(function (pid) {
+            var a = costSum(function (d, p) { return p === pid && d === today; }), m = costSum(function (d, p) { return p === pid && d.slice(0, 7) === mon; }), all = costSum(function (d, p) { return p === pid; });
+            var tr = el("tr"), h = el("th", null, CR.names[pid] || pid); h.scope = "row";
+            var bl = CR.bal[pid]; if (bl && isFinite(bl.left)) h.appendChild(el("small", null, "اعتبار: " + fmtUsd(bl.left)));
+            if (bl && bl.low && (!bl.at || bl.low > bl.at)) h.appendChild(el("small", "is-bad", "اعتبار تمام شده"));
+            tr.appendChild(h);
+            [fmtUsd(a.cost), fmtUsd(m.cost), (all.est ? "≈" : "") + fmtUsd(all.cost), toFa(all.req), fmtMin(all.sec), fmtTok(all.inT, all.est > 0) + " / " + fmtTok(all.outT, all.est > 0)].forEach(function (v) { tr.appendChild(el("td", "num", v)); });
+            bd.appendChild(tr);
+          });
+          tb.appendChild(bd); wrap.appendChild(tb); box.appendChild(wrap);
+          /* last 14 days as bars */
+          var days = [], mx = 0;
+          for (var i = 13; i >= 0; i--) { var dk = dayKey(Date.now() - i * 86400000), v = costSum(function (d) { return d === dk; }).cost; days.push([dk, v]); mx = Math.max(mx, v); }
+          var ch = el("div", "x-cochart"); ch.setAttribute("role", "img"); ch.setAttribute("aria-label", "هزینهٔ ۱۴ روز اخیر");
+          days.forEach(function (x) { var col = el("div", "x-cochart__col"), bar = el("i"); bar.style.height = (mx ? Math.max(2, 100 * x[1] / mx) : 2) + "%"; col.title = x[0] + " · " + fmtUsd(x[1]); col.appendChild(bar); col.appendChild(el("span", null, toFa(+x[0].slice(8)))); ch.appendChild(col); });
+          box.appendChild(el("p", "x-count", "۱۴ روز اخیر (بیشترین: " + fmtUsd(mx) + ")")); box.appendChild(ch);
+          /* monthly totals */
+          var months = {}; Object.keys(CR.days).forEach(function (d) { var k = d.slice(0, 7); months[k] = (months[k] || 0) + costSum(function (x) { return x === d; }).cost; });
+          var ml = el("p", "x-count", "ماه‌ها: " + Object.keys(months).sort().reverse().slice(0, 6).map(function (k) { return k + " " + fmtUsd(months[k]); }).join(" · ")); box.appendChild(ml);
+          if (tA.est) box.appendChild(el("p", "x-help", "«≈»: بخشی از توکن‌ها یا قیمت‌ها برآوردی است (پاسخ usage نداشت یا قیمت مدل ثبت نشده)."));
+        }
+        function costPricesUi() {
+          cost.prices = costParsePrices(cost.pricesText); x6Save();
+          var used = {}; Object.keys(CR.days).forEach(function (d) { Object.keys(CR.days[d]).forEach(function (p) { Object.keys(CR.days[d][p].m || {}).forEach(function (m) { used[m] = 1; }); }); });
+          var miss = Object.keys(used).filter(function (m) { return m !== "?" && !priceOf(m); });
+          $("coPriceInfo").textContent = toFa(Object.keys(cost.prices).length) + " قیمت دلخواه" + (miss.length ? " · بدون قیمت: " + miss.join("، ") : "");
+        }
+        function costInit() {
+          x6Bind(cost, COST_MAP, function (k) { if (k === "pricesText") costPricesUi(); $("coBudgetBox").hidden = !cost.budgetOn; costWarned = ""; costRender(); });
+          $("coBudgetBox").hidden = !cost.budgetOn;
+          $("coDefaults").textContent = Object.keys(PRICE_DEF).map(function (k) { var p = PRICE_DEF[k]; return k + " = " + p[0] + ", " + p[1] + (p[2] ? ", " + p[2] : ""); }).join("\n");
+          $("coBalBtn").addEventListener("click", function () { costBalanceUi(false); });
+          $("coReset").addEventListener("click", function () {
+            var b = this; if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "دوباره بزنید تا پاک شود"; setTimeout(function () { delete b.dataset.armed; b.textContent = "پاک کردن تاریخچهٔ هزینه"; }, 3000); return; }
+            delete b.dataset.armed; b.textContent = "پاک کردن تاریخچهٔ هزینه"; CR.days = {}; CR.bal = {}; crSave(); costRender();
+          });
+          $("coCsv").addEventListener("click", function () {
+            var rows = [["day", "profile", "model", "requests", "cost_usd"]];
+            Object.keys(CR.days).sort().forEach(function (d) { Object.keys(CR.days[d]).forEach(function (p) { var b = CR.days[d][p]; Object.keys(b.m || {}).forEach(function (m) { rows.push([d, CR.names[p] || p, m, b.m[m].req, b.m[m].cost.toFixed(6)]); }); }); });
+            download(new Blob([rows.map(function (r) { return r.map(csvCell).join(","); }).join("\n")], { type: "text/csv" }), "zirnevis-cost.csv", $("coNote"), "اگر دانلود شروع نشد، مرورگر اجازه نداد.");
+          });
+          $("costAlertClose").addEventListener("click", function () { $("costAlert").hidden = true; });
+          costPricesUi(); costRender();
+          if (cost.balAuto) setTimeout(function () { costBalanceUi(true).catch(function () {}); }, 2500);
+        }
         /* ---- init: each step on its own, so one failure never stops the others ---- */
         guard("صفحه‌های برنامه", initScreens);
         guard("پروفایل‌ها", function () { renderProfiles(); loadProfToUi(curProf()); syncQuick(); });
@@ -13097,7 +13326,8 @@
         guard("مراحل صف", bqInit);
         guard("ترجمهٔ ترکیبی", hyInit);
         guard("همگام‌سازی بین دستگاه‌ها", dsInit);
-        if (PKT.lineDir) window.__pl = { state: state, X6: X6, x6Save: x6Save, dualTrack: dualTrack, dualAt: dualAt, buildAss: buildAss, drawSub: drawSub, dualDraw: dualDraw, liveAt: liveAt, rsScan: rsScan, rsFixOne: rsFixOne, shotDetect: shotDetect, shotSnap: shotSnap, shotCur: shotCur, shotCache: shotCache, shotKey: shotKey, fcScan: fcScan, lib: lib, newSeries: newSeries, libChanged: libChanged, queue: function () { return queue; }, hyScore: hyScore, priceOf: priceOf, hySetOffline: function (f) { hyTestOf = f; }, hyLast: function () { return hyLast; }, ds: ds, dsPayload: dsPayload, dsApply: dsApply, shareHandle: shareHandle };
+        guard("هزینهٔ سرویس", costInit);
+        if (PKT.lineDir) window.__pl = { state: state, X6: X6, x6Save: x6Save, dualTrack: dualTrack, dualAt: dualAt, buildAss: buildAss, drawSub: drawSub, dualDraw: dualDraw, liveAt: liveAt, rsScan: rsScan, rsFixOne: rsFixOne, shotDetect: shotDetect, shotSnap: shotSnap, shotCur: shotCur, shotCache: shotCache, shotKey: shotKey, fcScan: fcScan, lib: lib, newSeries: newSeries, libChanged: libChanged, queue: function () { return queue; }, hyScore: hyScore, priceOf: priceOf, hySetOffline: function (f) { hyTestOf = f; }, hyLast: function () { return hyLast; }, ds: ds, dsPayload: dsPayload, dsApply: dsApply, shareHandle: shareHandle, CR: CR, cost: cost, costRender: costRender, costBalance: costBalance };
         guard("ذخیرهٔ خودکار", function () { persistInit().catch(function (e) { bootLog("ذخیرهٔ خودکار راه نیفتاد: " + String((e && e.message) || e)); }); });
         guard("نصب برنامه (PWA)", pwaInit);
         guard("فایل اشتراکی", function () { shareInit(); shareTargetRead().catch(function (e) { logRun("خواندن فایل اشتراک‌گذاشته‌شده ممکن نشد: " + String((e && e.message) || e).slice(0, 160)); }); });
