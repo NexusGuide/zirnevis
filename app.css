@@ -819,6 +819,7 @@ html[data-x-tab="look"] #prevCap.is-drag { cursor: grabbing; outline-color: #ffd
   .x-libbar { grid-template-columns: 1fr 1fr; }
   .x-libbar .x-input { grid-column: 1 / -1; }
   .x-cmp__pair { grid-template-columns: 1fr; }
+  .x-style { grid-template-columns: minmax(0, 1fr); }
   .x-actions > .x-btn, .x-actions > .btn, .x-actions > .x-primary { flex-basis: 100%; }
   .x-wide { display: none; }
   .x-appbar__crumb { padding-inline: 8px; }
@@ -870,9 +871,9 @@ html[data-x-tab="look"] #prevCap.is-drag { cursor: grabbing; outline-color: #ffd
   .x-page__body--split > .x-aside { position: sticky; top: calc(var(--x-appbar-h) + 16px); grid-column: 2; grid-row: 1 / span 20; }
   .x-page__body--split > :not(.x-aside) { grid-column: 1; }
 }
-@media (min-width: 1280px) {
+@media (min-width: 1200px) {
   /* editor: player, timeline and tools beside the subtitle list */
-  .x-ed { grid-template-columns: minmax(0, 1fr) minmax(400px, 0.9fr); grid-template-areas: "list media" "list tools"; align-items: start; column-gap: var(--s-5); }
+  .x-ed { grid-template-columns: minmax(0, 1fr) minmax(360px, 0.9fr); grid-template-areas: "list media" "list tools"; align-items: start; column-gap: var(--s-5); }
   .x-ed__media { grid-area: media; position: sticky; top: calc(var(--x-appbar-h) + 16px); }
   .x-ed__tools { grid-area: tools; }
   .x-ed__list { grid-area: list; }
@@ -902,3 +903,4 @@ body:not(.x-nosubs) .x-onlynosubs { display: none !important; }
 #srtText { unicode-bidi: plaintext; font-family: var(--mono); font-size: var(--fs-sm); }
 /* per-cue timing tools show on the cue you are on (playing, selected or focused), not on every row */
 .x-seg:not(.is-cur):not(:focus-within) > .x-seg__edit { display: none; }
+.x-note:empty, .x-status:empty, p.x-count:empty, p.x-help:empty { display: none; }

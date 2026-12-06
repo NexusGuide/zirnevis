@@ -78,7 +78,7 @@
     { id: "usage", group: "set", title: "مصرف و هزینه", desc: "دقیقه‌ها، توکن‌ها، هزینه، بودجه و اعتبار.", icon: "chart", sec: "محتوا" },
     { id: "backup", group: "set", title: "پشتیبان و همگام‌سازی", desc: "Gist، Google Drive و فایل پشتیبان کامل.", icon: "cloud", sec: "داده و دستگاه" },
     { id: "share", group: "set", title: "فایل‌های اشتراکی", desc: "کاری که با ویدیو، زیرنویس یا لینک رسیده انجام شود.", icon: "share", sec: "داده و دستگاه" },
-    { id: "display", group: "set", title: "نمایش و راهنما", desc: "حالت ساده یا حرفه‌ای، تم و راهنمای شروع.", icon: "eye", sec: "برنامه" },
+    { id: "display", group: "set", title: "نمایش و راهنما", desc: "حالت ساده یا حرفه‌ای و راهنمای شروع؛ تم از پایین منو عوض می‌شود.", icon: "eye", sec: "برنامه" },
     { id: "log", group: "set", title: "گزارش اجرا", desc: "رویدادها و خطاهای این جلسه برای عیب‌یابی.", icon: "list", sec: "برنامه" }
   ];
   var DEFAULT_PAGE = { lib: "projects", make: "create", edit: "editor", look: "style", out: "export", ai: "assist", set: "settings" };

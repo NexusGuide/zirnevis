@@ -874,7 +874,7 @@
             <div class="x-page">
               <div class="x-page__body">
                 <section class="x-card x-solo" id="dsCard" aria-labelledby="h-ds">
-                  <div class="x-headrow"><h2 class="x-card__title" id="h-ds">همگام‌سازی بین دستگاه‌ها</h2><span class="pill" id="dsPill">خاموش</span></div>
+                  <div class="x-headrow"><h2 class="x-card__title" id="h-ds">پشتیبان و همگام‌سازی بین دستگاه‌ها</h2><span class="pill" id="dsPill">خاموش</span></div>
                   <p class="x-help">کتابخانه (زیرنویس‌ها و پروژه‌ها)، واژه‌نامه‌ها، تنظیمات و پروفایل‌ها را بین گوشی و کامپیوتر جابه‌جا کنید: با یک Gist مخفی در GitHub، پوشهٔ مخفی برنامه در Google Drive، یا یک فایل پشتیبان.</p>
                   <label class="x-field"><span>سرویس</span>
                     <select class="x-select" id="dsProv">
@@ -7947,7 +7947,7 @@
           parent.appendChild(d); return d;
         }
         function pvRender() {
-          if ($("scr-look").hidden) return;
+          if ($("scr-devices").hidden) return;
           var d = pv.dev, stage = $("pvStage"), avail = Math.max(220, stage.clientWidth - 32), dev = $("pvDev"), scr = $("pvScreen");
           var sw, sh;
           if (d === "tv") { sw = Math.min(avail - 16, 640); sh = sw * 9 / 16; }
@@ -8023,13 +8023,13 @@
           });
           $("pvSafeOn").addEventListener("change", pvRender);
           $("pvRefresh").addEventListener("click", pvRender);
-          $("scr-look").addEventListener("input", pvSoon);
-          $("scr-look").addEventListener("change", pvSoon);
-          $("scr-look").addEventListener("click", function (e) { if (e.target.closest && e.target.closest("button")) pvSoon(); });
+          document.addEventListener("input", function (e) { var t = e.target; if (t && t.closest && t.closest('.x-screen[data-group="look"]')) pvSoon(); });
+          document.addEventListener("change", function (e) { var t = e.target; if (t && t.closest && t.closest('.x-screen[data-group="look"]')) pvSoon(); });
+          document.addEventListener("click", function (e) { if (e.target.closest && e.target.closest('.x-screen[data-group="look"] button')) pvSoon(); });
           window.addEventListener("resize", pvSoon);
           ["seeked", "loadeddata", "pause"].forEach(function (ev) { $("prevVideo").addEventListener(ev, pvSoon); });
           $("prevVideo").addEventListener("timeupdate", function () { var n = Date.now(); if (n - pv.last > 400) { pv.last = n; pvSoon(); } });
-          if (window.MutationObserver) new MutationObserver(function () { if (!$("scr-look").hidden) setTimeout(pvRender, 50); }).observe($("scr-look"), { attributes: true, attributeFilter: ["hidden"] });
+          if (window.MutationObserver) new MutationObserver(function () { if (!$("scr-devices").hidden) setTimeout(pvRender, 50); }).observe($("scr-devices"), { attributes: true, attributeFilter: ["hidden"] });
         }
 
         /* ---- compare with another subtitle ---- */
@@ -10721,8 +10721,10 @@
           fcWarned = sig;
           e.preventDefault(); e.stopImmediatePropagation();
           fcRender(list);
-          showNote($("srtNote"), "بررسی نهایی " + toFa(list.length) + " مورد پیدا کرد (در «پاک‌سازی و بررسی نهایی» پایین‌تر). «رفع همه با یک لمس» را بزنید، یا دوباره «دانلود» را بزنید تا بدون تغییر دانلود شود.");
-          $("fcCard").scrollIntoView({ behavior: "smooth", block: "start" });
+          showNote($("srtNote"), "بررسی نهایی " + toFa(list.length) + " مورد پیدا کرد (در «خروجی › بررسی نهایی»). «رفع همه با یک لمس» را بزنید، یا دوباره «دانلود» را بزنید تا بدون تغییر دانلود شود.");
+          var fcGo = document.createElement("button"); fcGo.type = "button"; fcGo.className = "btn x-btn"; fcGo.setAttribute("data-go", "check"); fcGo.textContent = "دیدن موارد";
+          var fcGoRow = document.createElement("div"); fcGoRow.className = "x-btns"; fcGoRow.style.marginTop = "8px"; fcGoRow.appendChild(fcGo); $("srtNote").appendChild(fcGoRow);
+          toast("بررسی نهایی " + toFa(list.length) + " مورد پیدا کرد؛ برای دانلود بدون تغییر دوباره بزنید.");
         }
 
         /* ================= PASS J: bundles, Plex naming, .mks, TXT, save folder, audio ================= */
