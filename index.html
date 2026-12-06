@@ -2180,7 +2180,7 @@
       </dialog>
     </div>
     <script src="ui.js"></script>
-    <script src="native-bridge.js"></script>
+    <script src="zf-native.js"></script>
     <script>
       (function () {
         "use strict";
@@ -9541,7 +9541,7 @@
         /* the main run: scan, change detection, OCR in the background, grouping */
         async function hsExtract(cfg, opt) {
           opt = opt || {};
-          /* Android app: native extractor (native-bridge.js); null → the web path below */
+          /* Android app: native extractor (zf-native.js); null → the web path below */
           if (window.zfNative && window.zfNative.hardsub && cfg.engine !== "vision") { var nat = await window.zfNative.hardsub({ cfg: cfg, opt: opt, hs: hs, file: hs.file, lang: pjTessLang(cfg.lang), finalize: hsFinalize, clean: ocrClean, render: hsRenderSoon, log: logRun, cancelErr: cancelErr, stopAsked: stopAsked, pausing: function () { return !!state.pausing; }, stage: function (txt, f) { setStatus($("hsStatus"), txt); progSet(f, txt); setBar($("hsBar"), f); } }); if (nat) return nat; }
           var v = $("hsWork"), stEl = $("hsStatus"), bar = $("hsBar");
           await hsReady(v, hs.url);

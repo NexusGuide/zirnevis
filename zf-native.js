@@ -1,4 +1,4 @@
-/* native-bridge.js — Android (Capacitor) glue for زیرنویس.
+/* zf-native.js (named so it never collides with Capacitor's own assets/native-bridge.js) — Android (Capacitor) glue for زیرنویس.
    In a normal browser this file does nothing: window.zfNative stays undefined and the web app runs unchanged.
    Inside the Android app it adds:
      - zfNative.hardsub(): the native hard-subtitle extractor (MediaCodec decoding + ML Kit / Tesseract OCR pool),
