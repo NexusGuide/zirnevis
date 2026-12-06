@@ -7,14 +7,16 @@ def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
+def zfVersionCode = (project.findProperty('versionCode') ?: '1').toString().toInteger()
+
 android {
     namespace = "ir.nexusguide.zirnevis"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "ir.nexusguide.zirnevis"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode (project.findProperty("versionCode") ?: "1").toString().toInteger()
-        versionName "1.0." + (project.findProperty("versionCode") ?: "1")
+        versionCode = zfVersionCode
+        versionName = "1.0." + zfVersionCode
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a'
         }
