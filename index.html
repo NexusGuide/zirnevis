@@ -624,7 +624,7 @@
                 </section>
                 <section class="x-card x-needsubs" id="sncCard" aria-labelledby="h-snc">
                   <h2 class="x-card__title" id="h-snc">هماهنگ‌سازی خودکار زیرنویس آماده</h2>
-                  <p class="x-help">برای زیرنویسی که با ویدیو جور نیست: تکه‌هایی از صدا با مدل گفتار به متن «تنظیمات» رونویسی می‌شود، جمله‌ها از روی شباهت متن جفت می‌شوند و جابه‌جایی و رانش خطی زمان با کمترین مربعات حساب می‌شود. متن زیرنویس باید به زبان گفتار ویدیو باشد (متن اصلی).</p>
+                  <p class="x-help">برای زیرنویسی که با ویدیو جور نیست: تکه‌هایی از صدا با مدلی که اینجا انتخاب می‌کنید رونویسی می‌شود، جمله‌ها از روی شباهت متن جفت می‌شوند و جابه‌جایی و رانش خطی زمان با کمترین مربعات حساب می‌شود. متن زیرنویس باید به زبان گفتار ویدیو باشد (متن اصلی).</p>
                   <div class="x-row">
                     <label class="x-field"><span>صدا</span>
                       <select class="x-select" id="sncMode">
@@ -642,6 +642,22 @@
                       </select>
                     </label>
                   </div>
+                  <div class="x-row">
+                    <label class="x-field"><span>پروفایل سرویس</span><select class="x-select" id="sncProf" aria-label="پروفایل سرویس برای هماهنگ‌سازی"></select></label>
+                    <label class="x-field"><span>مدل شنیدن صدا</span><select class="x-select" id="sncModelSel" aria-label="مدل هماهنگ‌سازی"></select></label>
+                  </div>
+                  <label class="x-field" id="sncModelRow" hidden><span>نام مدل دلخواه</span><input class="x-input x-mono" id="sncModel" autocomplete="off" spellcheck="false" placeholder="whisper-1" /></label>
+                  <div class="x-btns">
+                    <button class="btn x-btn" id="sncLoad" type="button">تازه کردن فهرست مدل‌ها</button>
+                    <label class="x-inline" data-pro><span class="x-help">روش</span>
+                      <select class="x-select" id="sncMethod" aria-label="روش شنیدن صدا">
+                        <option value="auto" selected>خودکار از روی مدل</option>
+                        <option value="stt">گفتار به متن (/audio/transcriptions)</option>
+                        <option value="chat">مدل چت صوتی (صدا در پیام چت)</option>
+                      </select>
+                    </label>
+                  </div>
+                  <p class="x-note" id="sncWarn" aria-live="polite" hidden></p>
                   <button class="btn x-btn" id="sncRun" type="button">رونویسی و محاسبهٔ هماهنگی</button>
                   <p class="x-status" id="sncStatus" aria-live="polite" hidden></p>
                   <div class="x-error" id="sncError" role="alert" hidden></div>
@@ -7921,8 +7937,12 @@
         function sncText(s) { var f = $("sncField").value; return f === "text" ? s.text || "" : f === "original" ? s.original || "" : s.original || s.text || ""; }
         async function sncRun(stEl) {
           if (!state.file) throw new ApiError("اول ویدیوی همین زیرنویس را در «ساخت» انتخاب کنید.", "no media", 0);
-          var model = sttM();
-          if (!model || !isSpeechModel(model)) throw new ApiError("برای هماهنگ‌سازی یک مدل گفتار به متن (مثل whisper-1) در «تنظیمات» لازم است.", "stt model: " + (model || "—"), 0);
+          var cfg = sncCfg(), model = cfg.model;
+          if (!model) throw new ApiError("یک مدل برای شنیدن صدا انتخاب کنید یا نامش را بنویسید.", "no model", 0);
+          var pb = cfg.prof ? cfg.prof.base : baseUrl(), pk = cfg.prof ? profKeys[cfg.prof.id] : apiKey();
+          if (!/^https?:\/\//i.test(String(pb || "")) || !pk) throw new ApiError("Base URL و کلید API پروفایل «" + sncProfName(cfg) + "» را در «تنظیمات» وارد کنید.", "profile not ready", 0);
+          sncRemember();
+          logRun("هماهنگ‌سازی با مدل «" + model + "» · روش: " + (cfg.method === "chat" ? "مدل چت صوتی" : "گفتار به متن") + " · پروفایل: " + sncProfName(cfg));
           piStage(stEl, "در حال استخراج صدا…", 0.05);
           var mono = await extractMono(state.file);
           if (!mono || !mono.length) throw new ApiError("صدای این فایل در مرورگر خوانده نشد.", "decode", 0);
@@ -7938,7 +7958,7 @@
             if (stopAsked()) throw cancelErr();
             piStage(stEl, "رونویسی تکهٔ " + toFa(w + 1) + " از " + toFa(wins.length) + "…", 0.1 + 0.7 * w / wins.length);
             var seg = mono.subarray(Math.floor(wins[w][0] * RATE), Math.floor(wins[w][1] * RATE));
-            var r = await transcribe(wavBlob(seg), "sync.wav", model, $("lang").value, wins[w][1] - wins[w][0], retryNote(stEl), false);
+            var r = await sncHear(seg, cfg, wins[w][1] - wins[w][0], stEl);
             r.forEach(function (x) { var t = String(x.text || "").trim(); if (t && isFinite(+x.start)) heard.push({ t: +x.start + wins[w][0], g: trigrams(t), text: t }); });
           }
           mono = null;
@@ -7975,7 +7995,7 @@
           $("sncPairsN").textContent = toFa(f.inl.length);
           $("sncResult").hidden = false; $("sncApply").disabled = false;
         }
-        $("sncRun").addEventListener("click", function () { piRun("هماهنگ‌سازی خودکار", $("sncStatus"), $("sncError"), sncRun, { model: sttM() || trM() }); });
+        $("sncRun").addEventListener("click", function () { piRun("هماهنگ‌سازی خودکار", $("sncStatus"), $("sncError"), sncRun, { api: false }); });
         $("sncApply").addEventListener("click", function () {
           var f = snc.res; if (!f) return;
           snc.before = state.segments.map(function (s) { return [s, s.start, s.end]; });
@@ -11063,6 +11083,115 @@
           msUi();
         }
         PKT.ms = ms; PKT.liveAt = liveAt; PKT.msNudge = msNudge; PKT.msApplyLive = msApplyLive; PKT.msTwoPoint = msTwoPoint; PKT.msHeard = msHeard; PKT.setCur = function (i) { setCur(i); };
+        /* ---- auto-sync: which profile and model hear the audio (remembered), STT or audio-capable chat model ---- */
+        var sncModels = { id: "", list: [] };
+        function sncSaved() { try { return JSON.parse(localStorage.getItem("zf-snc") || "null") || {}; } catch (e) { return {}; } }
+        function sncProfObj() { var id = $("sncProf").value; if (!id || id === state.profId) return null; return state.profiles.filter(function (p) { return p.id === id; })[0] || null; }
+        function sncModelVal() { var v = $("sncModelSel").value; return v === "__custom" ? String($("sncModel").value || "").trim() : v; }
+        function sncCfg() {
+          var m = sncModelVal(), meth = $("sncMethod").value;
+          return { prof: sncProfObj(), model: m, method: meth === "auto" ? (isSpeechModel(m) ? "stt" : "chat") : meth };
+        }
+        function sncProfName(cfg) { var p = cfg && cfg.prof ? cfg.prof : curProf(); return (p && p.name) || "فعلی"; }
+        function sncRemember() { try { localStorage.setItem("zf-snc", JSON.stringify({ prof: $("sncProf").value, model: sncModelVal(), method: $("sncMethod").value })); } catch (e) {} }
+        function sncFillProfs() {
+          var sel = $("sncProf"), keep = sel.value || sncSaved().prof || state.profId;
+          sel.textContent = "";
+          state.profiles.forEach(function (p) { var o = document.createElement("option"); o.value = p.id; o.textContent = (p.name || p.id) + (p.id === state.profId ? " (فعلی)" : ""); sel.appendChild(o); });
+          sel.value = state.profiles.some(function (p) { return p.id === keep; }) ? keep : state.profId;
+        }
+        function sncFillModels(list) {
+          var sel = $("sncModelSel"), sv = sncSaved(), cur = sncModelVal() || sv.model || "";
+          if (!cur) { var st = sttM(); cur = st && isSpeechModel(st) ? st : "whisper-1"; }
+          list = (list || []).slice();
+          var p = sncProfObj() || curProf();
+          if (p && p.stt && list.indexOf(p.stt) < 0) list.unshift(p.stt);
+          if (list.indexOf(cur) < 0) list.unshift(cur);
+          sel.textContent = "";
+          var g1 = document.createElement("optgroup"), g2 = document.createElement("optgroup");
+          g1.label = "گفتار به متن"; g2.label = "مدل‌های دیگر (فقط اگر صدا بفهمند)";
+          list.forEach(function (m) { var o = document.createElement("option"); o.value = m; o.textContent = m; (isSpeechModel(m) ? g1 : g2).appendChild(o); });
+          if (g1.children.length) sel.appendChild(g1);
+          if (g2.children.length) sel.appendChild(g2);
+          var oc = document.createElement("option"); oc.value = "__custom"; oc.textContent = "نام دلخواه…"; sel.appendChild(oc);
+          sel.value = cur; if (sel.value !== cur) sel.value = "__custom";
+          $("sncModelRow").hidden = sel.value !== "__custom";
+          sncWarn();
+        }
+        function sncWarn() {
+          var c = sncCfg(), w = $("sncWarn"), m = c.model;
+          if (!m) { w.hidden = true; return; }
+          if (c.method === "chat") {
+            showNote(w, "«" + m + "» مدل گفتار به متن نیست. هماهنگ‌سازی به شنیدن صدا نیاز دارد، پس با این مدل روش جایگزین به کار می‌رود: تکه‌های صدا داخل پیام چت فرستاده می‌شود و مدل متن را با زمان برمی‌گرداند. فقط مدل‌هایی که ورودی صوتی می‌فهمند (مثل Gemini یا gpt-4o-audio) جواب می‌دهند و زمان‌ها تقریبی‌ترند؛ مدل‌های فقط‌متنی کار نمی‌کنند. اگر خطا گرفتید یک مدل گفتار به متن مثل whisper-1 انتخاب کنید.");
+          } else if (!isSpeechModel(m)) {
+            showNote(w, "«" + m + "» شبیه مدل گفتار به متن نیست؛ اگر سرویس‌دهنده مسیر /audio/transcriptions را برایش نداشته باشد خطا می‌گیرید. روش «خودکار» یا «مدل چت صوتی» را امتحان کنید.");
+          } else w.hidden = true;
+        }
+        async function sncLoadModels(quiet) {
+          var prof = sncProfObj(), id = $("sncProf").value;
+          if (!quiet) showNote($("sncWarn"), "در حال گرفتن فهرست مدل‌ها…");
+          try {
+            var r = await fetchModels(prof), list = parseModels(r.data);
+            sncModels = { id: id, list: list };
+            sncFillModels(list);
+            if (!quiet) toast(toFa(list.length) + " مدل پیدا شد.");
+          } catch (e) {
+            sncFillModels(sncModels.id === id ? sncModels.list : []);
+            if (!quiet) { var er = errOf(e, "فهرست مدل‌ها گرفته نشد."); showNote($("sncWarn"), "فهرست مدل‌ها گرفته نشد (" + er.fa + "). نام مدل را با «نام دلخواه…» بنویسید."); }
+          }
+        }
+        var SNC_CHAT = "Transcribe the speech in this audio verbatim, in its original spoken language (do NOT translate). Return ONLY a JSON array of segments like [{\"start\":0.0,\"end\":2.5,\"text\":\"...\"}], where start and end are precise seconds from the start of THIS audio clip, one segment per sentence or short phrase (at most about 6 seconds each). If there is no speech, return []. No extra text.";
+        /* one audio window → [{start,end,text}] relative to the window, through the chosen profile and method */
+        async function sncHear(samples, cfg, dur, stEl) {
+          var prof = cfg.prof, onR = retryNote(stEl);
+          if (cfg.method === "stt") {
+            var r = await withRetry(function () {
+              var fd = new FormData();
+              fd.append("file", wavBlob(samples), "sync.wav"); fd.append("model", cfg.model); fd.append("response_format", "verbose_json");
+              fd.append("timestamp_granularities[]", "segment");
+              if ($("lang").value) fd.append("language", $("lang").value);
+              return apiCall("/audio/transcriptions", { method: "POST", headers: authHeaders(false, prof), body: fd }, prof);
+            }, onR).catch(function (e) {
+              if (e instanceof ApiError && (e.status === 400 || e.status === 404 || e.status === 405 || e.status === 415 || e.status === 422)) e.fa = "سرویس‌دهنده «" + cfg.model + "» را برای گفتار به متن نپذیرفت. یک مدل گفتار به متن (مثل whisper-1) انتخاب کنید یا روش «مدل چت صوتی» را امتحان کنید.";
+              throw e;
+            });
+            var d = r.data;
+            if (d && Array.isArray(d.segments)) return d.segments.map(function (x) { return { start: +x.start, end: +x.end, text: String(x.text || "") }; });
+            var tx = d && typeof d.text === "string" ? d.text : "";
+            return tx ? [{ start: 0, end: dur, text: tx }] : [];
+          }
+          /* chat models: ≤60 s pieces keep the model's timestamps tighter */
+          var out = [], PIECE = 60 * RATE;
+          for (var o = 0; o < samples.length; o += PIECE) {
+            if (stopAsked()) throw cancelErr();
+            var b64 = await blobToBase64(wavBlob(samples.subarray(o, Math.min(samples.length, o + PIECE))));
+            var lang = $("lang").value, prompt = SNC_CHAT + (lang ? " The spoken language is " + (LANG_NAMES[lang] || lang) + "." : "");
+            var res = await withRetry(function () {
+              return apiCall("/chat/completions", { method: "POST", headers: authHeaders(true, prof), body: JSON.stringify({ model: cfg.model, temperature: 0, messages: [{ role: "user", content: [{ type: "text", text: prompt }, { type: "input_audio", input_audio: { data: b64, format: "wav" } }] }] }) }, prof);
+            }, onR).catch(function (e) {
+              if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 401 && e.status !== 403 && e.status !== 429) e.fa = "مدل «" + cfg.model + "» صدا را نپذیرفت؛ این مدل احتمالاً ورودی صوتی ندارد. فقط مدل‌های گفتار به متن (whisper-1، gpt-4o-transcribe…) یا مدل‌های چت صوتی (Gemini، gpt-4o-audio) می‌توانند هماهنگ کنند.";
+              throw e;
+            });
+            var arr = parseArr(contentOf(res));
+            if (!arr) throw new ApiError("پاسخ مدل «" + cfg.model + "» آرایهٔ زمان‌دار نبود؛ این مدل برای هماهنگ‌سازی مناسب نیست. یک مدل گفتار به متن انتخاب کنید.", String(contentOf(res)).slice(0, 400), 200);
+            var off = o / RATE;
+            arr.forEach(function (x) { if (x && isFinite(+x.start)) out.push({ start: +x.start + off, end: +(x.end || x.start) + off, text: String(x.text || "") }); });
+          }
+          return out;
+        }
+        function sncInit() {
+          var sv = sncSaved();
+          if (sv.method) $("sncMethod").value = sv.method;
+          sncFillProfs(); sncFillModels(models && models.length && $("sncProf").value === state.profId ? models : []);
+          $("sncProf").addEventListener("change", function () { sncRemember(); sncFillModels([]); sncLoadModels(true); });
+          $("sncModelSel").addEventListener("change", function () { $("sncModelRow").hidden = this.value !== "__custom"; if (this.value === "__custom") $("sncModel").focus(); sncRemember(); sncWarn(); });
+          $("sncModel").addEventListener("change", function () { sncRemember(); sncWarn(); });
+          $("sncMethod").addEventListener("change", function () { sncRemember(); sncWarn(); });
+          $("sncLoad").addEventListener("click", function () { sncLoadModels(false); });
+          /* profiles can be renamed/added in «تنظیمات»: refresh the list whenever the card is shown */
+          $("sncProf").addEventListener("focus", function () { var v = this.value; sncFillProfs(); this.value = v; });
+        }
+        PKT.sncCfg = sncCfg; PKT.sncFillModels = sncFillModels; PKT.sncHear = sncHear;
         /* ---- init: each step on its own, so one failure never stops the others ---- */
         guard("صفحه‌های برنامه", initScreens);
         guard("پروفایل‌ها", function () { renderProfiles(); loadProfToUi(curProf()); syncQuick(); });
@@ -11081,6 +11210,7 @@
         guard("ابزارهای تازه (PASS I)", piInit);
         guard("استخراج و خروجی‌های تازه (PASS J)", pjInit);
         guard("همگام‌سازی دستی", msInit);
+        guard("مدل هماهنگ‌سازی خودکار", sncInit);
         guard("ذخیرهٔ خودکار", function () { persistInit().catch(function (e) { bootLog("ذخیرهٔ خودکار راه نیفتاد: " + String((e && e.message) || e)); }); });
         guard("نصب برنامه (PWA)", pwaInit);
         guard("فایل اشتراکی", function () { shareTargetInit().catch(function () {}); });
