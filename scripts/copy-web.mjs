@@ -1,0 +1,18 @@
+// Copies the static web app (repo root) into www/ for Capacitor. GitHub Pages keeps serving the repo root unchanged.
+import { cpSync, mkdirSync, rmSync, existsSync, readdirSync, statSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const out = join(root, "www");
+const FILES = ["index.html", "app.css", "ui.js", "native-bridge.js", "of-worker.js", "sw.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", ".nojekyll"];
+rmSync(out, { recursive: true, force: true });
+mkdirSync(out, { recursive: true });
+let n = 0;
+for (const f of FILES) { const p = join(root, f); if (existsSync(p)) { cpSync(p, join(out, f)); n++; } }
+// any other top-level web asset added later (js/css/png/svg/json/webmanifest/wasm)
+for (const f of readdirSync(root)) {
+  const p = join(root, f);
+  if (FILES.includes(f) || !statSync(p).isFile()) continue;
+  if (/\.(js|css|png|svg|ico|webmanifest|wasm|woff2?)$/i.test(f) && !/^(capacitor\.config|package)/.test(f)) { cpSync(p, join(out, f)); n++; }
+}
+console.log(`copy-web: ${n} files → www/`);

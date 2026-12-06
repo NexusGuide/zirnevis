@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">زیرنویس</string>
+    <string name="title_activity_main">زیرنویس</string>
+    <string name="package_name">ir.nexusguide.zirnevis</string>
+    <string name="custom_url_scheme">ir.nexusguide.zirnevis</string>
+</resources>

@@ -1,0 +1,86 @@
+name: Android APK
+
+on:
+  push:
+    branches: [feature/android-app]
+    tags: ['v*', 'android-v*']
+    paths-ignore: ['README.md', 'docs/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Web assets → www → Android project
+        run: |
+          npm ci --no-audit --no-fund
+          node scripts/copy-web.mjs
+          npx cap sync android
+
+      - name: Tesseract models (best) for Persian, Arabic, English
+        run: |
+          mkdir -p android/app/src/main/assets/tessdata
+          for l in fas ara eng; do
+            curl -fsSL --retry 3 -o android/app/src/main/assets/tessdata/$l.traineddata \
+              https://github.com/tesseract-ocr/tessdata_best/raw/main/$l.traineddata
+          done
+          ls -la android/app/src/main/assets/tessdata
+
+      - name: Build debug + release APKs
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace assembleDebug assembleRelease -PversionCode=${{ github.run_number }}
+
+      - name: Collect APKs
+        run: |
+          mkdir -p dist
+          cp android/app/build/outputs/apk/release/app-release.apk dist/zirnevis-release.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist/zirnevis-debug.apk
+          ls -la dist
+          sha256sum dist/*.apk | tee dist/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zirnevis-apk-${{ github.run_number }}
+          path: dist/*
+
+      - name: Pre-release (rolling "android-latest" for the branch, or the pushed tag)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then TAG="${GITHUB_REF#refs/tags/}"; else TAG="android-latest"; fi
+          NOTES="نسخهٔ اندروید «زیرنویس» — ساخت خودکار #${{ github.run_number }} از ${GITHUB_SHA::7} (${GITHUB_REF_NAME}).
+          نصب: zirnevis-release.apk را روی گوشی دانلود کنید، باز کنید و «نصب از منابع ناشناس» را برای مرورگر/فایل‌منیجر اجازه دهید."
+          FILES="dist/zirnevis-release.apk dist/zirnevis-debug.apk dist/SHA256SUMS.txt"
+          TITLE="زیرنویس اندروید (${TAG}) #${{ github.run_number }}"
+          if [[ "$TAG" == "android-latest" ]]; then
+            gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
+            gh release create "$TAG" $FILES --prerelease --target "$GITHUB_SHA" --title "$TITLE" --notes "$NOTES"
+          else
+            gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --verify-tag --prerelease --title "$TITLE" --notes "$NOTES"
+            gh release upload "$TAG" $FILES --clobber
+          fi

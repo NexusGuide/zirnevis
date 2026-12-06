@@ -1,0 +1,16 @@
+{
+  "name": "zirnevis",
+  "version": "1.0.0",
+  "private": true,
+  "description": "زیرنویس — Persian subtitle PWA + Android (Capacitor) wrapper",
+  "scripts": {
+    "web:copy": "node scripts/copy-web.mjs",
+    "cap:sync": "node scripts/copy-web.mjs && npx cap sync android",
+    "android:debug": "node scripts/copy-web.mjs && npx cap sync android && cd android && ./gradlew assembleDebug"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^9.1.0",
+    "@capacitor/cli": "^9.1.0",
+    "@capacitor/core": "^9.1.0"
+  }
+}
