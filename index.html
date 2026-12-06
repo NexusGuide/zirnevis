@@ -422,6 +422,18 @@
       .x-costalert.is-bad { border-color: #ff453a; }
       .x-copre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; margin: 0; max-height: 220px; overflow-y: auto; }
       small.is-bad { color: #ff453a; }
+      /* PASS M: «پروژه‌ها» grid */
+      .x-prjgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+      .x-prj { display: grid; gap: 6px; align-content: start; min-width: 0; padding: 8px; border-radius: var(--r-s); background: var(--fill-tertiary); }
+      .x-prj.is-open { box-shadow: inset 0 0 0 2px var(--fill-primary); }
+      .x-prj__thumb { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; padding: 0; border: 0; border-radius: calc(var(--r-s) - 2px); overflow: hidden; background: var(--fill-primary-on); cursor: pointer; }
+      .x-prj__thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+      .x-prj__ph { display: grid; place-items: center; width: 100%; height: 100%; font: var(--type-small); color: var(--text-secondary); }
+      .x-prj__dur { position: absolute; bottom: 6px; inset-inline-end: 6px; padding: 1px 6px; border-radius: var(--r-pill); background: rgba(0, 0, 0, 0.66); color: #fff; font: var(--type-tag); }
+      .x-prj__name { font: var(--type-label); overflow-wrap: anywhere; }
+      .x-prj__acts { display: flex; flex-wrap: wrap; gap: 6px; }
+      .x-prj__acts .x-btn { min-height: 34px; padding: 0 10px; }
+      .x-prj__ren { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
     </style>
   </head>
   <body>
@@ -458,7 +470,17 @@
             </div>
             <div class="x-screens">
               <section class="x-screen" id="scr-lib" data-screen="lib" aria-labelledby="h-lib" hidden>
-                <div class="x-screen__head"><h2 id="h-lib">کتابخانه</h2><p class="x-help">مجموعه‌ها، فصل‌ها و قسمت‌ها، ذخیره و باز کردن، و صف چند ویدیو.</p></div>
+                <div class="x-screen__head"><h2 id="h-lib">کتابخانه</h2><p class="x-help">پروژه‌های اخیر، مجموعه‌ها، فصل‌ها و قسمت‌ها، ذخیره و باز کردن، و صف چند ویدیو.</p></div>
+                <section class="x-card" id="prjCard" aria-labelledby="h-prj">
+                  <div class="x-headrow"><h2 class="x-card__title" id="h-prj">پروژه‌ها</h2><span class="pill" id="prjPill">—</span></div>
+                  <p class="x-help">هر ویدیو و زیرنویسی که رویش کار می‌کنید خودکار اینجا ذخیره می‌شود. بعداً با یک لمس همان‌طور که رها کرده بودید باز می‌شود تا دوباره خروجی بگیرید یا ویرایش کنید، بدون انتخاب دوبارهٔ فایل‌ها. ویدیوها فقط روی همین دستگاه می‌مانند و در پشتیبان و همگام‌سازی نمی‌روند.</p>
+                  <input class="x-input" id="prjSearch" type="search" dir="auto" autocomplete="off" placeholder="جستجو در پروژه‌ها" aria-label="جستجو در پروژه‌ها" />
+                  <label class="x-check"><input id="prjKeepVid" type="checkbox" checked /> ویدیو هم روی همین دستگاه نگه داشته شود</label>
+                  <p class="x-status" id="prjCopy" aria-live="polite" hidden></p>
+                  <div class="x-prjgrid" id="prjList" role="list"></div>
+                  <p class="x-count" id="prjStore" aria-live="polite"></p>
+                  <p class="x-note" id="prjNote" hidden></p>
+                </section>
                 <div class="x-slot" data-move="libCard"></div>
                 <section class="x-card" id="statsCard" aria-labelledby="h-stats">
                   <div class="x-headrow"><h2 class="x-card__title" id="h-stats">مصرف سرویس</h2><span class="pill" id="statsTotalPill">—</span></div>
@@ -1249,7 +1271,7 @@
             <details class="x-fold" id="snapFold" hidden>
               <summary>ذخیرهٔ خودکار و نسخه‌های پشتیبان <span class="x-badge" id="snapBadge">۰</span></summary>
               <div class="x-fold__body">
-                <p class="x-help" id="autoNote">کتابخانه و قسمت باز هر ۱۰ ثانیه و بعد از هر تغییر در همین مرورگر ذخیره می‌شوند. ویدیو ذخیره نمی‌شود؛ بعد از باز کردن دوباره آن را انتخاب کنید.</p>
+                <p class="x-help" id="autoNote">کتابخانه و قسمت باز هر ۱۰ ثانیه و بعد از هر تغییر در همین مرورگر ذخیره می‌شوند. ویدیو هم در «کتابخانه › پروژه‌ها» روی همین دستگاه نگه داشته می‌شود و با باز کردن پروژه برمی‌گردد (در پشتیبان‌ها و همگام‌سازی نمی‌رود).</p>
                 <div class="x-actions">
                   <button class="btn x-btn" id="snapNow" type="button">نسخهٔ پشتیبان الان</button>
                   <button class="btn x-btn" id="autoClear" type="button">پاک کردن حافظهٔ مرورگر</button>
@@ -1491,6 +1513,7 @@
               <div class="x-player"><video id="srcVideo" controls playsinline preload="metadata"></video></div>
               <p class="x-meta" style="margin-top: 10px"><span id="fileName"></span><span class="pill" id="fileDur"></span><span class="pill" id="fileSize"></span></p>
             </div>
+            <div class="x-note" id="prjHint" hidden></div>
             <label class="x-drop x-drop--small" id="subDrop">
               <input id="subFile" type="file" accept=".srt,.vtt,.ass,.ssa,.sbv,.ttml,.dfxp,.xml,.sub,text/vtt,application/x-subrip,text/plain,application/ttml+xml,application/octet-stream" />
               <span class="btn x-btn x-drop__btn">یا فایل زیرنویس وارد کنید</span>
@@ -2449,6 +2472,7 @@
           $("dropText").textContent = "تغییر فایل";
           $("srcBox").hidden = false;
           $("genError").hidden = true;
+          try { prjOnSource(f); } catch (e) {}
         }
         $("srcVideo").addEventListener("loadedmetadata", function () {
           if (isFinite(this.duration)) { state.duration = this.duration; $("fileDur").textContent = fmtDur(this.duration); }
@@ -5085,7 +5109,7 @@
 
         /* ---- unsaved changes ---- */
         var dirty = false;
-        function markDirty() { dirty = true; $("dirtyDot").hidden = false; autoSoon(); try { dsTouched(); } catch (e) {} }
+        function markDirty() { dirty = true; $("dirtyDot").hidden = false; autoSoon(); try { dsTouched(); } catch (e) {} try { prjTouched(); } catch (e) {} }
         function markClean() { dirty = false; $("dirtyDot").hidden = true; }
         window.addEventListener("beforeunload", function (e) {
           if (store && store.ok && store.fresh) return;
@@ -5249,6 +5273,7 @@
           if (state.busy) { showNote($("libNote"), "تا پایان ساخت زیرنویس نمی‌توانید قسمت را عوض کنید."); return; }
           if (state.cur === id && !opts.force) return;
           var target = findEp(id); if (!target) return;
+          try { prjBeforeEp(id, opts); } catch (e) {}
           if (state.cur) saveCurrent();
           else if (!opts.carry && !opts.noStash && state.segments.length) {
             var ps = target.s, stash = addEp(ps, target.e.season, null, "کار بدون قسمت");
@@ -7431,7 +7456,7 @@
             await idbPut("kv", "current", { at: Date.now(), json: j });
             store.last = j; store.fresh = true;
             if (!empty && Date.now() - store.snapAt > SNAP_EVERY && j !== store.lastSnap) await snapTake(j, "خودکار", o);
-            $("autoNote").textContent = "آخرین ذخیرهٔ خودکار: " + faTime(Date.now()) + ". ویدیو ذخیره نمی‌شود؛ بعد از باز کردن دوباره آن را انتخاب کنید.";
+            $("autoNote").textContent = "آخرین ذخیرهٔ خودکار: " + faTime(Date.now()) + ". ویدیو در «کتابخانه › پروژه‌ها» روی همین دستگاه نگه داشته می‌شود (در پشتیبان‌ها و همگام‌سازی نمی‌رود).";
           } catch (e) {
             if (!store.warned) { store.warned = true; logRun("ذخیرهٔ خودکار در مرورگر ممکن نشد (شاید حافظه پر است): " + String((e && e.message) || e).slice(0, 160)); }
           } finally { store.busy = false; }
@@ -7497,7 +7522,7 @@
             store.last = ""; store.lastSnap = ""; store.snapAt = 0; store.logo = false;
             $("keyForget").hidden = true; $("wmSaved").hidden = true;
             renderSnaps();
-            showNote($("snapNote"), "ذخیرهٔ خودکار، نسخه‌های پشتیبان، قلم‌ها، لوگو و کلید ذخیره‌شده از این مرورگر پاک شدند. کار باز در صفحه می‌ماند و با تغییر بعدی دوباره ذخیره می‌شود.");
+            showNote($("snapNote"), "ذخیرهٔ خودکار، نسخه‌های پشتیبان، قلم‌ها، لوگو و کلید ذخیره‌شده از این مرورگر پاک شدند. کار باز در صفحه می‌ماند و با تغییر بعدی دوباره ذخیره می‌شود. «پروژه‌ها» و ویدیوهایشان پاک نشدند؛ از «کتابخانه › پروژه‌ها» حذفشان کنید.");
             logRun("حافظهٔ مرورگر پاک شد.");
           } catch (e) { showNote($("snapNote"), "پاک کردن ممکن نشد."); }
         });
@@ -7623,7 +7648,8 @@
             if (cur && cur.json && !lib.series.length && !state.segments.length && !state.busy) {
               restoreData(JSON.parse(cur.json));
               store.last = cur.json;
-              showNote($("libNote"), "کار قبلی از حافظهٔ این مرورگر بازگردانی شد (" + faTime(cur.at) + "). ویدیو ذخیره نمی‌شود؛ آن را دوباره در «ساخت» انتخاب کنید.");
+              showNote($("libNote"), "کار قبلی از حافظهٔ این مرورگر بازگردانی شد (" + faTime(cur.at) + ").");
+              store.restored = true;
               toast("کار قبلی بازگردانی شد · " + faTime(cur.at));
               logRun("ذخیرهٔ خودکار بازگردانی شد (" + faTime(cur.at) + ").");
             } else if (cur && cur.json) store.last = "";
@@ -13298,6 +13324,510 @@
           costPricesUi(); costRender();
           if (cost.balAuto) setTimeout(function () { costBalanceUi(true).catch(function () {}); }, 2500);
         }
+        /* ==== PASS M: «پروژه‌ها» — every video + subtitle you worked on, reopened exactly as you left it ====
+           The video itself is copied into the Origin Private File System (navigator.storage.getDirectory), streamed through
+           createWritable (works on Chrome Android, where showOpenFilePicker handles do not). Where OPFS or createWritable is
+           missing, the Blob goes into IndexedDB instead. Projects live in their own IndexedDB "zirnevis-projects", so
+           «پاک کردن حافظهٔ مرورگر», .json backups and Gist/Drive sync never carry a video. Every step is feature-detected;
+           with no storage at all the card says so and the rest of the app keeps working. */
+        var prj = { ok: false, db: null, where: "", list: [], vids: {}, cur: null, lastCur: undefined, fresh: false, restoring: null, noVid: null,
+          skip: null, soon: 0, saving: false, lastJ: {}, copying: {}, copyT: 0, q: "", persisted: false, cfg: null };
+        var PRJ_DIR = "zf-videos";
+        function prjDbOpen() {
+          return new Promise(function (res, rej) {
+            var r = indexedDB.open("zirnevis-projects", 1);
+            r.onupgradeneeded = function () { var d = r.result; ["projects", "videos", "blobs"].forEach(function (n) { if (!d.objectStoreNames.contains(n)) d.createObjectStore(n); }); };
+            r.onsuccess = function () { res(r.result); };
+            r.onerror = function () { rej(r.error || new Error("indexedDB")); };
+            r.onblocked = function () { rej(new Error("indexedDB blocked")); };
+          });
+        }
+        function prjDo(name, mode, fn) {
+          return new Promise(function (res, rej) {
+            var tx = prj.db.transaction(name, mode), req = fn(tx.objectStore(name));
+            tx.oncomplete = function () { res(req ? req.result : undefined); };
+            tx.onerror = tx.onabort = function () { rej(tx.error || new Error("indexedDB")); };
+          });
+        }
+        function prjGet(n, k) { return prjDo(n, "readonly", function (s) { return s.get(k); }); }
+        function prjPut(n, k, v) { return prjDo(n, "readwrite", function (s) { return s.put(v, k); }); }
+        function prjDel(n, k) { return prjDo(n, "readwrite", function (s) { return s.delete(k); }); }
+        function prjAll(n) { return prjDo(n, "readonly", function (s) { return s.getAll(); }); }
+        function prjById(id) { for (var i = 0; i < prj.list.length; i++) if (prj.list[i].id === id) return prj.list[i]; return null; }
+        function prjSize(b) { b = b || 0; return b >= 1073741824 ? toFa((b / 1073741824).toFixed(1)) + " گیگابایت" : fmtSize(b); }
+        /* the same file picked again (same name, size, date) maps to the same stored copy */
+        function prjVidOf(f) {
+          if (!f) return "";
+          var k = String(f.name || "") + "|" + (f.size || 0) + "|" + (f.lastModified || 0), h = 5381;
+          for (var i = 0; i < k.length; i++) h = ((h << 5) + h + k.charCodeAt(i)) | 0;
+          return "v" + (f.size || 0).toString(36) + "-" + (h >>> 0).toString(36);
+        }
+        function prjVidOk(vid) { var v = vid && prj.vids[vid]; return !!(v && v.ok); }
+        function prjKeep() { return !prj.cfg || prj.cfg.keepVid !== false; }
+        async function prjOpfsDir() {
+          var root = await navigator.storage.getDirectory();
+          return root.getDirectoryHandle(PRJ_DIR, { create: true });
+        }
+        function prjOpfsOk() {
+          return !!(navigator.storage && navigator.storage.getDirectory && typeof FileSystemFileHandle !== "undefined" && FileSystemFileHandle.prototype && "createWritable" in FileSystemFileHandle.prototype);
+        }
+        function prjCopyUi() {
+          clearTimeout(prj.copyT);
+          prj.copyT = setTimeout(function () {
+            var n = $("prjCopy"), ks = Object.keys(prj.copying);
+            if (!ks.length) { n.hidden = true; return; }
+            var c = prj.copying[ks[0]];
+            n.textContent = "در حال ذخیرهٔ ویدیو روی دستگاه: " + c.name + " · " + toFa(Math.min(100, Math.round(100 * c.done / Math.max(1, c.size)))) + "٪" + (ks.length > 1 ? " (+" + toFa(ks.length - 1) + ")" : "");
+            n.hidden = false;
+          }, 250);
+        }
+        async function prjOpfsWrite(vid, file, cp) {
+          var dir = await prjOpfsDir(), fh = await dir.getFileHandle(vid, { create: true }), w = await fh.createWritable();
+          try {
+            if (file.stream && window.TransformStream && w.getWriter) {
+              await file.stream().pipeThrough(new TransformStream({ transform: function (chunk, ctl) { cp.done += chunk.byteLength || 0; prjCopyUi(); ctl.enqueue(chunk); } })).pipeTo(w);
+            } else { await w.write(file); await w.close(); }
+          } catch (e) { try { await w.abort(); } catch (x) {} throw e; }
+        }
+        async function prjDropFile(vid, where) {
+          try {
+            if (where === "opfs") { var dir = await prjOpfsDir(); await dir.removeEntry(vid); }
+            else await prjDel("blobs", vid);
+          } catch (e) {}
+        }
+        /* copy the picked video onto the device once; later picks of the same file reuse it */
+        async function prjStoreVideo(file) {
+          if (!prj.ok || !file || !prjKeep() || !prj.where) return "";
+          var vid = prjVidOf(file);
+          if (prjVidOk(vid) || prj.copying[vid]) return vid;
+          try {
+            var est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null;
+            if (est && est.quota && file.size > (est.quota - (est.usage || 0)) * 0.9) {
+              showNote($("prjNote"), "فضای ذخیره‌سازی برنامه برای نگه داشتن «" + file.name + "» (" + prjSize(file.size) + ") کافی نیست؛ زیرنویس‌ها ذخیره می‌شوند ولی ویدیو نه. با «فقط حذف ویدیو» در پروژه‌های قدیمی جا باز کنید.");
+              return "";
+            }
+          } catch (e) {}
+          if (!prj.persisted) { prj.persisted = true; try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) {} }
+          var where = prj.where, cp = prj.copying[vid] = { name: file.name, done: 0, size: file.size || 1 };
+          var v = { id: vid, name: file.name, type: file.type || "", size: file.size || 0, lm: file.lastModified || 0, where: where, ok: false, at: Date.now() };
+          prj.vids[vid] = v;
+          prjCopyUi(); prjRenderSoon();
+          try {
+            await prjPut("videos", vid, v);
+            try {
+              if (where === "opfs") await prjOpfsWrite(vid, file, cp);
+              else await prjPut("blobs", vid, file);
+            } catch (e1) {
+              /* OPFS refused (not quota): try IndexedDB once before giving up */
+              if (where !== "opfs" || /quota/i.test(String((e1 && e1.name) || "") + String((e1 && e1.message) || ""))) throw e1;
+              await prjDropFile(vid, "opfs");
+              where = v.where = "idb"; cp.done = 0;
+              await prjPut("blobs", vid, file);
+            }
+            v.ok = true; v.at = Date.now();
+            await prjPut("videos", vid, v);
+            logRun("ویدیوی «" + file.name + "» برای «پروژه‌ها» روی دستگاه ذخیره شد (" + prjSize(file.size) + (where === "idb" ? "، IndexedDB" : "") + ").");
+          } catch (e) {
+            await prjDropFile(vid, where);
+            delete prj.vids[vid];
+            try { await prjDel("videos", vid); } catch (x) {}
+            var q = /quota/i.test(String((e && e.name) || "") + String((e && e.message) || ""));
+            showNote($("prjNote"), (q ? "فضای ذخیره‌سازی پر است؛ " : "ذخیرهٔ ویدیو روی دستگاه ممکن نشد؛ ") + "زیرنویس‌های پروژه ذخیره می‌شوند ولی ویدیو را بعداً باید دوباره انتخاب کنید.");
+            logRun("ذخیرهٔ ویدیو برای «پروژه‌ها» ممکن نشد: " + String((e && e.message) || e).slice(0, 160));
+            vid = "";
+          } finally {
+            delete prj.copying[v.id];
+            prjCopyUi(); prjRenderSoon();
+          }
+          return vid;
+        }
+        async function prjVideoFile(vid) {
+          var v = prj.vids[vid]; if (!v || !v.ok) return null;
+          var b = null;
+          if (v.where === "opfs") { var dir = await prjOpfsDir(), fh = await dir.getFileHandle(vid); b = await fh.getFile(); }
+          else b = await prjGet("blobs", vid);
+          if (!b) return null;
+          try { return new File([b], v.name, { type: v.type || b.type || "", lastModified: v.lm || Date.now() }); } catch (e) { return b; }
+        }
+        /* delete the stored copy; projects keep their subtitles and the file's name so a re-pick re-links it */
+        async function prjDropVideo(vid) {
+          var v = prj.vids[vid]; if (!v) return;
+          await prjDropFile(vid, v.where);
+          delete prj.vids[vid];
+          try { await prjDel("videos", vid); } catch (e) {}
+        }
+        /* a small JPEG frame (about 10% in, at most 8 s) and the duration, from a throw-away video element */
+        function prjThumb(file) {
+          return new Promise(function (res) {
+            var v = document.createElement("video"), u = "", done = false, t = 0;
+            function dur() { return isFinite(v.duration) ? v.duration : 0; }
+            function fin(thumb) {
+              if (done) return; done = true; clearTimeout(t);
+              var d = dur();
+              try { v.removeAttribute("src"); v.load(); } catch (e) {}
+              if (u) URL.revokeObjectURL(u);
+              res({ thumb: thumb || "", dur: d });
+            }
+            try { u = URL.createObjectURL(file); } catch (e) { res({ thumb: "", dur: 0 }); return; }
+            t = setTimeout(function () { fin(""); }, 15000);
+            v.muted = true; v.playsInline = true; v.preload = "auto";
+            v.addEventListener("loadedmetadata", function () {
+              var d = dur();
+              if (!v.videoWidth) { fin(""); return; }
+              try { v.currentTime = Math.max(0, Math.min(Math.max(d * 0.1, 0.5), 8, d ? d - 0.1 : 8)); } catch (e) { fin(""); }
+            });
+            v.addEventListener("seeked", function () {
+              try {
+                var k = Math.min(1, 240 / Math.max(v.videoWidth, v.videoHeight)), c = document.createElement("canvas");
+                c.width = Math.max(1, Math.round(v.videoWidth * k)); c.height = Math.max(1, Math.round(v.videoHeight * k));
+                c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+                fin(c.toDataURL("image/jpeg", 0.72));
+              } catch (e) { fin(""); }
+            });
+            v.addEventListener("error", function () { fin(""); });
+            v.src = u;
+          });
+        }
+        function prjEnsureThumb(file) {
+          var vid = prjVidOf(file);
+          if (!prj.list.some(function (p) { return p.vid === vid && (!p.thumb || !p.dur); })) return;
+          prjThumb(file).then(function (r) {
+            prj.list.forEach(function (p) {
+              if (p.vid !== vid) return;
+              var ch = false;
+              if (!p.thumb && r.thumb) { p.thumb = r.thumb; ch = true; }
+              if (!p.dur && r.dur) { p.dur = r.dur; ch = true; }
+              if (ch) prjPut("projects", p.id, p).catch(function () {});
+            });
+            prjRenderSoon();
+          });
+        }
+        function prjAutoName(p) {
+          var e = p.epId && findEp(p.epId);
+          if (e) return epLabel(e.s, e.e);
+          if (p.vname) return String(p.vname).replace(/\.[^.]{1,5}$/, "");
+          var sn = p.data && p.data.subName;
+          if (sn) return String(sn).replace(/\.[^.]{1,5}$/, "");
+          return "پروژهٔ " + faTime(p.created);
+        }
+        function prjNew() {
+          var now = Date.now(), p = { id: uid("pj"), name: "", nameOwn: false, epId: null, vid: "", vname: "", size: 0, dur: 0, thumb: "", lines: 0, created: now, updated: now, data: null };
+          prj.list.push(p);
+          return p;
+        }
+        function prjSetCur(id, keepHold) { prj.cur = id; if (!keepHold) prj.epHold = false; try { if (id) localStorage.setItem("zf-prj-cur", id); } catch (e) {} }
+        /* library episode changed by a path other than openEpisode (snapshot restore, sync, delete): follow it */
+        function prjFollowEp() {
+          if (prj.lastCur === undefined) { prj.lastCur = state.cur; return; }
+          if (state.cur === prj.lastCur) return;
+          prj.lastCur = state.cur;
+          if (!state.cur) return;
+          var hit = prj.list.filter(function (p) { return p.epId === state.cur; })[0];
+          prjSetCur(hit ? hit.id : null); prj.fresh = false;
+          if (!hit) prj.noVid = state.file;
+        }
+        /* hook at the top of openEpisode: keep the work of the project being left, then pick the episode's project */
+        function prjBeforeEp(id, opts) {
+          if (!prj || !prj.ok) return;
+          if (prj.opening) { prj.lastCur = id; return; }
+          var p = prjById(prj.cur);
+          if (p && !prj.fresh) { p.data = captureProject(); p.lines = p.data.segments.length; p.updated = Date.now(); prjPut("projects", p.id, p).catch(function () {}); prj.lastJ[p.id] = JSON.stringify(p.data); }
+          prj.lastCur = id;
+          if (opts && opts.carry && p && !p.epId) { p.epId = id; setTimeout(function () { if (!p.nameOwn) p.name = prjAutoName(p); prjPut("projects", p.id, p).catch(function () {}); prjRenderSoon(); }, 0); return; }
+          var hit = prj.list.filter(function (x) { return x.epId === id; })[0];
+          if (!hit && prj.epHold && p && p.vid && state.file && prjVidOf(state.file) === p.vid) {
+            prj.epHold = false; p.epId = id;
+            setTimeout(function () { prjSave(true); }, 0);
+            return;
+          }
+          prjSetCur(hit ? hit.id : null); prj.fresh = false;
+          if (!hit) { prj.noVid = state.file; return; }
+          /* the episode had a stored video: bring it back once openEpisode has finished */
+          if (prjVidOk(hit.vid) && (!state.file || prjVidOf(state.file) !== hit.vid)) setTimeout(function () { prjLoadVideo(hit, $("libNote")); }, 0);
+        }
+        async function prjLoadVideo(p, noteEl) {
+          var f = null;
+          try { f = await prjVideoFile(p.vid); } catch (e) { f = null; }
+          if (!f) {
+            if (noteEl) showNote(noteEl, "ویدیوی ذخیره‌شدهٔ این پروژه («" + (p.vname || "") + "») خوانده نشد؛ آن را دوباره در «ساخت» انتخاب کنید.");
+            return false;
+          }
+          prj.restoring = f;
+          setSource(f);
+          if (noteEl) showNote(noteEl, "ویدیوی «" + f.name + "» از «پروژه‌ها» بارگذاری شد.");
+          prjEnsureThumb(f);
+          return true;
+        }
+        function prjClearSource() {
+          if (!state.file) return;
+          if (state.url) URL.revokeObjectURL(state.url);
+          state.file = null; state.url = null; state.duration = 0; state.estMono = null; state.estFile = null;
+          ["srcVideo", "prevVideo", "burnVideo"].forEach(function (id) { var v = $(id); try { v.removeAttribute("src"); v.load(); } catch (e) {} });
+          $("fileName").textContent = ""; $("fileSize").textContent = ""; $("fileDur").textContent = "";
+          $("dropText").textContent = "انتخاب ویدیو یا صدا";
+          $("srcBox").hidden = true;
+        }
+        function prjHint(p) {
+          var box = $("prjHint");
+          box.textContent = ""; box.hidden = true;
+          if (!p) return;
+          box.appendChild(el("p", null, "این ویدیو قبلاً در «پروژه‌ها» بوده: «" + p.name + "» با " + toFa(p.lines || 0) + " زیرنویس."));
+          var row = el("div", "x-btns"); row.style.marginTop = "8px";
+          row.appendChild(btn("باز کردن همان پروژه", function () { box.hidden = true; prjOpen(p.id); }));
+          row.appendChild(btn("نه، پروژهٔ تازه", function () { box.hidden = true; prj.fresh = false; prjSetCur(null); prjSave(true); }));
+          box.appendChild(row); box.hidden = false;
+        }
+        /* hook at the end of setSource: link the video to a project, copy it onto the device, grab a thumbnail */
+        function prjOnSource(f) {
+          if (!prj || !prj.ok || !f) return;
+          var restoring = prj.restoring === f;
+          prj.restoring = null; prj.noVid = null; prj.skip = null;
+          $("prjHint").hidden = true;
+          if (!restoring) {
+            prjFollowEp();
+            var vid = prjVidOf(f), cur = prjById(prj.cur);
+            var match = prj.list.filter(function (p) { return p.vid === vid; }).sort(function (a, b) { return b.updated - a.updated; })[0];
+            if (cur && cur.vid === vid) { /* same video again */ }
+            else if (cur && !cur.vid) { /* subtitle-only project gets its video */ }
+            else if (match && !state.segments.length && !state.cur) {
+              prjSetCur(match.id); prj.fresh = true;
+              if (match.lines) prjHint(match);
+            } else {
+              prjSetCur(null);
+              /* a video that does not fit the open episode stays unlinked until its own episode is opened */
+              var cp0 = curPair();
+              prj.epHold = !!(cp0 && !fileMatches(cp0.e, f.name));
+            }
+          }
+          prjSave(true).then(function () {
+            prjEnsureThumb(f);
+            if (prjKeep()) prjStoreVideo(f);
+          });
+        }
+        function prjTouched() {
+          if (!prj || !prj.ok) return;
+          clearTimeout(prj.soon);
+          prj.soon = setTimeout(function () { prjSave(false); }, 2000);
+        }
+        /* capture the editor into the current project (creating one when there is a video or subtitles) */
+        async function prjSave(force) {
+          if (!prj || !prj.ok || prj.saving) return;
+          prj.saving = true;
+          try {
+            prjFollowEp();
+            var file = state.file && state.file !== prj.noVid ? state.file : null;
+            var d = captureProject(), p = prjById(prj.cur);
+            if (!p) {
+              if (!file && !d.segments.length && !d.subName) return;
+              var sig = JSON.stringify(d.segments) + "|" + (file ? prjVidOf(file) : "");
+              if (prj.skip && prj.skip === sig) return;
+              prj.skip = null;
+              p = prjNew(); prjSetCur(p.id, true); force = true;
+            }
+            /* a re-picked video linked to its old project: never wipe the stored subtitles with an empty editor */
+            if (prj.fresh && !d.segments.length && p.data && p.data.segments && p.data.segments.length) d = null;
+            else if (d.segments.length) prj.fresh = false;
+            var ch = !!force;
+            if (d) { var j = JSON.stringify(d); if (j !== prj.lastJ[p.id]) { p.data = d; p.lines = d.segments.length; prj.lastJ[p.id] = j; ch = true; } }
+            var ep = state.cur || null;
+            if (!prj.fresh && !prj.epHold && p.epId !== ep) { p.epId = ep; ch = true; }
+            if (file && (!p.vid || p.vid === prjVidOf(file))) {
+              var vid = prjVidOf(file);
+              if (p.vid !== vid || p.vname !== file.name) { p.vid = vid; p.vname = file.name; p.size = file.size || 0; ch = true; }
+              if (state.duration && Math.abs((p.dur || 0) - state.duration) > 0.5) { p.dur = state.duration; ch = true; }
+            }
+            if (!ch) return;
+            p.updated = Date.now();
+            if (!p.nameOwn) p.name = prjAutoName(p);
+            await prjPut("projects", p.id, p);
+            prjRenderSoon();
+          } catch (e) {
+            if (!prj.warned) { prj.warned = true; logRun("ذخیرهٔ «پروژه‌ها» ممکن نشد: " + String((e && e.message) || e).slice(0, 160)); }
+          } finally { prj.saving = false; }
+        }
+        /* reopen: subtitles (library episode or loose work) + the stored video, then go to «ویرایش» */
+        async function prjOpen(id) {
+          var p = prjById(id), note = $("prjNote"); if (!p) return;
+          if (state.busy) { showNote(note, "تا پایان ساخت زیرنویس نمی‌توانید پروژه را عوض کنید."); return; }
+          await prjSave(false);
+          note.hidden = true; $("prjHint").hidden = true;
+          var ep = p.epId && findEp(p.epId);
+          if (ep) {
+            if (state.cur !== p.epId) {
+              prj.opening = true;
+              try { openEpisode(p.epId, { noStash: true }); } finally { prj.opening = false; }
+              if (state.cur !== p.epId) { showNote(note, "قسمت این پروژه باز نشد."); return; }
+            }
+            prjSetCur(p.id); prj.fresh = false; prj.noVid = null; prj.skip = null;
+          } else {
+            prjSetCur(p.id); prj.fresh = false; prj.noVid = null; prj.skip = null;
+            if (state.cur) { saveCurrent(); state.cur = null; }
+            applyProject(p.data || {}, null);
+            renderLib(); renderCrumb(); markDirty();
+          }
+          prj.lastCur = state.cur;
+          prj.lastJ[p.id] = JSON.stringify(captureProject());
+          var msg = "پروژهٔ «" + p.name + "» باز شد.";
+          if (prjVidOk(p.vid)) {
+            if (!state.file || prjVidOf(state.file) !== p.vid) { if (!(await prjLoadVideo(p, null))) msg += " ویدیوی ذخیره‌شده خوانده نشد؛ دوباره در «ساخت» انتخابش کنید."; }
+          } else {
+            if (state.file && (!p.vid || prjVidOf(state.file) !== p.vid)) prjClearSource();
+            if (p.vname && (!state.file || prjVidOf(state.file) !== p.vid)) msg += " ویدیوی آن («" + p.vname + "») روی دستگاه نیست؛ برای پیش‌نمایش یا خروجی ویدیویی دوباره در «ساخت» انتخابش کنید.";
+          }
+          if (ep) { if (state.file && p.vid && prjVidOf(state.file) === p.vid) $("libNote").hidden = true; }
+          p.updated = Date.now(); prjPut("projects", p.id, p).catch(function () {});
+          prjRender();
+          showTab(p.lines ? "edit" : "make");
+          toast(msg);
+          logRun(msg);
+        }
+        function prjDupe(p) {
+          var c = JSON.parse(JSON.stringify(p)), now = Date.now();
+          c.id = uid("pj"); c.name = p.name + " (کپی)"; c.nameOwn = true; c.epId = null; c.created = now; c.updated = now;
+          prj.list.push(c);
+          prjPut("projects", c.id, c).then(prjRender).catch(function () { showNote($("prjNote"), "کپی پروژه ذخیره نشد."); });
+          logRun("از پروژهٔ «" + p.name + "» کپی ساخته شد.");
+        }
+        async function prjRemove(p) {
+          if (prj.copying[p.vid]) { showNote($("prjNote"), "ویدیوی این پروژه در حال ذخیره است؛ کمی بعد دوباره امتحان کنید."); return; }
+          prj.list = prj.list.filter(function (x) { return x.id !== p.id; });
+          delete prj.lastJ[p.id];
+          try { await prjDel("projects", p.id); } catch (e) {}
+          if (p.vid && !prj.list.some(function (x) { return x.vid === p.vid; })) await prjDropVideo(p.vid);
+          if (prj.cur === p.id) {
+            /* the open work stays in the editor; it becomes a project again only after a new change */
+            prjSetCur(null); prj.fresh = false;
+            prj.skip = JSON.stringify(snapSegs()) + "|" + (state.file ? prjVidOf(state.file) : "");
+          }
+          prjRender();
+          showNote($("prjNote"), "پروژهٔ «" + p.name + "» حذف شد" + (p.vid && !prj.list.some(function (x) { return x.vid === p.vid; }) ? " و ویدیویش از دستگاه پاک شد." : "."));
+          logRun("پروژهٔ «" + p.name + "» حذف شد.");
+        }
+        async function prjRemoveVideo(p) {
+          if (prj.copying[p.vid]) { showNote($("prjNote"), "ویدیوی این پروژه در حال ذخیره است؛ کمی بعد دوباره امتحان کنید."); return; }
+          var v = prj.vids[p.vid], n = prj.list.filter(function (x) { return x.vid === p.vid; }).length;
+          await prjDropVideo(p.vid);
+          prjRender();
+          showNote($("prjNote"), "ویدیوی «" + (p.vname || "") + "» از دستگاه پاک شد" + (v ? " (" + prjSize(v.size) + " آزاد شد)" : "") + (n > 1 ? "؛ " + toFa(n) + " پروژه از آن استفاده می‌کردند" : "") + ". زیرنویس‌ها ماندند؛ با انتخاب دوبارهٔ همین ویدیو در «ساخت» به پروژه وصل می‌شود.");
+          logRun("ویدیوی پروژهٔ «" + p.name + "» پاک شد.");
+        }
+        function prjRenderSoon() { clearTimeout(prj.rT); prj.rT = setTimeout(prjRender, 120); }
+        function prjItem(p) {
+          var c = el("div", "x-prj" + (p.id === prj.cur ? " is-open" : "")); c.setAttribute("role", "listitem");
+          var th = el("button", "x-prj__thumb"); th.type = "button"; th.setAttribute("aria-label", "باز کردن پروژهٔ " + p.name);
+          if (p.thumb) { var im = el("img"); im.src = p.thumb; im.alt = ""; im.loading = "lazy"; th.appendChild(im); }
+          else th.appendChild(el("span", "x-prj__ph", p.vid ? "ویدیو" : "فقط زیرنویس"));
+          if (p.dur) th.appendChild(el("span", "x-prj__dur", fmtDur(p.dur)));
+          th.addEventListener("click", function () { prjOpen(p.id); });
+          c.appendChild(th);
+          c.appendChild(el("span", "x-prj__name", p.name));
+          var meta = el("div", "x-meta"), vok = prjVidOk(p.vid);
+          meta.appendChild(el("span", "pill", toFa(p.lines || 0) + " زیرنویس"));
+          if (p.vid) meta.appendChild(el("span", "pill", prj.copying[p.vid] ? "در حال ذخیرهٔ ویدیو…" : vok ? prjSize(prj.vids[p.vid].size || p.size) : "ویدیو ذخیره نشده"));
+          if (p.epId && findEp(p.epId)) meta.appendChild(el("span", "pill", "کتابخانه"));
+          if (p.id === prj.cur) meta.appendChild(el("span", "pill", "باز است"));
+          c.appendChild(meta);
+          var tm = el("span", "x-count", "آخرین تغییر: " + faTime(p.updated)); tm.title = "ساخته‌شده: " + faTime(p.created);
+          c.appendChild(tm);
+          var ren = el("div", "x-prj__ren"); ren.hidden = true;
+          var inp = el("input", "x-input"); inp.type = "text"; inp.dir = "auto"; inp.value = p.name; inp.setAttribute("aria-label", "نام تازهٔ پروژه");
+          var doRen = function () {
+            var v = inp.value.trim();
+            if (v) { p.name = v; p.nameOwn = true; } else { p.nameOwn = false; p.name = prjAutoName(p); }
+            prjPut("projects", p.id, p).catch(function () {}); prjRender();
+          };
+          inp.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); doRen(); } });
+          ren.appendChild(inp); ren.appendChild(btn("ذخیره", doRen, "ذخیرهٔ نام پروژه"));
+          var acts = el("div", "x-prj__acts");
+          acts.appendChild(btn("باز کردن", function () { prjOpen(p.id); }, "باز کردن پروژهٔ " + p.name));
+          acts.appendChild(btn("تغییر نام", function () { ren.hidden = !ren.hidden; if (!ren.hidden) { inp.focus(); inp.select(); } }, "تغییر نام پروژهٔ " + p.name));
+          acts.appendChild(btn("کپی", function () { prjDupe(p); }, "کپی از پروژهٔ " + p.name));
+          if (vok) acts.appendChild(confirmBtn("فقط حذف ویدیو", function () { prjRemoveVideo(p); }, "حذف ویدیوی پروژهٔ " + p.name + " و نگه داشتن زیرنویس‌ها"));
+          acts.appendChild(confirmBtn("حذف", function () { prjRemove(p); }, "حذف پروژهٔ " + p.name));
+          c.appendChild(acts); c.appendChild(ren);
+          return c;
+        }
+        function prjRender() {
+          var box = $("prjList"); box.textContent = "";
+          $("prjPill").textContent = toFa(prj.list.length) + " پروژه";
+          if (!prj.ok) return;
+          var q = prj.q.trim().toLowerCase();
+          var list = prj.list.slice().sort(function (a, b) { return b.updated - a.updated; }).filter(function (p) {
+            return !q || (p.name + " " + (p.vname || "") + " " + ((p.data && p.data.subName) || "")).toLowerCase().indexOf(q) >= 0;
+          });
+          if (!prj.list.length) box.appendChild(el("p", "x-help", "هنوز پروژه‌ای نیست؛ در «ساخت» ویدیو یا زیرنویسی انتخاب کنید تا خودکار اینجا بیاید."));
+          else if (!list.length) box.appendChild(el("p", "x-help", "پروژه‌ای با این نام پیدا نشد."));
+          list.forEach(function (p) { box.appendChild(prjItem(p)); });
+          prjStorageUi();
+        }
+        async function prjStorageUi() {
+          var used = 0, n = 0;
+          Object.keys(prj.vids).forEach(function (k) { var v = prj.vids[k]; if (v.ok) { used += v.size || 0; n++; } });
+          var t = toFa(n) + " ویدیوی ذخیره‌شده · " + prjSize(used);
+          try {
+            var e = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null;
+            if (e && e.quota) t += " · فضای برنامه: " + prjSize(e.usage || 0) + " از " + prjSize(e.quota) + " (" + toFa(Math.round(100 * (e.usage || 0) / e.quota)) + "٪)";
+          } catch (x) {}
+          if (prj.where === "idb") t += " · این مرورگر OPFS ندارد؛ ویدیوها در IndexedDB ذخیره می‌شوند.";
+          $("prjStore").textContent = t;
+        }
+        async function prjInit() {
+          prj.cfg = x6Get("prj", { keepVid: true });
+          x6Bind(prj.cfg, { keepVid: "prjKeepVid" }, function () {
+            if (prjKeep() && state.file && prj.ok) prjStoreVideo(state.file);
+          });
+          $("prjSearch").addEventListener("input", function () { prj.q = this.value; prjRender(); });
+          if (!window.indexedDB) { showNote($("prjNote"), "این مرورگر حافظهٔ ماندگار (IndexedDB) ندارد؛ «پروژه‌ها» کار نمی‌کند، ولی بقیهٔ برنامه مثل قبل کار می‌کند."); return; }
+          try { prj.db = await prjDbOpen(); }
+          catch (e) { showNote($("prjNote"), "حافظهٔ ماندگار این مرورگر در دسترس نیست (شاید حالت ناشناس)؛ «پروژه‌ها» کار نمی‌کند، ولی بقیهٔ برنامه مثل قبل کار می‌کند."); return; }
+          try { if (prjOpfsOk()) { await prjOpfsDir(); prj.where = "opfs"; } } catch (e) { prj.where = ""; }
+          if (!prj.where && window.Blob) prj.where = "idb";
+          var ps = [], vs = [];
+          try { ps = await prjAll("projects"); vs = await prjAll("videos"); } catch (e) { showNote($("prjNote"), "خواندن «پروژه‌ها» ممکن نشد."); return; }
+          prj.list = (ps || []).filter(function (p) { return p && p.id; });
+          /* a copy cut short (tab closed mid-way) is dropped */
+          for (var i = 0; i < (vs || []).length; i++) {
+            var v = vs[i]; if (!v || !v.id) continue;
+            if (v.ok) prj.vids[v.id] = v; else { await prjDropFile(v.id, v.where); try { await prjDel("videos", v.id); } catch (e) {} }
+          }
+          /* stray OPFS files with no record */
+          try {
+            if (prj.where === "opfs") {
+              var dir = await prjOpfsDir();
+              if (dir.keys) {
+                var it = dir.keys(), r;
+                while (!(r = await it.next()).done) { if (!prj.vids[r.value]) { try { await dir.removeEntry(r.value); } catch (e) {} } }
+              }
+            }
+          } catch (e) {}
+          prj.ok = true;
+          if (!prj.where) showNote($("prjNote"), "این مرورگر جایی برای نگه داشتن ویدیو ندارد؛ پروژه‌ها فقط زیرنویس را نگه می‌دارند و ویدیو را باید دوباره انتخاب کنید.");
+          prjRender();
+          try { await store.ready; } catch (e) {}
+          /* after a reload: the restored work gets its project back, and its stored video */
+          var last = null; try { last = localStorage.getItem("zf-prj-cur"); } catch (e) {}
+          var p = prjById(last);
+          if (!(p && ((p.epId && p.epId === state.cur) || (!p.epId && !state.cur)))) p = state.cur ? prj.list.filter(function (x) { return x.epId === state.cur; })[0] || null : null;
+          /* never tie an empty editor (nothing was restored) to a project that has subtitles: it would overwrite them */
+          if (p && !state.cur && !store.restored) p = null;
+          if (p && p.lines && !state.segments.length) p = null;
+          prj.lastCur = state.cur;
+          if (p) {
+            prjSetCur(p.id);
+            prj.lastJ[p.id] = JSON.stringify(captureProject());
+            if (!state.file && prjVidOk(p.vid)) {
+              var ok = await prjLoadVideo(p, null);
+              if (ok && store.restored) showNote($("libNote"), $("libNote").textContent + " ویدیوی آن هم از «پروژه‌ها» بارگذاری شد.");
+            } else if (!state.file && store.restored && p.vname) showNote($("libNote"), $("libNote").textContent + " ویدیوی آن روی دستگاه نیست؛ دوباره در «ساخت» انتخابش کنید.");
+          } else if (store.restored && !state.file) showNote($("libNote"), $("libNote").textContent + " اگر ویدیو در «پروژه‌ها» هست، از همان‌جا بازش کنید.");
+          if (state.file && !prjById(prj.cur)) prjOnSource(state.file);
+          prjRender();
+          setInterval(function () { if (!document.hidden) prjSave(false); }, 10000);
+          window.addEventListener("pagehide", function () { prjSave(false); });
+          document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") prjSave(false); });
+          logRun("«پروژه‌ها» آماده است: " + toFa(prj.list.length) + " پروژه · ذخیرهٔ ویدیو: " + (prj.where === "opfs" ? "OPFS" : prj.where === "idb" ? "IndexedDB" : "ندارد") + ".");
+        }
+
         /* ---- init: each step on its own, so one failure never stops the others ---- */
         guard("صفحه‌های برنامه", initScreens);
         guard("پروفایل‌ها", function () { renderProfiles(); loadProfToUi(curProf()); syncQuick(); });
@@ -13328,7 +13858,8 @@
         guard("همگام‌سازی بین دستگاه‌ها", dsInit);
         guard("هزینهٔ سرویس", costInit);
         if (PKT.lineDir) window.__pl = { state: state, X6: X6, x6Save: x6Save, dualTrack: dualTrack, dualAt: dualAt, buildAss: buildAss, drawSub: drawSub, dualDraw: dualDraw, liveAt: liveAt, rsScan: rsScan, rsFixOne: rsFixOne, shotDetect: shotDetect, shotSnap: shotSnap, shotCur: shotCur, shotCache: shotCache, shotKey: shotKey, fcScan: fcScan, lib: lib, newSeries: newSeries, libChanged: libChanged, queue: function () { return queue; }, hyScore: hyScore, priceOf: priceOf, hySetOffline: function (f) { hyTestOf = f; }, hyLast: function () { return hyLast; }, ds: ds, dsPayload: dsPayload, dsApply: dsApply, shareHandle: shareHandle, CR: CR, cost: cost, costRender: costRender, costBalance: costBalance };
-        guard("ذخیرهٔ خودکار", function () { persistInit().catch(function (e) { bootLog("ذخیرهٔ خودکار راه نیفتاد: " + String((e && e.message) || e)); }); });
+        guard("ذخیرهٔ خودکار", function () { store.ready = persistInit().catch(function (e) { bootLog("ذخیرهٔ خودکار راه نیفتاد: " + String((e && e.message) || e)); }); });
+        guard("پروژه‌ها", function () { prjInit().catch(function (e) { bootLog("«پروژه‌ها» راه نیفتاد: " + String((e && e.message) || e)); }); });
         guard("نصب برنامه (PWA)", pwaInit);
         guard("فایل اشتراکی", function () { shareInit(); shareTargetRead().catch(function (e) { logRun("خواندن فایل اشتراک‌گذاشته‌شده ممکن نشد: " + String((e && e.message) || e).slice(0, 160)); }); });
         guard("راهنما", function () {
