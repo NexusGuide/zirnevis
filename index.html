@@ -359,6 +359,12 @@
       .x-learn .x-btn { min-height: 36px; padding: 0 12px; }
       .x-learn b { font-weight: var(--weight-medium); }
       .x-ocrimg { width: 120px; max-width: 40%; border-radius: 8px; float: inline-end; margin-inline-start: 8px; }
+      /* FIX: the timeline's inner width (whole video at current zoom) must never widen the card; it scrolls inside .x-tl instead */
+      .x-card > *, .x-screen > *, .x-fold__body > * { min-width: 0; }
+      .x-tlbox, .x-player, .x-list, .x-seg { min-width: 0; max-width: 100%; }
+      .x-tl { width: 100%; max-width: 100%; contain: inline-size; }
+      .x-layout, .x-screens, .x-app { min-width: 0; }
+
     </style>
   </head>
   <body>
@@ -1925,7 +1931,7 @@
           return (txt || "").slice(0, 600) || fallback || "";
         }
         async function apiCall(path, init, prof) {
-          var url = (prof ? String(prof.base || "").trim().replace(/\/+$/, "") : baseUrl()) + path, res;
+          var url = /^https?:\/\//i.test(path) ? path : (prof ? String(prof.base || "").trim().replace(/\/+$/, "") : baseUrl()) + path, res;
           if (init && !init.signal && progSignal()) init.signal = progSignal();
           try { res = await fetch(url, init); }
           catch (e) { if (e && e.name === "AbortError") throw cancelErr(); throw new ApiError(NET_FA, "Network error: " + String((e && e.message) || e) + " · " + url, 0); }
@@ -1939,6 +1945,31 @@
           }
           try { usageHook(path, init, data, txt); } catch (e) {}
           return { data: data, text: txt };
+        }
+        /* model list: some OpenAI-compatible providers serve it outside <base>/models (e.g. /api/v1/models) */
+        function modelUrls(base) {
+          base = String(base || "").trim().replace(/\/+$/, "");
+          var out = [base + "/models"], origin = "";
+          try { origin = new URL(base).origin; } catch (e) {}
+          var root = base.replace(/\/(api\/)?v\d+$/i, "");
+          [root + "/v1/models", origin + "/api/v1/models", origin + "/v1/models", root + "/models"].forEach(function (u) {
+            if (origin && out.indexOf(u) < 0) out.push(u);
+          });
+          return out;
+        }
+        async function fetchModels(prof) {
+          var urls = modelUrls(prof ? prof.base : baseUrl()), first = null;
+          for (var i = 0; i < urls.length; i++) {
+            try {
+              var r = await apiCall(urls[i], { method: "GET", headers: authHeaders(false, prof) });
+              if (parseModels(r.data).length || i === urls.length - 1) { r.url = urls[i]; return r; }
+            } catch (e) {
+              if (e instanceof ApiError && e.status === -1) throw e;
+              if (!first) first = e;
+              if (e instanceof ApiError && (e.status === 401 || e.status === 403 || e.status === 402 || e.status === 429)) throw e;
+            }
+          }
+          throw first;
         }
         async function withRetry(fn, onRetry) {
           var attempt = 0;
@@ -1999,7 +2030,7 @@
           st.hidden = false;
           st.textContent = "در حال دریافت لیست مدل‌ها…";
           try {
-            var r = await apiCall("/models", { method: "GET", headers: authHeaders(false) });
+            var r = await fetchModels();
             var ids = parseModels(r.data);
             if (!ids.length) throw new ApiError("لیست مدلی برنگشت. نام مدل را دستی بنویسید.", (r.text || "").slice(0, 600), 200);
             models = ids;
@@ -4100,9 +4131,9 @@
             return faForStatus(e.status);
           }
           try {
-            var r = await apiCall("/models", { method: "GET", headers: authHeaders(false) });
+            var r = await fetchModels();
             var n = parseModels(r.data).length;
-            lines.push("✓ لیست مدل‌ها (/models): پاسخ داد" + (n ? "، " + toFa(n) + " مدل" : "") + ".");
+            lines.push("✓ لیست مدل‌ها (" + (r.url || "/models").replace(/^https?:\/\/[^/]+/i, "") + "): پاسخ داد" + (n ? "، " + toFa(n) + " مدل" : "") + ".");
           } catch (e) { lines.push("✗ لیست مدل‌ها (/models): " + explain(e)); }
           var m = trM();
           if (!m) lines.push("– تست چت انجام نشد: اول مدل ترجمه را بنویسید یا انتخاب کنید.");
