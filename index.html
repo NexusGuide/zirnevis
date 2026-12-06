@@ -77,7 +77,7 @@
         position: absolute; left: 50%; transform: translateX(-50%); bottom: 14%; max-width: 90%;
         padding: 0.3em 0.6em; border-radius: 0.4em; background: rgb(0 0 0 / 0.62); color: #fff;
         font-family: "Vazirmatn", Tahoma, sans-serif; font-weight: 700; line-height: 1.45; text-align: center;
-        white-space: pre-line; pointer-events: none; direction: rtl;
+        white-space: pre-line; pointer-events: none; direction: rtl; unicode-bidi: plaintext;
       }
       .x-cap.is-top { bottom: auto; top: 6%; }
       .x-cap:empty { display: none; }
@@ -2782,7 +2782,7 @@
             else if (S.anim === "pop") tags += "\\fad(120,0)\\fscx80\\fscy80\\t(0,160,\\fscx100\\fscy100)";
             else if (S.anim === "slide") tags += (tags ? "" : up ? "\\an8" : "\\an2") + "\\fad(200,0)\\move(640," + (y + 24) + ",640," + y + ",0,220)";
             if (c.c) tags += S.kara ? "\\2c" + bgr(c.c, 0).replace("&H00", "&H") + "&" : "\\c" + bgr(c.c, 0).replace("&H00", "&H") + "&";
-            var body = c.t.replace(/\n/g, "\\N");
+            var body = c.t.split("\n").map(assBidi).join("\\N");
             if (S.kara) {
               var parts = c.t.split(/(\s+)/), total = Math.max(1, Math.round((c.end - c.start) * 100)), chars = c.t.replace(/\s+/g, "").length || 1, used = 0, nw = parts.filter(function (p) { return p && !/^\s+$/.test(p); }).length, k = 0;
               body = parts.map(function (p) {
@@ -2791,7 +2791,7 @@
                 k++;
                 var d = k === nw ? total - used : Math.round(total * p.length / chars); used += d;
                 return "{\\k" + Math.max(1, d) + "}" + p;
-              }).join("");
+              }).join("").split("\\N").map(function (l) { return lineDir(l) === "rtl" ? "\u200f" + l + "\u200f" : l; }).join("\\N");
             }
             return (tags ? "{" + tags + "}" : "") + body;
           };
@@ -3589,7 +3589,9 @@
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
           var padX = px * 0.6, padY = px * 0.3, lh = px * (S.lh || 1.45);
-          var lines = wrapLines(ctx, text, w * 0.9 - padX * 2);
+          /* each source line keeps its own direction (first strong letter), and its wrapped pieces inherit it */
+          var lines = [], dirs = [];
+          String(text || "").split(/\n/).forEach(function (p) { var d = lineDir(p); wrapLines(ctx, p, w * 0.9 - padX * 2).forEach(function (l) { lines.push(l); dirs.push(d); }); });
           if (!lines.length) return;
           var maxLine = 0;
           lines.forEach(function (l) { maxLine = Math.max(maxLine, ctx.measureText(l).width); });
@@ -3610,19 +3612,20 @@
           if (sh > 0) {
             ctx.save(); ctx.shadowColor = "rgba(0,0,0,0.8)"; ctx.shadowBlur = sh; ctx.shadowOffsetX = sh; ctx.shadowOffsetY = sh;
             ctx.fillStyle = color || S.color;
-            lines.forEach(function (l, i) { ctx.fillText(l, w / 2, ly(i)); });
+            lines.forEach(function (l, i) { ctx.direction = dirs[i]; ctx.fillText(l, w / 2, ly(i)); });
             ctx.restore();
           }
           if (ow > 0) {
             ctx.lineJoin = "round"; ctx.lineWidth = ow * 2; ctx.strokeStyle = S.ocolor;
-            lines.forEach(function (l, i) { ctx.strokeText(l, w / 2, ly(i)); });
+            lines.forEach(function (l, i) { ctx.direction = dirs[i]; ctx.strokeText(l, w / 2, ly(i)); });
           }
           ctx.fillStyle = color || S.color;
-          lines.forEach(function (l, i) { ctx.fillText(l, w / 2, ly(i)); });
+          lines.forEach(function (l, i) { ctx.direction = dirs[i]; ctx.fillText(l, w / 2, ly(i)); });
           if (S.kara && s) {
-            var left = karaCount(s, text, t || 0), rtl = tgtDir() === "rtl";
+            var left = karaCount(s, text, t || 0);
             lines.forEach(function (l, i) {
               if (left <= 0) return;
+              var rtl = dirs[i] === "rtl"; ctx.direction = dirs[i];
               var ws = l.split(/\s+/).filter(Boolean), n = Math.min(left, ws.length); left -= ws.length;
               var lw = ctx.measureText(l).width, pw = n >= ws.length ? lw : ctx.measureText(ws.slice(0, n).join(" ")).width;
               var x0 = rtl ? w / 2 + lw / 2 - pw : w / 2 - lw / 2;
@@ -5204,7 +5207,7 @@
         }
         function outText(t) {
           t = burnText(t);
-          if (t && $("ptRlm").checked) t = t.split("\n").map(function (l) { return "\u200f" + l.replace(/^\u200f+/, ""); }).join("\n");
+          if (t && $("ptRlm").checked) t = t.split("\n").map(function (l) { var b = l.replace(/^\u200f+/, ""); return lineDir(b) === "rtl" ? "\u200f" + b : b; }).join("\n");
           return t;
         }
         var CP1256_HEX = "20AC 067E 201A 0192 201E 2026 2020 2021 02C6 2030 0679 2039 0152 0686 0698 0688 " +
@@ -10844,6 +10847,18 @@
         /* test hook, only with ?pjtest in the address */
         if (/[?&]pjtest\b/.test(location.search)) window.__pj = { pjPrep: pjPrep, ocrRun: ocrRun, ocrClean: ocrClean, Cea608: Cea608, ccDecode: ccDecode, ccFromAnnexB: ccFromAnnexB, detectTextLang: detectTextLang, pjSim: pjSim, mksBuild: mksBuild, fcScan: fcScan, fcFixAll: fcFixAll, fcFixEnc: fcFixEnc, state: state, hs: hs, ov: function () { return ov; }, pjTracks: function () { return pjTracks; }, bdSel: bdSel, idxParse: idxParse, pgsParseSup: pgsParseSup, evCanvas: evCanvas, evOcrCanvas: evOcrCanvas, importCues: importCues, hsAnalyze: hsAnalyze, hsGeom: hsGeom, hsSnap: hsSnap, hsSeekV: hsSeekV, hsThr: hsThr, hsPx: hsPx };
 
+        /* ================= PASS K: bidi, manual sync, sync model, position, offline translation, subtitle search ================= */
+        /* direction of one subtitle line from its first strong letter (bidi marks and ASS tags ignored); no letter → target language */
+        var BIDI_FIRST = /[A-Za-z\u00C0-\u024F\u0370-\u03FF\u0400-\u052F\u0900-\u0DFF\u0E00-\u0EFF\u1100-\u11FF\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]|[\u0590-\u05FF\u0600-\u06FF\u0700-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
+        function lineDir(l, fb) {
+          var m = BIDI_FIRST.exec(String(l || "").replace(/\{[^}]*\}/g, ""));
+          if (!m) return fb || tgtDir();
+          return /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(m[0]) ? "rtl" : "ltr";
+        }
+        function stripMarks(l) { return String(l || "").replace(/^[\u200e\u200f\u202a-\u202e\u2066-\u2069]+|[\u200e\u200f\u202a-\u202e\u2066-\u2069]+$/g, ""); }
+        /* ASS: libass/VSFilter lay a line out left-to-right unless told otherwise, so RTL lines get an RLM at both ends (punctuation stays at the reading end); LTR lines get none */
+        function assBidi(l) { var t = stripMarks(l); return lineDir(t) === "rtl" ? "\u200f" + t + "\u200f" : t; }
+        var PKT = /[?&]pjtest\b/.test(location.search) ? (window.__pk = { lineDir: lineDir, drawSub: drawSub, buildAss: buildAss, buildSrt: buildSrt, state: state, importCues: function (a, n) { return importCues(a, n); }, updateCap: updateCap, outText: outText }) : {};
         /* ---- init: each step on its own, so one failure never stops the others ---- */
         guard("صفحه‌های برنامه", initScreens);
         guard("پروفایل‌ها", function () { renderProfiles(); loadProfToUi(curProf()); syncQuick(); });
