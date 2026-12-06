@@ -1044,6 +1044,20 @@
               <section class="x-screen" id="scr-set" data-screen="set" aria-labelledby="h-set" hidden>
                 <div class="x-screen__head"><h2 id="h-set">تنظیمات</h2><p class="x-help">سرویس‌دهنده‌ها و کلیدها، پردازش، ابزار فارسی، نمایش و گزارش.</p></div>
                 <div class="x-slot" data-move="provCard"></div>
+                <section class="x-card" id="shareCard" aria-labelledby="h-share">
+                  <h2 class="x-card__title" id="h-share">فایل‌های اشتراکی</h2>
+                  <p class="x-help">بعد از نصب برنامه، در اندروید از گالری یا هر برنامه «اشتراک‌گذاری › زیرنویس» را بزنید؛ روی کامپیوتر می‌توانید ویدیو و زیرنویس را با برنامهٔ نصب‌شده باز کنید. ویدیو به «ساخت» و زیرنویس به «ویرایش» می‌رود؛ لینک یا متن در بخش ورود نشان داده می‌شود.</p>
+                  <label class="x-field"><span>بعد از رسیدن ویدیو</span>
+                    <select class="x-select" id="shAct">
+                      <option value="import">فقط وارد شود</option>
+                      <option value="transcribe">ساخت زیرنویس شروع شود</option>
+                      <option value="search">زیرنویس آنلاین جستجو شود</option>
+                    </select>
+                  </label>
+                  <label class="x-check"><input id="shSubTr" type="checkbox" /> زیرنویس رسیده خودکار ترجمه شود</label>
+                  <label class="x-check"><input id="shAutoUrl" type="checkbox" /> لینک رسیده خودکار بارگذاری شود</label>
+                  <p class="x-note" id="shareInfo" hidden></p>
+                </section>
                 <section class="x-card" id="dsCard" aria-labelledby="h-ds">
                   <div class="x-headrow"><h2 class="x-card__title" id="h-ds">همگام‌سازی بین دستگاه‌ها</h2><span class="pill" id="dsPill">خاموش</span></div>
                   <p class="x-help">کتابخانه (زیرنویس‌ها و پروژه‌ها)، واژه‌نامه‌ها، تنظیمات و پروفایل‌ها را بین گوشی و کامپیوتر جابه‌جا کنید: با یک Gist مخفی در GitHub، پوشهٔ مخفی برنامه در Google Drive، یا یک فایل پشتیبان.</p>
@@ -7586,29 +7600,6 @@
           }).catch(function () {});
         }
         /* ---- Web Share Target: ?shared=1 → files the service worker put in the 'share-target' cache ---- */
-        async function shareTargetInit() {
-          var q = null;
-          try { q = new URLSearchParams(location.search); } catch (e) { return; }
-          if (!q || q.get("shared") !== "1") return;
-          try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) {}
-          if (!window.caches) { toast("فایل اشتراک‌گذاشته‌شده خوانده نشد (Cache API در دسترس نیست)."); return; }
-          try {
-            var cache = await caches.open("share-target"), reqs = await cache.keys(), files = [];
-            for (var i = 0; i < reqs.length; i++) {
-              var r = await cache.match(reqs[i]); if (!r) continue;
-              var b = await r.blob(), raw = r.headers.get("x-file-name") || reqs[i].url.split("/").pop() || "shared";
-              var name = raw; try { name = decodeURIComponent(raw.split("?")[0]); } catch (e) {}
-              files.push(new File([b], name, { type: b.type || r.headers.get("content-type") || "" }));
-              await cache.delete(reqs[i]);
-            }
-            var vid = files.filter(function (f) { return /^(video|audio)\//.test(f.type) || /\.(mp4|mkv|webm|mov|m4a|mp3|wav)$/i.test(f.name); })[0];
-            var sub = files.filter(function (f) { return /\.(srt|vtt|ass|ssa|sbv|ttml|dfxp|sub)$/i.test(f.name); })[0];
-            if (vid) { feedInput($("file"), [vid]); showTab("make"); toast("فایل اشتراک‌گذاشته‌شده در «ساخت» باز شد: " + vid.name); logRun("فایل از اشتراک‌گذاری اندروید رسید: " + vid.name); }
-            if (sub) feedInput($("subFile"), [sub]);
-            if (!vid && !sub) toast("فایل اشتراک‌گذاشته‌شده‌ای پیدا نشد.");
-          } catch (e) { logRun("خواندن فایل اشتراک‌گذاشته‌شده ممکن نشد: " + String((e && e.message) || e).slice(0, 160)); }
-        }
-
         /* ---- speakers: rename / merge, and model-based unification across chunks ---- */
         function spkStats() {
           var m = {}, order = [];
@@ -13012,6 +13003,72 @@
           });
           dsUi();
         }
+        /* ==== 6. share target / file handlers: what arrives and what happens next ==== */
+        var SHARE_DEF = { act: "import", autoUrl: false, subTr: false };
+        var shareCfg = x6Get("share", SHARE_DEF);
+        var SHARE_MAP = { act: "shAct", autoUrl: "shAutoUrl", subTr: "shSubTr" };
+        var SUB_RE = /\.(srt|vtt|ass|ssa|sbv|ttml|dfxp|sub|smi)$/i, MEDIA_RE = /\.(mp4|m4v|mkv|webm|mov|avi|ts|m2ts|m4a|mp3|wav|ogg|opus|flac|aac)$/i;
+        function shareSay(t) { var n = $("shareInfo"); if (n) { n.textContent = t; n.hidden = false; } logRun(t); }
+        /* files (from the share sheet, a file handler or anywhere else) + shared text/link */
+        async function shareHandle(files, meta, via) {
+          files = files || []; meta = meta || {};
+          var vid = files.filter(function (f) { return (/^(video|audio)\//.test(f.type) && !SUB_RE.test(f.name)) || MEDIA_RE.test(f.name); })[0];
+          var sub = files.filter(function (f) { return SUB_RE.test(f.name) || /^(application\/x-subrip|text\/vtt|text\/x-ssa)$/.test(f.type); })[0];
+          var link = String(meta.url || "").trim();
+          if (!link) { var m = /https?:\/\/[^\s<>"']+/i.exec(String(meta.text || "") + " " + String(meta.title || "")); if (m) link = m[0]; }
+          var text = [meta.title, meta.text].filter(Boolean).join(" · ").replace(link, "").trim();
+          if (vid) {
+            feedInput($("file"), [vid]); showTab("make");
+            shareSay("ویدیو از " + via + " رسید و در «ساخت» باز شد: " + vid.name);
+          }
+          if (sub) {
+            feedInput($("subFile"), [sub]);
+            showTab(vid && !state.segments.length ? "make" : "edit");
+            shareSay("زیرنویس از " + via + " رسید و در «ویرایش» باز شد: " + sub.name);
+          }
+          if (link) {
+            $("mediaUrl").value = link; showTab("make");
+            showNote($("urlNote"), "لینک از " + via + " رسید" + (text ? " («" + text.slice(0, 80) + "»)" : "") + ". برای دریافت فایل «بارگذاری» را بزنید.");
+            try { $("mediaUrl").scrollIntoView({ block: "center" }); } catch (e) {}
+            if (shareCfg.autoUrl && !vid) $("urlLoad").click();
+          } else if (text && !vid && !sub) { showTab("make"); showNote($("urlNote"), "متن از " + via + " رسید: «" + text.slice(0, 200) + "». لینک یا فایل ویدیو در آن نبود."); }
+          if (!vid && !sub && !link && !text) { toast("چیزی برای وارد کردن نرسید."); return; }
+          toast(vid ? "ویدیو رسید: " + vid.name : sub ? "زیرنویس رسید: " + sub.name : "لینک رسید");
+          /* the follow-up chosen in settings */
+          if (vid && shareCfg.act !== "import") {
+            await new Promise(function (r) { var v = $("srcVideo"); if (v.readyState >= 1) return r(); v.addEventListener("loadedmetadata", r, { once: true }); setTimeout(r, 4000); });
+            if (shareCfg.act === "search") { showTab("make"); try { await fsPrepFile(); $("fsSearch").click(); try { $("fsCard").scrollIntoView({ block: "start" }); } catch (e) {} } catch (e) {} }
+            else if (shareCfg.act === "transcribe" && !sub) { showTab("make"); generate({}); }
+          }
+          if (sub && shareCfg.subTr && state.segments.length && !state.busy) { showTab("make"); generate({}); }
+        }
+        async function shareTargetRead() {
+          var q = null;
+          try { q = new URLSearchParams(location.search); } catch (e) { return; }
+          if (!q || q.get("shared") !== "1") return;
+          try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) {}
+          if (!window.caches) { toast("فایل اشتراک‌گذاشته‌شده خوانده نشد (Cache API در دسترس نیست)."); return; }
+          var cache = await caches.open("share-target"), reqs = await cache.keys(), files = [], meta = {};
+          for (var i = 0; i < reqs.length; i++) {
+            var r = await cache.match(reqs[i]); if (!r) continue;
+            if (/\/shared\/meta\.json$/.test(reqs[i].url)) { try { meta = await r.json(); } catch (e) {} await cache.delete(reqs[i]); continue; }
+            var b = await r.blob(), raw = r.headers.get("x-file-name") || reqs[i].url.split("/").pop() || "shared";
+            var name = raw; try { name = decodeURIComponent(raw.split("?")[0]); } catch (e) {}
+            files.push(new File([b], name, { type: b.type || r.headers.get("content-type") || "" }));
+            await cache.delete(reqs[i]);
+          }
+          await shareHandle(files, meta, "اشتراک‌گذاری");
+        }
+        function shareInit() {
+          x6Bind(shareCfg, SHARE_MAP);
+          /* desktop: the installed app opened a file from the file manager (file_handlers) */
+          if ("launchQueue" in window && window.launchQueue && launchQueue.setConsumer) {
+            launchQueue.setConsumer(function (params) {
+              if (!params || !params.files || !params.files.length) return;
+              Promise.all(params.files.map(function (h) { return h.getFile(); })).then(function (fl) { return shareHandle(fl, {}, "بازکنندهٔ فایل"); }).catch(function (e) { logRun("باز کردن فایل ممکن نشد: " + String((e && e.message) || e)); });
+            });
+          }
+        }
         /* ---- init: each step on its own, so one failure never stops the others ---- */
         guard("صفحه‌های برنامه", initScreens);
         guard("پروفایل‌ها", function () { renderProfiles(); loadProfToUi(curProf()); syncQuick(); });
@@ -13040,10 +13097,10 @@
         guard("مراحل صف", bqInit);
         guard("ترجمهٔ ترکیبی", hyInit);
         guard("همگام‌سازی بین دستگاه‌ها", dsInit);
-        if (PKT.lineDir) window.__pl = { state: state, X6: X6, x6Save: x6Save, dualTrack: dualTrack, dualAt: dualAt, buildAss: buildAss, drawSub: drawSub, dualDraw: dualDraw, liveAt: liveAt, rsScan: rsScan, rsFixOne: rsFixOne, shotDetect: shotDetect, shotSnap: shotSnap, shotCur: shotCur, shotCache: shotCache, shotKey: shotKey, fcScan: fcScan, lib: lib, newSeries: newSeries, libChanged: libChanged, queue: function () { return queue; }, hyScore: hyScore, priceOf: priceOf, hySetOffline: function (f) { hyTestOf = f; }, hyLast: function () { return hyLast; }, ds: ds, dsPayload: dsPayload, dsApply: dsApply };
+        if (PKT.lineDir) window.__pl = { state: state, X6: X6, x6Save: x6Save, dualTrack: dualTrack, dualAt: dualAt, buildAss: buildAss, drawSub: drawSub, dualDraw: dualDraw, liveAt: liveAt, rsScan: rsScan, rsFixOne: rsFixOne, shotDetect: shotDetect, shotSnap: shotSnap, shotCur: shotCur, shotCache: shotCache, shotKey: shotKey, fcScan: fcScan, lib: lib, newSeries: newSeries, libChanged: libChanged, queue: function () { return queue; }, hyScore: hyScore, priceOf: priceOf, hySetOffline: function (f) { hyTestOf = f; }, hyLast: function () { return hyLast; }, ds: ds, dsPayload: dsPayload, dsApply: dsApply, shareHandle: shareHandle };
         guard("ذخیرهٔ خودکار", function () { persistInit().catch(function (e) { bootLog("ذخیرهٔ خودکار راه نیفتاد: " + String((e && e.message) || e)); }); });
         guard("نصب برنامه (PWA)", pwaInit);
-        guard("فایل اشتراکی", function () { shareTargetInit().catch(function () {}); });
+        guard("فایل اشتراکی", function () { shareInit(); shareTargetRead().catch(function (e) { logRun("خواندن فایل اشتراک‌گذاشته‌شده ممکن نشد: " + String((e && e.message) || e).slice(0, 160)); }); });
         guard("راهنما", function () {
           /* the guide never opens by itself as a modal: a modal makes the rest of the page ignore taps */
           if (!bootSeen) {

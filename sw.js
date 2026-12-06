@@ -12,14 +12,18 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method === 'POST' && url.pathname.endsWith('/share-target')) {
     e.respondWith((async () => {
-      const form = await e.request.formData();
-      const files = form.getAll('media');
+      /* Web Share Target: files (video/audio/subtitles) and/or title, text, url → cache 'share-target', then open the app */
+      let form;
+      try { form = await e.request.formData(); } catch (err) { return Response.redirect('./?shared=1', 303); }
+      const files = form.getAll('media').filter(f => f && typeof f === 'object' && 'name' in f);
       const cache = await caches.open('share-target');
       await Promise.all((await cache.keys()).map(k => cache.delete(k)));
       let i = 0;
       for (const f of files) {
         await cache.put(new Request('./shared/' + (i++) + '/' + encodeURIComponent(f.name)), new Response(f, {headers: {'Content-Type': f.type || 'application/octet-stream', 'X-File-Name': encodeURIComponent(f.name)}}));
       }
+      const meta = {title: String(form.get('title') || ''), text: String(form.get('text') || ''), url: String(form.get('url') || ''), n: files.length, at: Date.now()};
+      await cache.put(new Request('./shared/meta.json'), new Response(JSON.stringify(meta), {headers: {'Content-Type': 'application/json'}}));
       return Response.redirect('./?shared=1', 303);
     })());
     return;
