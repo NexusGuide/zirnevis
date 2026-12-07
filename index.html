@@ -2711,6 +2711,7 @@
 
         /* ---------- Provider (OpenAI-compatible) ---------- */
         function ApiError(fa, raw, status, retryMs) { this.fa = fa; this.raw = raw; this.status = status; this.retryMs = retryMs || 0; }
+        var apiOkOnce = false; /* a network error is retried only after the service has answered once (a CORS block never does) */
         var NET_FA = "اتصال به سرویس‌دهنده برقرار نشد. Base URL و اینترنت را بررسی کنید. ممکن است این سرویس‌دهنده درخواست‌های مستقیم از مرورگر را مسدود کند (CORS).";
         function faForStatus(status) {
           if (status === 401) return "کلید API پذیرفته نشد (۴۰۱). کلید را بررسی کنید.";
@@ -2748,7 +2749,8 @@
           try { res = await fetch(url, init); }
           catch (e) { if (e && e.name === "AbortError") throw cancelErr(); throw new ApiError(NET_FA, "Network error: " + String((e && e.message) || e) + " · " + url, 0); }
           var txt, data = null;
-          try { txt = await res.text(); } catch (e) { if (e && e.name === "AbortError") throw cancelErr(); throw e; }
+          /* the connection can drop while a slow model's answer is still arriving (VPN, mobile data): that is a network error too, so it is retried */
+          try { txt = await res.text(); } catch (e) { if (e && e.name === "AbortError") throw cancelErr(); throw new ApiError(NET_FA, "Network error while reading the answer: " + String((e && e.message) || e) + " · " + url, 0); }
           try { data = JSON.parse(txt); } catch (e) {}
           if (!res.ok) {
             var msg = errMsg(data, txt, res.statusText);
@@ -2757,6 +2759,7 @@
             if (cf) throw new ApiError(cf, "HTTP " + res.status + ": " + msg, 402);
             throw new ApiError(faForStatus(res.status), "HTTP " + res.status + ": " + msg, res.status, ra * 1000);
           }
+          apiOkOnce = true;
           try { usageHook(path, init, data, txt); } catch (e) {}
           try { costRecord(path, init, data, txt, prof); } catch (e) {}
           return { data: data, text: txt };
@@ -2791,11 +2794,14 @@
           while (true) {
             try { return await fn(); }
             catch (e) {
-              var err = e instanceof ApiError ? e : new ApiError("خطای غیرمنتظره.", String((e && e.message) || e), 0);
-              var retryable = err.status === 429 || err.status >= 500;
-              if (!retryable || attempt >= 2) throw err;
+              var raw = String((e && e.message) || e);
+              var err = e instanceof ApiError ? e : /failed to fetch|network|load failed|connection|socket|ERR_/i.test(raw) ? new ApiError(NET_FA, "Network error: " + raw, 0) : new ApiError("خطای غیرمنتظره.", raw, 0);
+              /* a dropped connection (status 0) is retried too, with longer waits so a VPN or mobile network can come back */
+              var net = apiOkOnce && err.status === 0 && /^Network error/.test(err.raw || "");
+              var retryable = err.status === 429 || err.status >= 500 || net;
+              if (!retryable || attempt >= (net ? 3 : 2)) throw err;
               attempt++;
-              var wait = err.status === 429 ? Math.min(60000, Math.max(err.retryMs, 8000 * attempt)) : 3000 * attempt;
+              var wait = err.status === 429 ? Math.min(60000, Math.max(err.retryMs, 8000 * attempt)) : net ? [5000, 12000, 25000][attempt - 1] : 3000 * attempt;
               if (onRetry) onRetry(err, wait, attempt);
               await sleep(wait);
             }
