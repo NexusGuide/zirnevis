@@ -645,6 +645,20 @@
                     <div class="x-actions"><button class="btn x-btn x-danger" id="tgCancel" type="button">لغو ارسال</button></div>
                   </div>
                   <p class="x-note" id="tgNote" aria-live="polite" hidden></p>
+                  <div class="x-actions" id="tgRetryBox" hidden><button class="btn x-btn" id="tgRetry" type="button">ارسال دوباره (فقط بخش‌هایی که نرفت)</button></div>
+                  <div class="x-group" id="tgSeasonBox">
+                    <h3>ارسال یکجای فصل</h3>
+                    <p class="x-help">زیرنویس همهٔ قسمت‌های یک فصل از کتابخانه پشت سر هم فرستاده می‌شود، هر پست با دکمهٔ ربات خودش، و در آخر یک پست فهرست با دکمهٔ هر قسمت.</p>
+                    <label class="x-field"><span>فصل</span><select class="x-select" id="tgSeason"></select></label>
+                    <label class="x-check"><input id="tgSeasonIdx" type="checkbox" checked /> پست فهرست با دکمهٔ هر قسمت در آخر</label>
+                    <label class="x-check"><input id="tgSeasonSkip" type="checkbox" checked /> قسمت‌هایی که قبلاً از این دستگاه فرستاده شده‌اند دوباره نروند</label>
+                    <p class="x-count" id="tgSeasonInfo" aria-live="polite"></p>
+                    <div class="x-actions">
+                      <button class="btn x-btn" id="tgSeasonSend" type="button">ارسال فصل</button>
+                      <button class="btn x-btn x-danger" id="tgSeasonStop" type="button" hidden>توقف بعد از قسمت فعلی</button>
+                    </div>
+                    <p class="x-note" id="tgSeasonNote" aria-live="polite" hidden></p>
+                  </div>
                   <div class="x-group">
                     <h3>ارسال‌شده</h3>
                     <div class="x-tmlist" id="tgHist"></div>
@@ -864,6 +878,7 @@
                   <label class="x-field"><span>الگوی متن پیام (کپشن)</span><textarea class="x-textarea" id="tgTpl" rows="3" dir="auto" placeholder="{series} {episode}&#10;{title}&#10;زیرنویس {lang}"></textarea></label>
                   <span class="x-help">جای‌نگهدارها: ‎{series}‎ نام مجموعه، ‎{episode}‎ کد قسمت (مثل S01E02)، ‎{title}‎ عنوان قسمت یا نام فایل، ‎{lang}‎ زبان زیرنویس. خط‌هایی که خالی بمانند حذف می‌شوند؛ حداکثر ۱۰۲۴ نویسه.</span>
                   <label class="x-check"><input id="tgAuto" type="checkbox" /> ارسال خودکار بعد از ساخت (زیرنویس، وقتی ساخت زیرنویس تمام شد)</label>
+                  <label class="x-check"><input id="tgAutoQueue" type="checkbox" /> در «صف پردازش» هم هر قسمت همان لحظه که تمام شد فرستاده شود</label>
                   <div class="x-actions">
                     <button class="btn x-btn" id="tgTest" type="button">آزمایش اتصال</button>
                   </div>
@@ -1591,6 +1606,7 @@
                 </div>
               </div>
             </details>
+            <label class="x-check"><input id="qNoThink" type="checkbox" checked /> ترجمه بدون «فکر کردن» مدل (برای GPT-6/5، o، DeepSeek V4، Gemini 2.5؛ چند برابر ارزان‌تر و سریع‌تر)</label>
             <button class="btn x-btn" id="estBtn" type="button">برآورد هزینه و زمان</button>
             <div class="x-note" id="estNote" aria-live="polite" hidden></div>
             <button class="x-primary" id="genBtn" type="button">شروع ساخت زیرنویس</button>
@@ -2841,10 +2857,33 @@
           if (a < 0 || b <= a) return null;
           try { var arr = JSON.parse(s.slice(a, b + 1)); return Array.isArray(arr) ? arr : null; } catch (e) { return null; }
         }
+        /* «بدون فکر کردن»: reasoning models spend 2-5x the answer's tokens thinking, which translation rarely needs.
+           Each family has its own switch; a provider that rejects it (400) is remembered and asked again without it. */
+        var thinkBad = {};
+        function thinkParams(model) {
+          var m = String(model || "").toLowerCase().replace(/^.*\//, "");
+          if (!m || thinkBad[m]) return null;
+          if (/^gpt-6|^gpt-5\.[1-9]/.test(m)) return { reasoning_effort: "none" };
+          if (/^gpt-5(-mini|-nano)?(-\d{4}-\d\d-\d\d)?$/.test(m)) return { reasoning_effort: "minimal" };
+          if (/^o\d/.test(m)) return { reasoning_effort: "low" };
+          if (/^deepseek-(flash|v4)/.test(m)) return { thinking: { type: "disabled" } };
+          if (/^gemini-2\.5-flash/.test(m)) return { reasoning_effort: "none" };
+          if (/^gemini-2\.5-pro/.test(m)) return { reasoning_effort: "low" };
+          return null;
+        }
+        function noThinkOn() { var c = $("qNoThink"); return !c || c.checked; }
         async function chatCall(body, onRetry) {
           var r = await viaProviders("tr", function (prof, m) {
             var b = m ? Object.assign({}, body, { model: m }) : body;
-            return apiCall("/chat/completions", { method: "POST", headers: authHeaders(true, prof), body: JSON.stringify(b) }, prof);
+            var tp = noThinkOn() ? thinkParams(b.model) : null;
+            var go = function (x) { return apiCall("/chat/completions", { method: "POST", headers: authHeaders(true, prof), body: JSON.stringify(x) }, prof); };
+            if (!tp) return go(b);
+            return go(Object.assign({}, b, tp)).catch(function (e) {
+              if (!(e instanceof ApiError) || e.status !== 400) throw e;
+              thinkBad[String(b.model || "").toLowerCase().replace(/^.*\//, "")] = 1;
+              logRun("«بدون فکر» را «" + b.model + "» نپذیرفت؛ عادی فرستاده شد.");
+              return go(b);
+            });
           }, onRetry);
           return contentOf(r);
         }
@@ -3299,9 +3338,11 @@
             else if (S.anim === "pop") tags += "\\fad(120,0)\\fscx80\\fscy80\\t(0,160,\\fscx100\\fscy100)";
             else if (S.anim === "slide") tags += (tags ? "" : "\\an" + anNum(P.mode)) + "\\fad(200,0)\\move(" + px + "," + (y + 24) + "," + px + "," + y + ",0,220)";
             if (c.c) tags += S.kara ? "\\2c" + bgr(c.c, 0).replace("&H00", "&H") + "&" : "\\c" + bgr(c.c, 0).replace("&H00", "&H") + "&";
-            var body = c.t.split("\n").map(assBidi).join("\\N");
+            /* a literal { } in the text would open an override block in libass/VSFilter and swallow the line: use the full-width look-alikes */
+            var ct = String(c.t).replace(/\{/g, "\uff5b").replace(/\}/g, "\uff5d");
+            var body = ct.split("\n").map(assBidi).join("\\N");
             if (S.kara) {
-              var parts = c.t.split(/(\s+)/), total = Math.max(1, Math.round((c.end - c.start) * 100)), chars = c.t.replace(/\s+/g, "").length || 1, used = 0, nw = parts.filter(function (p) { return p && !/^\s+$/.test(p); }).length, k = 0;
+              var parts = ct.split(/(\s+)/), total = Math.max(1, Math.round((c.end - c.start) * 100)), chars = ct.replace(/\s+/g, "").length || 1, used = 0, nw = parts.filter(function (p) { return p && !/^\s+$/.test(p); }).length, k = 0;
               body = parts.map(function (p) {
                 if (!p) return "";
                 if (/^\s+$/.test(p)) return p.indexOf("\n") >= 0 ? "\\N" : " ";
@@ -4986,7 +5027,22 @@
         });
 
         /* ---- estimate ---- */
+        /* dollar figures for the estimate; DeepSeek's list price is its peak rate (half off-peak) */
+        function dsPeak(d) { d = d || new Date(); var h = d.getUTCHours(), wd = d.getUTCDay(); return wd >= 1 && wd <= 5 && ((h >= 1 && h < 4) || (h >= 6 && h < 10)); }
+        function estUsd(model, inT, outT, min) {
+          var P = priceOf(model); if (!P) return null;
+          var ds = /deepseek-(flash|v4)/i.test(model), f = ds && !dsPeak() ? 0.5 : 1;
+          return ((inT * P[0] + outT * P[1]) / 1e6 + (min || 0) * (P[2] || 0)) * f;
+        }
+        function estNotes(model, lines) {
+          var m = String(model || "");
+          if (!m) return;
+          if (!priceOf(m)) lines.push("قیمت «" + m + "» را نمی‌دانم؛ در «مصرف و هزینه» قیمتش را وارد کنید تا دلار هم برآورد شود.");
+          if (thinkParams(m)) lines.push(noThinkOn() ? "«فکر کردن» مدل خاموش است؛ اگر سرویس نپذیرد، هزینه تا ۲ تا ۴ برابر بیشتر می‌شود." : "«فکر کردن» مدل روشن است؛ هزینهٔ خروجی معمولاً ۲ تا ۴ برابر رقم بالا می‌شود.");
+          if (/deepseek-(flash|v4)/i.test(m)) lines.push(dsPeak() ? "الان ساعت گران DeepSeek است (دو برابر)؛ ارزان: ۱۳:۳۰ تا ۰۴:۳۰ و ۰۷:۳۰ تا ۰۹:۳۰ به وقت تهران و آخر هفته." : "الان ساعت ارزان DeepSeek است (نصف قیمت).");
+        }
         function approx(n) { n = n < 1000 ? Math.round(n / 10) * 10 : Math.round(n / 1000) * 1000; return toFa(n.toLocaleString("en-US")).replace(/,/g, "٬"); }
+        (function () { var c = $("qNoThink"); try { var v = localStorage.getItem("zf-nothink"); if (v != null) c.checked = v === "1"; } catch (e) {} c.addEventListener("change", function () { try { localStorage.setItem("zf-nothink", c.checked ? "1" : "0"); } catch (e) {} }); })();
         $("estBtn").addEventListener("click", async function () {
           var note = $("estNote"), btn = this, mode = $("mode").value, conc = concurrency(), lines = [];
           if (state.imported && state.segments.length) {
@@ -4995,6 +5051,9 @@
             lines.push("زیرنویس واردشده: " + toFa(state.segments.length) + " خط در " + toFa(nb) + " دستهٔ ترجمه");
             lines.push("توکن ترجمه (تقریبی): ورودی ≈ " + approx(chars / 3.5 + nb * 500) + " · خروجی ≈ " + approx(chars / 3.5 * 1.8));
             lines.push("زمان تقریبی: " + fmtDur(nb * 15 / conc) + " با " + toFa(conc) + " درخواست هم‌زمان");
+            var usdI = estUsd(trM(), chars / 3.5 + nb * 500, chars / 3.5 * 1.8);
+            if (usdI != null) lines.push("هزینهٔ تقریبی با «" + trM() + "»: " + fmtUsd(usdI));
+            estNotes(trM(), lines);
             note.textContent = lines.join("\n"); note.hidden = false; logRun("برآورد · " + lines.join(" | ")); return;
           }
           if (!state.file) { showNote(note, "اول یک ویدیو در «ساخت» انتخاب کنید یا زیرنویس وارد کنید."); return; }
@@ -5013,9 +5072,15 @@
               lines.push("رونویسی Whisper: " + toFa(min.toFixed(1)) + " دقیقه");
               lines.push("ترجمه: حدود " + toFa(cues) + " زیرنویس در " + toFa(batches) + " دسته · توکن ورودی ≈ " + approx(words * 1.4 + batches * 500) + " · خروجی ≈ " + approx(words * 1.4 * 1.8));
               time = (chunks * 25 + batches * 15) / conc;
+              var uS = estUsd(sttM() || "whisper-1", 0, 0, min), uT = estUsd(trM(), words * 1.4 + batches * 500, words * 1.4 * 1.8);
+              if (uS != null || uT != null) lines.push("هزینهٔ تقریبی: " + (uS != null ? "رونویسی " + fmtUsd(uS) : "") + (uS != null && uT != null ? " + " : "") + (uT != null ? "ترجمه " + fmtUsd(uT) : "") + (uS != null && uT != null ? " = " + fmtUsd(uS + uT) : ""));
+              estNotes(trM(), lines);
             } else {
               lines.push("ورودی صوتی به مدل چت: " + toFa(min.toFixed(1)) + " دقیقه (هر سرویس توکن صدا را جدا حساب می‌کند) · توکن خروجی ≈ " + approx(words * 1.4 * 2.4));
               time = chunks * 45 / conc;
+              var uA = estUsd(trM(), min * 600, words * 1.4 * 2.4);
+              if (uA != null) lines.push("هزینهٔ تقریبی: حدود " + fmtUsd(uA) + " (صدا حدود ۶۰۰ توکن در دقیقه فرض شده؛ هر سرویس فرق دارد)");
+              estNotes(trM(), lines);
             }
             if ($("optSpk").checked && mode === "whisper") lines.push("تشخیص گوینده: حدود " + toFa(Math.max(1, Math.ceil(cues / 120))) + " درخواست چت دیگر");
             lines.push("زمان تقریبی: " + fmtDur(time) + " با " + toFa(conc) + " درخواست هم‌زمان (بسته به سرویس خیلی فرق می‌کند)");
@@ -5621,6 +5686,11 @@
             else if (ok) {
               q.st = "done"; q.msg = toFa(state.segments.length) + " زیرنویس" + (q.bqDone ? " · " + q.bqDone : "");
               if (p && STATUSES.indexOf(p.e.status) < 2) p.e.status = STATUSES[2];
+              if (window.ZTG && ZTG.queueItemDone) {
+                q.msg += " · ارسال به تلگرام…"; renderQueue();
+                var tgOk = null; try { tgOk = await ZTG.queueItemDone(); } catch (e) { tgOk = false; }
+                q.msg = q.msg.replace(" · ارسال به تلگرام…", tgOk === true ? " · تلگرام ✓" : tgOk === false ? " · تلگرام ✗" : "");
+              }
             } else {
               q.st = "fail"; q.msg = q.bqErr || ($("genError").querySelector("strong") || {}).textContent || "";
               q.msg = q.msg.slice(0, 80);
@@ -12818,7 +12888,8 @@
           "gpt-5-mini": [0.25, 2], "gpt-5-nano": [0.05, 0.4], "gpt-5": [1.25, 10], "o4-mini": [1.1, 4.4],
           "gemini-2.5-flash": [0.3, 2.5], "gemini-2.5-flash-lite": [0.1, 0.4], "gemini-2.5-pro": [1.25, 10], "gemini-2.0-flash": [0.1, 0.4],
           "claude-3-5-haiku": [0.8, 4], "claude-haiku-4-5": [1, 5], "claude-sonnet-4": [3, 15], "claude-sonnet-4-5": [3, 15],
-          "deepseek-chat": [0.27, 1.1], "llama-3.3-70b": [0.6, 0.6], "mistral-small": [0.1, 0.3],
+          "deepseek-chat": [0.27, 1.1], "deepseek-flash": [0.3, 1.2], "deepseek-v4-flash": [0.3, 1.2], "deepseek-v4.1-flash": [0.3, 1.2], "deepseek-v4-pro": [1.32, 3.96],
+          "gpt-6-luna": [0.1, 0.5], "gpt-6-sol": [2, 10], "llama-3.3-70b": [0.6, 0.6], "mistral-small": [0.1, 0.3],
           "whisper-1": [0, 0, 0.006], "gpt-4o-transcribe": [2.5, 10, 0.006], "gpt-4o-mini-transcribe": [1.25, 5, 0.003], "whisper-large-v3": [0, 0, 0.0018], "whisper-large-v3-turbo": [0, 0, 0.0007]
         };
         /* user overrides live in X6.cost.prices: { model: [in, out, perMin] } */
@@ -14532,7 +14603,22 @@
         });
         /* «ارسال به تلگرام» (zf-telegram.js) reads the current work through this bridge; it never writes app state */
         window.ZTG_HOST = { state: state, buildSrt: buildSrt, buildAss: buildAss, baseName: baseName, curPair: curPair, epCode: epCode, tgt: tgt, langFa: pjLangFa,
-          prj: prj, prjVideoFile: prjVideoFile, toast: toast, logRun: logRun, toFa: toFa, faTime: faTime, notifyDone: notifyDone };
+          prj: prj, prjVideoFile: prjVideoFile, toast: toast, logRun: logRun, toFa: toFa, faTime: faTime, notifyDone: notifyDone,
+          lib: function () { return lib; }, epLabel: epLabel,
+          /* runs fn(pair) with each episode opened in turn (subtitles only), then reopens the one that was open */
+          forEachEp: async function (ids, fn) {
+            if (state.busy) throw new Error("busy");
+            if (!state.cur && state.segments.length) throw new Error("loose");
+            var back = state.cur;
+            try {
+              for (var i = 0; i < ids.length; i++) {
+                if (!findEp(ids[i])) continue;
+                openEpisode(ids[i], { force: true, noStash: true });
+                if (state.cur !== ids[i]) throw new Error("open");
+                if ((await fn(findEp(ids[i]), i)) === false) break;
+              }
+            } finally { if (back && findEp(back)) openEpisode(back, { force: true }); }
+          } };
         logRun("صفحه آماده است.");
         if (bootIssues.length) { var bi = bootIssues.slice(); bootIssues.length = 0; bi.forEach(function (m) { logRun(m); }); }
       })();

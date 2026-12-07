@@ -13,3 +13,4 @@ android/capacitor-cordova-android-plugins/
 *.keystore
 __pycache__/
 *.pyc
+server/uploader-bot/data/

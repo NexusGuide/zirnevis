@@ -19,11 +19,17 @@
   AUTO_DELETE      حذف فایل از گفتگوی کاربر بعد از این چند ثانیه (۰ = هرگز)
   PROTECT_CONTENT  1 = کاربر نتواند فایل را فوروارد یا ذخیره کند
   WELCOME          متن /start بدون کد
+  ADMIN_IDS        شناسهٔ عددی ادمین‌ها، با ویرگول؛ فقط آن‌ها /stats را می‌بینند
+  DATA_DIR         پوشهٔ ذخیرهٔ آمار و زمان‌بندی حذف خودکار؛ پیش‌فرض /data (یا ./data)
+
+آمار (state.json در DATA_DIR) فقط شمارش است: چند بار هر فایل گرفته شده و شناسهٔ کاربرانی که چیزی گرفته‌اند.
+حذف‌های زمان‌بندی‌شده هم همان‌جا نوشته می‌شوند تا بعد از ری‌استارت ربات از قلم نیفتند.
 """
 import base64
 import hashlib
 import hmac
 import json
+import tempfile
 import os
 import struct
 import sys
@@ -117,6 +123,69 @@ TXT = {
 }
 
 
+class Store:
+    """state.json: {"files": {"chat:msg": {"n": count, "last": ts}}, "users": [uid…], "days": {"YYYY-MM-DD": count}, "deletes": [[due, uid, [mids]]]}"""
+
+    def __init__(self, path):
+        self.path = path
+        self.lock = threading.Lock()
+        self.d = {"files": {}, "users": [], "days": {}, "deletes": []}
+        self._users = set()
+        self.dirty = False
+        try:
+            with open(path, encoding="utf-8") as f:
+                self.d.update(json.load(f))
+        except FileNotFoundError:
+            pass
+        except Exception as e:
+            print("state.json خوانده نشد؛ از نو شروع می‌شود:", e, flush=True)
+        self._users = set(self.d.get("users") or [])
+
+    def save(self, force=False):
+        with self.lock:
+            if not self.dirty and not force:
+                return
+            self.d["users"] = sorted(self._users)
+            data = json.dumps(self.d, ensure_ascii=False)
+            self.dirty = False
+        try:
+            os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
+            fd, tmp = tempfile.mkstemp(dir=os.path.dirname(self.path) or ".", suffix=".tmp")
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(data)
+            os.replace(tmp, self.path)
+        except Exception as e:
+            print("state.json ذخیره نشد:", e, flush=True)
+
+    def hit(self, chat_id, ids, uid):
+        with self.lock:
+            k = f"{chat_id}:{ids[0]}"
+            f = self.d["files"].setdefault(k, {"n": 0, "last": 0})
+            f["n"] += 1
+            f["last"] = int(time.time())
+            day = time.strftime("%Y-%m-%d")
+            self.d["days"][day] = self.d["days"].get(day, 0) + 1
+            if len(self.d["days"]) > 60:
+                for old in sorted(self.d["days"])[:-60]:
+                    del self.d["days"][old]
+            self._users.add(uid)
+            self.dirty = True
+
+    def add_delete(self, due, uid, mids):
+        with self.lock:
+            self.d["deletes"].append([due, uid, mids])
+            self.dirty = True
+        self.save()
+
+    def pop_deletes(self, now):
+        with self.lock:
+            due = [x for x in self.d["deletes"] if x[0] <= now]
+            if due:
+                self.d["deletes"] = [x for x in self.d["deletes"] if x[0] > now]
+                self.dirty = True
+            return due
+
+
 def fa_num(n):
     return str(n).translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹"))
 
@@ -150,6 +219,9 @@ class Uploader:
         self.last = {}  # user_id → time of last delivery (simple flood guard)
         self.username = ""
         self.join_links = {}
+        self.admins = {int(x) for x in env_list("ADMIN_IDS")}
+        data_dir = os.environ.get("DATA_DIR") or ("/data" if os.path.isdir("/data") else os.path.join(os.path.dirname(os.path.abspath(__file__)), "data"))
+        self.store = Store(os.path.join(data_dir, "state.json"))
 
     def log(self, *a):
         print(time.strftime("%Y-%m-%d %H:%M:%S"), *a, flush=True)
@@ -225,10 +297,41 @@ class Uploader:
             self.bot.call("sendMessage", chat_id=uid, text=TXT["gone"])
             return
         self.log("delivered", chat_id, ids, "→", uid)
+        self.store.hit(chat_id, ids, uid)
         if self.auto_delete > 0:
             note = self.bot.call("sendMessage", chat_id=uid, text=TXT["autodel"].format(m=human_wait(self.auto_delete)))
             sent.append(note["message_id"])
-            threading.Timer(self.auto_delete, self.cleanup, args=(uid, sent)).start()
+            # written to state.json so a restart does not forget it; the poll loop runs it when due
+            self.store.add_delete(int(time.time()) + self.auto_delete, uid, sent)
+
+    def run_deletes(self):
+        for _, uid, mids in self.store.pop_deletes(time.time()):
+            self.cleanup(uid, mids)
+        self.store.save()
+
+    def stats_text(self):
+        d = self.store.d
+        files = d.get("files", {})
+        total = sum(f["n"] for f in files.values())
+        today = time.strftime("%Y-%m-%d")
+        week = sum(n for day, n in d.get("days", {}).items() if time.time() - time.mktime(time.strptime(day, "%Y-%m-%d")) < 7 * 86400)
+        lines = [
+            "📊 آمار ربات",
+            f"دریافت کل: {fa_num(total)}",
+            f"امروز: {fa_num(d.get('days', {}).get(today, 0))} · ۷ روز اخیر: {fa_num(week)}",
+            f"کاربران: {fa_num(len(self.store._users))}",
+            f"فایل‌ها: {fa_num(len(files))}",
+            f"در صف حذف خودکار: {fa_num(len(d.get('deletes', [])))}",
+        ]
+        top = sorted(files.items(), key=lambda kv: -kv[1]["n"])[:10]
+        if top:
+            lines.append("")
+            lines.append("پردریافت‌ترین‌ها:")
+            for k, f in top:
+                chat, mid = k.split(":")
+                link = f"https://t.me/c/{chat[4:]}/{mid}" if chat.startswith("-100") else f"{chat}/{mid}"
+                lines.append(f"{fa_num(f['n'])} × {link}")
+        return "\n".join(lines)
 
     def cleanup(self, uid, mids):
         try:
@@ -250,6 +353,9 @@ class Uploader:
             return
         text = (m.get("text") or "").strip()
         uid = m["chat"]["id"]
+        if text.split("@")[0] == "/stats" and uid in self.admins:
+            self.bot.call("sendMessage", chat_id=uid, text=self.stats_text(), disable_web_page_preview=True)
+            return
         if text.startswith("/start"):
             parts = text.split(maxsplit=1)
             if len(parts) == 2:
@@ -271,11 +377,17 @@ class Uploader:
             except Exception as e:
                 self.log("getMe network:", e); time.sleep(5)
         self.username = me.get("username", "")
-        self.log(f"@{self.username} ready (force_join={self.force or '-'}, auto_delete={self.auto_delete}s, protect={self.protect})")
+        self.log(f"@{self.username} ready (force_join={self.force or '-'}, auto_delete={self.auto_delete}s, protect={self.protect}, admins={len(self.admins)}, state={self.store.path})")
         offset = 0
         while True:
             try:
-                ups = self.bot.call("getUpdates", _http=70, offset=offset, timeout=50, allowed_updates=["message"])
+                self.run_deletes()
+            except Exception as e:
+                self.log("auto-delete:", repr(e))
+            try:
+                # short poll while deletions are pending so they run close to their time
+                wait = 50 if not self.store.d["deletes"] else max(1, min(50, int(min(x[0] for x in self.store.d["deletes"]) - time.time())))
+                ups = self.bot.call("getUpdates", _http=wait + 20, offset=offset, timeout=wait, allowed_updates=["message"])
             except TgError as e:
                 if e.code == 409:
                     self.log("409: webhook روی این ربات فعال است یا برنامهٔ دیگری getUpdates می‌گیرد. deleteWebhook…")
