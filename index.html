@@ -1764,8 +1764,8 @@
                 </div>
               </div>
             </details>
-            <label class="x-check"><input id="qNoThink" type="checkbox" checked /> ترجمه بدون «فکر کردن» مدل (برای GPT-6/5، o، DeepSeek V4، Gemini 2.5؛ چند برابر ارزان‌تر و سریع‌تر)</label>
-            <div class="x-note" id="dsTip" hidden><span>ترجمهٔ <span dir="ltr" style="unicode-bidi:isolate;white-space:nowrap">deepseek-flash</span> بدون «فکر کردن» در اصطلاح‌ها، طعنه‌ها و لحن گفتاری ضعیف و لفظی است. <span dir="ltr" style="unicode-bidi:isolate;white-space:nowrap">deepseek-v4-pro</span> (بدون فکر) در آزمایش‌ها خیلی روان‌تر و درست‌تر بود؛ حدود ۴ برابر هزینه، ولی هنوز ارزان‌تر و سریع‌تر از flash با «فکر کردن».</span> <button class="btn x-btn" id="dsTipBtn" type="button">ترجمه با deepseek-v4-pro</button></div>
+            <label class="x-check"><input id="qNoThink" type="checkbox" checked /> ترجمه بدون «فکر کردن» مدل (برای GPT-6/5، o، DeepSeek V4، Gemini؛ چند برابر ارزان‌تر و سریع‌تر)</label>
+            <div class="x-note" id="dsTip" hidden><span>ترجمهٔ <span dir="ltr" style="unicode-bidi:isolate;white-space:nowrap">deepseek-flash</span> (به‌خصوص بدون «فکر کردن») در اصطلاح‌ها، طعنه‌ها و لحن گفتاری ضعیف و لفظی است. <span dir="ltr" style="unicode-bidi:isolate;white-space:nowrap">deepseek-v4-pro</span> (بدون فکر) در آزمایش‌ها خیلی روان‌تر و درست‌تر بود؛ حدود ۴ برابر هزینه، ولی هنوز ارزان‌تر و سریع‌تر از flash با «فکر کردن».</span> <button class="btn x-btn" id="dsTipBtn" type="button">ترجمه با deepseek-v4-pro</button></div>
             <button class="btn x-btn" id="estBtn" type="button">برآورد هزینه و زمان</button>
             <div class="x-note" id="estNote" aria-live="polite" hidden></div>
             <div class="x-error" id="genError" role="alert" hidden></div>
@@ -5779,7 +5779,7 @@
         }
         function approx(n) { n = n < 1000 ? Math.round(n / 10) * 10 : Math.round(n / 1000) * 1000; return toFa(n.toLocaleString("en-US")).replace(/,/g, "٬"); }
         /* DeepSeek: flash without thinking translates literally; point to v4-pro (better and cheaper than flash with thinking) */
-        function dsTipSync() { var t = $("dsTip"); if (t) t.hidden = !(/^deepseek-(v4-|v4\.\d-)?flash/i.test(String(trM() || "").replace(/^.*\//, "")) && noThinkOn()); }
+        function dsTipSync() { var t = $("dsTip"); if (t) t.hidden = !(/^deepseek-(v4-|v4\.\d-)?flash/i.test(String(trM() || "").replace(/^.*\//, ""))); }
         $("dsTipBtn").addEventListener("click", function () { var i = $("trModel"); i.value = "deepseek-v4-pro"; i.dispatchEvent(new Event("change")); dsTipSync(); logRun("مدل ترجمه: deepseek-v4-pro"); });
         ["trModel", "trSelect", "qNoThink", "profSel"].forEach(function (id) { var e = $(id); if (e) { e.addEventListener("change", function () { setTimeout(dsTipSync, 0); }); e.addEventListener("input", dsTipSync); } });
         setTimeout(dsTipSync, 0);
