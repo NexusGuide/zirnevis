@@ -3300,11 +3300,11 @@
           }
           return arr;
         }
-        /* a provider that caps the request size (HTTP 413) gets the audio in halves, down to 20 s, with the second half's times shifted back */
+        /* a provider that caps the request size (HTTP 413) gets the audio in halves, down to 5 s, with the second half's times shifted back */
         async function audioChatSplit(samples, model, lang, onRetry, prevSpk) {
           try { var b64 = await blobToBase64(wavBlob(samples)); return await audioChat(b64, model, lang, onRetry, prevSpk); }
           catch (e) {
-            if (!(e instanceof ApiError && e.status === 413) || samples.length < RATE * 40) throw e;
+            if (!(e instanceof ApiError && e.status === 413) || samples.length < RATE * 10) throw e;
             var mid = Math.floor(samples.length / 2), off = mid / RATE;
             logRun("سرویس‌دهنده درخواست بزرگ را نپذیرفت (۴۱۳)؛ صدا به دو نیمه تقسیم شد.");
             var a = await audioChatSplit(samples.subarray(0, mid), model, lang, onRetry, prevSpk);
