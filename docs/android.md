@@ -29,7 +29,7 @@
 (در هر سه حالت همهٔ فریم‌ها رمزگشایی می‌شوند؛ تفاوت در تحلیل و تعداد خوانش است.)
 
 ## ساخت
-- CI: `.github/workflows/android.yml` با هر push روی `feature/android-app` (و تگ‌های `v*`/`android-v*`) APK می‌سازد، به‌عنوان artifact بارگذاری می‌کند و در pre-release `android-latest` (یا همان تگ) می‌گذارد.
+- CI: `.github/workflows/android.yml` با هر push روی `main` (و `feature/android-app`) (و تگ‌های `v*`/`android-v*`) APK می‌سازد، به‌عنوان artifact بارگذاری می‌کند و در pre-release `android-latest` (یا همان تگ) می‌گذارد.
 - محلی: Node 24، JDK 21، Android SDK → `npm ci && npm run android:debug`.
 - `scripts/copy-web.mjs` فایل‌های وب را در `www/` کپی می‌کند (در git نیست).
 

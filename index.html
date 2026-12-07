@@ -2392,7 +2392,15 @@
           return sec;
         }
         function cleanTags(t) {
-          return t.replace(/\{[^}]*\}/g, "").replace(/\\N|\\n/g, "\n").replace(/\\h/g, " ").replace(/<[^>]+>/g, "").trim();
+          return decodeEnt(t.replace(/\{[^}]*\}/g, "").replace(/\\N|\\n/g, "\n").replace(/\\h/g, " ").replace(/<[^>]+>/g, "")).trim();
+        }
+        /* WebVTT (and some SRT) escape &, <, > and use &nbsp; / &lrm; / &rlm;: decode after the tags are gone so "&lt;i&gt;" stays literal text */
+        var ENT = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", lrm: "\u200e", rlm: "\u200f", zwnj: "\u200c", zwj: "\u200d" };
+        function decodeEnt(t) {
+          return String(t).replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, function (m, e) {
+            if (e.charAt(0) === "#") { var n = e.charAt(1).toLowerCase() === "x" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m; }
+            var v = ENT[e.toLowerCase()]; return v == null ? m : v;
+          });
         }
         function parseSubs(text) {
           text = String(text).replace(/^\ufeff/, "").replace(/\r\n?/g, "\n");
@@ -2414,14 +2422,25 @@
               if (t) out.push({ start: parseTs(vals[f.indexOf("start")]), end: parseTs(vals[f.indexOf("end")]), text: "", original: t });
             });
           } else {
+            /* a cue starts at every timing line, so files that drop the blank line between cues (common in OCR'd or hand-edited SRTs)
+               no longer glue the next cue's number, times and text onto the previous one */
+            var TIMING = /\d\s*-->\s*\d/;
             text.split(/\n\s*\n/).forEach(function (block) {
-              var lines = block.split("\n"), k = -1;
-              for (var i = 0; i < lines.length; i++) if (lines[i].indexOf("-->") >= 0) { k = i; break; }
-              if (k < 0) return;
-              var tm = lines[k].split("-->");
-              var t = cleanTags(lines.slice(k + 1).join("\n"));
-              var a = parseTs(tm[0]), b = parseTs(tm[1].trim().split(/\s+/)[0]);
-              if (t && isFinite(a)) out.push({ start: a, end: isFinite(b) ? b : a + 3, text: "", original: t });
+              var lines = block.split("\n"), cur = null;
+              var flush = function () {
+                if (!cur) return;
+                var tm = cur.tm.split("-->");
+                var t = cleanTags(cur.body.join("\n"));
+                var a = parseTs(tm[0]), b = parseTs(tm[1].trim().split(/\s+/)[0]);
+                if (t && isFinite(a)) out.push({ start: a, end: isFinite(b) ? b : a + 3, text: "", original: t });
+              };
+              for (var i = 0; i < lines.length; i++) {
+                if (TIMING.test(lines[i])) {
+                  if (cur && cur.body.length && /^\s*\d+\s*$/.test(cur.body[cur.body.length - 1])) cur.body.pop(); /* the next cue's index */
+                  flush(); cur = { tm: lines[i], body: [] };
+                } else if (cur) cur.body.push(lines[i]);
+              }
+              flush();
             });
           }
           return out;
@@ -3245,7 +3264,7 @@
           return SPK_COLORS[spkIndex(s.spk) % SPK_COLORS.length];
         }
         function cues() {
-          return state.segments.map(function (s) { return { start: s.start, end: s.end, t: outText(displayText(s)), c: spkColor(s), top: !!s.top, lp: s.lp || null }; }).filter(function (c) { return c.t; });
+          return state.segments.map(function (s) { return { start: s.start, end: s.end, t: String(outText(displayText(s)) || "").replace(/\n[\s\u200e\u200f]*\n/g, "\n").replace(/^\s*\n|\n\s*$/g, ""), c: spkColor(s), top: !!s.top, lp: s.lp || null }; }).filter(function (c) { return c.t.trim(); });
         }
         function buildSrt() {
           return cues().map(function (c, i) { return i + 1 + "\n" + srtTime(c.start) + " --> " + srtTime(c.end) + "\n" + c.t + "\n"; }).join("\n");

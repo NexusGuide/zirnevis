@@ -2,7 +2,7 @@ name: Android APK
 
 on:
   push:
-    branches: [feature/android-app]
+    branches: [main, feature/android-app]
     tags: ['v*', 'android-v*']
     paths-ignore: ['README.md', 'docs/**']
   workflow_dispatch:

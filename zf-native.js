@@ -106,8 +106,9 @@
       o.reads = (c.reads || []).map(function (x) { return { text: ctx.clean(x.text, cfg.notes), conf: x.conf, w: x.w }; });
       ctx.render();
     });
+    var cancelSent = false;
     var poll = setInterval(function () {
-      if (isCancel()) P.cancel({ id: id });
+      if (isCancel()) { if (!cancelSent) { cancelSent = true; P.cancel({ id: id }); } }
       else if (opt.pausable && !pauseSent && ctx.pausing()) { pauseSent = true; P.cancel({ id: id }); }
     }, 200);
     var res;

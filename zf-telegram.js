@@ -161,7 +161,7 @@
      The code is signed with cfg.secret; server/uploader-bot/bot.py checks it with the same LINK_SECRET and copies the
      channel message(s) to the user. Format (base64url, no padding):
        payload = ver(1)=1 | chat_id(int64 BE) | n(1) | message_id(uint32 BE) * n ; sig = HMAC-SHA256(secret, "zf1"+payload)[:12]
-       code = b64(payload) + b64(sig)   → 24 chars + 16 chars for one message, 29 + 16 for two (Telegram allows 64). */
+       code = b64(payload) + b64(sig)   → 19 + 16 = 35 chars for one message, 24 + 16 = 40 for two (Telegram allows 64, so at most 6). */
   function b64u(bytes) { var s = ""; for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
   function secretOk(v) { return String(v || "").trim().length >= 16; }
   function newSecret() { var b = new Uint8Array(24); crypto.getRandomValues(b); return b64u(b); }

@@ -201,6 +201,8 @@ class Uploader:
             self.bot.call("sendMessage", chat_id=uid, text=TXT["join"], reply_markup={"inline_keyboard": rows})
             return
         now = time.time()
+        if len(self.last) > 5000:  # keep the flood guard small on a busy bot
+            self.last = {u: t for u, t in self.last.items() if now - t < 60}
         if now - self.last.get(uid, 0) < 3:
             self.bot.call("sendMessage", chat_id=uid, text=TXT["slow"])
             return
