@@ -3182,12 +3182,13 @@
           literary: { h: "واژه‌های سنجیده و جمله‌های آهنگین؛ ادبی اما قابل فهم.", p: "literary, elegant Persian: rich vocabulary, well-crafted rhythmic phrasing, written verb forms, an occasional poetic or classical turn where the source is lyrical; never so archaic that it is hard to follow" },
           news: { h: "روایت خبری یا مستند: دقیق، بی‌طرف و رسمی.", p: "a neutral news/documentary narration register (news anchor or documentary narrator): precise, objective, formal written grammar, standard terminology and the usual Persian spelling of names and places; no slang and no emotional colouring" },
           edu: { h: "اصطلاح علمی درست و جمله‌های روشن برای یادگیری.", p: "clear educational/scientific Persian: accurate standard technical terms (the common English term in parentheses on first use when it helps), simple explanatory sentences for learners, written register and consistent terminology throughout" },
-          anime: { h: "مثل زیرنویس‌های فن‌ساب انیمه و دونگهوا: گفتاری و خودمونی، با احترام به بزرگ‌ترها و اصطلاح‌های ثابت.", p: "the casual spoken Persian of good Iranian anime/donghua fansubs: everyday Tehrani spoken verb forms and pronouns (می‌شه، نمی‌دونم، اون، اینو، داری چی‌کار می‌کنی؟), short lively lines, natural interjections and address words (داداش، آبجی، ارشد، استاد، قربان، هی، وای، بیچاره شدیم); polite plural spoken forms for elders, masters, nobles and strangers (بفرمایین، دعوتتون کردن، شمایین) and «تو» between friends, rivals and siblings; keep cultivation/fantasy terms consistent and in natural Persian (فرقه، استاد، مرید، ارشد، آرایه، مُهر، حراج‌سرا، چی، رتبه) and names transliterated the usual way; insults and banter should land like real Persian speech, not literal; never stiff or bookish, but no vulgar slang unless the source is vulgar" },
+          anime: { h: "مثل زیرنویس‌های فن‌ساب انیمه و دونگهوا: گفتاری و خودمونی، با احترام به بزرگ‌ترها، اصطلاح‌های فارسی به‌جای لفظی و اسم‌های ثابت.", p: "the casual spoken Persian of good Iranian anime/donghua fansubs. Rules: (1) always spoken Tehrani forms, never written ones: می‌شه، نمی‌دونم، اون، اینو، اونجا، مهمون، خونه، بفرمایین، بشینین (not می‌شود، آن، مهمان، خانه، بفرمایید); (2) short lively lines with natural interjections and address words (داداش، آبجی، ارشد، استاد، قربان، هی، وای، بیچاره شدیم، کارمون تمومه); (3) register by relationship: servants, staff, hosts and juniors speak to guests, masters, elders, nobles and ladies with the polite plural (دعوتتون کردن، شمایین، کلِ شهر رو به هم ریختین، بانوی حراج‌سرا گفتن) and the honorific plural verb for a respected third person; «تو» only between friends, rivals, siblings, enemies, or a superior talking down; keep each pair of characters consistent once chosen; (4) Chinese idioms, proverbs and set phrases (chengyu) become the Persian expression a Persian speaker would use, never word for word (e.g. a turtle in a jar → مثلِ موشِ توی تله، courting death → داری با دمِ شیر بازی می‌کنی، a frog in a well → قورباغه‌ی توی چاه / از دنیا بی‌خبر); (5) objects and titles by their everyday Persian word (烟斗 pipe of an elder → چپق، magic treasure/artifact → ابزارِ جادویی / گنجینه، cultivation → تهذیب، sect → فرقه، elder sister disciple → خواهر ارشد، young master → ارباب‌زاده، city lord → اربابِ شهر); (6) every name, sect, place, technique and item keeps one Persian rendering for the whole episode, the first one you used; (7) jokes, flirting, boasting and insults must land like real Persian banter; never stiff or bookish, and no vulgar slang unless the source is vulgar; (8) do not end a line with a period; keep ? ! and … where the speech needs them" },
           dub: { h: "مثل دوبلهٔ فارسی: کوتاه، گفتنی و هم‌اندازهٔ گفتار اصلی.", p: "the style of Persian film dubbing (دوبله): natural spoken lines an actor can say aloud, each about as long as the original speech (similar syllable count) so it fits mouth movements and timing; prefer short words, drop filler, keep the emotional beat in the same place in the line" }
         };
         function promptExtras(spk) {
           var x = tgt() === "fa" ? " Tone: write " + (TONES[$("tone").value] || TONES.natural).p + "." : "";
           var ss = tgt() === "fa" ? ssEff() : "";
+          if (ss) x += ssRules();
           if (ss) x += " Style reference: below are lines from a Persian subtitle whose voice the user wants. Match its register, verb forms, word choices, forms of address and overall feel (this overrides the tone above where they differ), but translate the actual source; never copy these lines:\n<<<\n" + ss + "\n>>>\n";
           var g = effGlossary();
           if (g.length) x += " Always use this glossary (source = " + tgtName() + "): " + g.join("; ") + ".";
@@ -5647,6 +5648,31 @@
           if (out.length > want) { var step = out.length / want, pick = []; for (var i = 0; i < want; i++) pick.push(out[Math.floor(i * step)]); out = pick; }
           return out.join("\n");
         }
+        /* habits read from the sample, so the model and the clean-up follow them exactly */
+        function ssTraits() {
+          var t = ssEff(); if (!t) return null;
+          var L = t.split("\n").filter(Boolean), n = L.length || 1;
+          var dot = L.filter(function (l) { return /[^.…]\.$/.test(l); }).length;
+          return { noDot: dot / n < 0.15, hey: (t.match(/ه\u200cی(?=[\s،؟!.]|$)/g) || []).length, hamze: (t.match(/هٔ/g) || []).length, kasra: (t.match(/[\u0600-\u06FF]\u0650/g) || []).length };
+        }
+        function ssRules() {
+          var r = ssTraits(); if (!r) return "";
+          var x = [];
+          if (r.noDot) x.push("never end a line with a period (keep ? ! …)");
+          if (r.hey > r.hamze) x.push("write the ezafe after a silent h as ه‌ی (هسته‌ی، خونه‌ی), never هٔ");
+          else if (r.hamze > r.hey) x.push("write the ezafe after a silent h as هٔ");
+          if (r.kasra >= 5) x.push("mark the ezafe with a kasra where it helps reading, as the sample does (راهِ نجات، مثلِ موش)");
+          return x.length ? " Punctuation and spelling, exactly as in the user's sample: " + x.join("; ") + "." : "";
+        }
+        function ssPost(t) {
+          var r = ssTraits(); if (!r || !t) return t;
+          return String(t).split("\n").map(function (l) {
+            if (r.noDot) l = l.replace(/([^.…])\.\s*$/, "$1");
+            if (r.hey > r.hamze) l = l.replace(/هٔ/g, "ه\u200cی");
+            else if (r.hamze > r.hey && r.hamze) l = l.replace(/ه\u200cی(?=[\s،؟!.]|$)/g, "هٔ");
+            return l;
+          }).join("\n");
+        }
         function ssSet(v) {
           var p = curPair();
           if (p) { p.s.styleSample = v; markDirty(); }
@@ -6626,6 +6652,7 @@
         function normIf(t) {
           t = String(t || "");
           if ($("ptNormAuto").checked && isRtlTgt()) t = faNormalize(t);
+          if (tgt() === "fa") t = ssPost(t);
           if ($("qProf").value === "censor") t = censor(t);
           return t;
         }
@@ -6639,6 +6666,7 @@
         function postTranslate() {
           var n = 0;
           if ($("ptNormAuto").checked && isRtlTgt()) n = normalizeAll();
+          if (tgt() === "fa" && ssTraits()) state.segments.forEach(function (s) { var v = ssPost(s.text || ""); if (v !== s.text) { s.text = v; n++; } });
           if ($("qProf").value === "censor") state.segments.forEach(function (s) { s.text = censor(s.text || ""); });
           if (n) logRun("نرمال‌سازی فارسی: " + toFa(n) + " زیرنویس اصلاح شد.");
         }
