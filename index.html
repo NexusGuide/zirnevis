@@ -1345,7 +1345,7 @@
             <h2 class="x-card__title" id="t1"><span class="x-num">۱</span>سرویس‌دهنده و کلید API</h2>
             <p class="x-help">هر سرویس سازگار با OpenAI کار می‌کند. اگر سرویس‌دهنده Whisper ندارد، روش دوم را با یک مدل صوتی امتحان کنید.</p>
             <div class="x-field">
-              <span><span id="profLab">پروفایل سرویس‌دهنده</span><button class="x-tip" type="button" aria-label="راهنمای پروفایل" data-tip="هر پروفایل یک سرویس‌دهنده با آدرس، کلید و مدل‌های خودش است. اگر سرویس اصلی خطای ۴۲۹ یا ۵۰۰ بدهد، کار با «سرویس پشتیبان» ادامه پیدا می‌کند.">؟</button></span>
+              <span><span id="profLab">پروفایل سرویس‌دهنده</span><button class="x-tip" type="button" aria-label="راهنمای پروفایل" data-tip="هر پروفایل یک سرویس‌دهنده با آدرس، کلید و مدل‌های خودش است. اگر سرویس اصلی خطا بدهد یا اعتبارش تمام شود، کار به ترتیب با «سرویس‌های پشتیبان» ادامه پیدا می‌کند.">؟</button></span>
               <div class="x-urlrow">
                 <select class="x-select" id="profSel" aria-labelledby="profLab"></select>
                 <button class="btn x-btn" id="profAdd" type="button">+ پروفایل</button>
@@ -1362,14 +1362,16 @@
               </select>
               <span class="x-help" id="profPresetHelp">اگر پروفایل فعلی آدرس دارد، یک پروفایل تازه ساخته می‌شود.</span>
             </label>
-            <div class="x-row">
-              <label class="x-field"><span>نام پروفایل</span><input class="x-input" id="profName" type="text" autocomplete="off" /></label>
-              <label class="x-field"><span>سرویس پشتیبان</span><select class="x-select" id="profBackup"></select></label>
+            <label class="x-field"><span>نام پروفایل</span><input class="x-input" id="profName" type="text" autocomplete="off" /></label>
+            <div class="x-field" id="bkBox">
+              <span><span id="bkLab">سرویس‌های پشتیبان به ترتیب</span><button class="x-tip" type="button" aria-label="راهنمای سرویس‌های پشتیبان" data-tip="اگر سرویس اصلی بعد از تلاش‌های دوباره شکست بخورد یا اعتبار، سهمیه یا سقف روزانه‌اش تمام شود، همان بخش با پشتیبان ۱ فرستاده می‌شود، اگر آن هم نشد با پشتیبان ۲ و همین‌طور تا آخر. سرویسی که تمام شده تا آخر همان کار کنار گذاشته می‌شود و در کار بعدی دوباره امتحان می‌شود. برای گفتار به متن فقط پشتیبان‌هایی به کار می‌روند که مدل گفتار (مثل whisper) دارند.">؟</button></span>
+              <div class="x-queue" id="bkList" role="list" aria-labelledby="bkLab"></div>
+              <select class="x-select" id="profBackup" aria-label="افزودن سرویس پشتیبان"></select>
+              <span class="x-help" id="bkHelp">اول برای هر سرویس یک پروفایل بسازید (با «+ پروفایل»)، بعد اینجا به ترتیب اضافه‌شان کنید. <span id="keyWhere">کلید هر پروفایل فقط در حافظهٔ صفحه می‌ماند.</span></span>
             </div>
-            <span class="x-help">اگر درخواستی بعد از تلاش‌های دوباره شکست بخورد، همان بخش با سرویس پشتیبان فرستاده می‌شود. <span id="keyWhere">کلید هر پروفایل فقط در حافظهٔ صفحه می‌ماند.</span></span>
             <div class="x-row">
               <label class="x-field"><span>سقف هزینهٔ روزانهٔ این پروفایل (دلار)</span><input class="x-input" id="profCap" type="number" min="0" step="0.1" inputmode="decimal" placeholder="بدون سقف" /></label>
-              <label class="x-field"><span>وقتی به سقف رسید</span><select class="x-select" id="profCapAct"><option value="backup">برو سراغ سرویس پشتیبان</option><option value="stop">کار را متوقف کن</option></select></label>
+              <label class="x-field"><span>وقتی به سقف رسید</span><select class="x-select" id="profCapAct"><option value="backup">برو سراغ سرویس‌های پشتیبان</option><option value="stop">کار را متوقف کن</option></select></label>
             </div>
             <span class="x-help" id="profCapNote"></span>
             <label class="x-field"><span>نوع API گفتگو</span><select class="x-select" id="profApi"><option value="">خودکار (پیشنهادی)</option><option value="chat">فقط Chat Completions</option><option value="responses">فقط Responses API</option></select><span class="x-help">«خودکار»: اول <bdi dir="ltr">/chat/completions</bdi>؛ اگر سرویس‌دهنده آن را نداشت (مثل رله‌های Codex)، <bdi dir="ltr">/responses</bdi> امتحان و برای این پروفایل به خاطر سپرده می‌شود.</span></label>
@@ -1386,7 +1388,8 @@
             <label class="x-field">
               <span>کلید API</span>
               <input class="x-input x-mono" id="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…" />
-              <span class="x-help">چند کلید؟ با ویرگول جدا کنید (sk-a, sk-b)؛ وقتی یکی به محدودیت (۴۲۹) یا ته اعتبار بخورد، خودکار سراغ بعدی می‌رود.</span>
+              <div class="x-btns"><button class="btn x-btn" id="keyAddMore" type="button">+ کلید دیگر</button><span class="x-count" id="keyCount" aria-live="polite"></span></div>
+              <span class="x-help">چند کلید از همین سرویس‌دهنده؟ کلید اول را بگذارید، «+ کلید دیگر» را بزنید و کلید بعدی را جای‌گذاری کنید (یا با ویرگول جدا کنید: sk-a, sk-b). وقتی یکی به محدودیت (۴۲۹) بخورد یا اعتبارش تمام شود یا رد شود، خودکار سراغ بعدی می‌رود.</span>
             </label>
             <label class="x-check" id="keyRemBox" hidden><input id="keyRemember" type="checkbox" checked /> سرویس‌دهنده‌ها و کلیدها روی همین دستگاه به خاطر سپرده شوند (بدون نیاز به رمز)</label>
             <span class="x-help" id="keyRemNote" hidden></span>
@@ -3078,12 +3081,20 @@
             /* the connection can drop while a slow model's answer is still arriving (VPN, mobile data): that is a network error too, so it is retried */
             try { txt = await res.text(); } catch (e) { if (e && e.name === "AbortError") throw cancelErr(); throw new ApiError(NET_FA, "Network error while reading the answer: " + String((e && e.message) || e) + " · " + url, 0); }
             try { data = JSON.parse(txt); } catch (e) {}
-            /* another key of the same profile: on a rate limit, a dead key or no credit */
-            if (!res.ok && nk > 1 && turns < nk - 1 && init && init.headers && init.headers.Authorization && (res.status === 429 || res.status === 401 || res.status === 402 || res.status === 403 || CREDIT_RE.test(String(txt || "").slice(0, 600)))) {
-              turns++; keyIx[rid] = ((keyIx[rid] || 0) + 1) % nk;
-              init.headers.Authorization = "Bearer " + activeKey(prof);
-              logRun("کلید " + toFa(((keyIx[rid] + nk - 1) % nk) + 1) + " پروفایل «" + ((rp && rp.name) || "") + "» خطای " + toFa(res.status) + " داد؛ کلید " + toFa(keyIx[rid] + 1) + " از " + toFa(nk) + " امتحان می‌شود.");
-              continue;
+            /* another key of the same profile: on a rate limit, a dead key or no credit. A key that ran out (quota, credit, refused) is
+               marked and skipped until the next job; a plain rate limit only moves on to the next key. */
+            if (!res.ok && nk > 1 && turns < nk - 1 && init && init.headers && init.headers.Authorization && (res.status === 429 || quotaHit(res.status, txt) || CREDIT_RE.test(String(txt || "").slice(0, 600)))) {
+              var usedK = String(init.headers.Authorization).replace(/^Bearer\s+/, ""), ksAll = keysOf(rawKeyOf(prof)), qh = quotaHit(res.status, txt);
+              if (qh) keyDead[rid + "|" + usedK] = Date.now();
+              var nx = nextKey(prof, usedK);
+              if (nx) {
+                turns++;
+                init.headers.Authorization = "Bearer " + nx;
+                var kFrom = toFa(ksAll.indexOf(usedK) + 1), kTo = toFa(ksAll.indexOf(nx) + 1), pnm = (rp && rp.name) || "";
+                logRun("کلید " + kFrom + " پروفایل «" + pnm + "» خطای " + toFa(res.status) + " داد" + (qh ? " (اعتبار یا سهمیه تمام شده یا کلید رد شد؛ تا کار بعدی کنار گذاشته شد)" : " (محدودیت لحظه‌ای)") + "؛ کلید " + kTo + " از " + toFa(nk) + " به کار می‌رود.");
+                if (qh) switchToast(rid + "|k" + usedK, "کلید " + kFrom + " «" + pnm + "» تمام شد؛ ادامه با کلید " + kTo + ".");
+                continue;
+              }
             }
             break;
           }
@@ -3091,11 +3102,13 @@
             var msg = errMsg(data, txt, res.statusText);
             var ra = parseFloat(res.headers.get("retry-after") || "") || 0;
             var cf = null; try { cf = costCreditFail(res.status, msg + " " + String(txt || "").slice(0, 400), prof); } catch (e) {}
-            if (cf) throw new ApiError(cf, "HTTP " + res.status + ": " + msg, 402);
+            if (cf) { var ce = new ApiError(cf, "HTTP " + res.status + ": " + msg, 402); ce.quota = true; throw ce; }
             if ((res.status === 400 || res.status === 422) && /input_audio|audio input|does not support audio|unknown variant/i.test(msg + " " + String(txt || "").slice(0, 600)) && /input_audio|audio/i.test(String(txt || "").slice(0, 600) + msg))
               throw new ApiError("این مدل صدا نمی‌پذیرد. برای روش «مدل صوتی» یک مدل صوتی (مثل Gemini یا gpt-4o-audio) انتخاب کنید یا روش را «Whisper + ترجمه» بگذارید.", "HTTP " + res.status + ": " + msg, res.status);
             if (res.status === 413) throw new ApiError("سرویس‌دهنده این درخواست را بزرگ‌تر از حد مجازش دانست (۴۱۳).", "HTTP 413: " + msg, 413);
-            throw new ApiError(faForStatus(res.status), "HTTP " + res.status + ": " + msg, res.status, ra * 1000);
+            var he = new ApiError(faForStatus(res.status), "HTTP " + res.status + ": " + msg, res.status, ra * 1000);
+            if (quotaHit(res.status, msg + " " + String(txt || "").slice(0, 1500))) he.quota = true;
+            throw he;
           }
           apiOkOnce = true;
           if (acct) { data = acct.map(data, txt); path = acct.path; init = acct.init; }
@@ -3137,7 +3150,7 @@
               var err = e instanceof ApiError ? e : /failed to fetch|network|load failed|connection|socket|ERR_/i.test(raw) ? new ApiError(NET_FA, "Network error: " + raw, 0) : new ApiError("خطای غیرمنتظره.", raw, 0);
               /* a dropped connection (status 0) is retried too, with longer waits so a VPN or mobile network can come back */
               var net = apiOkOnce && err.status === 0 && /^Network error/.test(err.raw || "");
-              var retryable = err.status === 429 || err.status >= 500 || net;
+              var retryable = !err.quota && (err.status === 429 || err.status >= 500 || net);
               if (!retryable || attempt >= (net ? 3 : 2)) throw err;
               attempt++;
               var wait = err.status === 429 ? Math.min(60000, Math.max(err.retryMs, 8000 * attempt)) : net ? [5000, 12000, 25000][attempt - 1] : 3000 * attempt;
@@ -3153,8 +3166,36 @@
         function activeKey(prof) {
           var ks = keysOf(rawKeyOf(prof)), id = prof ? prof.id : state.profId;
           if (!ks.length) return "";
-          return ks[(keyIx[id] || 0) % ks.length];
+          var i0 = (keyIx[id] || 0) % ks.length;
+          for (var j = 0; j < ks.length; j++) { var i = (i0 + j) % ks.length; if (keyAlive(id, ks[i])) { keyIx[id] = i; return ks[i]; } }
+          return ks[i0];
         }
+        /* the next usable key after `used` (one that has not run out in this job), or null */
+        function nextKey(prof, used) {
+          var ks = keysOf(rawKeyOf(prof)), id = prof ? prof.id : state.profId, i0 = ks.indexOf(used);
+          for (var j = 1; j < ks.length; j++) { var i = (i0 + j + ks.length) % ks.length; if (ks[i] !== used && keyAlive(id, ks[i])) { keyIx[id] = i; return ks[i]; } }
+          return null;
+        }
+        /* ---- «تمام‌شده»: a key or profile that ran out of credit/quota, was refused (401/403) or hit its daily cap is skipped
+           for the rest of the job. Marks are cleared when the next job starts (progStart) and expire after EXH_TTL anyway,
+           so a quota that resets daily (Gemini, Groq) is tried again later without the user doing anything. ---- */
+        var EXH_TTL = 6 * 3600 * 1000, keyDead = {}, exh = {}, swToasted = {};
+        function exhReset() { keyDead = {}; exh = {}; swToasted = {}; }
+        function keyAlive(pid, k) { var t = keyDead[pid + "|" + k]; if (!t) return true; if (Date.now() - t > EXH_TTL) { delete keyDead[pid + "|" + k]; return true; } return false; }
+        function exhOn(pid) { var x = exh[pid]; if (!x) return null; if (Date.now() - x.at > EXH_TTL) { delete exh[pid]; return null; } return x; }
+        /* out of money / quota / refused, as opposed to a plain per-minute rate limit (which is waited out by withRetry) */
+        function quotaHit(status, text) {
+          var t = String(text || "").slice(0, 2000);
+          if (status === 401 || status === 402 || status === 403) return true;
+          if (status === 400 && /api[ _]?key[ _]?(not[ _]?valid|invalid)|invalid api key|incorrect api key/i.test(t)) return true;
+          if (status === 429) {
+            if (/per[ _-]?day|perday|daily|\bTPD\b|\bRPD\b/i.test(t)) return true;
+            if (/per[ _-]?min|perminute|\bRPM\b|\bTPM\b|per[ _-]?second|rate[ _-]?limit/i.test(t)) return false;
+            return /quota|resource[_ ]?exhausted|insufficient|billing|credit|balance|payment/i.test(t);
+          }
+          return status >= 400 && typeof CREDIT_RE !== "undefined" && CREDIT_RE.test(t);
+        }
+        function switchToast(key, msg) { if (swToasted[key]) return; swToasted[key] = 1; try { toast(msg); } catch (e) {} }
         function authHeaders(json, prof) {
           var h = { Authorization: "Bearer " + activeKey(prof) };
           if (json) h["Content-Type"] = "application/json";
@@ -3375,7 +3416,19 @@
         }
         async function transcribe(blob, filename, model, lang, chunkDur, onRetry, words) {
           var dsp = sttProfile();
-          if (isDsAsr((dsp && dsp.stt) || model)) return dsAsrTranscribe(blob, filename, dsp, chunkDur, onRetry);
+          var dsErr = null;
+          if (isDsAsr((dsp && dsp.stt) || model)) {
+            var dpr = dsp || curProf(), dx = dpr && exhOn(dpr.id);
+            if (!dx) {
+              try { return await dsAsrTranscribe(blob, filename, dsp, chunkDur, onRetry); }
+              catch (e) {
+                if (state.cancel || !(e instanceof ApiError) || e.status === -1 || e.noBackup || !chainFor("stt", true).length) throw e;
+                if (e.quota && dpr) exh[dpr.id] = { at: Date.now(), why: "اعتبار یا سهمیه تمام شده", logged: 1 };
+                dsErr = e;
+              }
+            }
+            if (!chainFor("stt", true).length) throw new ApiError("«" + ((dpr && dpr.name) || "DeepSeek") + "» در این کار تمام‌شده و سرویس پشتیبانی با مدل گفتار به متن نیست.", "stt exhausted", 402);
+          }
           var r = await viaProviders("stt", function (prof, m) {
             var fd = new FormData();
             fd.append("file", blob, filename);
@@ -3386,7 +3439,7 @@
             if (lang) fd.append("language", lang);
             if ($("qSdh").checked) fd.append("prompt", "[Music] [Laughter] [Applause] (Include non-speech sounds in square brackets.)");
             return apiCall("/audio/transcriptions", { method: "POST", headers: authHeaders(false, prof), body: fd }, prof);
-          }, onRetry);
+          }, onRetry, dsErr || isDsAsr((dsp && dsp.stt) || model) ? { skipPrimary: true, err: dsErr, fromName: ((dsp || curProf()) || {}).name } : null);
           var d = r.data;
           if (d && typeof d.language === "string" && d.language.trim()) setDetectedLang(d.language, "whisper");
           var wl = d && Array.isArray(d.words) ? d.words.filter(function (w) { return w && isFinite(Number(w.start)) && isFinite(Number(w.end)) && String(w.word || "").trim(); }) : [];
@@ -5442,7 +5495,7 @@
         /* ---- provider profiles + backup ---- */
         var profKeys = {};
         state.profiles = [{ id: "p1", name: "پیش‌فرض", base: "", stt: "", tr: "" }];
-        state.profId = "p1"; state.backupId = "";
+        state.profId = "p1"; state.backups = [];
         function curProf() { return state.profiles.filter(function (p) { return p.id === state.profId; })[0] || state.profiles[0]; }
         function hostOf(u) { try { return new URL(u).hostname; } catch (e) { return "سرویس"; } }
         function syncProfFromUi() {
@@ -5454,7 +5507,7 @@
         }
         function loadProfToUi(p) {
           $("baseUrl").value = p.base || ""; $("sttModel").value = p.stt || ""; $("trModel").value = p.tr || "";
-          $("apiKey").value = profKeys[p.id] || ""; $("profName").value = p.name || "";
+          $("apiKey").value = profKeys[p.id] || ""; $("profName").value = p.name || ""; keyCountUi();
           models = []; $("filterBox").hidden = true; fillPickers();
           $("modelsStatus").hidden = true; $("modelsError").hidden = true; $("testNote").hidden = true;
         }
@@ -5462,11 +5515,7 @@
           var s = $("profSel"); s.textContent = "";
           state.profiles.forEach(function (p) { s.appendChild(new Option(p.name || "بی‌نام", p.id)); });
           s.value = state.profId;
-          var b = $("profBackup"); b.textContent = "";
-          b.appendChild(new Option("هیچ", ""));
-          state.profiles.forEach(function (p) { if (p.id !== state.profId) b.appendChild(new Option(p.name || "بی‌نام", p.id)); });
-          if (state.backupId === state.profId || !state.profiles.some(function (p) { return p.id === state.backupId; })) state.backupId = "";
-          b.value = state.backupId;
+          renderBackups(); keyCountUi();
           $("profDel").disabled = state.profiles.length < 2;
           var sv = $("sttProf"); sv.textContent = "";
           sv.appendChild(new Option("همین پروفایل", ""));
@@ -5495,7 +5544,7 @@
           var id = state.profId, name = curProf().name;
           state.profiles = state.profiles.filter(function (p) { return p.id !== id; });
           delete profKeys[id];
-          if (state.backupId === id) state.backupId = "";
+          state.backups = state.backups.filter(function (x) { return x !== id; });
           state.profId = state.profiles[0].id;
           loadProfToUi(curProf()); renderProfiles(); markDirty();
           logRun("پروفایل حذف شد: " + name);
@@ -5507,15 +5556,75 @@
           markDirty();
         });
         $("profName").addEventListener("change", renderProfiles);
-        $("profBackup").addEventListener("change", function () { state.backupId = this.value; markDirty(); });
-        ["baseUrl", "sttModel", "trModel", "sttSelect", "trSelect"].forEach(function (id) { $(id).addEventListener("change", function () { syncProfFromUi(); markDirty(); }); });
-        function backupProfile() {
-          syncProfFromUi();
-          var b = state.profiles.filter(function (p) { return p.id === state.backupId && p.id !== state.profId; })[0];
-          if (!b || !/^https?:\/\//i.test(b.base || "")) return null;
-          if (!profKeys[b.id]) { logRun("سرویس پشتیبان «" + b.name + "» کلید ندارد؛ آن پروفایل را باز کنید و کلیدش را وارد کنید."); return null; }
-          return b;
+        ["baseUrl", "sttModel", "trModel", "sttSelect", "trSelect"].forEach(function (id) { $(id).addEventListener("change", function () { syncProfFromUi(); markDirty(); renderBackups(); }); });
+        /* ---- «سرویس‌های پشتیبان به ترتیب»: one global ordered list of profile ids, tried one after another ---- */
+        function profById(id) { return state.profiles.filter(function (p) { return p.id === id; })[0] || null; }
+        /* "" when the profile can serve this kind of request, else the reason (Persian) it is skipped */
+        function bkUnfit(b, kind) {
+          if (!b) return "حذف شده";
+          if (!/^https?:\/\//i.test(b.base || "")) return "Base URL ندارد";
+          if (!keysOf(rawKeyOf(b)).length) return "کلید ندارد";
+          if (kind === "stt") {
+            if (!b.stt) return "مدل گفتار به متن ندارد";
+            if (/generativelanguage\.googleapis\.com/i.test(b.base)) return "Gemini مسیر گفتار به متن (Whisper) ندارد";
+            if (isDsAsr(b.stt) || !isSpeechModel(b.stt)) return "مدل گفتارش («" + b.stt + "») با گفتار به متن معمولی کار نمی‌کند";
+          }
+          return "";
         }
+        function renderBackups() {
+          var list = $("bkList"), add = $("profBackup"); if (!list || !add) return;
+          state.backups = (state.backups || []).filter(function (id, i, a) { return profById(id) && a.indexOf(id) === i; });
+          list.textContent = "";
+          var ico = function (d) { return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '"/></svg>'; };
+          var ib = function (svg, label, fn, dis) { var b = document.createElement("button"); b.type = "button"; b.className = "x-iconbtn"; b.innerHTML = svg; b.setAttribute("aria-label", label); b.title = label; b.disabled = !!dis; b.addEventListener("click", fn); return b; };
+          state.backups.forEach(function (id, i) {
+            var p = profById(id), r = el("div", "x-queue__row x-bkrow"); r.setAttribute("role", "listitem");
+            var tags = [], bad = false;
+            if (id === state.profId) tags.push("همین حالا سرویس اصلی است؛ رد می‌شود");
+            else {
+              var u = bkUnfit(p, "tr"); if (u) { tags.push(u); bad = true; }
+              else { var ks = keysOf(rawKeyOf(p)).length; if (ks > 1) tags.push(toFa(ks) + " کلید"); tags.push(bkUnfit(p, "stt") ? "فقط ترجمه" : "ترجمه و گفتار"); }
+              var x = exhOn(id); if (x) { tags.push("در این کار تمام شده"); bad = true; }
+            }
+            var tx = el("span", "x-bkrow__tx"); tx.appendChild(el("strong", null, toFa(i + 1) + ". " + (p.name || "بی‌نام")));
+            if (p.tr) tx.appendChild(el("bdi", "x-mono x-bkrow__m", p.tr));
+            tx.appendChild(el("span", "chip" + (bad ? " is-warn" : ""), tags.join(" · ")));
+            r.appendChild(tx);
+            var mv = function (d) { return function () { var a = state.backups, j = i + d; if (j < 0 || j >= a.length) return; var t = a[i]; a[i] = a[j]; a[j] = t; renderBackups(); bkChanged(); }; };
+            r.appendChild(ib(ico("M12 19V5M6 11l6-6 6 6"), "بالاتر (زودتر امتحان شود)", mv(-1), i === 0));
+            r.appendChild(ib(ico("M12 5v14M6 13l6 6 6-6"), "پایین‌تر", mv(1), i === state.backups.length - 1));
+            r.appendChild(ib(ico("M6 6l12 12M18 6L6 18"), "برداشتن از پشتیبان‌ها", function () { state.backups.splice(i, 1); renderBackups(); bkChanged(); }));
+            list.appendChild(r);
+          });
+          add.textContent = "";
+          var left = state.profiles.filter(function (p) { return p.id !== state.profId && state.backups.indexOf(p.id) < 0; });
+          add.appendChild(new Option(left.length ? "+ افزودن سرویس پشتیبان…" : state.profiles.length < 2 ? "اول با «+ پروفایل» پروفایل دیگری بسازید" : "همهٔ پروفایل‌ها اضافه شده‌اند", ""));
+          left.forEach(function (p) { add.appendChild(new Option(p.name || "بی‌نام", p.id)); });
+          add.value = ""; add.disabled = !left.length;
+        }
+        /* several keys of one provider in the key field: a count under it and «+ کلید دیگر» to paste the next one */
+        function keyCountUi() {
+          var c = $("keyCount"); if (!c) return;
+          var ks = keysOf(apiKey()), p = curProf(), dead = p ? ks.filter(function (k) { return !keyAlive(p.id, k); }).length : 0;
+          c.textContent = ks.length > 1 ? toFa(ks.length) + " کلید؛ وقتی یکی تمام شود، بعدی به کار می‌رود" + (dead ? " · " + toFa(dead) + " کلید در این کار تمام شده" : "") : ks.length === 1 ? "۱ کلید" : "";
+        }
+        $("apiKey").addEventListener("input", keyCountUi);
+        $("keyAddMore").addEventListener("click", function () {
+          var i = $("apiKey"), v = i.value.replace(/[\s,،;]+$/, "");
+          i.value = v ? v + ", " : "";
+          i.focus(); try { i.setSelectionRange(i.value.length, i.value.length); } catch (e) {}
+          keyCountUi();
+          $("keyCount").textContent = v ? "کلید بعدی را حالا در همان خانه جای‌گذاری کنید." : "اول کلید اول را جای‌گذاری کنید.";
+        });
+        function bkChanged() { markDirty(); if (typeof devSaveSoon === "function") devSaveSoon(); }
+        $("profBackup").addEventListener("change", function () {
+          var id = this.value; if (!id) return;
+          syncProfFromUi();
+          if (state.backups.indexOf(id) < 0) state.backups.push(id);
+          renderBackups(); bkChanged();
+          var p = profById(id), u = bkUnfit(p, "tr");
+          logRun("سرویس پشتیبان " + toFa(state.backups.length) + ": «" + p.name + "»" + (u ? " (" + u + "؛ تا کامل نشود رد می‌شود)" : ""));
+        });
         /* «سرویس گفتار به متن»: another profile serves /audio/transcriptions (e.g. Groq Whisper) while this one translates */
         state.sttProfId = "";
         function sttProfile() {
@@ -5524,18 +5633,55 @@
           return p;
         }
         function sttEff() { var sp = sttProfile(); return sp ? sp.stt || sttM() : sttM(); }
-        async function viaProviders(kind, make, onRetry) {
-          var sp = kind === "stt" ? sttProfile() : null;
-          try { return await withRetry(function () { return sp ? make(sp, sp.stt || null) : make(null, null); }, onRetry); }
-          catch (e) {
-            if (state.cancel || !(e instanceof ApiError) || e.status === -1 || e.noBackup) throw e;
-            var bk = backupProfile();
-            if (!bk) throw e;
-            var m = kind === "stt" ? bk.stt : bk.tr;
-            logRun("سرویس اصلی شکست خورد (" + String(e.raw || "").slice(0, 140) + ")؛ تلاش با سرویس پشتیبان «" + bk.name + "»" + (m ? " · مدل: " + m : ""));
-            try { return await withRetry(function () { return make(bk, m || null); }, onRetry); }
-            catch (e2) { if (e2 instanceof ApiError) e2.fa = "سرویس اصلی و پشتیبان هر دو خطا دادند. " + e2.fa; throw e2; }
+        /* the providers a request goes through, in order: the primary (or «سرویس گفتار به متن» for stt), then «سرویس‌های پشتیبان به ترتیب».
+           Backups use their own model for the kind (tr / stt); for stt only profiles with a real /audio/transcriptions model count. */
+        var bkSkipLogged = {};
+        function chainFor(kind, skipPrimary) {
+          syncProfFromUi();
+          var sp = kind === "stt" ? sttProfile() : null, prim = sp || curProf(), out = [];
+          if (!skipPrimary) out.push({ prof: sp, p: prim, m: sp ? sp.stt || null : null, primary: true });
+          (state.backups || []).forEach(function (id) {
+            if (prim && id === prim.id) return;
+            var b = profById(id), why = bkUnfit(b, kind);
+            if (why) { var k = kind + id + why; if (!bkSkipLogged[k]) { bkSkipLogged[k] = 1; logRun("سرویس پشتیبان «" + ((b && b.name) || "?") + "» برای " + (kind === "stt" ? "گفتار به متن" : "ترجمه") + " رد شد: " + why + "."); } return; }
+            out.push({ prof: b, p: b, m: (kind === "stt" ? b.stt : b.tr) || null });
+          });
+          return out;
+        }
+        async function viaProviders(kind, make, onRetry, opt) {
+          opt = opt || {};
+          var list = chainFor(kind, opt.skipPrimary), last = opt.err || null, prev = opt.fromName || "", tried = 0, big = null, fresh = !!opt.err;
+          for (var i = 0; i < list.length; i++) {
+            var c = list[i], nm = (c.p && c.p.name) || "سرویس", x = c.p && exhOn(c.p.id);
+            if (x) { if (!x.logged) { x.logged = 1; logRun("«" + nm + "» در این کار تمام‌شده علامت خورده (" + x.why + ")؛ رد می‌شود."); } if (!prev) prev = nm; continue; }
+            if (state.cancel) throw cancelErr();
+            /* a switch caused by a failure in this request is logged every time; one past an already-skipped provider once per job */
+            if ((!c.primary || prev) && (fresh || !swToasted["log" + (prev || "") + ">" + c.p.id])) {
+              swToasted["log" + (prev || "") + ">" + c.p.id] = 1;
+              logRun((prev ? "«" + prev + "» جواب نداد" + (last ? " (" + String(last.raw || last.fa || "").slice(0, 140) + ")" : "") + "؛ " : "") + "ادامه با سرویس پشتیبان «" + nm + "»" + (c.m ? " · مدل: " + c.m : ""));
+              switchToast((prev || "") + ">" + c.p.id, "سرویس «" + (prev || "اصلی") + "» جواب نداد؛ ادامه با «" + nm + "».");
+            }
+            tried++;
+            try {
+              var r = await withRetry(function () { return make(c.prof, c.m || null); }, onRetry);
+              if (fresh) logRun("این بخش با «" + nm + "» انجام شد.");
+              return r;
+            } catch (e) {
+              if (state.cancel || !(e instanceof ApiError) || e.status === -1 || e.noBackup) throw e;
+              if (e.quota && c.p) {
+                exh[c.p.id] = { at: Date.now(), why: e.status === 402 ? "اعتبار یا سقف تمام شده" : e.status === 401 || e.status === 403 || e.status === 400 ? "کلید رد شد" : "سهمیه تمام شده" };
+                exh[c.p.id].logged = 1;
+                logRun("«" + nm + "» " + exh[c.p.id].why + " (" + toFa(e.status) + ")؛ تا آخر این کار کنار گذاشته شد.");
+              }
+              if (e.status === 413 && !big) big = e;
+              last = e; prev = nm; fresh = true;
+            }
           }
+          /* the 413 path splits the audio itself, so it gets the size error back rather than another provider's */
+          if (big) throw big;
+          if (!last) throw new ApiError("سرویس اصلی و همهٔ سرویس‌های پشتیبان در این کار تمام‌شده‌اند (اعتبار، سهمیه یا سقف روزانه). یکی را شارژ کنید، کلید تازه بدهید یا در «تنظیمات › سرویس‌دهنده» پشتیبان دیگری اضافه کنید؛ کار بعدی دوباره همه را امتحان می‌کند.", "all providers exhausted", 402);
+          if (tried > 1) last.fa = (opt.skipPrimary ? "سرویس‌های پشتیبان" : "سرویس اصلی و " + toFa(tried - 1) + " سرویس پشتیبان") + " همه خطا دادند. آخرین خطا: " + last.fa;
+          throw last;
         }
 
         function provSttHelp() {
@@ -5559,8 +5705,8 @@
           var p = prof || curProf(); if (!p || !(p.cap > 0) || !cost || !cost.on) return;
           var sp = capSpent(p.id); if (sp < p.cap) return;
           var stop = p.capAct === "stop";
-          var e = new ApiError("سقف هزینهٔ روزانهٔ «" + p.name + "» (" + fmtUsd(p.cap) + ") پر شده است (" + fmtUsd(sp) + " امروز)." + (stop ? " برای ادامه سقف را در «تنظیمات › سرویس‌دهنده» بیشتر کنید." : " کار با سرویس پشتیبان ادامه پیدا می‌کند اگر تعیین شده باشد."), "daily cap reached", 402);
-          if (stop) e.noBackup = true;
+          var e = new ApiError("سقف هزینهٔ روزانهٔ «" + p.name + "» (" + fmtUsd(p.cap) + ") پر شده است (" + fmtUsd(sp) + " امروز)." + (stop ? " برای ادامه سقف را در «تنظیمات › سرویس‌دهنده» بیشتر کنید." : " کار با سرویس‌های پشتیبان ادامه پیدا می‌کند اگر تعیین شده باشند."), "daily cap reached", 402);
+          if (stop) e.noBackup = true; else e.quota = true;
           if (capCheck.warned !== p.id + dayKey()) { capCheck.warned = p.id + dayKey(); costAlert(e.fa, true); }
           throw e;
         }
@@ -6583,7 +6729,7 @@
         $("libSave").addEventListener("click", function () {
           saveCurrent();
           var stamp = new Date().toISOString().slice(0, 10);
-          jsonDownload({ app: "zirnevis-farsi", kind: "library", version: 1, savedAt: new Date().toISOString(), current: state.cur, profiles: profilesNoKey(), backup: state.backupId, stylePresets: state.userPresets, series: lib.series, glossaryGlobal: lib.glossary || "", learn: lib.learn || {}, looseStats: lib.looseStats || null, tm: tmPack() }, "library-" + stamp + ".json");
+          jsonDownload({ app: "zirnevis-farsi", kind: "library", version: 1, savedAt: new Date().toISOString(), current: state.cur, profiles: profilesNoKey(), backup: state.backups[0] || "", backups: bkBases(), stylePresets: state.userPresets, series: lib.series, glossaryGlobal: lib.glossary || "", learn: lib.learn || {}, looseStats: lib.looseStats || null, tm: tmPack() }, "library-" + stamp + ".json");
           markClean(); logRun("کتابخانه ذخیره شد (" + toFa(lib.series.length) + " مجموعه).");
         });
         function normSeries(s) {
@@ -6631,6 +6777,7 @@
           });
           if (data.tm && typeof data.tm === "object") { try { tmLoad(data.tm, !merge); } catch (e) { bootLog("حافظهٔ ترجمه از این داده خوانده نشد: " + String((e && e.message) || e)); } }
           importProfiles(data.profiles);
+          if (Array.isArray(data.backups)) bkApply(data);
           lib.series.forEach(function (s) { openSer[s.id] = openSer[s.id] || false; });
           var n = lib.series.reduce(function (a, s) { return a + s.episodes.length; }, 0);
           showNote($("libNote"), "کتابخانه " + (merge ? "ادغام شد" : "باز شد") + ": " + toFa(lib.series.length) + " مجموعه، " + toFa(n) + " قسمت. کلیدهای API ذخیره نمی‌شوند؛ دوباره وارد کنید.");
@@ -7974,6 +8121,7 @@
         }
         function progStart(name, onCancel, parse, onPause, keepAsPause) {
           if (progOp) return null;
+          exhReset();
           progOp = { name: name, stage: "", t0: Date.now(), frac: 0, parse: !!parse, onCancel: onCancel || null, onPause: onPause || null, keepAsPause: !!keepAsPause, ctl: window.AbortController ? new AbortController() : null };
           $("opCancel").disabled = false;
           $("opPause").hidden = !onPause; $("opPause").disabled = false;
@@ -8591,7 +8739,7 @@
         function libPayload() {
           var p = curPair();
           if (p) { var d = captureProject(); if (JSON.stringify(d) !== JSON.stringify(p.e.data)) { p.e.data = d; p.e.updated = Date.now(); } }
-          return { app: "zirnevis-farsi", kind: "library", version: 1, current: state.cur, profiles: profilesNoKey(), backup: state.backupId, stylePresets: state.userPresets, series: lib.series, glossaryGlobal: lib.glossary || "", learn: lib.learn || {}, looseStats: lib.looseStats || null, tm: tmPack(),
+          return { app: "zirnevis-farsi", kind: "library", version: 1, current: state.cur, profiles: profilesNoKey(), backup: state.backups[0] || "", backups: bkBases(), stylePresets: state.userPresets, series: lib.series, glossaryGlobal: lib.glossary || "", learn: lib.learn || {}, looseStats: lib.looseStats || null, tm: tmPack(),
             loose: !p && (state.segments.length || state.subName) ? captureProject() : null };
         }
         function payloadMeta(o) { return { n: o.series.length, e: o.series.reduce(function (a, s) { return a + s.episodes.length; }, 0), c: o.loose ? (o.loose.segments || []).length : 0 }; }
@@ -8797,8 +8945,8 @@
         function devPayload() {
           var m = keyMap();
           var profs = state.profiles.filter(function (p) { return p.base; }).map(function (p) { return { id: p.id, name: p.name, base: p.base, stt: p.stt || "", tr: p.tr || "", cap: p.cap || 0, capAct: p.capAct || "", nat: !!p.nat, api: p.api || "" }; });
-          var cp = curProf(), bp = state.profiles.filter(function (p) { return p.id === state.backupId; })[0], sp = state.profiles.filter(function (p) { return p.id === state.sttProfId; })[0];
-          return { v: 1, profiles: profs, keys: m, cur: cp ? normBase(cp.base) : "", backup: bp ? normBase(bp.base) : "", stt: sp ? normBase(sp.base) : "" };
+          var cp = curProf(), sp = state.profiles.filter(function (p) { return p.id === state.sttProfId; })[0], bb = bkBases();
+          return { v: 1, profiles: profs, keys: m, cur: cp ? normBase(cp.base) : "", backup: bb[0] || "", backups: bb, stt: sp ? normBase(sp.base) : "" };
         }
         function devNote() {
           var n = Object.keys(keyMap()).length, on = devOn();
@@ -8830,7 +8978,16 @@
           dev.last = JSON.stringify(o);
           return Object.keys(o.keys || {}).length;
         }
-        /* profiles + keys (+ caps, ids, backup, speech profile) from a remembered or transferred payload */
+        /* backups travel as base URLs (profile ids differ between devices); older payloads carry one "backup" */
+        function bkBases() { return (state.backups || []).map(function (id) { var p = profById(id); return p && p.base ? normBase(p.base) : ""; }).filter(Boolean); }
+        function bkApply(o) {
+          var bases = Array.isArray(o && o.backups) ? o.backups : o && o.backup ? [o.backup] : [];
+          if (!bases.length) return;
+          var ids = [];
+          bases.forEach(function (b) { var p = state.profiles.filter(function (x) { return x.base && normBase(x.base) === normBase(b); })[0]; if (p && ids.indexOf(p.id) < 0) ids.push(p.id); });
+          if (ids.length) { state.backups = ids.concat((state.backups || []).filter(function (id) { return ids.indexOf(id) < 0; })); renderBackups(); }
+        }
+        /* profiles + keys (+ caps, ids, backups, speech profile) from a remembered or transferred payload */
         function provApply(o) {
           importProfiles(o.profiles || []);
           (o.profiles || []).forEach(function (sp) {
@@ -8845,9 +9002,8 @@
           var n = 0, m = o.keys || {};
           state.profiles.forEach(function (p) { var k = m[normBase(p.base)]; if (k && !profKeys[p.id]) { profKeys[p.id] = k; n++; } });
           var want = state.profiles.filter(function (p) { return o.cur && normBase(p.base) === o.cur; })[0];
-          var bk = state.profiles.filter(function (p) { return o.backup && normBase(p.base) === o.backup; })[0];
           if (want && want.id !== state.profId && !apiKey()) { state.profId = want.id; loadProfToUi(want); }
-          if (bk && bk.id !== state.profId) state.backupId = bk.id;
+          bkApply(o);
           var sk = state.profiles.filter(function (p) { return o.stt && normBase(p.base) === o.stt; })[0];
           if (sk && sk.id !== state.profId) state.sttProfId = sk.id;
           var cp = curProf(); if (cp && profKeys[cp.id] && !apiKey()) $("apiKey").value = profKeys[cp.id];
@@ -8875,7 +9031,7 @@
           }
           devNote();
         });
-        ["baseUrl", "sttModel", "trModel", "profName", "profBackup"].forEach(function (id) { $(id).addEventListener("change", function () { setTimeout(function () { if (id === "profBackup") state.backupId = $("profBackup").value; syncProfFromUi(); }, 0); }); });
+        ["baseUrl", "sttModel", "trModel", "profName", "profBackup"].forEach(function (id) { $(id).addEventListener("change", function () { setTimeout(function () { syncProfFromUi(); }, 0); }); });
         $("apiKey").addEventListener("input", function () { clearTimeout(dev.k); dev.k = setTimeout(function () { syncProfFromUi(); }, 600); });
         async function keysBoot() {
           if (!vaultOk()) return;
@@ -14540,14 +14696,14 @@
         function costCreditFail(status, msg, prof) {
           if (!(status === 402 || CREDIT_RE.test(String(msg || "")))) return null;
           var who = costProfOf(prof);
-          var fa = "اعتبار حساب در پروفایل «" + who.name + "» تمام شده یا کافی نیست" + (status ? " (" + toFa(status) + ")" : "") + ". حساب را شارژ کنید یا در «تنظیمات» پروفایل دیگری انتخاب کنید (اگر پروفایل پشتیبان دارید، خودکار امتحان می‌شود).";
+          var fa = "اعتبار حساب در پروفایل «" + who.name + "» تمام شده یا کافی نیست" + (status ? " (" + toFa(status) + ")" : "") + ". حساب را شارژ کنید یا در «تنظیمات» پروفایل دیگری انتخاب کنید (اگر سرویس پشتیبان یا کلید دیگری دارید، خودکار امتحان می‌شود).";
           CR.bal[who.id] = Object.assign({}, CR.bal[who.id] || {}, { low: Date.now() }); crSave();
           costAlert(fa, true);
           return fa;
         }
         /* optional balance endpoints; any that answers wins, failures stay silent */
         async function costBalance(prof) {
-          var p = prof || curProf(), base = String((p && p.base) || baseUrl()).replace(/\/+$/, ""), key = p ? profKeys[p.id] || (p.id === state.profId ? apiKey() : "") : apiKey(), origin = "";
+          var p = prof || curProf(), base = String((p && p.base) || baseUrl()).replace(/\/+$/, ""), key = activeKey(p), origin = "";
           try { origin = new URL(base).origin; } catch (e) { return null; }
           if (!key) return null;
           var urls = [[base + "/credits", "or"], [origin + "/api/v1/credits", "or"], [base + "/key", "orkey"], [origin + "/api/v1/key", "orkey"], [base + "/user/balance", "ds"], [origin + "/user/balance", "ds"], [origin + "/dashboard/billing/credit_grants", "oai"], [base + "/dashboard/billing/credit_grants", "oai"], [origin + "/v1/credits", "or"]], seen = {};

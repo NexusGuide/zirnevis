@@ -545,6 +545,10 @@ small.is-bad { color: var(--danger); }
 .x-queue > .x-queue__row:first-child, .x-queue > :first-child { border-top: 0; }
 .x-queue__row span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .x-queue .x-btn, .x-queue__row .x-btn { min-height: var(--ctl-h-sm); padding: 0 10px; font-size: var(--fs-sm); }
+.x-bkrow { flex-wrap: nowrap; gap: 0; padding: 6px 12px 6px 4px; }
+.x-bkrow .x-bkrow__tx { display: grid; justify-items: start; gap: 3px; flex: 1; min-width: 0; padding-block: 4px; }
+.x-bkrow__m { font-size: var(--fs-xs, 12px); color: var(--text-2); overflow-wrap: anywhere; direction: ltr; }
+.x-bkrow .chip { white-space: normal; text-align: start; }
 
 /* library tree */
 .x-tree { display: grid; gap: var(--s-2); }
