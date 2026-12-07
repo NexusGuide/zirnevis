@@ -149,6 +149,8 @@ class BgJobService : Service() {
             } catch (e: Exception) {}
         }
         main.removeCallbacks(tick); main.postDelayed(tick, 3000)
+        /* the job may already have ended before the service came up (stop() found no instance) */
+        if (!ir.nexusguide.zirnevis.ZfBgPlugin.isJobActive()) scheduleStop(2500)
         return START_NOT_STICKY
     }
 
