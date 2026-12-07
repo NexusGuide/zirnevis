@@ -572,8 +572,10 @@
     info.textContent = fa(x.eps.length) + " قسمت" + (already ? " · " + fa(already) + " قسمت قبلاً فرستاده شده" : "") + " · قالب " + cfg.fmt.toUpperCase() + " · بین هر قسمت ۳ ثانیه مکث (محدودیت تلگرام)";
     $("tgSeasonSend").disabled = season.run || !ready() || !!job;
   }
-  async function seasonRun() {
-    var note = $("tgSeasonNote"), x = seasonList().filter(function (y) { return y.key === $("tgSeason").value; })[0];
+  /* ov: a custom set {key, s, season, eps} (selected episodes from the library) and the note element to report in */
+  async function seasonRun(ov, noteEl) {
+    var custom = ov && ov.eps && ov.s;
+    var note = custom && noteEl ? noteEl : $("tgSeasonNote"), x = custom ? { key: ov.key, s: ov.s, season: ov.season || 0, eps: ov.eps.filter(hasSubs) } : seasonList().filter(function (y) { return y.key === $("tgSeason").value; })[0];
     if (!x || season.run || job) return;
     if (!ready()) { setNote(note, "اول توکن ربات و کانال را در «تنظیمات › تلگرام» وارد کنید.", true); return; }
     var done = epSent(), eps = $("tgSeasonSkip").checked ? x.eps.filter(function (e) { return !done[e.id]; }) : x.eps;

@@ -20,7 +20,7 @@
     <div class="page x-shell" id="top">
       <aside class="x-side" id="sideNav" aria-label="ناوبری اصلی">
         <div class="x-side__head">
-          <a class="x-brand" href="#/projects" data-page="projects"><span class="x-brand__mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 15h5M14 15h4M6 11h12"/></svg></span><span class="x-brand__name">زیرنویس فارسی</span></a>
+          <a class="x-brand" href="#/library" data-page="library"><span class="x-brand__mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 15h5M14 15h4M6 11h12"/></svg></span><span class="x-brand__name">زیرنویس فارسی</span></a>
           <button class="x-iconbtn x-side__close" id="navClose" type="button" aria-label="بستن منو"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         </div>
         <div class="x-side__scroll">
@@ -1192,14 +1192,55 @@
           </div>
 
           <div class="x-legacy" id="legacy">
-          <section class="x-card x-solo" id="libCard" aria-labelledby="t0">
-            <h2 class="x-card__title" id="t0"><span class="x-num">۰</span>مجموعه‌ها و قسمت‌ها</h2>
-            <p class="x-help">اگر مرورگر اجازه دهد، کار خودکار در همین مرورگر ذخیره می‌شود؛ وگرنه فقط در حافظهٔ همین صفحه است. برای نگه‌داشتن یا بردن به دستگاه دیگر، «ذخیرهٔ کتابخانه» را بزنید و دفعهٔ بعد همان فایل را باز کنید. کلید API هرگز در فایل‌ها ذخیره نمی‌شود.</p>
-            <div class="x-actions">
-              <button class="btn x-btn" id="libSave" type="button">ذخیرهٔ کتابخانه</button>
-              <label class="btn x-btn x-file">باز کردن کتابخانه<input id="libOpen" type="file" accept=".json,application/json,text/plain,application/octet-stream" /></label>
-              <button class="btn x-btn" id="epSave" type="button">ذخیرهٔ پروژهٔ قسمت</button>
-              <label class="btn x-btn x-file">باز کردن پروژهٔ قسمت<input id="epOpen" type="file" accept=".json,application/json,text/plain,application/octet-stream" /></label>
+          <section class="x-card x-solo" id="libCard" aria-label="مجموعه‌ها">
+            <div class="x-libtop">
+              <input class="x-input" id="libSearch" type="search" autocomplete="off" placeholder="جستجوی مجموعه، قسمت یا برچسب" aria-label="جستجو در کتابخانه" />
+              <button class="btn x-btn x-sq" id="libAddBtn" type="button" aria-label="مجموعهٔ تازه" aria-expanded="false" title="مجموعهٔ تازه">+</button>
+              <button class="btn x-btn x-sq" id="libMenuBtn" type="button" aria-label="گزینه‌های بیشتر" aria-expanded="false" title="بیشتر">⋯</button>
+            </div>
+            <div class="x-urlrow" id="libAddRow" hidden>
+              <input class="x-input" id="newSeries" type="text" autocomplete="off" placeholder="نام مجموعه، مثلاً Breaking Bad" aria-label="نام مجموعهٔ تازه" />
+              <button class="x-primary" id="addSeries" type="button">ساختن</button>
+            </div>
+            <div class="x-libmenu" id="libMenu" hidden>
+              <div class="x-row">
+                <label class="x-field"><span>مرتب‌سازی</span>
+                  <select class="x-select" id="libSort" aria-label="مرتب‌سازی مجموعه‌ها">
+                    <option value="edited" selected>آخرین ویرایش</option>
+                    <option value="name">نام</option>
+                    <option value="progress">پیشرفت</option>
+                  </select></label>
+                <label class="x-field"><span>برچسب</span><select class="x-select" id="libTag" aria-label="فیلتر برچسب"><option value="">همهٔ برچسب‌ها</option></select></label>
+              </div>
+              <div class="x-seg-tabs" role="group" aria-label="نمایش" id="libViewSeg">
+                <button type="button" data-v="grid" aria-pressed="true">شبکه‌ای با جلد</button>
+                <button type="button" data-v="list" aria-pressed="false">فهرست فشرده</button>
+              </div>
+              <div class="x-btns"><a class="btn x-btn" href="#/projects" data-page="projects">همهٔ پروژه‌ها</a></div>
+              <details class="x-fold" id="libXfer">
+                <summary>پشتیبان و انتقال</summary>
+                <div class="x-fold__body">
+                  <p class="x-help">کار خودکار در همین دستگاه ذخیره می‌شود. برای بردن به دستگاه دیگر کتابخانه را در یک فایل ذخیره کنید. کلید API هرگز در این فایل‌ها نیست.</p>
+                  <div class="x-actions">
+                    <button class="btn x-btn" id="libSave" type="button">ذخیرهٔ کتابخانه</button>
+                    <label class="btn x-btn x-file">باز کردن کتابخانه<input id="libOpen" type="file" accept=".json,application/json,text/plain,application/octet-stream" /></label>
+                    <button class="btn x-btn" id="epSave" type="button">ذخیرهٔ پروژهٔ قسمت</button>
+                    <label class="btn x-btn x-file">باز کردن پروژهٔ قسمت<input id="epOpen" type="file" accept=".json,application/json,text/plain,application/octet-stream" /></label>
+                  </div>
+                  <details class="x-fold" id="snapFold" hidden>
+                    <summary>ذخیرهٔ خودکار و نسخه‌های پشتیبان <span class="x-badge" id="snapBadge">۰</span></summary>
+                    <div class="x-fold__body">
+                      <p class="x-help" id="autoNote">کتابخانه و قسمت باز هر ۱۰ ثانیه و بعد از هر تغییر در همین مرورگر ذخیره می‌شوند. ویدیو هم در «کتابخانه › پروژه‌ها» روی همین دستگاه نگه داشته می‌شود و با باز کردن پروژه برمی‌گردد (در پشتیبان‌ها و همگام‌سازی نمی‌رود).</p>
+                      <div class="x-actions">
+                        <button class="btn x-btn" id="snapNow" type="button">نسخهٔ پشتیبان الان</button>
+                        <button class="btn x-btn x-danger" id="autoClear" type="button">پاک کردن حافظهٔ مرورگر</button>
+                      </div>
+                      <div class="x-queue" id="snapList"></div>
+                      <p class="x-note" id="snapNote" hidden></p>
+                    </div>
+                  </details>
+                </div>
+              </details>
             </div>
             <div class="x-note" id="libMerge" hidden>
               <p id="libMergeText"></p>
@@ -1211,31 +1252,13 @@
             </div>
             <p class="x-note" id="libNote" hidden></p>
             <div class="x-note" id="libSuggest" hidden></div>
-            <details class="x-fold" id="snapFold" hidden>
-              <summary>ذخیرهٔ خودکار و نسخه‌های پشتیبان <span class="x-badge" id="snapBadge">۰</span></summary>
-              <div class="x-fold__body">
-                <p class="x-help" id="autoNote">کتابخانه و قسمت باز هر ۱۰ ثانیه و بعد از هر تغییر در همین مرورگر ذخیره می‌شوند. ویدیو هم در «کتابخانه › پروژه‌ها» روی همین دستگاه نگه داشته می‌شود و با باز کردن پروژه برمی‌گردد (در پشتیبان‌ها و همگام‌سازی نمی‌رود).</p>
-                <div class="x-actions">
-                  <button class="btn x-btn" id="snapNow" type="button">نسخهٔ پشتیبان الان</button>
-                  <button class="btn x-btn x-danger" id="autoClear" type="button">پاک کردن حافظهٔ مرورگر</button>
-                </div>
-                <div class="x-queue" id="snapList"></div>
-                <p class="x-note" id="snapNote" hidden></p>
-              </div>
-            </details>
-            <div class="x-urlrow">
-              <input class="x-input" id="newSeries" type="text" autocomplete="off" placeholder="نام مجموعه، مثلاً Breaking Bad" aria-label="نام مجموعهٔ تازه" />
-              <button class="btn x-btn" id="addSeries" type="button">+ مجموعه</button>
+            <div class="x-seg-tabs x-chips" role="group" aria-label="فیلتر" id="libFilter">
+              <button type="button" data-v="all" aria-pressed="true">همه</button>
+              <button type="button" data-v="work" aria-pressed="false">در حال کار</button>
+              <button type="button" data-v="todo" aria-pressed="false">ترجمه‌نشده</button>
+              <button type="button" data-v="done" aria-pressed="false">تمام‌شده</button>
             </div>
-            <div class="x-libbar" role="search">
-              <input class="x-input" id="libSearch" type="search" autocomplete="off" placeholder="جستجو در نام، برچسب و عنوان قسمت" aria-label="جستجو در کتابخانه" />
-              <select class="x-select" id="libSort" aria-label="مرتب‌سازی مجموعه‌ها">
-                <option value="name" selected>مرتب: نام</option>
-                <option value="edited">مرتب: آخرین ویرایش</option>
-                <option value="progress">مرتب: پیشرفت</option>
-              </select>
-              <select class="x-select" id="libTag" aria-label="فیلتر برچسب"><option value="">همهٔ برچسب‌ها</option></select>
-            </div>
+            <div class="x-recent" id="libRecent" hidden></div>
             <div class="x-tree" id="libTree"></div>
             <details class="x-fold" id="queueFold">
               <summary>صف پردازش چند ویدیو <span class="x-badge" id="queueBadge">۰</span></summary>
@@ -1307,11 +1330,27 @@
                 <button class="btn x-btn" id="profAdd" type="button">+ پروفایل</button>
               </div>
             </div>
+            <label class="x-field"><span>قالب آماده</span>
+              <select class="x-select" id="profPreset">
+                <option value="">انتخاب سرویس تا آدرس و مدل‌ها خودکار پر شود…</option>
+                <option value="deepseek">DeepSeek · فقط ترجمه (ارزان)</option>
+                <option value="groq">Groq · Whisper سریع و ارزان (گفتار)</option>
+                <option value="openai">OpenAI · گفتار و ترجمه</option>
+                <option value="openrouter">OpenRouter · صدها مدل با یک کلید</option>
+                <option value="gemini">Google Gemini · ترجمه و مدل صوتی</option>
+              </select>
+              <span class="x-help" id="profPresetHelp">اگر پروفایل فعلی آدرس دارد، یک پروفایل تازه ساخته می‌شود.</span>
+            </label>
             <div class="x-row">
               <label class="x-field"><span>نام پروفایل</span><input class="x-input" id="profName" type="text" autocomplete="off" /></label>
               <label class="x-field"><span>سرویس پشتیبان</span><select class="x-select" id="profBackup"></select></label>
             </div>
-            <span class="x-help">اگر درخواستی بعد از تلاش‌های دوباره شکست بخورد، همان بخش با سرویس پشتیبان فرستاده می‌شود. کلید هر پروفایل فقط در حافظهٔ صفحه می‌ماند.</span>
+            <span class="x-help">اگر درخواستی بعد از تلاش‌های دوباره شکست بخورد، همان بخش با سرویس پشتیبان فرستاده می‌شود. <span id="keyWhere">کلید هر پروفایل فقط در حافظهٔ صفحه می‌ماند.</span></span>
+            <div class="x-row">
+              <label class="x-field"><span>سقف هزینهٔ روزانهٔ این پروفایل (دلار)</span><input class="x-input" id="profCap" type="number" min="0" step="0.1" inputmode="decimal" placeholder="بدون سقف" /></label>
+              <label class="x-field"><span>وقتی به سقف رسید</span><select class="x-select" id="profCapAct"><option value="backup">برو سراغ سرویس پشتیبان</option><option value="stop">کار را متوقف کن</option></select></label>
+            </div>
+            <span class="x-help" id="profCapNote"></span>
             <button class="btn x-btn x-danger" id="profDel" type="button">حذف این پروفایل</button>
             <label class="x-field">
               <span>Base URL</span>
@@ -1320,9 +1359,12 @@
             <label class="x-field">
               <span>کلید API</span>
               <input class="x-input x-mono" id="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…" />
+              <span class="x-help">چند کلید؟ با ویرگول جدا کنید (sk-a, sk-b)؛ وقتی یکی به محدودیت (۴۲۹) یا ته اعتبار بخورد، خودکار سراغ بعدی می‌رود.</span>
             </label>
+            <label class="x-check" id="keyRemBox" hidden><input id="keyRemember" type="checkbox" checked /> سرویس‌دهنده‌ها و کلیدها روی همین دستگاه به خاطر سپرده شوند (بدون نیاز به رمز)</label>
+            <span class="x-help" id="keyRemNote" hidden></span>
             <div class="x-field" id="keyStoreBox" hidden>
-              <span>ذخیره کلید API در همین مرورگر (رمزگذاری‌شده)</span>
+              <span>یا: ذخیره با رمز عبور (امن‌تر، هر بار رمز می‌خواهد)</span>
               <div class="x-urlrow">
                 <input class="x-input" id="keyPass" type="password" autocomplete="new-password" placeholder="رمز عبور دلخواه" aria-label="رمز عبور برای رمزگذاری کلیدها" />
                 <button class="btn x-btn" id="keySave" type="button">ذخیره کلید API</button>
@@ -1330,10 +1372,30 @@
               <span class="x-help" id="keyStoreNote">کلید همهٔ پروفایل‌ها با رمز شما (PBKDF2 + AES-GCM) رمزگذاری می‌شود؛ رمز جایی ذخیره نمی‌شود و بدون آن کلید باز نمی‌شود.</span>
               <button class="btn x-btn x-danger" id="keyForget" type="button" hidden>حذف کلید ذخیره‌شده</button>
             </div>
+            <details class="x-fold" id="provXfer">
+              <summary>انتقال سرویس‌دهنده‌ها به گوشی دیگر</summary>
+              <div class="x-fold__body">
+                <span class="x-help">همهٔ پروفایل‌ها و کلیدها با رمز شما رمزگذاری می‌شوند. کد یا فایل را روی دستگاه دیگر در همین بخش وارد کنید.</span>
+                <input class="x-input" id="xferPass" type="password" autocomplete="new-password" placeholder="رمز انتقال (دست‌کم ۶ نویسه)" aria-label="رمز انتقال" />
+                <div class="x-btns">
+                  <button class="btn x-btn" id="xferMake" type="button">ساخت کد انتقال</button>
+                  <button class="btn x-btn" id="xferFile" type="button">دانلود فایل</button>
+                  <label class="btn x-btn x-file">وارد کردن فایل<input id="xferIn" type="file" accept=".zfp,.txt,text/plain,application/octet-stream" /></label>
+                </div>
+                <textarea class="x-textarea x-mono" id="xferCode" rows="3" dir="ltr" spellcheck="false" placeholder="کد انتقال را اینجا بچسبانید و «وارد کردن کد» را بزنید" aria-label="کد انتقال"></textarea>
+                <div class="x-btns">
+                  <button class="btn x-btn" id="xferCopy" type="button">کپی کد</button>
+                  <button class="btn x-btn" id="xferLoad" type="button">وارد کردن کد</button>
+                </div>
+                <p class="x-note" id="xferNote" aria-live="polite" hidden></p>
+              </div>
+            </details>
             <div class="x-actions">
               <button class="btn x-btn" id="loadModels" type="button">دریافت لیست مدل‌ها</button>
               <button class="btn x-btn" id="testConn" type="button">تست اتصال</button>
+              <button class="btn x-btn" id="provHealth" type="button">وضعیت همهٔ سرویس‌ها و اعتبار</button>
             </div>
+            <div class="x-health" id="provHealthOut" aria-live="polite" hidden></div>
             <p class="x-note" id="testNote" aria-live="polite" hidden></p>
             <p class="x-count" id="modelsStatus" aria-live="polite" hidden></p>
             <div class="x-error" id="modelsError" role="alert" hidden></div>
@@ -1348,6 +1410,10 @@
                 <option value="chat">ارسال مستقیم صدا به مدل چت</option>
               </select>
               <span class="x-help" id="modeHelp"></span>
+            </label>
+            <label class="x-field" id="sttProfBox"><span>سرویس گفتار به متن</span>
+              <select class="x-select" id="sttProf"></select>
+              <span class="x-help" id="sttProfHelp">مثلاً گفتار با Groq (Whisper) و ترجمه با DeepSeek. مدل گفتارِ همان پروفایل به کار می‌رود.</span>
             </label>
             <div class="x-field" id="sttBox">
               <span id="sttLab">مدل تبدیل گفتار به متن</span>
@@ -2745,13 +2811,24 @@
         async function apiCall(path, init, prof) {
           var url = /^https?:\/\//i.test(path) ? path : (prof ? String(prof.base || "").trim().replace(/\/+$/, "") : baseUrl()) + path, res;
           if (init && !init.signal && progSignal()) init.signal = progSignal();
-          if (/\/(audio\/transcriptions|chat\/completions)$/.test(path)) costCheckBudget(true);
-          try { res = await fetch(url, init); }
-          catch (e) { if (e && e.name === "AbortError") throw cancelErr(); throw new ApiError(NET_FA, "Network error: " + String((e && e.message) || e) + " · " + url, 0); }
-          var txt, data = null;
-          /* the connection can drop while a slow model's answer is still arriving (VPN, mobile data): that is a network error too, so it is retried */
-          try { txt = await res.text(); } catch (e) { if (e && e.name === "AbortError") throw cancelErr(); throw new ApiError(NET_FA, "Network error while reading the answer: " + String((e && e.message) || e) + " · " + url, 0); }
-          try { data = JSON.parse(txt); } catch (e) {}
+          if (/\/(audio\/transcriptions|chat\/completions|tools\/asr)$/.test(path)) { costCheckBudget(true); capCheck(prof); }
+          var rp = prof || curProf(), rid = rp ? rp.id : "", nk = keysOf(rawKeyOf(prof)).length, turns = 0, txt, data;
+          while (true) {
+            try { res = await fetch(url, init); }
+            catch (e) { if (e && e.name === "AbortError") throw cancelErr(); throw new ApiError(NET_FA, "Network error: " + String((e && e.message) || e) + " · " + url, 0); }
+            data = null;
+            /* the connection can drop while a slow model's answer is still arriving (VPN, mobile data): that is a network error too, so it is retried */
+            try { txt = await res.text(); } catch (e) { if (e && e.name === "AbortError") throw cancelErr(); throw new ApiError(NET_FA, "Network error while reading the answer: " + String((e && e.message) || e) + " · " + url, 0); }
+            try { data = JSON.parse(txt); } catch (e) {}
+            /* another key of the same profile: on a rate limit, a dead key or no credit */
+            if (!res.ok && nk > 1 && turns < nk - 1 && init && init.headers && init.headers.Authorization && (res.status === 429 || res.status === 401 || res.status === 402 || res.status === 403 || CREDIT_RE.test(String(txt || "").slice(0, 600)))) {
+              turns++; keyIx[rid] = ((keyIx[rid] || 0) + 1) % nk;
+              init.headers.Authorization = "Bearer " + activeKey(prof);
+              logRun("کلید " + toFa(((keyIx[rid] + nk - 1) % nk) + 1) + " پروفایل «" + ((rp && rp.name) || "") + "» خطای " + toFa(res.status) + " داد؛ کلید " + toFa(keyIx[rid] + 1) + " از " + toFa(nk) + " امتحان می‌شود.");
+              continue;
+            }
+            break;
+          }
           if (!res.ok) {
             var msg = errMsg(data, txt, res.statusText);
             var ra = parseFloat(res.headers.get("retry-after") || "") || 0;
@@ -2809,8 +2886,17 @@
             }
           }
         }
+        /* several keys in one field ("sk-a, sk-b"): the active one is used until it hits a limit or runs dry */
+        var keyIx = {};
+        function keysOf(raw) { return String(raw || "").split(/[\s,،;]+/).map(function (k) { return k.trim(); }).filter(Boolean); }
+        function rawKeyOf(prof) { return prof ? profKeys[prof.id] || (prof.id === state.profId ? apiKey() : "") : apiKey(); }
+        function activeKey(prof) {
+          var ks = keysOf(rawKeyOf(prof)), id = prof ? prof.id : state.profId;
+          if (!ks.length) return "";
+          return ks[(keyIx[id] || 0) % ks.length];
+        }
         function authHeaders(json, prof) {
-          var h = { Authorization: "Bearer " + (prof ? profKeys[prof.id] || "" : apiKey()) };
+          var h = { Authorization: "Bearer " + activeKey(prof) };
           if (json) h["Content-Type"] = "application/json";
           return h;
         }
@@ -2827,13 +2913,35 @@
           return out.sort(function (a, b) { return a.toLowerCase().localeCompare(b.toLowerCase()); });
         }
         var pickers = [{ sel: "sttSelect", inp: "sttModel" }, { sel: "trSelect", inp: "trModel" }];
+        /* what a model is good for, from its name and price: «گفتار»، «صوتی»، «ارزان»، «گران»، «مناسب نیست» */
+        var NOT_CHAT_RE = /whisper|transcri|tts|embed|image|dall|moderation|realtime|rerank|search|guard|vision-preview|-audio-preview-tts/i;
+        function audioChatModel(m) { return /gemini|gpt-4o(-mini)?-audio|gpt-audio|voxtral|qwen.*omni|phi-4-multimodal/i.test(m) && !isSpeechModel(m); }
+        function modelTags(id) {
+          var t = [];
+          if (isSpeechModel(id)) t.push("گفتار");
+          else if (audioChatModel(id)) t.push("صدا می‌فهمد");
+          var P = priceOf(id);
+          if (P && !isSpeechModel(id)) { var c = (P[0] || 0) + (P[1] || 0); if (c <= 1.5) t.push("ارزان"); else if (c >= 10) t.push("گران"); }
+          else if (P && P[2]) t.push(P[2] <= 0.002 ? "ارزان" : "");
+          return t.filter(Boolean);
+        }
         function fillPicker(p) {
           var sel = $(p.sel), cur = $(p.inp).value.trim();
           var q = $("modelFilter").value.trim().toLowerCase();
           var list = models.filter(function (id) { return !q || id.toLowerCase().indexOf(q) >= 0; });
           sel.textContent = "";
           sel.appendChild(new Option(!models.length ? "اول لیست مدل‌ها را بگیرید" : list.length ? "انتخاب از لیست (" + toFa(list.length) + " مدل)" : "مدلی با این جستجو پیدا نشد", ""));
-          list.forEach(function (id) { sel.appendChild(new Option(id, id)); });
+          var isStt = p.sel === "sttSelect", chatMode = $("mode").value === "chat";
+          var good = list.filter(function (id) { return isStt ? isSpeechModel(id) : chatMode ? audioChatModel(id) : !NOT_CHAT_RE.test(id); });
+          var rest = list.filter(function (id) { return good.indexOf(id) < 0; });
+          var opt = function (id) { var tg = modelTags(id); return new Option(id + (tg.length ? "  · " + tg.join("، ") : ""), id); };
+          if (good.length && rest.length) {
+            var g1 = document.createElement("optgroup"), g2 = document.createElement("optgroup");
+            g1.label = isStt ? "گفتار به متن" : chatMode ? "مدل‌هایی که صدا می‌فهمند" : "مناسب ترجمه";
+            g2.label = isStt ? "مدل‌های دیگر (احتمالاً گفتار به متن ندارند)" : chatMode ? "مدل‌های دیگر (شاید صدا نپذیرند)" : "مناسب ترجمه نیست";
+            good.forEach(function (id) { g1.appendChild(opt(id)); }); rest.forEach(function (id) { g2.appendChild(opt(id)); });
+            sel.appendChild(g1); sel.appendChild(g2);
+          } else list.forEach(function (id) { sel.appendChild(opt(id)); });
           sel.value = list.indexOf(cur) >= 0 ? cur : "";
           sel.disabled = !models.length;
         }
@@ -2855,10 +2963,11 @@
           try {
             var r = await fetchModels();
             var ids = parseModels(r.data);
+            if (ids.length && /deepseek\.com/i.test(baseUrl()) && ids.indexOf("deepseek-asr") < 0) ids.push("deepseek-asr");
             if (!ids.length) throw new ApiError("لیست مدلی برنگشت. نام مدل را دستی بنویسید.", (r.text || "").slice(0, 600), 200);
             models = ids;
             if (!sttM()) {
-              var w = ids.filter(function (id) { return /whisper|transcribe/i.test(id); })[0];
+              var w = ids.filter(function (id) { return /whisper|transcribe|deepseek-asr/i.test(id); })[0];
               if (w) $("sttModel").value = w;
             }
             if (!trM()) {
@@ -2871,7 +2980,7 @@
             }
             $("filterBox").hidden = false;
             fillPickers();
-            st.textContent = toFa(ids.length) + " مدل پیدا شد.";
+            st.textContent = toFa(ids.length) + " مدل پیدا شد." + (/deepseek\.com/i.test(baseUrl()) ? " DeepSeek در API فقط همین‌ها را دارد: deepseek-flash (ارزان، برای ترجمه بهتر) و deepseek-v4-pro (قوی‌تر و حدود ۴ برابر گران‌تر). نام‌های قدیمی مثل deepseek-chat دیگر فهرست نمی‌شوند." : "");
           } catch (e) {
             var err = e instanceof ApiError ? e : new ApiError("خطای غیرمنتظره.", String((e && e.message) || e), 0);
             var hint = err.status === 0 ? "" : " اگر مشکل ادامه داشت، شاید سرویس‌دهنده درخواست‌های مرورگر را مسدود کند (CORS). نام مدل‌ها را دستی هم می‌توانید بنویسید.";
@@ -2890,7 +2999,7 @@
             ? "صدای هر بخش مستقیم به مدل چت فرستاده می‌شود؛ مدل باید ورودی صوتی بپذیرد (مثل Gemini یا GPT-4o-audio)."
             : "اول گفتار با مدل Whisper به متن تبدیل می‌شود، بعد مدل چت آن را به فارسی ترجمه می‌کند.";
         }
-        $("mode").addEventListener("change", updateMode);
+        $("mode").addEventListener("change", function () { updateMode(); fillPickers(); });
         updateMode();
         function syncSpkOpts() { $("spkOpts").hidden = !$("optSpk").checked; }
         ["optSpk", "optDash", "optSpkColor"].forEach(function (id) {
@@ -2954,7 +3063,51 @@
         }
 
         /* mode A: whisper + translate */
+        /* DeepSeek speech to text: POST <origin>/v1/tools/asr, WAV ≤120 s / 8 MiB, text only (no timestamps).
+           The chunk is cut at pauses into subtitle-sized pieces (≤ 8 s) and each piece becomes one cue. */
+        function isDsAsr(m) { return /^deepseek[-_]?asr$/i.test(String(m || "").replace(/^.*\//, "")); }
+        function dsAsrUrl(prof) { var b = String((prof ? prof.base : baseUrl()) || "").trim(), o = ""; try { o = new URL(b).origin; } catch (e) {} return (o || "https://api.deepseek.com") + "/v1/tools/asr"; }
+        function wavSamples(buf) {
+          var dv = new DataView(buf), off = 12, data = null;
+          while (off + 8 <= buf.byteLength) { var id = String.fromCharCode(dv.getUint8(off), dv.getUint8(off + 1), dv.getUint8(off + 2), dv.getUint8(off + 3)), sz = dv.getUint32(off + 4, true); if (id === "data") { data = [off + 8, Math.min(sz, buf.byteLength - off - 8)]; break; } off += 8 + sz + (sz & 1); }
+          if (!data) data = [44, buf.byteLength - 44];
+          var n = Math.floor(data[1] / 2), out = new Float32Array(n);
+          for (var i = 0; i < n; i++) out[i] = dv.getInt16(data[0] + i * 2, true) / 32768;
+          return out;
+        }
+        function asrPieces(mono, MAXP) {
+          var total = mono.length / RATE, regs = speechRegions(mono) || [[0, total]], out = [];
+          var F = Math.round(RATE * 0.03);
+          var quietAt = function (a, b) { /* lowest-energy 30 ms frame between a and b seconds */
+            var best = b, bv = Infinity;
+            for (var t = a; t < b; t += 0.03) { var o = Math.round(t * RATE), sum = 0; for (var i = 0; i < F && o + i < mono.length; i++) sum += mono[o + i] * mono[o + i]; if (sum < bv) { bv = sum; best = t; } }
+            return best;
+          };
+          regs.forEach(function (r) {
+            var a = r[0];
+            while (r[1] - a > MAXP) { var cut = quietAt(a + MAXP * 0.55, a + MAXP); out.push([a, cut]); a = cut; }
+            if (r[1] - a > 0.15) out.push([a, r[1]]);
+          });
+          /* merge very short neighbours so a word or two does not cost a request of its own */
+          var m = [];
+          out.forEach(function (p) { var l = m[m.length - 1]; if (l && (l[1] - l[0] < 1.2 || p[1] - p[0] < 1.2) && p[0] - l[1] < 0.8 && p[1] - l[0] <= MAXP) l[1] = p[1]; else m.push(p.slice()); });
+          return m;
+        }
+        async function dsAsrTranscribe(blob, filename, prof, chunkDur, onRetry) {
+          if (!/\.wav$/i.test(filename || "")) throw new ApiError("گفتار به متن DeepSeek فقط صدای استخراج‌شده را می‌گیرد و صدای این فایل در مرورگر خوانده نشد. فایل دیگری (مثل MP4) را امتحان کنید.", "deepseek-asr needs decoded audio", 0);
+          var mono = wavSamples(await blob.arrayBuffer()), pieces = asrPieces(mono, 8), url = dsAsrUrl(prof), res = new Array(pieces.length);
+          await pool(4, pieces.map(function (p, i) { return i; }), async function (i) {
+            if (stopAsked()) throw cancelErr();
+            var p = pieces[i], sub = mono.subarray(Math.round(p[0] * RATE), Math.min(mono.length, Math.round(p[1] * RATE)));
+            var r = await withRetry(function () { var fd = new FormData(); fd.append("file", wavBlob(sub), "piece.wav"); return apiCall(url, { method: "POST", headers: authHeaders(false, prof), body: fd }, prof); }, onRetry);
+            var t = String((r.data && r.data.text) || "").trim();
+            res[i] = t ? { start: p[0], end: p[1], text: t } : null;
+          });
+          return res.filter(Boolean);
+        }
         async function transcribe(blob, filename, model, lang, chunkDur, onRetry, words) {
+          var dsp = sttProfile();
+          if (isDsAsr((dsp && dsp.stt) || model)) return dsAsrTranscribe(blob, filename, dsp, chunkDur, onRetry);
           var r = await viaProviders("stt", function (prof, m) {
             var fd = new FormData();
             fd.append("file", blob, filename);
@@ -3109,7 +3262,7 @@
           var errBox = $("genError");
           errBox.hidden = true;
           var mode = $("mode").value, lang = $("lang").value, modeNote = "", sttOk = false;
-          var sttModel = sttM(), trModel = trM(), offT = !!offEng() && mode !== "chat", offOnly = offT && state.imported;
+          var sttModel = sttEff(), trModel = trM(), offT = !!offEng() && mode !== "chat", offOnly = offT && state.imported;
           if (!offOnly && !/^https?:\/\//i.test(baseUrl())) { showError(errBox, "اول Base URL سرویس‌دهنده را در «تنظیمات» وارد کنید."); $("baseUrl").focus(); return false; }
           if (!offOnly && !apiKey()) { showError(errBox, "اول کلید API را در «تنظیمات» وارد کنید."); $("apiKey").focus(); return false; }
           if (!trModel && sttModel && !isSpeechModel(sttModel)) { trModel = sttModel; $("trModel").value = sttModel; }
@@ -4970,6 +5123,7 @@
           p.base = $("baseUrl").value.trim(); p.stt = sttM(); p.tr = trM();
           p.name = $("profName").value.trim() || p.name;
           profKeys[p.id] = apiKey();
+          if (typeof devSaveSoon === "function") devSaveSoon();
         }
         function loadProfToUi(p) {
           $("baseUrl").value = p.base || ""; $("sttModel").value = p.stt || ""; $("trModel").value = p.tr || "";
@@ -4987,6 +5141,14 @@
           if (state.backupId === state.profId || !state.profiles.some(function (p) { return p.id === state.backupId; })) state.backupId = "";
           b.value = state.backupId;
           $("profDel").disabled = state.profiles.length < 2;
+          var sv = $("sttProf"); sv.textContent = "";
+          sv.appendChild(new Option("همین پروفایل", ""));
+          state.profiles.forEach(function (p) { if (p.id !== state.profId) sv.appendChild(new Option(p.name || "بی‌نام", p.id)); });
+          if (!state.profiles.some(function (p) { return p.id === state.sttProfId && p.id !== state.profId; })) state.sttProfId = "";
+          sv.value = state.sttProfId;
+          provSttHelp();
+          var cp = curProf(); $("profCap").value = cp && cp.cap > 0 ? cp.cap : ""; $("profCapAct").value = (cp && cp.capAct) || "backup";
+          capNote();
         }
         function switchProf(id) {
           syncProfFromUi(); state.profId = id; loadProfToUi(curProf()); renderProfiles();
@@ -5010,6 +5172,7 @@
           state.profId = state.profiles[0].id;
           loadProfToUi(curProf()); renderProfiles(); markDirty();
           logRun("پروفایل حذف شد: " + name);
+          if (typeof devSaveSoon === "function") devSaveSoon();
         });
         $("profName").addEventListener("input", function () {
           var p = curProf(); p.name = this.value.trim() || "بی‌نام";
@@ -5026,10 +5189,19 @@
           if (!profKeys[b.id]) { logRun("سرویس پشتیبان «" + b.name + "» کلید ندارد؛ آن پروفایل را باز کنید و کلیدش را وارد کنید."); return null; }
           return b;
         }
+        /* «سرویس گفتار به متن»: another profile serves /audio/transcriptions (e.g. Groq Whisper) while this one translates */
+        state.sttProfId = "";
+        function sttProfile() {
+          var p = state.sttProfId && state.sttProfId !== state.profId ? state.profiles.filter(function (x) { return x.id === state.sttProfId; })[0] : null;
+          if (!p || !/^https?:\/\//i.test(p.base || "") || !profKeys[p.id]) return null;
+          return p;
+        }
+        function sttEff() { var sp = sttProfile(); return sp ? sp.stt || sttM() : sttM(); }
         async function viaProviders(kind, make, onRetry) {
-          try { return await withRetry(function () { return make(null, null); }, onRetry); }
+          var sp = kind === "stt" ? sttProfile() : null;
+          try { return await withRetry(function () { return sp ? make(sp, sp.stt || null) : make(null, null); }, onRetry); }
           catch (e) {
-            if (state.cancel || !(e instanceof ApiError) || e.status === -1) throw e;
+            if (state.cancel || !(e instanceof ApiError) || e.status === -1 || e.noBackup) throw e;
             var bk = backupProfile();
             if (!bk) throw e;
             var m = kind === "stt" ? bk.stt : bk.tr;
@@ -5038,6 +5210,159 @@
             catch (e2) { if (e2 instanceof ApiError) e2.fa = "سرویس اصلی و پشتیبان هر دو خطا دادند. " + e2.fa; throw e2; }
           }
         }
+
+        function provSttHelp() {
+          var h = $("sttProfHelp"), sp = sttProfile(), sel = state.profiles.filter(function (p) { return p.id === state.sttProfId; })[0];
+          if (!sel) h.textContent = "مثلاً گفتار با Groq (Whisper) و ترجمه با DeepSeek. مدل گفتارِ همان پروفایل به کار می‌رود.";
+          else if (!sp) h.textContent = "پروفایل «" + sel.name + "» هنوز Base URL یا کلید ندارد؛ آن را باز کنید و کامل کنید.";
+          else h.textContent = "گفتار با «" + sp.name + "»" + (sp.stt ? " · مدل " + sp.stt : " · مدل گفتار آن پروفایل خالی است؛ مدل همین صفحه به کار می‌رود") + ". ترجمه با همین پروفایل.";
+          $("sttBox").classList.toggle("is-dim", !!sp);
+        }
+        $("sttProf").addEventListener("change", function () {
+          state.sttProfId = this.value; provSttHelp(); syncQuick(); markDirty();
+          var sp = sttProfile();
+          if (sp && $("mode").value === "chat" && isSpeechModel(sp.stt || "")) { $("mode").value = "whisper"; updateMode(); }
+          if (typeof devSaveSoon === "function") devSaveSoon();
+          logRun(sp ? "گفتار به متن با پروفایل «" + sp.name + "»." : "گفتار به متن با همین پروفایل.");
+        });
+
+        /* ---- per-profile daily spending cap ---- */
+        function capSpent(id) { if (typeof CR === "undefined" || !CR || !CR.days) return 0; var t = dayKey(); return costSum(function (d, pid) { return d === t && pid === id; }).cost; }
+        function capCheck(prof) {
+          var p = prof || curProf(); if (!p || !(p.cap > 0) || !cost || !cost.on) return;
+          var sp = capSpent(p.id); if (sp < p.cap) return;
+          var stop = p.capAct === "stop";
+          var e = new ApiError("سقف هزینهٔ روزانهٔ «" + p.name + "» (" + fmtUsd(p.cap) + ") پر شده است (" + fmtUsd(sp) + " امروز)." + (stop ? " برای ادامه سقف را در «تنظیمات › سرویس‌دهنده» بیشتر کنید." : " کار با سرویس پشتیبان ادامه پیدا می‌کند اگر تعیین شده باشد."), "daily cap reached", 402);
+          if (stop) e.noBackup = true;
+          if (capCheck.warned !== p.id + dayKey()) { capCheck.warned = p.id + dayKey(); costAlert(e.fa, true); }
+          throw e;
+        }
+        function capNote() {
+          var p = curProf(), n = $("profCapNote");
+          if (!p || !(p.cap > 0)) { n.textContent = "خالی بگذارید تا سقفی نداشته باشد. هزینهٔ امروز این پروفایل: " + fmtUsd(p ? capSpent(p.id) : 0) + "."; return; }
+          n.textContent = "امروز " + fmtUsd(capSpent(p.id)) + " از " + fmtUsd(p.cap) + " مصرف شده (برآورد از روی توکن‌ها).";
+        }
+        $("profCap").addEventListener("change", function () {
+          var p = curProf(), v = parseFloat(faNum(this.value)); if (!p) return;
+          p.cap = v > 0 ? v : 0; capNote(); markDirty(); if (typeof devSaveSoon === "function") devSaveSoon();
+        });
+        $("profCapAct").addEventListener("change", function () { var p = curProf(); if (!p) return; p.capAct = this.value; markDirty(); if (typeof devSaveSoon === "function") devSaveSoon(); });
+
+        /* ---- ready-made providers ---- */
+        var PRESETS = {
+          deepseek: { name: "DeepSeek", base: "https://api.deepseek.com", stt: "deepseek-asr", tr: "deepseek-flash", help: "کلید از platform.deepseek.com. گفتار به متن با «deepseek-asr» (حدود ۰٫۱۲ دلار برای هر ساعت صدا؛ زمان هر خط از مکث‌ها ساخته می‌شود چون DeepSeek زمان‌بندی نمی‌دهد) و ترجمه با deepseek-flash." },
+          groq: { name: "Groq", base: "https://api.groq.com/openai/v1", stt: "whisper-large-v3-turbo", tr: "llama-3.3-70b-versatile", help: "کلید از console.groq.com. Whisper سریع و ارزان؛ برای گفتار به متن عالی است." },
+          openai: { name: "OpenAI", base: "https://api.openai.com/v1", stt: "whisper-1", tr: "gpt-4o-mini", help: "کلید از platform.openai.com. هم گفتار به متن دارد هم ترجمه." },
+          openrouter: { name: "OpenRouter", base: "https://openrouter.ai/api/v1", stt: "", tr: "google/gemini-2.5-flash", help: "کلید از openrouter.ai. گفتار به متن (Whisper) ندارد؛ برای ترجمه یا روش «مدل صوتی» با Gemini." },
+          gemini: { name: "Gemini", base: "https://generativelanguage.googleapis.com/v1beta/openai", stt: "", tr: "gemini-2.5-flash", help: "کلید از aistudio.google.com. برای ترجمه و روش «مدل صوتی» (صدا مستقیم به مدل)." }
+        };
+        $("profPreset").addEventListener("change", function () {
+          var k = this.value, P = PRESETS[k]; this.value = ""; if (!P) return;
+          syncProfFromUi();
+          var p = curProf();
+          var same = state.profiles.filter(function (x) { return normBase(x.base) === normBase(P.base); })[0];
+          if (same) { if (same.id !== state.profId) switchProf(same.id); $("profPresetHelp").textContent = "«" + same.name + "» از قبل هست و باز شد. " + P.help; return; }
+          if (p && p.base) { $("profAdd").click(); p = curProf(); }
+          p.name = P.name; p.base = P.base; p.stt = P.stt; p.tr = P.tr;
+          loadProfToUi(p); renderProfiles(); syncQuick(); markDirty();
+          $("profPresetHelp").textContent = P.help;
+          syncProfFromUi();
+          logRun("قالب آماده «" + P.name + "» روی پروفایل اعمال شد.");
+          if (apiKey()) $("loadModels").click(); else $("apiKey").focus();
+        });
+
+        /* ---- health of every provider + credit ---- */
+        function tmo(pr, ms) { return Promise.race([pr, new Promise(function (_, rj) { setTimeout(function () { rj(new ApiError("پاسخ نداد (بیش از " + toFa(Math.round(ms / 1000)) + " ثانیه).", "timeout", 0)); }, ms); })]); }
+        $("provHealth").addEventListener("click", async function () {
+          var b = this, out = $("provHealthOut");
+          syncProfFromUi();
+          var list = state.profiles.filter(function (p) { return /^https?:\/\//i.test(p.base || "") && rawKeyOf(p); });
+          out.hidden = false; out.textContent = "";
+          if (!list.length) { out.appendChild(el("p", "x-help", "هیچ پروفایلی با Base URL و کلید نیست.")); return; }
+          b.disabled = true;
+          var rows = list.map(function (p) {
+            var r = el("div", "x-health__row"), dot = el("span", "x-health__dot is-wait"), nm = el("strong", null, p.name), info = el("span", "x-count", "در حال بررسی…");
+            r.appendChild(dot); r.appendChild(nm); r.appendChild(info); out.appendChild(r);
+            return { p: p, dot: dot, info: info };
+          });
+          await Promise.all(rows.map(async function (x) {
+            var t0 = performance.now(), parts = [];
+            try {
+              var r = await tmo(fetchModels(x.p), 15000), ms = performance.now() - t0, n = parseModels(r.data).length;
+              x.dot.className = "x-health__dot " + (ms < 2500 ? "is-ok" : "is-slow");
+              parts.push((ms < 2500 ? "سالم" : "کند") + " · " + toFa((ms / 1000).toFixed(1)) + " ثانیه" + (n ? " · " + toFa(n) + " مدل" : ""));
+            } catch (e) {
+              x.dot.className = "x-health__dot is-bad";
+              var er = errOf(e, "خطا");
+              parts.push(er.status === 0 ? "وصل نشد (اینترنت، VPN یا CORS)" : er.status === 401 || er.status === 403 ? "کلید پذیرفته نشد" : er.fa);
+            }
+            var nk = keysOf(rawKeyOf(x.p)).length; if (nk > 1) parts.push(toFa(nk) + " کلید");
+            if (x.p.cap > 0) parts.push("سقف امروز: " + fmtUsd(capSpent(x.p.id)) + " از " + fmtUsd(x.p.cap));
+            x.info.textContent = parts.join(" · ");
+            try {
+              var v = await tmo(costBalance(x.p), 12000);
+              if (v) {
+                CR.bal[x.p.id] = Object.assign({}, CR.bal[x.p.id] || {}, v); crSave();
+                var cur = v.cur && v.cur !== "USD" ? " " + v.cur : "";
+                parts.push(isFinite(v.left) ? "اعتبار: " + (cur ? toFa(v.left.toFixed(2)) + cur : fmtUsd(v.left)) : "مصرف: " + fmtUsd(v.used));
+                if (isFinite(v.left) && v.left <= 0) x.dot.className = "x-health__dot is-bad";
+              } else parts.push("اعتبار: نامعلوم");
+            } catch (e) { parts.push("اعتبار: نامعلوم"); }
+            x.info.textContent = parts.join(" · ");
+          }));
+          b.disabled = false;
+          logRun("وضعیت سرویس‌ها بررسی شد (" + toFa(list.length) + " پروفایل).");
+        });
+
+        /* ---- transfer profiles + keys to another device (password-encrypted code or file) ---- */
+        function b64e(u8) { var s2 = ""; for (var i = 0; i < u8.length; i++) s2 += String.fromCharCode(u8[i]); return btoa(s2); }
+        function b64d(t) { var s2 = atob(t), u = new Uint8Array(s2.length); for (var i = 0; i < s2.length; i++) u[i] = s2.charCodeAt(i); return u; }
+        async function xferMake() {
+          var pass = $("xferPass").value, note = $("xferNote");
+          if (!vaultOk()) { showNote(note, "این مرورگر رمزگذاری ندارد."); return null; }
+          if (pass.length < 6) { showNote(note, "رمز انتقال باید دست‌کم ۶ نویسه باشد."); $("xferPass").focus(); return null; }
+          syncProfFromUi.busy = true; var o; try { o = devPayload(); } finally { syncProfFromUi.busy = false; }
+          if (!o.profiles.length) { showNote(note, "هنوز پروفایلی با Base URL نیست."); return null; }
+          var salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), key = await vaultKey(pass, salt);
+          var ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, key, new TextEncoder().encode(JSON.stringify(o))));
+          var all = new Uint8Array(28 + ct.length); all.set(salt, 0); all.set(iv, 16); all.set(ct, 28);
+          var code = "ZFP1:" + b64e(all);
+          $("xferCode").value = code;
+          showNote(note, "کد انتقال " + toFa(o.profiles.length) + " پروفایل" + (Object.keys(o.keys).length ? " و " + toFa(Object.keys(o.keys).length) + " کلید" : "") + " ساخته شد. بدون رمز باز نمی‌شود.");
+          return code;
+        }
+        async function xferLoad(code) {
+          var pass = $("xferPass").value, note = $("xferNote");
+          code = String(code || "").trim().replace(/\s+/g, "");
+          if (!/^ZFP1:/.test(code)) { showNote(note, "این کد انتقال زیرنویس فارسی نیست."); return; }
+          if (!pass) { showNote(note, "رمز انتقال را وارد کنید."); $("xferPass").focus(); return; }
+          try {
+            var all = b64d(code.slice(5)), key = await vaultKey(pass, all.slice(0, 16)), pt;
+            try { pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: all.slice(16, 28) }, key, all.slice(28)); }
+            catch (e) { showNote(note, "رمز درست نیست یا کد ناقص است."); return; }
+            var o = JSON.parse(new TextDecoder().decode(pt)), before = state.profiles.length;
+            (o.profiles || []).forEach(function (sp) { var ex = state.profiles.filter(function (x) { return normBase(x.base) === normBase(sp.base); })[0]; if (ex && o.keys && o.keys[normBase(sp.base)] && !profKeys[ex.id]) profKeys[ex.id] = o.keys[normBase(sp.base)]; });
+            var n = provApply(o);
+            $("xferPass").value = "";
+            showNote(note, "وارد شد: " + toFa(Math.max(0, state.profiles.length - before)) + " پروفایل تازه، " + toFa(n) + " کلید.");
+            if (typeof devSaveSoon === "function") { dev.last = ""; devSaveSoon(); }
+            logRun("سرویس‌دهنده‌ها از کد انتقال وارد شدند.");
+          } catch (e) { showNote(note, "وارد کردن ممکن نشد: " + String((e && e.message) || e).slice(0, 120)); }
+        }
+        $("xferMake").addEventListener("click", function () { xferMake().catch(function (e) { showNote($("xferNote"), String((e && e.message) || e)); }); });
+        $("xferCopy").addEventListener("click", async function () {
+          var c = $("xferCode").value.trim() || await xferMake(); if (!c) return;
+          try { await navigator.clipboard.writeText(c); toast("کد انتقال کپی شد."); } catch (e) { $("xferCode").select(); toast("کد را انتخاب کردم؛ کپی کنید."); }
+        });
+        $("xferFile").addEventListener("click", async function () {
+          var c = $("xferCode").value.trim(); if (!/^ZFP1:/.test(c)) c = await xferMake(); if (!c) return;
+          download(new Blob([c], { type: "text/plain" }), "zirnevis-providers.zfp", $("xferNote"), "اگر دانلود شروع نشد، کد را کپی کنید.");
+        });
+        $("xferLoad").addEventListener("click", function () { xferLoad($("xferCode").value); });
+        $("xferIn").addEventListener("change", function () {
+          var f = this.files && this.files[0]; this.value = ""; if (!f) return;
+          f.text().then(function (t) { $("xferCode").value = t.trim(); xferLoad(t); });
+        });
 
         /* ---- connection test ---- */
         $("testConn").addEventListener("click", async function () {
@@ -5073,6 +5398,13 @@
           if (sm || m) {
             sttTried = true;
             var probeModel = sm || m;
+            if (isDsAsr(probeModel)) {
+              try {
+                var fdA = new FormData(); fdA.append("file", wavBlob(new Float32Array(Math.round(RATE / 2))), "probe.wav");
+                await apiCall(dsAsrUrl(null), { method: "POST", headers: authHeaders(false), body: fdA });
+                sttWorks = true; lines.push("✓ گفتار به متن DeepSeek (/v1/tools/asr): کار می‌کند.");
+              } catch (e) { lines.push("✗ گفتار به متن DeepSeek (/v1/tools/asr): " + explain(e) + "."); }
+            } else
             try {
               var fd = new FormData();
               fd.append("file", wavBlob(new Float32Array(Math.round(RATE / 2))), "probe.wav");
@@ -5493,94 +5825,359 @@
           if (e.notes) row.appendChild(el("p", "x-help", e.notes));
           return row;
         }
+        /* ---- library UI: home (continue strip + series cards) and one series page (seasons, one-line episodes, selection) ---- */
+        var LV = { ser: null, season: "all", sel: {}, selOn: false, filter: "all", view: "grid", openEp: null, settings: false };
+        try { LV.view = localStorage.getItem("zf-libview") === "list" ? "list" : "grid"; } catch (e) {}
+        function prjOk() { return typeof prj !== "undefined" && prj && prj.ok; }
+        function epPrj(e) { return prjOk() ? prj.list.filter(function (p) { return p.epId === e.id && p.data && (p.data.segments || []).length; }).sort(function (a, b) { return (b.updated || 0) - (a.updated || 0); })[0] || null : null; }
+        function epInfo(e) {
+          var p = epPrj(e), d = p && (p.updated || 0) >= (e.updated || 0) ? p.data : e.data && (e.data.segments || []).length ? e.data : p ? p.data : null;
+          var S = (d && d.segments) || [], n = S.length;
+          if (!n) return { n: 0, d: d, state: "none" };
+          var tr = S.filter(function (x) { return String(x.text || "").trim(); }).length;
+          var isFa = faShare(S.map(function (x) { return x.original || x.text; })) > 0.5;
+          var hasOrig = S.some(function (x) { return String(x.original || "").trim(); });
+          var st = isFa || tr >= n ? "done" : tr && hasOrig ? "part" : "todo";
+          return { n: n, tr: tr, d: d, isFa: isFa, state: st, todo: !isFa && tr < n && (hasOrig || !tr) };
+        }
+        function epInfoLine(i) {
+          if (!i.n) return "بدون زیرنویس";
+          return toFa(i.n) + " خط، " + (i.isFa ? "فارسی" : i.state === "done" ? "ترجمه‌شده" : i.state === "part" ? toFa(Math.round(100 * i.tr / i.n)) + "٪ ترجمه" : "ترجمه‌نشده");
+        }
+        function serStats(s) {
+          var done = 0, todo = 0, work = 0;
+          s.episodes.forEach(function (e) { var i = epInfo(e); if (e.status === "تمام‌شده" || i.state === "done") done++; else if (i.n) { work++; if (i.todo) todo++; } });
+          return { total: s.episodes.length, done: done, todo: todo, work: work, edited: sEdited(s) };
+        }
+        function libOpenEp(e) {
+          if (state.busy) { showNote($("libNote"), "تا پایان ساخت زیرنویس نمی‌توانید قسمت را عوض کنید."); return; }
+          var p = epPrj(e);
+          if (p && (p.updated || 0) > (e.updated || 0)) prjOpen(p.id);
+          else openEpisode(e.id, { force: state.cur !== e.id });
+          if (window.ZUI) ZUI.go("editor");
+        }
+        function libRecentRender() {
+          var box = $("libRecent"); box.textContent = "";
+          var items = [];
+          lib.series.forEach(function (s) { s.episodes.forEach(function (e) { var p = epPrj(e), u = Math.max(e.updated || 0, (p && p.updated) || 0); if (u && (e.data || p)) items.push({ u: u, name: s.name, sub: epCode(e) + (e.title ? " · " + e.title : ""), cover: s.cover, go: function () { libOpenEp(e); } }); }); });
+          if (prjOk()) prj.list.forEach(function (p) { if (!p.epId && p.updated) items.push({ u: p.updated, name: p.name, sub: "بدون مجموعه", thumb: p.thumb, go: function () { prjOpen(p.id); } }); });
+          items.sort(function (a, b) { return b.u - a.u; });
+          items = items.slice(0, 3);
+          box.hidden = !items.length || !!LV.ser;
+          if (box.hidden) return;
+          box.appendChild(el("h3", "x-recent__h", "ادامه بده"));
+          var row = el("div", "x-recent__row");
+          items.forEach(function (x) {
+            var b = el("button", "x-recent__it"); b.type = "button";
+            var im = x.cover || x.thumb;
+            var th = el("span", "x-recent__th"); if (im) { var i = el("img"); i.src = im; i.alt = ""; th.appendChild(i); } else th.textContent = (x.name || "؟").trim().charAt(0);
+            b.appendChild(th);
+            var t = el("span", "x-recent__tx"); t.appendChild(el("b", null, x.name)); t.appendChild(el("span", null, x.sub)); b.appendChild(t);
+            b.addEventListener("click", x.go);
+            row.appendChild(b);
+          });
+          box.appendChild(row);
+        }
+        function libCardEl(s) {
+          var st = serStats(s), pct = st.total ? st.done / st.total : 0;
+          var c = el("button", "x-scard"); c.type = "button"; c.setAttribute("aria-label", s.name + "، " + toFa(st.done) + " از " + toFa(st.total) + " قسمت تمام‌شده");
+          var cv = el("span", "x-scard__cv");
+          if (s.cover) { var im = el("img"); im.src = s.cover; im.alt = ""; im.loading = "lazy"; cv.appendChild(im); } else cv.appendChild(el("span", "x-scard__ini", (s.name || "؟").trim().charAt(0)));
+          c.appendChild(cv);
+          var tx = el("span", "x-scard__tx");
+          tx.appendChild(el("b", "x-scard__nm", s.name));
+          var bar = el("span", "x-scard__bar"); var fill = el("span"); fill.style.width = Math.round(pct * 100) + "%"; bar.appendChild(fill); tx.appendChild(bar);
+          tx.appendChild(el("span", "x-scard__meta", toFa(st.done) + " از " + toFa(st.total) + " قسمت تمام" + (st.todo ? "، " + toFa(st.todo) + " ترجمه‌نشده" : "")));
+          if (st.edited) tx.appendChild(el("span", "x-scard__meta", faAgo(st.edited)));
+          c.appendChild(tx);
+          c.addEventListener("click", function () { LV.ser = s.id; LV.season = "all"; LV.sel = {}; LV.selOn = false; LV.settings = false; LV.openEp = null; renderLib(); try { window.scrollTo(0, 0); } catch (e) {} });
+          return c;
+        }
+        function faAgo(t) {
+          var m = Math.round((Date.now() - t) / 60000);
+          if (m < 1) return "همین حالا"; if (m < 60) return toFa(m) + " دقیقه پیش";
+          var h = Math.round(m / 60); if (h < 24) return toFa(h) + " ساعت پیش";
+          var d = Math.round(h / 24); return d < 30 ? toFa(d) + " روز پیش" : faTime(t).split(",")[0];
+        }
+        function libHomeRender(tree) {
+          var view = libView().filter(function (s) {
+            if (LV.filter === "all") return true;
+            var st = serStats(s);
+            if (LV.filter === "done") return st.total > 0 && st.done === st.total;
+            if (LV.filter === "todo") return st.todo > 0;
+            return st.work > 0 || (st.total > 0 && st.done < st.total && st.done > 0);
+          });
+          var loose = prjOk() ? prj.list.filter(function (p) { return !p.epId; }) : [];
+          var grid = el("div", "x-sgrid" + (LV.view === "list" ? " is-list" : ""));
+          if (loose.length && LV.filter === "all" && !$("libSearch").value.trim()) {
+            var lc = el("button", "x-scard is-loose"); lc.type = "button";
+            var cv = el("span", "x-scard__cv"); cv.appendChild(el("span", "x-scard__ini", "…")); lc.appendChild(cv);
+            var tx = el("span", "x-scard__tx"); tx.appendChild(el("b", "x-scard__nm", "بدون مجموعه")); tx.appendChild(el("span", "x-scard__meta", toFa(loose.length) + " پروژه؛ با «انتخاب مجموعه» مرتبشان کنید")); lc.appendChild(tx);
+            lc.addEventListener("click", function () { if (window.ZUI) ZUI.go("projects"); });
+            grid.appendChild(lc);
+          }
+          view.forEach(function (s) { grid.appendChild(libCardEl(s)); });
+          if (!lib.series.length) tree.appendChild(el("p", "x-help", "هنوز مجموعه‌ای نیست. با دکمهٔ + بالا یکی بسازید، یا از «⋯ › پشتیبان و انتقال» کتابخانهٔ ذخیره‌شده را باز کنید."));
+          else if (!view.length) tree.appendChild(el("p", "x-help", "مجموعه‌ای با این جستجو یا فیلتر پیدا نشد."));
+          tree.appendChild(grid);
+        }
+        /* the full series form (name, glossary, about, tags, cover, characters) behind «⋯ تنظیمات مجموعه» */
+        function seriesSettings(s, body) {
+          var nm = el("input", "x-input"); nm.type = "text"; nm.value = s.name; nm.dir = "auto"; nm.setAttribute("aria-label", "نام مجموعه");
+          nm.addEventListener("change", function () { var v = nm.value.trim(); if (v) { s.name = v; libChanged(); } else nm.value = s.name; });
+          var nl = el("label", "x-field"); nl.appendChild(el("span", null, "نام مجموعه")); nl.appendChild(nm); body.appendChild(nl);
+          var gl = el("textarea", "x-textarea"); gl.rows = 3; gl.dir = "auto"; gl.value = s.glossary || ""; gl.placeholder = "واژه‌نامهٔ مشترک همهٔ قسمت‌ها: Walter White = والتر وایت";
+          gl.addEventListener("input", function () { s.glossary = gl.value; markDirty(); updateInheritHelp(); });
+          var gL = el("label", "x-field"); gL.appendChild(el("span", null, "واژه‌نامهٔ مجموعه")); gL.appendChild(gl); body.appendChild(gL);
+          var cx = el("textarea", "x-textarea"); cx.rows = 2; cx.dir = "auto"; cx.value = s.context || ""; cx.placeholder = "دربارهٔ مجموعه: ژانر، شخصیت‌ها، لحن";
+          cx.addEventListener("input", function () { s.context = cx.value; markDirty(); updateInheritHelp(); });
+          var cL = el("label", "x-field"); cL.appendChild(el("span", null, "توضیح مجموعه")); cL.appendChild(cx); body.appendChild(cL);
+          try { seriesExtras(s, body); } catch (e) { bootLog("برچسب و جلد مجموعه نمایش داده نشد: " + String((e && e.message) || e)); }
+          try { charsUi(s, body); } catch (e) { bootLog("شخصیت‌های مجموعه نمایش داده نشد: " + String((e && e.message) || e)); }
+          body.appendChild(el("span", "x-help", s.style ? "سبک زیرنویس مشترک دارد؛ قسمت‌هایی که سبک خودشان را ندارند از آن استفاده می‌کنند." : "سبک مشترک ندارد؛ در «ظاهر» می‌توانید تعیین کنید."));
+          var bar = el("div", "x-btns");
+          bar.appendChild(confirmBtn("حذف مجموعه", function () {
+            if (s.episodes.some(function (e) { return e.id === state.cur; })) state.cur = null;
+            lib.series = lib.series.filter(function (x) { return x !== s; }); LV.ser = null; libChanged();
+          }));
+          body.appendChild(bar);
+        }
+        function epEditBox(s, e) {
+          var edit = el("div", "x-ep__edit");
+          var r1 = el("div", "x-row3");
+          function fld(lab, input) { var l = el("label", "x-field"); l.appendChild(el("span", null, lab)); l.appendChild(input); return l; }
+          var sea = el("select", "x-select"); sea.appendChild(new Option("بدون فصل", "0"));
+          s.seasons.forEach(function (n) { sea.appendChild(new Option("فصل " + toFa(n), String(n))); });
+          sea.value = String(e.season || 0);
+          sea.addEventListener("change", function () { e.season = +sea.value; sortEps(s); libChanged(); });
+          var num = el("input", "x-input x-mono"); num.type = "number"; num.min = "0"; num.value = e.num;
+          num.addEventListener("change", function () { var v = parseInt(latinNum(num.value), 10); if (isFinite(v) && v >= 0) { e.num = v; sortEps(s); libChanged(); } });
+          var stt = el("select", "x-select"); STATUSES.forEach(function (x) { stt.appendChild(new Option(x, x)); }); stt.value = e.status;
+          stt.addEventListener("change", function () { e.status = stt.value; libChanged(); });
+          r1.appendChild(fld("فصل", sea)); r1.appendChild(fld("شماره", num)); r1.appendChild(fld("وضعیت", stt));
+          var ti = el("input", "x-input"); ti.type = "text"; ti.value = e.title || ""; ti.dir = "auto";
+          ti.addEventListener("change", function () { e.title = ti.value.trim(); libChanged(); });
+          var no = el("textarea", "x-textarea"); no.rows = 2; no.dir = "auto"; no.value = e.notes || "";
+          no.addEventListener("input", function () { e.notes = no.value; markDirty(); });
+          edit.appendChild(r1); edit.appendChild(fld("عنوان", ti)); edit.appendChild(fld("یادداشت", no));
+          var b = el("div", "x-btns");
+          var i = epInfo(e);
+          if (i.n) b.appendChild(btn("دانلود SRT", function () { download(new Blob(["\ufeff" + srtOfData(i.d.segments)], { type: "application/x-subrip" }), libEpFile(s, e, i), $("libNote"), "مرورگر دانلود را اجازه نداد."); }));
+          b.appendChild(confirmBtn("حذف قسمت", function () {
+            s.episodes = s.episodes.filter(function (x) { return x !== e; });
+            if (state.cur === e.id) { state.cur = null; logRun("قسمت باز حذف شد؛ کار فعلی بدون قسمت ماند."); }
+            LV.openEp = null; libChanged();
+          }));
+          edit.appendChild(b);
+          return edit;
+        }
+        function libEpFile(s, e, i) { return sbBase(s.name + " " + epCode(e)) + (i && (i.tr || i.isFa) ? "." + tgt() : "") + ".srt"; }
+        function libEpRow(s, e) {
+          var i = epInfo(e), on = !!LV.sel[e.id];
+          var row = el("div", "x-eprow" + (e.id === state.cur ? " is-open" : "") + (on ? " is-sel" : "")); row.setAttribute("role", "listitem");
+          var main = el("button", "x-eprow__main"); main.type = "button";
+          if (LV.selOn) { var ck = el("span", "x-eprow__ck" + (on ? " is-on" : ""), on ? "✓" : ""); main.appendChild(ck); }
+          main.appendChild(el("span", "x-eprow__code", epCode(e)));
+          var tx = el("span", "x-eprow__tx");
+          tx.appendChild(el("b", null, e.title || "قسمت " + toFa(e.num)));
+          tx.appendChild(el("span", null, epInfoLine(i) + (e.id === state.cur ? "، باز است" : "")));
+          main.appendChild(tx);
+          main.appendChild(el("span", "chip" + (e.status === "تمام‌شده" ? " chip--solid" : ""), e.status));
+          var lp = 0, long = false;
+          main.addEventListener("pointerdown", function () { long = false; clearTimeout(lp); lp = setTimeout(function () { long = true; LV.selOn = true; LV.sel[e.id] = 1; renderLib(); try { navigator.vibrate && navigator.vibrate(20); } catch (x) {} }, 520); });
+          ["pointerup", "pointerleave", "pointercancel"].forEach(function (ev) { main.addEventListener(ev, function () { clearTimeout(lp); }); });
+          main.addEventListener("contextmenu", function (ev) { ev.preventDefault(); });
+          main.addEventListener("click", function () {
+            if (long) { long = false; return; }
+            if (LV.selOn) { if (LV.sel[e.id]) delete LV.sel[e.id]; else LV.sel[e.id] = 1; renderLib(); return; }
+            libOpenEp(e);
+          });
+          row.appendChild(main);
+          var more = el("button", "x-eprow__more", "⋯"); more.type = "button"; more.setAttribute("aria-label", "ویرایش " + epCode(e)); more.setAttribute("aria-expanded", String(LV.openEp === e.id));
+          more.addEventListener("click", function () { LV.openEp = LV.openEp === e.id ? null : e.id; renderLib(); });
+          row.appendChild(more);
+          if (LV.openEp === e.id) row.appendChild(epEditBox(s, e));
+          return row;
+        }
+        function libSelEps(s) { return s.episodes.filter(function (e) { return LV.sel[e.id]; }); }
+        function libSelBar(s, box) {
+          var eps = libSelEps(s), n = eps.length;
+          var bar = el("div", "x-selbar");
+          bar.appendChild(el("span", "x-count", toFa(n) + " قسمت انتخاب شده"));
+          var vis = libSeasonEps(s);
+          bar.appendChild(btn(n === vis.length && n ? "هیچ‌کدام" : "همه", function () { if (n === vis.length && n) LV.sel = {}; else vis.forEach(function (e) { LV.sel[e.id] = 1; }); renderLib(); }));
+          var acts = el("div", "x-btns");
+          var tr = btn("ترجمه", function () {
+            if (SB.run) { showNote($("libNote"), "ترجمهٔ گروهی در حال اجراست؛ بعد از پایانش اضافه کنید."); return; }
+            var k = 0; eps.forEach(function (e) { var i = epInfo(e); if (i.n && i.todo && sbAddData("ep", e.id, libEpFile(s, e), i.d.segments)) k++; });
+            if (!k) { showNote($("libNote"), "در انتخاب‌ها قسمت ترجمه‌نشده با زیرنویس نیست."); return; }
+            LV.sel = {}; LV.selOn = false;
+            if (window.ZUI) ZUI.go("subbatch"); sbRender();
+            showNote($("sbNote"), toFa(k) + " قسمت اضافه شد؛ «شروع ترجمه» را بزنید.");
+          }); tr.classList.add("x-primary"); tr.classList.remove("btn", "x-btn"); acts.appendChild(tr);
+          acts.appendChild(btn("دانلود ZIP", function () {
+            var files = []; eps.forEach(function (e) { var i = epInfo(e); if (i.n) files.push({ name: libEpFile(s, e, i), data: new TextEncoder().encode("\ufeff" + srtOfData(i.d.segments)) }); });
+            if (!files.length) { showNote($("libNote"), "قسمت‌های انتخاب‌شده زیرنویس ندارند."); return; }
+            download(zipStore(files), sbBase(s.name) + ".zip", $("libNote"), "مرورگر دانلود را اجازه نداد.");
+          }));
+          acts.appendChild(btn("تلگرام", async function () {
+            if (!window.ZTG || !ZTG.seasonRun) { showNote($("libNote"), "ارسال تلگرام در دسترس نیست."); return; }
+            var ok = eps.filter(function (e) { return epInfo(e).n; });
+            if (!ok.length) { showNote($("libNote"), "قسمت‌های انتخاب‌شده زیرنویس ندارند."); return; }
+            var sn = ok.every(function (e) { return (e.season || 0) === (ok[0].season || 0); }) ? ok[0].season || 0 : 0;
+            showNote($("libNote"), "ارسال " + toFa(ok.length) + " قسمت به تلگرام…");
+            await ZTG.seasonRun({ key: s.id + "|sel", s: s, season: sn, eps: ok }, $("libNote"));
+          }));
+          acts.appendChild(confirmBtn("حذف", function () {
+            if (eps.some(function (e) { return e.id === state.cur; })) state.cur = null;
+            s.episodes = s.episodes.filter(function (e) { return !LV.sel[e.id]; }); LV.sel = {}; LV.selOn = false; libChanged();
+          }, "حذف قسمت‌های انتخاب‌شده"));
+          acts.appendChild(btn("لغو", function () { LV.sel = {}; LV.selOn = false; renderLib(); }));
+          bar.appendChild(acts);
+          box.appendChild(bar);
+        }
+        function libSeasonEps(s) {
+          return s.episodes.filter(function (e) { return LV.season === "all" || String(e.season || 0) === String(LV.season); });
+        }
+        function libAddFiles(s, files) {
+          var vids = [], subs = [];
+          files.sort(function (a, b) { return a.name.localeCompare(b.name, undefined, { numeric: true }); });
+          files.forEach(function (f) { (/\.(srt|vtt|ass|ssa|sub|sbv|ttml|dfxp|txt|lrc)$/i.test(f.name) ? subs : vids).push(f); });
+          var made = 0, bad = 0;
+          var after = function () {
+            if (vids.length) {
+              $("queueSeries").value = s.id;
+              var dt = new DataTransfer(); vids.forEach(function (f) { dt.items.add(f); });
+              var qi = $("queueFiles"); qi.files = dt.files; qi.dispatchEvent(new Event("change"));
+            }
+            libChanged();
+            showNote($("libNote"), (subs.length ? toFa(made) + " زیرنویس به قسمت‌ها رفت" + (bad ? "، " + toFa(bad) + " فایل خوانده نشد" : "") + ". " : "") + (vids.length ? toFa(vids.length) + " ویدیو به «صف پردازش» رفت؛ از «کتابخانه › صف» شروعش کنید." : ""));
+          };
+          (async function () {
+            for (var k = 0; k < subs.length; k++) {
+              var f = subs[k];
+              try {
+                var text = decodeSubBytes(new Uint8Array(await f.arrayBuffer()));
+                var segs = parseSubs(text); if (!segs.length) throw new Error("empty");
+                var x = parseEpName(f.name), sn = x.season || (LV.season !== "all" ? +LV.season : 0);
+                if (sn && s.seasons.indexOf(sn) < 0) { s.seasons.push(sn); s.seasons.sort(function (a, b) { return a - b; }); }
+                var ex = x.episode != null ? s.episodes.filter(function (e) { return (e.season || 0) === sn && e.num === x.episode; })[0] : null;
+                var e = ex || addEp(s, sn, x.episode != null ? x.episode : null, "");
+                if (e.id === state.cur) { bad++; continue; }
+                var d = captureProject();
+                d.segments = cleanSegments(segs.map(function (z) { return Object.assign({}, z); }), 0); d.imported = true; d.subName = f.name; d.subOrigin = "file"; d.fileName = ""; d.glossary = ""; d.context = ""; d.styleOwn = false; d.q = null; d.ai = null;
+                e.data = d; e.updated = Date.now(); if (e.status === STATUSES[0]) e.status = STATUSES[1];
+                made++;
+              } catch (err) { bad++; }
+            }
+            sortEps(s); after();
+          })();
+        }
+        function libSeriesRender(tree, s) {
+          var head = el("div", "x-shead");
+          head.appendChild(btn("→ مجموعه‌ها", function () { LV.ser = null; LV.sel = {}; LV.selOn = false; renderLib(); }, "بازگشت به همهٔ مجموعه‌ها"));
+          var t = el("div", "x-shead__t");
+          if (s.cover) { var im = el("img", "x-shead__cv"); im.src = s.cover; im.alt = ""; t.appendChild(im); }
+          var st = serStats(s);
+          var tt = el("div"); tt.appendChild(el("h2", "x-card__title", s.name)); tt.appendChild(el("span", "x-count", toFa(st.done) + " از " + toFa(st.total) + " قسمت تمام‌شده" + (st.todo ? "، " + toFa(st.todo) + " ترجمه‌نشده" : ""))); t.appendChild(tt);
+          head.appendChild(t);
+          var sb = btn("⋯ تنظیمات مجموعه", function () { LV.settings = !LV.settings; renderLib(); }); sb.setAttribute("aria-expanded", String(LV.settings));
+          head.appendChild(sb);
+          tree.appendChild(head);
+          if (LV.settings) { var sbx = el("div", "x-sset"); seriesSettings(s, sbx); tree.appendChild(sbx); }
+          /* seasons as tabs */
+          var groups = [];
+          if (s.episodes.some(function (e) { return !e.season; })) groups.push(0);
+          s.seasons.forEach(function (n) { groups.push(n); });
+          if (LV.season !== "all" && groups.map(String).indexOf(String(LV.season)) < 0) LV.season = "all";
+          var tabs = el("div", "x-seg-tabs x-chips"); tabs.setAttribute("role", "group"); tabs.setAttribute("aria-label", "فصل");
+          var mk = function (v, label) { var b = el("button", null, label); b.type = "button"; b.setAttribute("aria-pressed", String(String(LV.season) === String(v))); b.addEventListener("click", function () { LV.season = v; renderLib(); }); tabs.appendChild(b); };
+          if (groups.length > 1) mk("all", "همه");
+          groups.forEach(function (n) { mk(n, n ? "فصل " + toFa(n) : "بدون فصل"); });
+          if (groups.length) tree.appendChild(tabs);
+          /* toolbar */
+          var tb = el("div", "x-btns x-stools");
+          tb.appendChild(btn("+ قسمت", function () { var sn = LV.season === "all" ? (s.seasons.length ? s.seasons[s.seasons.length - 1] : 0) : +LV.season; var e = addEp(s, sn, null, ""); libChanged(); logRun("قسمت " + toFa(e.num) + " به «" + s.name + "» اضافه شد."); }));
+          tb.appendChild(btn("+ فصل", function () { var n = (s.seasons.length ? Math.max.apply(null, s.seasons) : 0) + 1; s.seasons.push(n); LV.season = n; libChanged(); }));
+          var fl = el("label", "btn x-btn x-file", "افزودن فایل‌ها"); var fi = el("input"); fi.type = "file"; fi.multiple = true; fi.accept = "video/*,.mkv,.mp4,.webm,.mov,.m4v,.srt,.vtt,.ass,.ssa,.sub,.sbv,.txt";
+          fi.addEventListener("change", function () { var fs0 = Array.prototype.slice.call(this.files || []); this.value = ""; if (fs0.length) libAddFiles(s, fs0); });
+          fl.appendChild(fi); tb.appendChild(fl);
+          if (!LV.selOn && s.episodes.length) tb.appendChild(btn("انتخاب", function () { LV.selOn = true; renderLib(); }));
+          if (LV.season !== "all" && +LV.season) {
+            var sn = +LV.season;
+            tb.appendChild(confirmBtn("حذف فصل " + toFa(sn), function () {
+              var eps0 = s.episodes.filter(function (e) { return (e.season || 0) === sn; });
+              if (eps0.some(function (e) { return e.id === state.cur; })) state.cur = null;
+              s.seasons = s.seasons.filter(function (x) { return x !== sn; });
+              s.episodes = s.episodes.filter(function (e) { return (e.season || 0) !== sn; }); LV.season = "all"; libChanged();
+            }, "حذف فصل " + toFa(sn) + " و قسمت‌هایش"));
+          }
+          tree.appendChild(tb);
+          tree.appendChild(el("p", "x-help x-libtip", "روی قسمت بزنید تا باز شود؛ نگه دارید تا چندتا را با هم انتخاب کنید. فایل‌های ویدیو یا زیرنویس با شمارهٔ قسمت در نام (مثل E21) خودکار قسمت می‌شوند."));
+          if (LV.selOn) libSelBar(s, tree);
+          var list = el("div", "x-eplist"); list.setAttribute("role", "list");
+          var eps = libSeasonEps(s);
+          if (LV.season === "all" && groups.length > 1) {
+            groups.forEach(function (n) {
+              var g = eps.filter(function (e) { return (e.season || 0) === n; });
+              if (!g.length) return;
+              list.appendChild(el("div", "x-eplist__h", n ? "فصل " + toFa(n) : "بدون فصل"));
+              g.forEach(function (e) { list.appendChild(libEpRow(s, e)); });
+            });
+          } else eps.forEach(function (e) { list.appendChild(libEpRow(s, e)); });
+          if (!eps.length) list.appendChild(el("p", "x-help", "قسمتی ندارد. «+ قسمت» یا «افزودن فایل‌ها» را بزنید."));
+          tree.appendChild(list);
+        }
         function renderLib() {
           var tree = $("libTree"); tree.textContent = "";
           var qs = $("queueSeries"), qv = qs.value; qs.textContent = "";
-          if (!lib.series.length) { tree.appendChild(el("p", "x-help", "هنوز مجموعه‌ای نیست. یک نام بنویسید و «+ مجموعه» را بزنید، یا کتابخانهٔ ذخیره‌شده را باز کنید.")); qs.appendChild(new Option("اول یک مجموعه بسازید", "")); qs.disabled = true; return; }
-          qs.disabled = false;
-          lib.series.forEach(function (s) { qs.appendChild(new Option(s.name, s.id)); });
-          var view = libView();
-          if (!view.length) tree.appendChild(el("p", "x-help", "مجموعه‌ای با این جستجو یا برچسب پیدا نشد."));
-          view.forEach(function (s) {
-            var done = s.episodes.filter(function (e) { return e.status === "تمام‌شده"; }).length;
-            var d = el("details", "x-fold"); d.open = !!openSer[s.id];
-            d.addEventListener("toggle", function () { openSer[s.id] = d.open; });
-            var sum = el("summary");
-            if (s.cover) { var cv = el("img", "x-cover"); cv.src = s.cover; cv.alt = ""; sum.appendChild(cv); }
-            sum.appendChild(el("span", null, s.name));
-            sum.appendChild(el("span", "pill", toFa(done) + " از " + toFa(s.episodes.length) + " قسمت تمام‌شده"));
-            tagList(s).slice(0, 3).forEach(function (t) { sum.appendChild(el("span", "pill x-wide", t)); });
-            d.appendChild(sum);
-            var body = el("div", "x-fold__body");
-            var nm = el("input", "x-input"); nm.type = "text"; nm.value = s.name; nm.dir = "auto"; nm.setAttribute("aria-label", "نام مجموعه");
-            nm.addEventListener("change", function () { var v = nm.value.trim(); if (v) { s.name = v; libChanged(); } else nm.value = s.name; });
-            var nl = el("label", "x-field"); nl.appendChild(el("span", null, "نام مجموعه")); nl.appendChild(nm); body.appendChild(nl);
-            var gl = el("textarea", "x-textarea"); gl.rows = 3; gl.dir = "auto"; gl.value = s.glossary || ""; gl.placeholder = "واژه‌نامهٔ مشترک همهٔ قسمت‌ها: Walter White = والتر وایت";
-            gl.addEventListener("input", function () { s.glossary = gl.value; markDirty(); updateInheritHelp(); });
-            var gL = el("label", "x-field"); gL.appendChild(el("span", null, "واژه‌نامهٔ مجموعه")); gL.appendChild(gl); body.appendChild(gL);
-            var cx = el("textarea", "x-textarea"); cx.rows = 2; cx.dir = "auto"; cx.value = s.context || ""; cx.placeholder = "دربارهٔ مجموعه: ژانر، شخصیت‌ها، لحن";
-            cx.addEventListener("input", function () { s.context = cx.value; markDirty(); updateInheritHelp(); });
-            var cL = el("label", "x-field"); cL.appendChild(el("span", null, "توضیح مجموعه")); cL.appendChild(cx); body.appendChild(cL);
-            try { seriesExtras(s, body); } catch (e) { bootLog("برچسب و جلد مجموعه نمایش داده نشد: " + String((e && e.message) || e)); }
-            try { charsUi(s, body); } catch (e) { bootLog("شخصیت‌های مجموعه نمایش داده نشد: " + String((e && e.message) || e)); }
-            body.appendChild(el("span", "x-help", s.style ? "سبک زیرنویس مشترک دارد؛ قسمت‌هایی که سبک خودشان را ندارند از آن استفاده می‌کنند." : "سبک مشترک ندارد؛ در «ظاهر» می‌توانید تعیین کنید."));
-            var bar = el("div", "x-btns");
-            bar.appendChild(btn("+ فصل", function () { var n = (s.seasons.length ? Math.max.apply(null, s.seasons) : 0) + 1; s.seasons.push(n); openSer[s.id] = true; libChanged(); }));
-            bar.appendChild(btn("+ قسمت بدون فصل", function () { var e = addEp(s, 0, null, ""); openSer[s.id] = true; libChanged(); logRun("قسمت " + toFa(e.num) + " به «" + s.name + "» اضافه شد."); }));
-            bar.appendChild(confirmBtn("حذف مجموعه", function () {
-              if (s.episodes.some(function (e) { return e.id === state.cur; })) state.cur = null;
-              lib.series = lib.series.filter(function (x) { return x !== s; }); libChanged();
-            }));
-            body.appendChild(bar);
-            var groups = [0].concat(s.seasons);
-            groups.forEach(function (sn) {
-              var eps = s.episodes.filter(function (e) { return (e.season || 0) === sn; });
-              if (!sn && !eps.length) return;
-              var g = el("div", "x-tree__season");
-              var h = el("div", "x-tree__shead");
-              h.appendChild(el("span", null, sn ? "فصل " + toFa(sn) : "بدون فصل"));
-              if (sn) {
-                var sd = eps.filter(function (e) { return e.status === "تمام‌شده"; }).length;
-                h.appendChild(el("span", "pill", toFa(sd) + " از " + toFa(eps.length)));
-                h.appendChild(btn("+ قسمت", function () { addEp(s, sn, null, ""); openSer[s.id] = true; libChanged(); }, "افزودن قسمت به فصل " + toFa(sn)));
-                var sNum = el("input", "x-input x-mono"); sNum.type = "number"; sNum.min = "1"; sNum.value = sn; sNum.style.width = "72px"; sNum.style.minHeight = "36px";
-                sNum.setAttribute("aria-label", "شمارهٔ فصل " + toFa(sn));
-                sNum.addEventListener("change", function () {
-                  var v = parseInt(latinNum(sNum.value), 10);
-                  if (!isFinite(v) || v < 1 || (v !== sn && s.seasons.indexOf(v) >= 0)) { sNum.value = sn; return; }
-                  s.seasons[s.seasons.indexOf(sn)] = v; s.seasons.sort(function (a, b) { return a - b; });
-                  s.episodes.forEach(function (e) { if (e.season === sn) e.season = v; }); sortEps(s); libChanged();
-                });
-                h.appendChild(sNum);
-                h.appendChild(confirmBtn("حذف فصل", function () {
-                  if (eps.some(function (e) { return e.id === state.cur; })) state.cur = null;
-                  s.seasons = s.seasons.filter(function (x) { return x !== sn; });
-                  s.episodes = s.episodes.filter(function (e) { return (e.season || 0) !== sn; }); libChanged();
-                }, "حذف فصل " + toFa(sn) + " و قسمت‌هایش"));
-              }
-              g.appendChild(h);
-              eps.forEach(function (e) { g.appendChild(renderEp(s, e)); });
-              if (!eps.length) g.appendChild(el("p", "x-help", "قسمتی ندارد."));
-              body.appendChild(g);
-            });
-            d.appendChild(body);
-            tree.appendChild(d);
-          });
-          if (qv && lib.series.some(function (s) { return s.id === qv; })) qs.value = qv;
+          if (!lib.series.length) { qs.appendChild(new Option("اول یک مجموعه بسازید", "")); qs.disabled = true; }
+          else { qs.disabled = false; lib.series.forEach(function (s) { qs.appendChild(new Option(s.name, s.id)); }); }
+          var s = LV.ser ? lib.series.filter(function (x) { return x.id === LV.ser; })[0] : null;
+          if (!s) LV.ser = null;
+          $("libCard").classList.toggle("is-series", !!s);
+          ["libFilter"].forEach(function (id) { $(id).hidden = !!s; });
+          $("libSearch").parentNode.hidden = !!s;
+          if (s) { $("libMenu").hidden = true; $("libAddRow").hidden = true; }
+          try { libRecentRender(); } catch (e) {}
+          if (s) libSeriesRender(tree, s); else libHomeRender(tree);
+          if (qv && lib.series.some(function (x) { return x.id === qv; })) qs.value = qv;
           else { var cp = curPair(); if (cp) qs.value = cp.s.id; }
           try { statsRender(); gloScopes(); libTagsFill(); } catch (e) {}
         }
+        (function () {
+          var tog = function (btnId, boxId, focus) {
+            $(btnId).addEventListener("click", function () { var b = $(boxId); b.hidden = !b.hidden; this.setAttribute("aria-expanded", String(!b.hidden)); if (!b.hidden && focus) $(focus).focus(); });
+          };
+          tog("libAddBtn", "libAddRow", "newSeries"); tog("libMenuBtn", "libMenu");
+          $("libFilter").addEventListener("click", function (ev) {
+            var b = ev.target.closest("button[data-v]"); if (!b) return;
+            LV.filter = b.getAttribute("data-v");
+            this.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
+            renderLib();
+          });
+          var vs = $("libViewSeg");
+          vs.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", String(x.getAttribute("data-v") === LV.view)); });
+          vs.addEventListener("click", function (ev) {
+            var b = ev.target.closest("button[data-v]"); if (!b) return;
+            LV.view = b.getAttribute("data-v"); try { localStorage.setItem("zf-libview", LV.view); } catch (e) {}
+            this.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
+            renderLib();
+          });
+        })();
         $("addSeries").addEventListener("click", function () {
           var v = $("newSeries").value.trim();
           if (!v) { $("newSeries").focus(); showNote($("libNote"), "اول نام مجموعه را بنویسید."); return; }
-          var s = newSeries(v); openSer[s.id] = true; $("newSeries").value = ""; $("libNote").hidden = true;
+          var s = newSeries(v); $("newSeries").value = ""; $("libNote").hidden = true;
+          $("libAddRow").hidden = true; $("libAddBtn").setAttribute("aria-expanded", "false");
+          LV.ser = s.id; LV.season = "all"; LV.sel = {}; LV.selOn = false; LV.settings = false;
           logRun("مجموعهٔ «" + v + "» ساخته شد.");
           libChanged();
         });
         $("newSeries").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); $("addSeries").click(); } });
 
         /* ---- library / episode files ---- */
-        function profilesNoKey() { syncProfFromUi(); return state.profiles.map(function (p) { return { id: p.id, name: p.name, base: p.base, stt: p.stt, tr: p.tr }; }); }
+        function profilesNoKey() { syncProfFromUi(); return state.profiles.map(function (p) { return { id: p.id, name: p.name, base: p.base, stt: p.stt, tr: p.tr, cap: p.cap || 0, capAct: p.capAct || "" }; }); }
         function jsonDownload(obj, name) { download(new Blob([JSON.stringify(obj, null, 1)], { type: "application/json" }), name, $("libNote"), "اگر دانلود شروع نشد، مرورگر این صفحه اجازهٔ دانلود نمی‌دهد."); }
         $("libSave").addEventListener("click", function () {
           saveCurrent();
@@ -7779,8 +8376,103 @@
         $("unlockBtn").addEventListener("click", keysUnlock);
         $("unlockPass").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); keysUnlock(); } });
         $("unlockSkip").addEventListener("click", function () { $("keyUnlock").hidden = true; });
+        /* ---- remembered providers: profiles + keys encrypted with a non-extractable AES-GCM key kept in IndexedDB.
+           No password: anyone with this device and app could use them, so it can be turned off (then everything is wiped). ---- */
+        var dev = { ready: false, last: "", t: 0 };
+        function devOn() { try { return localStorage.getItem("zf-key-remember") !== "0"; } catch (e) { return true; } }
+        async function devCryptoKey(make) {
+          var k = await idbGet("kv", "devkey");
+          if (k || !make) return k || null;
+          k = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+          await idbPut("kv", "devkey", k);
+          return k;
+        }
+        function devPayload() {
+          var m = keyMap();
+          var profs = state.profiles.filter(function (p) { return p.base; }).map(function (p) { return { id: p.id, name: p.name, base: p.base, stt: p.stt || "", tr: p.tr || "", cap: p.cap || 0, capAct: p.capAct || "" }; });
+          var cp = curProf(), bp = state.profiles.filter(function (p) { return p.id === state.backupId; })[0], sp = state.profiles.filter(function (p) { return p.id === state.sttProfId; })[0];
+          return { v: 1, profiles: profs, keys: m, cur: cp ? normBase(cp.base) : "", backup: bp ? normBase(bp.base) : "", stt: sp ? normBase(sp.base) : "" };
+        }
+        function devNote() {
+          var n = Object.keys(keyMap()).length, on = devOn();
+          $("keyWhere").textContent = on ? "سرویس‌دهنده‌ها و کلیدها روی همین دستگاه ذخیره می‌شوند." : "کلید هر پروفایل فقط در حافظهٔ صفحه می‌ماند.";
+          var t = $("keyRemNote"); t.hidden = false;
+          t.textContent = on ? (n ? "کلید " + toFa(n) + " سرویس ذخیره است و دفعهٔ بعد خودکار پر می‌شود." : "بعد از وارد کردن Base URL و کلید، خودکار ذخیره می‌شود.") + " کلیدها در پشتیبان، Gist و Drive نمی‌روند." : "خاموش است؛ با بستن برنامه باید کلید را دوباره وارد کنید.";
+        }
+        async function devSave() {
+          if (!dev.ready || !devOn() || !vaultOk()) return;
+          syncProfFromUi.busy = true;
+          var o; try { o = devPayload(); } finally { syncProfFromUi.busy = false; }
+          var j = JSON.stringify(o); if (j === dev.last) return;
+          try {
+            var key = await devCryptoKey(true), iv = crypto.getRandomValues(new Uint8Array(12));
+            var ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, key, new TextEncoder().encode(j));
+            await idbPut("kv", "devvault", { v: 1, iv: iv, ct: new Uint8Array(ct), at: Date.now() });
+            dev.last = j; devNote();
+          } catch (e) { if (!dev.warned) { dev.warned = true; logRun("به خاطر سپردن سرویس‌دهنده ممکن نشد: " + String((e && e.message) || e).slice(0, 120)); } }
+        }
+        function devSaveSoon() {
+          if (!dev.ready || syncProfFromUi.busy) return;
+          clearTimeout(dev.t); dev.t = setTimeout(devSave, 800);
+        }
+        async function devLoad() {
+          var rec = await idbGet("kv", "devvault"); if (!rec) return 0;
+          var key = await devCryptoKey(false); if (!key) return 0;
+          var o = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: rec.iv }, key, rec.ct)));
+          provApply(o);
+          dev.last = JSON.stringify(o);
+          return Object.keys(o.keys || {}).length;
+        }
+        /* profiles + keys (+ caps, ids, backup, speech profile) from a remembered or transferred payload */
+        function provApply(o) {
+          importProfiles(o.profiles || []);
+          (o.profiles || []).forEach(function (sp) {
+            var p = state.profiles.filter(function (x) { return normBase(x.base) === normBase(sp.base); })[0]; if (!p) return;
+            if (sp.id && p.id !== sp.id && !state.profiles.some(function (x) { return x.id === sp.id; })) {
+              if (profKeys[p.id] != null) { profKeys[sp.id] = profKeys[p.id]; delete profKeys[p.id]; }
+              if (state.profId === p.id) state.profId = sp.id;
+              p.id = sp.id;
+            }
+            if (sp.cap > 0) p.cap = +sp.cap; if (sp.capAct) p.capAct = sp.capAct;
+          });
+          var n = 0, m = o.keys || {};
+          state.profiles.forEach(function (p) { var k = m[normBase(p.base)]; if (k && !profKeys[p.id]) { profKeys[p.id] = k; n++; } });
+          var want = state.profiles.filter(function (p) { return o.cur && normBase(p.base) === o.cur; })[0];
+          var bk = state.profiles.filter(function (p) { return o.backup && normBase(p.base) === o.backup; })[0];
+          if (want && want.id !== state.profId && !apiKey()) { state.profId = want.id; loadProfToUi(want); }
+          if (bk && bk.id !== state.profId) state.backupId = bk.id;
+          var sk = state.profiles.filter(function (p) { return o.stt && normBase(p.base) === o.stt; })[0];
+          if (sk && sk.id !== state.profId) state.sttProfId = sk.id;
+          var cp = curProf(); if (cp && profKeys[cp.id] && !apiKey()) $("apiKey").value = profKeys[cp.id];
+          renderProfiles(); syncQuick();
+          return n;
+        }
+        async function devBoot() {
+          if (!vaultOk()) return;
+          $("keyRemBox").hidden = false;
+          $("keyRemember").checked = devOn();
+          if (devOn()) {
+            try { var n = await devLoad(); if (n) logRun("کلید API " + toFa(n) + " سرویس از حافظهٔ دستگاه پر شد."); }
+            catch (e) { logRun("خواندن سرویس‌دهنده‌های ذخیره‌شده ممکن نشد: " + String((e && e.message) || e).slice(0, 120)); }
+          }
+          dev.ready = true;
+          devNote();
+          devSaveSoon();
+        }
+        $("keyRemember").addEventListener("change", async function () {
+          try { localStorage.setItem("zf-key-remember", this.checked ? "1" : "0"); } catch (e) {}
+          if (this.checked) { dev.last = ""; await devSave(); toast("سرویس‌دهنده‌ها و کلیدها روی این دستگاه ذخیره شدند."); }
+          else {
+            try { await idbDel("kv", "devvault"); await idbDel("kv", "devkey"); } catch (e) {}
+            dev.last = ""; toast("کلیدهای ذخیره‌شده از این دستگاه پاک شدند.");
+          }
+          devNote();
+        });
+        ["baseUrl", "sttModel", "trModel", "profName", "profBackup"].forEach(function (id) { $(id).addEventListener("change", function () { setTimeout(function () { if (id === "profBackup") state.backupId = $("profBackup").value; syncProfFromUi(); }, 0); }); });
+        $("apiKey").addEventListener("input", function () { clearTimeout(dev.k); dev.k = setTimeout(function () { syncProfFromUi(); }, 600); });
         async function keysBoot() {
           if (!vaultOk()) return;
+          await devBoot();
           $("keyStoreBox").hidden = false;
           var rec = null;
           try { rec = await idbGet("kv", "vault"); } catch (e) { rec = null; }
@@ -8022,7 +8714,7 @@
         function wavSec(b) { return b && b.size > 44 ? (b.size - 44) / (RATE * 2) : 0; }
         var statsT = 0;
         function usageHook(path, init, data, txt) {
-          var isTr = /\/audio\/transcriptions$/.test(path), isChat = /\/chat\/completions$/.test(path);
+          var isAsr = /\/tools\/asr$/.test(path), isTr = isAsr || /\/audio\/transcriptions$/.test(path), isChat = /\/chat\/completions$/.test(path);
           if (!isTr && !isChat) return;
           var S = statsTarget(), u = data && data.usage, inT = 0, outT = 0, est = false;
           S.req++;
@@ -9113,7 +9805,7 @@
           $("qTarget").addEventListener("change", function () { mlSyncChecks(); mlRenderSwitch(); });
           /* a transcription model that is not a speech model: recommend direct audio-to-chat */
           function sttCheck() {
-            var m = sttM();
+            var m = sttEff();
             if (m && !isSpeechModel(m) && $("mode").value === "whisper") {
               $("mode").value = "chat"; updateMode(); markDirty();
               $("modeHelp").textContent = "«" + m + "» مدل گفتار به متن (Whisper) نیست، پس روش «مدل صوتی» انتخاب شد: صدا مستقیم به مدل چت فرستاده می‌شود. اگر سرویس‌دهنده Whisper دارد، نامش را در «مدل گفتار» بنویسید و روش را برگردانید.";
@@ -9180,6 +9872,7 @@
           var stt = sttM(), tr = trM(), miss = [];
           if (!$("baseUrl").value.trim()) miss.push("Base URL");
           if (!$("apiKey").value.trim()) miss.push("کلید API");
+          var sp = sttProfile(); if (sp) stt = (sp.stt || stt || "—") + " (" + sp.name + ")";
           $("quickProfInfo").textContent = (miss.length ? miss.join(" و ") + " هنوز وارد نشده · " : "") + "گفتار: " + (stt || "—") + " · ترجمه: " + (tr || "—");
         }
         function hasFiles(e) { var t = e.dataTransfer && e.dataTransfer.types; return !!t && Array.prototype.indexOf.call(t, "Files") >= 0; }
@@ -11972,12 +12665,22 @@
           of.worker = w; return w;
         }
         function ofKill() { if (of.chromeAc) { try { of.chromeAc.abort(); } catch (e) {} of.chromeAc = null; } if (of.worker) { try { of.worker.terminate(); } catch (e) {} } of.worker = null; of.ready = ""; Object.keys(of.jobs).forEach(function (k) { of.jobs[k].on({ type: "error", message: "cancelled", cancel: true }); }); of.jobs = {}; }
-        function ofDevice() { return $("ofGpu").checked && navigator.gpu ? "webgpu" : "wasm"; }
-        function ofCall(msg, onLine) {
+        /* WebGPU with the q8 models can load and then never answer (seen on Android): remembered, then WASM is used */
+        function ofGpuBad() { try { return localStorage.getItem("zf-of-gpubad") === "1"; } catch (e) { return false; } }
+        function ofDevice() { return $("ofGpu").checked && navigator.gpu && !ofGpuBad() ? "webgpu" : "wasm"; }
+        function ofCall(msg, onLine, stallMs) {
           return new Promise(function (res, rej) {
-            var id = ++of.seq, files = {};
+            var id = ++of.seq, files = {}, dog = 0, first = true;
             msg.id = id;
+            var arm = function () {
+              if (!stallMs) return;
+              clearTimeout(dog);
+              dog = setTimeout(function () { if (!of.jobs[id]) return; delete of.jobs[id]; var e = new ApiError("مدل آفلاین جواب نداد.", "stalled " + Math.round((first ? stallMs * 2 : stallMs) / 1000) + " s", 0); e.stall = true; rej(e); }, first ? stallMs * 2 : stallMs);
+            };
+            arm();
             of.jobs[id] = { on: function (m) {
+              if (m.type === "line") { first = false; arm(); }
+              if (m.type !== "progress" && m.type !== "line") clearTimeout(dog);
               if (m.type === "progress" && m.p) {
                 var p = m.p;
                 if (p.file && p.total) { files[p.file] = { l: p.loaded || 0, t: p.total }; }
@@ -12037,7 +12740,18 @@
           for (var k = 0; k < flatT.length; k += CH) {
             if (state.cancel || stopAsked()) { ofKill(); throw cancelErr(); }
             var part = flatT.slice(k, k + CH), base = k;
-            var res = await ofCall({ type: "translate", model: L.M.id, device: L.dev, dtype: "q8", texts: part, src: sc, tgt: tc }, function (j, t) { if (onLine) onLine(base + j, t); });
+            var res;
+            try { res = await ofCall({ type: "translate", model: L.M.id, device: L.dev, dtype: "q8", texts: part, src: sc, tgt: tc }, function (j, t) { if (onLine) onLine(base + j, t); }, L.dev === "webgpu" ? 45000 : 0); }
+            catch (e) {
+              if (!(e && e.stall)) throw e;
+              /* WebGPU stalled: never use it again on this device for these models, reload with WASM and redo this part */
+              try { localStorage.setItem("zf-of-gpubad", "1"); } catch (x) {}
+              ofKill();
+              logRun("مدل آفلاین با WebGPU جواب نداد؛ از این به بعد روی این دستگاه با WASM اجرا می‌شود.");
+              toast("WebGPU گیر کرد؛ با WASM ادامه می‌دهم (کندتر ولی مطمئن).");
+              L = await ofLoadLocal();
+              res = await ofCall({ type: "translate", model: L.M.id, device: L.dev, dtype: "q8", texts: part, src: sc, tgt: tc }, function (j, t) { if (onLine) onLine(base + j, t); });
+            }
             res.out.forEach(function (t) { out.push(t); });
           }
           return out;
@@ -12078,12 +12792,12 @@
             else { ofSay("در حال بررسی مترجم Chrome…"); chromeAvail(src, tgt()).then(function (a) { ofSay({ available: "مترجم Chrome برای " + src + " → " + tgt() + " آماده است.", downloadable: "بستهٔ زبان " + src + " → " + tgt() + " باید یک بار دانلود شود؛ «بررسی و دانلود» را بزنید.", downloading: "بستهٔ زبان در حال دانلود است…", unavailable: "مترجم Chrome جفت " + src + " → " + tgt() + " را ندارد. «مدل داخل مرورگر» را انتخاب کنید." }[a] || String(a)); }, function (x) { ofSay(x instanceof ApiError ? x.fa : "بررسی مترجم Chrome ممکن نشد: " + String((x && x.message) || x)); }); }
           } else if (e === "local") {
             var M = OF_MODELS[$("ofModel").value];
-            ofCached(M).then(function (c) { ofSay(c ? M.name + " قبلاً دانلود شده و آفلاین در دسترس است." : M.name + " هنوز دانلود نشده (حدود " + toFa(M.mb) + " مگابایت، یک بار). «بررسی و دانلود مدل» را بزنید؛ کار در پس‌زمینه با " + (navigator.gpu && $("ofGpu").checked ? "WebGPU" : "WASM") + " انجام می‌شود."); });
+            ofCached(M).then(function (c) { ofSay(c ? M.name + " قبلاً دانلود شده و آفلاین در دسترس است." : M.name + " هنوز دانلود نشده (حدود " + toFa(M.mb) + " مگابایت، یک بار). «بررسی و دانلود مدل» را بزنید؛ کار در پس‌زمینه با " + (ofDevice() === "webgpu" ? "WebGPU" : "WASM") + " انجام می‌شود."); });
           }
         }
         function ofInit() {
           try { var sv = JSON.parse(localStorage.getItem("zf-of") || "null"); if (sv) { if (sv.eng) $("trEngine").value = sv.eng; if (sv.model) $("ofModel").value = sv.model; if (sv.src) $("ofSrc").value = sv.src; $("ofGpu").checked = sv.gpu !== false; } } catch (e) {}
-          ["trEngine", "ofModel", "ofSrc", "ofGpu"].forEach(function (id) { $(id).addEventListener("change", function () { if (id !== "ofSrc") { of.chrome = null; } ofPanel(); }); });
+          ["trEngine", "ofModel", "ofSrc", "ofGpu"].forEach(function (id) { $(id).addEventListener("change", function () { if (id !== "ofSrc") { of.chrome = null; } if (id === "ofGpu" && this.checked) { try { localStorage.removeItem("zf-of-gpubad"); } catch (e) {} } ofPanel(); }); });
           $("ofCheck").addEventListener("click", async function () {
             var b = this; b.disabled = true; $("ofCancel").disabled = false; state.cancel = false;
             try {
@@ -12098,10 +12812,11 @@
             try { await caches.delete("transformers-cache"); ofSay("مدل‌های دانلودشده پاک شدند."); } catch (e) { ofSay("پاک کردن ممکن نشد."); }
           });
           $("ofTryBtn").addEventListener("click", async function () {
-            var b = this; b.disabled = true; $("ofCancel").disabled = false; state.cancel = false; $("ofTryOut").textContent = "…";
-            try { var r = await ofTranslate([$("ofTry").value]); $("ofTryOut").textContent = r[0] || "—"; }
+            var b = this, t0 = Date.now(); b.disabled = true; $("ofCancel").disabled = false; state.cancel = false; $("ofTryOut").textContent = "…";
+            var tk = setInterval(function () { $("ofTryOut").textContent = "در حال ترجمه… " + toFa(Math.round((Date.now() - t0) / 1000)) + " ثانیه (" + (ofDevice() === "webgpu" ? "WebGPU" : "WASM") + "؛ بار اول روی گوشی ممکن است تا یک دقیقه طول بکشد)"; }, 1000);
+            try { var r = await ofTranslate([$("ofTry").value]); $("ofTryOut").textContent = (r[0] || "—") + "  (" + toFa(((Date.now() - t0) / 1000).toFixed(1)) + " ثانیه)"; }
             catch (e) { var er = errOf(e, "ترجمهٔ آزمایشی ممکن نشد."); $("ofTryOut").textContent = er.status === -1 ? "لغو شد." : er.fa + (er.raw ? " · " + String(er.raw).slice(0, 160) : ""); }
-            finally { b.disabled = false; $("ofCancel").disabled = true; }
+            finally { clearInterval(tk); b.disabled = false; $("ofCancel").disabled = true; }
           });
           ofPanel();
         }
@@ -12961,9 +13676,9 @@
           "gpt-5-mini": [0.25, 2], "gpt-5-nano": [0.05, 0.4], "gpt-5": [1.25, 10], "o4-mini": [1.1, 4.4],
           "gemini-2.5-flash": [0.3, 2.5], "gemini-2.5-flash-lite": [0.1, 0.4], "gemini-2.5-pro": [1.25, 10], "gemini-2.0-flash": [0.1, 0.4],
           "claude-3-5-haiku": [0.8, 4], "claude-haiku-4-5": [1, 5], "claude-sonnet-4": [3, 15], "claude-sonnet-4-5": [3, 15],
-          "deepseek-chat": [0.27, 1.1], "deepseek-flash": [0.3, 1.2], "deepseek-v4-flash": [0.3, 1.2], "deepseek-v4.1-flash": [0.3, 1.2], "deepseek-v4-pro": [1.32, 3.96],
+          "deepseek-chat": [0.3, 1.2], "deepseek-flash": [0.3, 1.2], "deepseek-v4-flash": [0.3, 1.2], "deepseek-v4.1-flash": [0.3, 1.2], "deepseek-v4-pro": [1.32, 3.96],
           "gpt-6-luna": [0.1, 0.5], "gpt-6-sol": [2, 10], "llama-3.3-70b": [0.6, 0.6], "mistral-small": [0.1, 0.3],
-          "whisper-1": [0, 0, 0.006], "gpt-4o-transcribe": [2.5, 10, 0.006], "gpt-4o-mini-transcribe": [1.25, 5, 0.003], "whisper-large-v3": [0, 0, 0.0018], "whisper-large-v3-turbo": [0, 0, 0.0007]
+          "whisper-1": [0, 0, 0.006], "gpt-4o-transcribe": [2.5, 10, 0.006], "gpt-4o-mini-transcribe": [1.25, 5, 0.003], "whisper-large-v3": [0, 0, 0.0018], "whisper-large-v3-turbo": [0, 0, 0.0007], "deepseek-asr": [0, 0, 0.0019]
         };
         /* user overrides live in X6.cost.prices: { model: [in, out, perMin] } */
         function priceOf(model) {
@@ -12975,7 +13690,7 @@
           return best ? PRICE_DEF[best] : null;
         }
         function estTok(t) { t = String(t || ""); var fa = (t.match(/[\u0600-\u06FF]/g) || []).length; return Math.ceil((t.length - fa) / 4 + fa / 2); }
-        function fmtUsd(x) { x = +x || 0; return "$" + (x >= 1 ? x.toFixed(2) : x >= 0.01 ? x.toFixed(3) : x > 0 ? x.toPrecision(2) : "0"); }
+        function fmtUsd(x) { x = +x || 0; if (x > 0 && x < 0.0001) return "<$0.0001"; return "$" + (x >= 1 ? x.toFixed(2) : x >= 0.01 ? x.toFixed(3) : x > 0 ? x.toPrecision(2) : "0"); }
 
         /* ==== 4. hybrid translation: offline engine first, re-translate weak lines online ==== */
         var HY_DEF = { on: false, pick: "thr", thr: 0.6, pct: 20, maxShare: 30, model: "" };
@@ -13358,13 +14073,14 @@
         /* one successful API response → usage and cost for that profile and day */
         function costRecord(path, init, data, txt, prof) {
           if (!cost.on) return;
-          var isTr = /\/audio\/transcriptions$/.test(path), isChat = /\/chat\/completions$/.test(path);
+          var isAsr = /\/tools\/asr$/.test(path), isTr = isAsr || /\/audio\/transcriptions$/.test(path), isChat = /\/chat\/completions$/.test(path);
           if (!isTr && !isChat) return;
           var body = null, model = "";
           try { if (typeof init.body === "string") body = JSON.parse(init.body); else if (init.body && init.body.get) model = String(init.body.get("model") || ""); } catch (e) {}
           if (body) model = String(body.model || "");
-          model = model || (data && data.model) || "?";
+          model = isAsr ? "deepseek-asr" : model || (data && data.model) || "?";
           var u = data && data.usage, inT = 0, outT = 0, sec = 0, est = false;
+          if (isAsr && data && +data.duration_ms > 0) data = Object.assign({}, data, { duration: +data.duration_ms / 1000 });
           if (isTr) {
             var f = init.body && init.body.get ? init.body.get("file") : null;
             sec = data && +data.duration > 0 ? +data.duration : f && /\.wav$/i.test(f.name || "") ? wavSec(f) : 0;
@@ -13924,16 +14640,67 @@
           };
           inp.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); doRen(); } });
           ren.appendChild(inp); ren.appendChild(btn("ذخیره", doRen, "ذخیرهٔ نام پروژه"));
-          var acts = el("div", "x-prj__acts");
+          var acts = el("div", "x-prj__acts"), asg = null;
           acts.appendChild(btn("باز کردن", function () { prjOpen(p.id); }, "باز کردن پروژهٔ " + p.name));
+          if (!(p.epId && findEp(p.epId))) {
+            asg = prjAssignBox(p);
+            acts.appendChild(btn("انتخاب مجموعه", function () { asg.hidden = !asg.hidden; if (!asg.hidden) asg.querySelector("select").focus(); }, "انتخاب مجموعه برای پروژهٔ " + p.name));
+          }
           acts.appendChild(btn("تغییر نام", function () { ren.hidden = !ren.hidden; if (!ren.hidden) { inp.focus(); inp.select(); } }, "تغییر نام پروژهٔ " + p.name));
           acts.appendChild(btn("کپی", function () { prjDupe(p); }, "کپی از پروژهٔ " + p.name));
           if (vok) acts.appendChild(confirmBtn("فقط حذف ویدیو", function () { prjRemoveVideo(p); }, "حذف ویدیوی پروژهٔ " + p.name + " و نگه داشتن زیرنویس‌ها"));
           acts.appendChild(confirmBtn("حذف", function () { prjRemove(p); }, "حذف پروژهٔ " + p.name));
           c.appendChild(acts); c.appendChild(ren);
+          if (asg) c.appendChild(asg);
           return c;
         }
+        /* «پیش‌فرض»: projects with no library episode. Picking a series adds an episode there and moves the subtitles into it. */
+        function prjAssignBox(p) {
+          var box = el("div", "x-prj__asg"); box.hidden = true;
+          var guess = parseEpName(p.vname || (p.data && p.data.subName) || p.name), gs = findSeriesByName(guess.series);
+          var sel = el("select", "x-select"); sel.setAttribute("aria-label", "مجموعه");
+          lib.series.forEach(function (x) { sel.appendChild(new Option(x.name, x.id)); });
+          sel.appendChild(new Option("+ مجموعهٔ تازه…", ""));
+          sel.value = gs ? gs.id : lib.series.length && !guess.series ? lib.series[0].id : "";
+          var nm = el("input", "x-input"); nm.type = "text"; nm.dir = "auto"; nm.placeholder = "نام مجموعهٔ تازه"; nm.value = gs ? "" : guess.series; nm.setAttribute("aria-label", "نام مجموعهٔ تازه");
+          var row = el("div", "x-prj__asgrow");
+          var se = el("input", "x-input"); se.type = "number"; se.min = "0"; se.max = "99"; se.inputMode = "numeric"; se.placeholder = "فصل"; se.title = "فصل"; se.setAttribute("aria-label", "فصل"); se.value = guess.season != null ? guess.season : "";
+          var ep = el("input", "x-input"); ep.type = "number"; ep.min = "1"; ep.max = "999"; ep.inputMode = "numeric"; ep.placeholder = "قسمت"; ep.title = "قسمت"; ep.setAttribute("aria-label", "قسمت"); ep.value = guess.episode != null ? guess.episode : "";
+          var sync = function () { nm.hidden = !!sel.value; };
+          sel.addEventListener("change", sync); sync();
+          row.appendChild(se); row.appendChild(ep);
+          box.appendChild(sel); box.appendChild(nm); box.appendChild(row);
+          box.appendChild(btn("افزودن", function () { prjAssign(p, sel.value, nm.value.trim(), parseInt(faNum(se.value), 10) || 0, parseInt(faNum(ep.value), 10) || 0); }, "افزودن پروژه به مجموعه"));
+          box.appendChild(el("span", "x-help", "شمارهٔ قسمت را خالی بگذارید تا قسمت بعدی گذاشته شود."));
+          return box;
+        }
+        function prjAssign(p, sid, newName, season, num) {
+          var note = $("prjNote");
+          if (state.busy) { showNote(note, "تا پایان ساخت زیرنویس نمی‌شود پروژه را جابه‌جا کرد."); return; }
+          var s = sid ? lib.series.filter(function (x) { return x.id === sid; })[0] : null;
+          if (!s && !newName) { showNote(note, "نام مجموعهٔ تازه را بنویسید."); return; }
+          if (!s) s = findSeriesByName(newName) && findSeriesByName(newName).name.toLowerCase() === newName.toLowerCase() ? findSeriesByName(newName) : newSeries(newName);
+          var e = num ? s.episodes.filter(function (x) { return x.num === num && (x.season || 0) === (season || 0); })[0] : null;
+          if (e && (e.data || prj.list.some(function (x) { return x.epId === e.id; }))) { showNote(note, "«" + epLabel(s, e) + "» در کتابخانه هست و کار دارد؛ شمارهٔ دیگری بدهید."); return; }
+          if (!e) e = addEp(s, season || 0, num || 0, "");
+          if (prj.cur === p.id && !state.cur) {
+            openEpisode(e.id, { carry: true });
+          } else {
+            e.data = p.data ? JSON.parse(JSON.stringify(p.data)) : null;
+            e.updated = Date.now();
+            p.epId = e.id; p.updated = Date.now();
+            if (!p.nameOwn) p.name = prjAutoName(p);
+            prjPut("projects", p.id, p).catch(function () {});
+            libChanged();
+          }
+          openSer[s.id] = true;
+          autoSoon();
+          prjRender();
+          showNote(note, "پروژه به «" + epLabel(s, e) + "» رفت.");
+          logRun("پروژهٔ «" + p.name + "» به " + epLabel(s, e) + " منتقل شد.");
+        }
         function prjRender() {
+          clearTimeout(prjRender.lt); prjRender.lt = setTimeout(function () { try { renderLib(); } catch (e) {} }, 120);
           var box = $("prjList"); box.textContent = "";
           $("prjPill").textContent = toFa(prj.list.length) + " پروژه";
           if (!prj.ok) return;
@@ -13943,7 +14710,20 @@
           });
           if (!prj.list.length) box.appendChild(el("p", "x-help", "هنوز پروژه‌ای نیست؛ در «ساخت» ویدیو یا زیرنویسی انتخاب کنید تا خودکار اینجا بیاید."));
           else if (!list.length) box.appendChild(el("p", "x-help", "پروژه‌ای با این نام پیدا نشد."));
-          list.forEach(function (p) { box.appendChild(prjItem(p)); });
+          /* groups: «پیش‌فرض» (no series yet) first, then each series in library order */
+          var groups = [{ id: "", name: "پیش‌فرض (بدون مجموعه)", items: [] }], gi = {};
+          lib.series.forEach(function (x) { gi[x.id] = groups.length; groups.push({ id: x.id, name: x.name, items: [] }); });
+          list.forEach(function (p) { var f = p.epId && findEp(p.epId); groups[f ? gi[f.s.id] : 0].items.push(p); });
+          prj.closed = prj.closed || {};
+          groups.forEach(function (g) {
+            if (!g.items.length) return;
+            var shut = !!prj.closed[g.id || "_"];
+            var h = btn((shut ? "◂ " : "▾ ") + g.name + " · " + toFa(g.items.length), function () { prj.closed[g.id || "_"] = !shut; prjRender(); }, (shut ? "باز کردن" : "بستن") + " گروه " + g.name);
+            h.className = "btn x-btn x-prjhead"; h.setAttribute("aria-expanded", shut ? "false" : "true");
+            box.appendChild(h);
+            if (!g.id) box.appendChild(el("p", "x-prjhint", "ویدیو یا زیرنویس تازه تا وقتی مجموعه‌اش را انتخاب نکرده‌اید اینجا می‌ماند؛ «انتخاب مجموعه» را بزنید."));
+            if (!shut) g.items.forEach(function (p) { box.appendChild(prjItem(p)); });
+          });
           prjStorageUi();
           if (curPage === "subs") subsRenderSoon();
         }
@@ -14121,14 +14901,29 @@
           download(zipStore(files), "zirnevis-" + new Date().toISOString().slice(0, 10) + ".zip", $("sbNote"), "مرورگر دانلود را اجازه نداد؛ فایل‌ها را یکی‌یکی بگیرید.");
         });
         function sbSleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
-        /* puts one item into the editor; false when it cannot be opened */
+        /* puts one item into the editor; false (with it.why) when it cannot be opened */
+        function sbStored(it) {
+          var d = null;
+          if (it.kind === "prj") { var p = prjById(it.ref); d = p && p.data; if ((!d || !(d.segments || []).length) && p && p.epId) { var f0 = findEp(p.epId); d = f0 && f0.e.data; } }
+          else if (it.kind === "ep") { var f = findEp(it.ref); d = f && f.e.data; if ((!d || !(d.segments || []).length) && prj.ok) { var pp = prj.list.filter(function (x) { return x.epId === it.ref && x.data && (x.data.segments || []).length; })[0]; d = pp ? pp.data : d; } }
+          return d && Array.isArray(d.segments) ? d : null;
+        }
+        function sbAsFile(it, d, why) {
+          if (state.cur) { saveCurrent(); state.cur = null; renderLib(); renderCrumb(); }
+          prjSetCur(null); prj.fresh = false; prj.skip = null;
+          if (state.file) prjClearSource();
+          importCues(d.segments.map(function (x) { return Object.assign({}, x); }), it.name, (d.subOrigin && d.subOrigin !== "audio") ? d.subOrigin : "batch");
+          logRun("ترجمهٔ گروهی: «" + it.name + "» " + why + "؛ از زیرنویس ذخیره‌شده‌اش ترجمه می‌شود و نتیجه یک پروژهٔ تازه است.");
+          it.kind = "file"; it.ref = null;
+        }
         async function sbLoad(it) {
+          var d = sbStored(it), opened = true;
           if (it.kind === "prj") {
-            await prjOpen(it.ref, { stay: true });
-            if (prj.cur !== it.ref) return false;
+            try { await prjOpen(it.ref, { stay: true }); } catch (e) { opened = false; }
+            if (prj.cur !== it.ref) opened = false;
           } else if (it.kind === "ep") {
-            openEpisode(it.ref, { force: true, noStash: true });
-            if (state.cur !== it.ref) return false;
+            try { openEpisode(it.ref, { force: true, noStash: true }); } catch (e) { opened = false; }
+            if (state.cur !== it.ref) opened = false;
           } else {
             if (state.cur) { saveCurrent(); state.cur = null; renderLib(); renderCrumb(); }
             prjSetCur(null); prj.fresh = false; prj.skip = null;
@@ -14136,11 +14931,23 @@
             importCues(it.segs.map(function (x) { return Object.assign({}, x); }), it.name, "batch");
             return true;
           }
-          if (!state.segments.length) return false;
-          if (!state.imported) {
-            /* saved work made from audio: translate its source lines as an imported subtitle */
-            if (!state.segments.some(function (x) { return String(x.original || "").trim(); })) return false;
-            setImported(true);
+          if (!opened) {
+            if (!d || !d.segments.length) { it.why = "باز نشد و زیرنویس ذخیره‌شده‌ای ندارد"; return false; }
+            sbAsFile(it, d, "باز نشد");
+          } else if (!state.segments.length && d && d.segments.length) {
+            /* the library episode held an older, empty copy: use the subtitles stored with the project */
+            applyProject(d, (curPair() || {}).s || null); renderLib(); renderCrumb();
+          }
+          if (!state.segments.length) { it.why = "زیرنویسی در آن نیست"; return false; }
+          if (!state.imported || !state.segments.some(function (x) { return String(x.original || "").trim(); })) {
+            if (!state.segments.some(function (x) { return String(x.original || "").trim(); })) {
+              /* only one text per line: an extracted or imported subtitle kept in «text» — it is the source unless it is already Persian */
+              var texts = state.segments.map(function (x) { return x.text || ""; });
+              if (!texts.some(function (t) { return String(t).trim(); })) { it.why = "خط‌هایش خالی است"; return false; }
+              if (faShare(texts) > 0.5) { it.why = "فقط متن فارسی دارد؛ متن اصلی برای ترجمه نیست"; return false; }
+              state.segments.forEach(function (x) { x.original = x.text; x.text = ""; });
+            }
+            setImported(true); showResults();
           }
           return true;
         }
@@ -14149,6 +14956,23 @@
           if (SB.run) return;
           if (state.busy || queueRunning) { showNote(note, "تا پایان کار فعلی (ساخت یا صف پردازش) صبر کنید."); return; }
           if (!SB.items.some(function (x) { return x.st === "wait"; })) return;
+          /* not enough credit for the estimate: warn once, a second press goes ahead */
+          if (!SB.credOk && !offEng()) {
+            var chars = 0, nb; SB.items.forEach(function (it) { if (it.st === "wait" && !it.fa) chars += it.chars || 0; });
+            nb = Math.ceil(chars / 1500) || 1;
+            var need = estUsd(trM(), chars / 3.5 + nb * 500, chars / 3.5 * 1.8);
+            if (need > 0) {
+              showNote(note, "در حال بررسی اعتبار…");
+              var bal = null; try { bal = await tmo(costBalance(), 8000); } catch (e) {}
+              note.hidden = true;
+              if (bal && isFinite(bal.left) && (!bal.cur || bal.cur === "USD") && bal.left < need * 1.1) {
+                SB.credOk = true; setTimeout(function () { SB.credOk = false; }, 60000);
+                showNote(note, "اعتبار حساب " + fmtUsd(bal.left) + " است ولی هزینهٔ تخمینی این ترجمه حدود " + fmtUsd(need) + " است؛ ممکن است وسط کار تمام شود. اگر پروفایل پشتیبان دارید از آن استفاده می‌شود. برای شروع دوباره «شروع ترجمه» را بزنید.");
+                return;
+              }
+            }
+          }
+          SB.credOk = false;
           while (prj.saving) await sbSleep(50);
           try { await prjSave(false); } catch (e) {}
           SB.run = true; SB.stop = false; queueRunning = true; state.queueCancel = false; state.queuePause = false;
@@ -14168,7 +14992,7 @@
               cur = it; it.st = "run"; it.msg = ""; sbRender();
               var ok = false, skipped = false;
               try {
-                if (!(await sbLoad(it))) { it.st = "fail"; it.msg = "باز نشد یا زیرنویس متنی ندارد"; failN++; cur = null; continue; }
+                it.why = ""; if (!(await sbLoad(it))) { it.st = "fail"; it.msg = it.why || "باز نشد یا زیرنویس متنی ندارد"; failN++; cur = null; continue; }
                 if ($("sbSkipFa").checked && faShare(state.segments.map(function (x) { return x.original || x.text; })) > 0.5) {
                   state.segments.forEach(function (x) { if (!String(x.text || "").trim()) x.text = x.original; });
                   showResults(); skipped = ok = true;
