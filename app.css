@@ -1046,3 +1046,12 @@ body:not(.x-nosubs) .x-onlynosubs { display: none !important; }
 .x-dirline b { color: var(--text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr; unicode-bidi: plaintext; min-width: 0; }
 .x-dirline__go { margin-inline-start: auto; color: var(--accent); flex: none; }
 .x-card > .x-dirline + .x-fold { margin-top: 0; }
+/* INS: quality review, speaker meta, chapter list */
+.x-qj { display: grid; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.x-qj h3 { margin: 0; font-size: var(--fs-md, 1rem); }
+.x-spkmeta { width: auto; min-width: 0; flex: 0 1 auto; }
+.x-spkcol { width: 36px; height: 32px; padding: 0; border: 1px solid var(--border); border-radius: var(--r-md); background: transparent; cursor: pointer; flex: 0 0 auto; }
+#spkList .x-queue__row { flex-wrap: wrap; }
+.x-chaplist button { border-inline-start-color: var(--accent, var(--fill-system-orange)); }
+.x-chaplist b { font-variant-numeric: tabular-nums; }
+#spkList .x-queue__row > span:first-child { flex: 1 0 100%; }

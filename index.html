@@ -1839,7 +1839,7 @@
                 <div class="x-fbar">
                   <label class="x-inline"><span class="x-help">نمایش</span>
                     <select class="x-select" id="flt" aria-label="فیلتر فهرست زیرنویس‌ها">
-                      <option value="all">همه</option><option value="bad">مشکل‌دار</option><option value="untr">ترجمه‌نشده</option><option value="sel">انتخاب‌شده</option>
+                      <option value="all">همه</option><option value="bad">مشکل‌دار</option><option value="untr">ترجمه‌نشده</option><option value="sel">انتخاب‌شده</option><option value="flag">پرچم‌دار (بازبینی کیفیت)</option>
                     </select>
                   </label>
                   <span class="x-count" id="fltCount"></span>
@@ -1910,6 +1910,22 @@
                     <div class="x-qc" id="qcList"></div>
                     <button class="btn x-btn" id="qcFix" type="button">اصلاح خودکار</button>
                     <p class="x-note" id="qcNote" hidden></p>
+                    <div class="x-qj" id="qjBox">
+                      <h3>بازبینی کیفیت</h3>
+                      <span class="x-help">یک مدل داور هر ۴۰ خط را با یک درخواست نمره می‌دهد (۱ تا ۵) و دلیل خط‌های ضعیف را می‌نویسد: ترجمهٔ غلط، انگلیسیِ جامانده، ترجمهٔ تحت‌اللفظی اصطلاح، نام ناهمخوان، لحن یا طول نامناسب. نشانه‌های محلی (واژهٔ لاتین در ترجمه، اصطلاح تحت‌اللفظی، نام برخلاف واژه‌نامه) بدون هزینه همیشه بررسی می‌شوند.</span>
+                      <label class="x-check"><input id="qjAuto" type="checkbox" /> بازبینی کیفیت خودکار پس از ترجمه</label>
+                      <label class="x-field"><span>مدل داور (اختیاری؛ خالی = مدل ترجمه)</span><input class="x-input x-mono" id="qjModel" type="text" autocomplete="off" spellcheck="false" placeholder="مثلاً gemini-3.5-flash" /></label>
+                      <p class="x-count" id="qjEst"></p>
+                      <div class="x-btns">
+                        <button class="btn x-btn" id="qjRunBtn" type="button">بازبینی کیفیت با مدل</button>
+                        <button class="btn x-btn" id="qjOnly" type="button">فقط پرچم‌دارها</button>
+                        <button class="btn x-btn" id="qjRt" type="button" disabled>ترجمهٔ دوبارهٔ پرچم‌دارها</button>
+                        <button class="btn x-btn" id="qjClear" type="button">پاک کردن نمره‌ها</button>
+                      </div>
+                      <p class="x-count" id="qjSum"></p>
+                      <p class="x-status" id="qjStatus" aria-live="polite" hidden></p>
+                      <div class="x-error" id="qjError" role="alert" hidden></div>
+                    </div>
                   </div>
                 </details>
                 <details class="x-fold" id="tmFold">
@@ -1947,8 +1963,14 @@
                   <summary>گوینده‌ها <span class="x-badge" id="spkBadge">۰</span></summary>
                   <div class="x-fold__body">
                     <span class="x-help">نام هر گوینده را عوض کنید، یا گوینده‌ای را در دیگری ادغام کنید. «یکسان‌سازی» از مدل می‌خواهد شناسه‌های بخش‌های مختلف صدا را با هم جور کند.</span>
+                    <span class="x-help">برای هر گوینده می‌توانید لحن (رسمی/خودمونی)، جنسیت و رنگ بگذارید؛ لحن و جنسیت در درخواست‌های ترجمه گفته می‌شوند و «کنترل کیفیت» لحن ناهمخوان را نشان می‌دهد. رنگ در پیش‌نمایش، ویرایشگر و خروجی ASS به کار می‌رود.</span>
+                    <label class="x-check"><input id="spkColorMirror" type="checkbox" /> رنگ جدا برای هر گوینده</label>
                     <div class="x-queue" id="spkList"></div>
-                    <button class="btn x-btn" id="spkUnify" type="button">یکسان‌سازی گوینده‌ها</button>
+                    <p class="x-count" id="spkEst"></p>
+                    <div class="x-btns">
+                      <button class="btn x-btn" id="spkDetect" type="button">تشخیص گوینده با مدل</button>
+                      <button class="btn x-btn" id="spkUnify" type="button">یکسان‌سازی گوینده‌ها</button>
+                    </div>
                     <p class="x-status" id="spkStatus" aria-live="polite" hidden></p>
                     <div class="x-error" id="spkError" role="alert" hidden></div>
                   </div>
@@ -2326,11 +2348,21 @@
                   <summary>خلاصه و فصل‌بندی</summary>
                   <div class="x-fold__body">
                     <button class="btn x-btn" id="aiSumBtn" type="button">ساخت خلاصه و فصل‌ها</button>
+                    <p class="x-count" id="aiSumEst"></p>
                     <div class="x-out" id="aiSumOut" hidden>
                       <div class="x-out__head"><span>خلاصه</span><button class="btn x-btn" type="button" data-copy="aiSum">کپی</button></div>
                       <textarea class="x-textarea" id="aiSum" rows="4" dir="rtl" data-ai="summary" aria-label="خلاصهٔ ویدیو"></textarea>
                       <div class="x-out__head"><span>فصل‌ها برای توضیحات یوتیوب</span><button class="btn x-btn" type="button" data-copy="aiChap">کپی</button></div>
                       <textarea class="x-textarea" id="aiChap" rows="6" dir="rtl" data-ai="chapters" aria-label="فصل‌ها با زمان"></textarea>
+                      <span class="x-help">روی هر فصل بزنید تا پیش‌نمایش به همان لحظه برود.</span>
+                      <div class="x-qc x-chaplist" id="aiChapList"></div>
+                      <div class="x-btns">
+                        <button class="btn x-btn" id="aiSumTxt" type="button">دانلود TXT</button>
+                        <button class="btn x-btn" id="aiSumMd" type="button">دانلود Markdown</button>
+                        <button class="btn x-btn" id="aiChapFf" type="button">فصل‌های MKV (FFmetadata)</button>
+                        <button class="btn x-btn" id="aiChapXml" type="button">فصل‌های Matroska (XML)</button>
+                      </div>
+                      <span class="x-help">برای افزودن فصل‌ها به فایل MKV بدون رمزگذاری دوباره: <code dir="ltr">ffmpeg -i video.mkv -i chapters.txt -map 0 -map_metadata 1 -map_chapters 1 -c copy out.mkv</code> یا با MKVToolNix: <code dir="ltr">mkvmerge -o out.mkv --chapters chapters.xml video.mkv</code></span>
                     </div>
                   </div>
                 </details>
@@ -3500,7 +3532,7 @@
           if (c) x += " Context about the video: " + c;
           var R = state.rules;
           x += " Each subtitle must fit in at most " + R.lines + " line(s) of at most " + R.cpl + " characters each (reading speed at most " + R.cps + " characters per second); condense wording if needed and break lines with \\n only at word boundaries.";
-          return x + qExtras() + charPrompt(spk);
+          return x + qExtras() + charPrompt(spk) + spkMetaPrompt(spk);
         }
         function prevFor(texts, out, k) {
           var p = [];
@@ -3900,7 +3932,7 @@
           if (state.bi === "both") return fa && or && fa !== or ? fa + "\n" + or : fa || or;
           return fa || or;
         }
-        var SPK_COLORS = ["#ffd60a", "#64d2ff", "#7ee787", "#ff9fb2"];
+        var SPK_COLORS = ["#ffd60a", "#64d2ff", "#7ee787", "#ff9fb2", "#ffb86b", "#c3a6ff", "#5eead4", "#f9a8d4"];
         function spkIndex(id) {
           var seen = [];
           for (var i = 0; i < state.segments.length; i++) {
@@ -3911,6 +3943,7 @@
         }
         function spkColor(s) {
           if (!s || !s.spk || !$("optSpkColor").checked) return "";
+          var mc = spkMeta(s.spk); if (mc && /^#[0-9a-f]{6}$/i.test(mc.col || "")) return mc.col;
           return SPK_COLORS[spkIndex(s.spk) % SPK_COLORS.length];
         }
         function cues() {
@@ -4041,7 +4074,7 @@
             rtb.addEventListener("click", function () { retranslate([s], rtb); });
             if ($("optSpk").checked || s.spk) {
               var spk = document.createElement("input");
-              spk.className = "x-input x-mono x-spk"; spk.maxLength = 8; spk.value = s.spk || ""; spk.placeholder = "گوینده";
+              spk.className = "x-input x-mono x-spk"; spk.maxLength = 24; spk.value = s.spk || ""; spk.placeholder = "گوینده";
               spk.setAttribute("aria-label", "گویندهٔ زیرنویس " + toFa(i + 1));
               var spc = spkColor(s); if (spc) spk.style.borderInlineStartColor = spc;
               spk.addEventListener("change", function () { s.spk = spk.value.trim(); renderList(); refreshSrt(); updateCap(); });
@@ -4226,6 +4259,7 @@
           if (lines.length > R.lines) out.push(["lines", "بیش از " + toFa(R.lines) + " خط", false]);
           if (txt && $("ptSpell").checked && isRtlTgt()) out = out.concat(spellIssues(txt));
           if (regNow && regNow.segs === segs && regNow.m[i]) out.push(["reg", regNow.m[i], false]);
+          try { out = out.concat(insIssues(s, txt, out)); } catch (e) {}
           return out;
         }
         function jumpTo(i) {
@@ -4237,12 +4271,13 @@
           updateCap();
         }
         function runQc() {
-          var segs = state.segments, list = $("qcList"), rows = $("segList").children, total = 0, cuesBad = 0;
+          var segs = state.segments, list = $("qcList"), rows = $("segList").children, total = 0, cuesBad = 0, qjN = 0;
           list.textContent = "";
           regRefresh();
           segs.forEach(function (s, i) {
             var iss = cueIssues(s, i, segs), row = rows[i];
             total += iss.length;
+            if (qjFlagged(s, iss)) qjN++;
             var bad = iss.some(function (x) { return x[2]; });
             if (row) {
               row.classList.toggle("has-bad", bad);
@@ -4266,6 +4301,7 @@
           badge.textContent = toFa(total);
           badge.classList.toggle("is-bad", total > 0);
           badge.setAttribute("aria-label", toFa(total) + " مشکل");
+          try { qjSyncUi(qjN); } catch (e) {}
           $("qcSum").textContent = total ? toFa(total) + " مشکل در " + toFa(cuesBad) + " زیرنویس. برای رفتن به هر زیرنویس بزنید." : "مشکلی پیدا نشد.";
         }
 
@@ -4607,8 +4643,8 @@
         async function retranslateOne(s, model, onRetry) {
           var segs = state.segments, i = segs.indexOf(s);
           var prev = segs.slice(Math.max(0, i - 3), i).map(ctxCue), next = segs.slice(i + 1, i + 4).map(ctxCue);
-          var sys = trSystem() + " The user message is JSON {previous, line, next}: return a JSON array with exactly one string, the new Persian subtitle for \"line\". \"previous\" and \"next\" are the neighbouring cues, for context only. If line.source is null, rewrite line.persian into better, more natural Persian. Give a fresh translation, not a copy of line.persian." + promptExtras(s.spk ? [s.spk] : null);
-          var c = await chatCall({ model: model, temperature: 0.5, messages: [{ role: "system", content: sys }, { role: "user", content: JSON.stringify({ previous: prev, line: ctxCue(s), next: next }) }] }, onRetry);
+          var sys = trSystem() + " The user message is JSON {previous, line, next}: return a JSON array with exactly one string, the new Persian subtitle for \"line\". \"previous\" and \"next\" are the neighbouring cues, for context only. If line.source is null, rewrite line.persian into better, more natural Persian. Give a fresh translation, not a copy of line.persian. If line carries \"issue\", it is a reviewer's note on what is wrong with line.persian: fix exactly that." + promptExtras(s.spk ? [s.spk] : null);
+          var c = await chatCall({ model: model, temperature: 0.5, messages: [{ role: "system", content: sys }, { role: "user", content: JSON.stringify({ previous: prev, line: qjCue(s), next: next }) }] }, onRetry);
           var arr = parseArr(c);
           var t = arr && arr.length ? asText(arr[0]) : c.replace(/```(?:json)?/gi, "").trim().replace(/^\[\s*"?|"?\s*\]$/g, "");
           return flat(t.replace(/\\n/g, " "));
@@ -4618,10 +4654,10 @@
           var segs = state.segments, idx = batch.map(function (s) { return segs.indexOf(s); });
           var inBatch = {}; idx.forEach(function (i) { inBatch[i] = 1; });
           var nb = function (i) { return i >= 0 && i < segs.length && !inBatch[i] ? ctxCue(segs[i]) : null; };
-          var lines = batch.map(function (s, j) { var i = idx[j], o = ctxCue(s); o.before = nb(i - 1); o.after = nb(i + 1); return o; });
+          var lines = batch.map(function (s, j) { var i = idx[j], o = qjCue(s); o.before = nb(i - 1); o.after = nb(i + 1); return o; });
           var first = idx[0], last = idx[idx.length - 1];
           var payload = { previous: segs.slice(Math.max(0, first - 3), first).map(ctxCue), lines: lines, next: segs.slice(last + 1, last + 4).map(ctxCue) };
-          var sys = trSystem() + " The user message is JSON {previous, lines, next}. Return ONLY a JSON array with exactly " + lines.length + " strings, one new Persian subtitle per item of \"lines\", in the same order. Each line may carry \"before\" and \"after\": its neighbouring cues, for context only (null when that neighbour is itself in \"lines\"). \"previous\" and \"next\" are the cues around the whole batch, for context only. If a line's source is null, rewrite its persian into better, more natural Persian. Give fresh translations, not copies of persian." + promptExtras(batch.map(function (s) { return s.spk || ""; }));
+          var sys = trSystem() + " The user message is JSON {previous, lines, next}. Return ONLY a JSON array with exactly " + lines.length + " strings, one new Persian subtitle per item of \"lines\", in the same order. Each line may carry \"before\" and \"after\": its neighbouring cues, for context only (null when that neighbour is itself in \"lines\"). \"previous\" and \"next\" are the cues around the whole batch, for context only. If a line's source is null, rewrite its persian into better, more natural Persian. Give fresh translations, not copies of persian. A line may carry \"issue\": a reviewer's note on what is wrong with its persian; fix exactly that." + promptExtras(batch.map(function (s) { return s.spk || ""; }));
           var c = await chatCall({ model: model, temperature: 0.5, messages: [{ role: "system", content: sys }, { role: "user", content: JSON.stringify(payload) }] }, onRetry);
           var arr = parseArr(c);
           if (!arr || arr.length !== lines.length) throw new ApiError("پاسخ دسته با تعداد زیرنویس‌ها جور نبود.", "expected " + lines.length + ", got " + (arr ? arr.length : "no array"), 200);
@@ -7347,7 +7383,15 @@
             user: function (batch, prev, next) { return { previous: prev.map(revCue), cues: batch.map(revCue), next: next.map(revCue) }; }
           });
         }
-        function maybeReview() { if ($("qReviewAuto").checked && !queueRunning && state.segments.length) setTimeout(reviewAll, 0); }
+        function maybeReview() {
+          if (queueRunning || !state.segments.length) return;
+          var rv = $("qReviewAuto").checked, qj = $("qjAuto") && $("qjAuto").checked;
+          if (!rv && !qj) return;
+          setTimeout(async function () {
+            if (rv) { try { await reviewAll(); } catch (e) {} }
+            if (qj) qjAutoRun();
+          }, 0);
+        }
         $("qReviewBtn").addEventListener("click", reviewAll);
         function maxChars(s) { var R = state.rules, dur = Math.max(0.1, s.end - s.start); return Math.max(8, Math.min(R.cpl * R.lines, Math.floor(R.cps * dur))); }
         var SHORT_SYS = function () { return "You shorten " + tgtName() + " subtitles so they can be read in time, keeping the meaning, tone and names. Condense, drop filler and use shorter synonyms; never add information." + qExtras(); };
@@ -7576,6 +7620,7 @@
           var iss = cueIssues(s, i, state.segments);
           if (v === "bad") return iss.length > 0;
           if (v === "untr") return !(s.text || "").trim() || iss.some(function (x) { return x[0] === "untr"; });
+          if (v === "flag") return qjFlagged(s, iss);
           return true;
         }
         function fillSpkFilter() {
@@ -8343,7 +8388,7 @@
           for (var k = 0; k < keep; k++) out.push(lines[Math.floor(k * lines.length / keep)]);
           return out.join("\n");
         }
-        function setAiBtns(on) { ["aiSumBtn", "aiMetaBtn", "aiVocBtn", "ttsGen", "ttsTest"].forEach(function (id) { $(id).disabled = on; }); $("ttsMix").disabled = on || !dub.n; }
+        function setAiBtns(on) { ["aiSumBtn", "aiMetaBtn", "aiVocBtn", "ttsGen", "ttsTest", "qjRunBtn", "spkDetect"].forEach(function (id) { var b = $(id); if (b) b.disabled = on; }); if ($("qjRt")) qjSyncUi(); $("ttsMix").disabled = on || !dub.n; }
         async function aiRun(name, stEl, errEl, fn) {
           errEl.hidden = true;
           if (!state.segments.length) { showError(errEl, "اول زیرنویس بسازید یا یک فایل زیرنویس وارد کنید."); return false; }
@@ -8375,6 +8420,9 @@
         async function aiSummary(model, st) {
           var dur = mediaDur();
           var sys = "You summarise videos for a Persian-speaking audience. The user message is a timestamped transcript ([mm:ss] text) of a video lasting " + tStamp(dur) + "; lines may be sampled. Return ONLY JSON {\"summary\": string, \"chapters\": [{\"start\": seconds as a number, \"title\": string}]}. summary: 3 to 5 sentences in fluent Persian. chapters: 3 to 12 chapters in time order, the first at 0, at least 10 seconds apart, start taken from the transcript timestamps, each title 2 to 6 Persian words. No extra text.";
+          var cx = effContext(), cp = curPair();
+          if (cp) sys += " This is an episode of the series «" + cp.s.name + "»: write the summary as an episode recap (who does what, key turns), without spoiling beyond this episode.";
+          if (cx) sys += " Context about the video: " + cx;
           progSet(0.3, "در حال خلاصه‌سازی و فصل‌بندی…");
           var o = needObj(await chatCall({ model: model, temperature: 0.3, messages: [{ role: "system", content: sys }, { role: "user", content: transcriptFor(14000) }] }, retryNote(st)));
           var ch = (Array.isArray(o.chapters) ? o.chapters : []).map(function (x) { return { s: Math.max(0, Math.min(dur || 1e9, secOf(x && x.start))), t: flat(x && (x.title || x.name) || "") }; }).filter(function (x) { return x.t; });
@@ -8445,6 +8493,7 @@
           var a = aiData();
           $("aiSum").value = a.summary || ""; $("aiChap").value = a.chapters || "";
           $("aiSumOut").hidden = !(a.summary || a.chapters);
+          try { renderChapList(); } catch (e) {}
           $("aiTitles").value = a.titles || ""; $("aiDesc").value = a.desc || ""; $("aiTags").value = a.tags || "";
           $("aiMetaOut").hidden = !(a.titles || a.desc || a.tags);
           renderVocab();
@@ -8456,6 +8505,7 @@
         }
         function aiLoaded(d) {
           state.ai = d && typeof d === "object" ? JSON.parse(JSON.stringify(d)) : {};
+          try { qjAttach(); } catch (e) {}
           dubReset();
           renderAi();
         }
@@ -9103,15 +9153,17 @@
         function renderSpk() {
           var box = $("spkList"), L = spkStats();
           box.textContent = "";
+          try { insSpkUi(); } catch (e) {}
           $("spkBadge").textContent = toFa(L.length);
           $("spkUnify").disabled = L.length < 2 || !!state.aiBusy;
           if (!L.length) { box.appendChild(el("p", "x-help", "هنوز گوینده‌ای مشخص نشده. «تشخیص گوینده» را در «ساخت» روشن کنید یا گوینده را در فهرست زیرنویس‌ها بنویسید.")); return; }
           L.forEach(function (x) {
             var r = el("div", "x-queue__row");
             r.appendChild(el("span", null, "گوینده " + x.id + " · " + toFa(x.n) + " زیرنویس"));
-            var inp = el("input", "x-input x-spk"); inp.type = "text"; inp.value = x.id; inp.maxLength = 8; inp.setAttribute("aria-label", "نام تازه برای گوینده " + x.id);
+            var inp = el("input", "x-input x-spk"); inp.type = "text"; inp.value = x.id; inp.maxLength = 24; inp.setAttribute("aria-label", "نام تازه برای گوینده " + x.id);
             r.appendChild(inp);
-            r.appendChild(btn("تغییر نام", function () { var v = inp.value.trim().slice(0, 8); if (v && v !== x.id) spkRename(x.id, v); }, "تغییر نام گوینده " + x.id));
+            r.appendChild(btn("تغییر نام", function () { var v = inp.value.trim().slice(0, 24); if (v && v !== x.id) spkRename(x.id, v); }, "تغییر نام گوینده " + x.id));
+            try { spkMetaUi(r, x.id); } catch (e) {}
             if (L.length > 1) {
               var sel = el("select", "x-select"); sel.setAttribute("aria-label", "ادغام گوینده " + x.id + " در");
               sel.style.width = "auto";
@@ -9126,6 +9178,7 @@
         function spkRename(from, to) {
           var n = 0, merge = state.segments.some(function (s) { return s.spk === to; });
           state.segments.forEach(function (s) { if (s.spk === from) { s.spk = to; n++; } });
+          try { spkMetaMove(from, to, merge); } catch (e) {}
           trackUndo(); renderList(); refreshSrt(); updateCap();
           var st = $("spkStatus"); st.hidden = false;
           setStatus(st, (merge ? "گوینده «" + from + "» در «" + to + "» ادغام شد" : "گوینده «" + from + "» شد «" + to + "»") + " (" + toFa(n) + " زیرنویس).");
@@ -16068,7 +16121,7 @@
         var REG_FA = { to: "تو", shoma: "شما", mixed: "ترکیبی" };
         function normChars(list) {
           return (Array.isArray(list) ? list : []).filter(function (c) { return c && typeof c === "object"; }).map(function (c) {
-            return { id: String(c.id || uid("c")), name: String(c.name || "").slice(0, 60), al: (Array.isArray(c.al) ? c.al : String(c.al || "").split(/[,،]/)).map(function (a) { return String(a).trim().slice(0, 30); }).filter(Boolean).slice(0, 8), reg: REG_FA[c.reg] ? c.reg : "", note: String(c.note || "").slice(0, 160) };
+            return { id: String(c.id || uid("c")), name: String(c.name || "").slice(0, 60), al: (Array.isArray(c.al) ? c.al : String(c.al || "").split(/[,،]/)).map(function (a) { return String(a).trim().slice(0, 30); }).filter(Boolean).slice(0, 8), reg: REG_FA[c.reg] ? c.reg : "", g: c.g === "m" || c.g === "f" ? c.g : "", note: String(c.note || "").slice(0, 160) };
           });
         }
         function normPairs(list, chars) {
@@ -16142,7 +16195,7 @@
           var ser = p ? p.s : null, regs = S.map(function (s) { return s.spk ? regOf(s.text) : ""; }), groups = {};
           S.forEach(function (s, i) {
             var r = regs[i]; if (!s.spk || !r || r === "both") return;
-            var ch = ser ? charOf(ser, s.spk) : null, W = ch ? regWant(ser, ch, i, S) : null;
+            var ch = (ser ? charOf(ser, s.spk) : null) || metaChar(s.spk), W = ch ? regWant(ser, ch, i, S) : null;
             if (W && W.want) {
               if (r !== W.want) out.push({ i: i, msg: "لحن خطاب: «" + ch.name + "»" + (W.pair && W.to ? " با «" + W.to.name + "»" : "") + " باید «" + REG_FA[W.want] + "» بگوید، این خط «" + REG_FA[r] + "» است" });
               return;
@@ -16177,7 +16230,7 @@
           var list = C.filter(function (c) { return !used || used[c.id]; }).slice(0, 16);
           var REGP = { to: "informal «تو»: singular second person in pronouns and verbs (e.g. «تو»، «می‌دونی»، «بیا»، «بهت»)", shoma: "formal, polite «شما»: plural second person in pronouns and verbs (e.g. «شما»، «می‌دونید/می‌دانید»، «بفرمایید»، «بهتون»)", mixed: "a mix: «تو» or «شما» depending on whom they speak to; follow the pair rules below, otherwise what fits the relationship" };
           var x = " Characters and forms of address (keep each character's Persian register consistent in every line they say; speaker labels map to these names):";
-          list.forEach(function (c) { x += " - " + c.name + (c.al.length ? " (labels: " + c.al.join(", ") + ")" : "") + (c.reg ? ": addresses others with " + REGP[c.reg] : "") + (c.note ? "; note: " + c.note : "") + "."; });
+          list.forEach(function (c) { x += " - " + c.name + (c.al.length ? " (labels: " + c.al.join(", ") + ")" : "") + (c.g ? (c.g === "m" ? " [male]" : " [female]") : "") + (c.reg ? ": addresses others with " + REGP[c.reg] : "") + (c.note ? "; note: " + c.note : "") + "."; });
           (p.s.pairs || []).forEach(function (r) {
             var A = charById(p.s, r.a), B = charById(p.s, r.b);
             if (!A || !B || (used && !used[r.a] && !used[r.b])) return;
@@ -16206,14 +16259,18 @@
             [["", "بدون قاعده"], ["to", "تو (خودمانی)"], ["shoma", "شما (رسمی)"], ["mixed", "ترکیبی"]].forEach(function (o) { rg.appendChild(new Option(o[1], o[0])); });
             rg.value = c.reg;
             rg.addEventListener("change", function () { c.reg = rg.value; touch(); });
+            var gg = el("select", "x-select"); gg.setAttribute("aria-label", "جنسیت " + (c.name || "شخصیت"));
+            [["", "جنسیت؟"], ["m", "مرد"], ["f", "زن"]].forEach(function (o) { gg.appendChild(new Option(o[1], o[0])); });
+            gg.value = c.g || "";
+            gg.addEventListener("change", function () { c.g = gg.value; touch(); });
             var nt = el("input", "x-input"); nt.type = "text"; nt.dir = "auto"; nt.value = c.note; nt.placeholder = "یادداشت (اختیاری)"; nt.setAttribute("aria-label", "یادداشت " + (c.name || "شخصیت"));
             nt.addEventListener("change", function () { c.note = nt.value.trim().slice(0, 160); touch(); });
-            r.appendChild(nm); r.appendChild(al); r.appendChild(rg); r.appendChild(nt);
+            r.appendChild(nm); r.appendChild(al); r.appendChild(rg); r.appendChild(gg); r.appendChild(nt);
             r.appendChild(btn("حذف", function () { s.chars = s.chars.filter(function (x) { return x !== c; }); s.pairs = normPairs(s.pairs, s.chars); openChars[s.id] = true; libChanged(); }, "حذف شخصیت " + (c.name || "")));
             b.appendChild(r);
           });
           var bar = el("div", "x-btns");
-          bar.appendChild(btn("+ شخصیت", function () { s.chars.push({ id: uid("c"), name: "", al: [], reg: "", note: "" }); openChars[s.id] = true; libChanged(); }));
+          bar.appendChild(btn("+ شخصیت", function () { s.chars.push({ id: uid("c"), name: "", al: [], reg: "", g: "", note: "" }); openChars[s.id] = true; libChanged(); }));
           var cp = curPair();
           if (cp && cp.s === s && state.segments.some(function (x) { return x.spk; })) {
             bar.appendChild(btn("از گوینده‌های این قسمت", function () {
@@ -16344,6 +16401,286 @@
         }
         function hsPack(cues) { return cues.map(function (c) { return { start: c.start, end: c.end, text: c.text, pos: c.pos || null, thumb: c.thumb || "", alts: c.alts || [] }; }); }
 
+        /* ================= INS: «بازبینی کیفیت» (LLM judge + local signs), speaker register/gender/colour, chapters list + export ================= */
+        var QJ_N = 40, QJ_FLAG = 3;
+        /* local signs: English words left in a Persian line, idioms translated word for word, glossary names rendered otherwise */
+        var INS_IDIOMS = [
+          [/\bbreak a leg\b/i, /پا/, "break a leg"], [/\bpiece of cake\b/i, /کیک/, "piece of cake"], [/\braining cats and dogs\b/i, /گربه|سگ/, "raining cats and dogs"],
+          [/\bunder the weather\b/i, /هوا/, "under the weather"], [/\bspill(ed|ing)? the beans\b/i, /لوبیا/, "spill the beans"], [/\bcold feet\b/i, /پا/, "cold feet"],
+          [/\bhit the (sack|hay)\b/i, /کیسه|یونجه/, "hit the sack"], [/\bbeat(ing)? around the bush\b/i, /بوته/, "beat around the bush"], [/\bkick(ed)? the bucket\b/i, /سطل/, "kick the bucket"],
+          [/\bball is in your court\b/i, /توپ|زمین/, "the ball is in your court"], [/\bcat out of the bag\b/i, /گربه|کیسه/, "let the cat out of the bag"], [/\bbite the bullet\b/i, /گلوله/, "bite the bullet"],
+          [/\bonce in a blue moon\b/i, /ماه/, "once in a blue moon"], [/\bhead over heels\b/i, /پاشنه/, "head over heels"], [/\bpull(ing)? (my|your|his|her) leg\b/i, /پا/, "pulling my leg"],
+          [/\bbreak the ice\b/i, /یخ/, "break the ice"], [/\belephant in the room\b/i, /فیل/, "elephant in the room"], [/\bin hot water\b/i, /آب/, "in hot water"],
+          [/\bcost(s)? an arm and a leg\b/i, /دست|پا/, "cost an arm and a leg"], [/\bnot rocket science\b/i, /موشک/, "not rocket science"], [/\bhang in there\b/i, /آویزان/, "hang in there"],
+          [/\bget your act together\b/i, /نقش|بازی/, "get your act together"], [/\bon the same page\b/i, /صفحه/, "on the same page"], [/\bsleep on it\b/i, /روی/, "sleep on it"]
+        ];
+        var insG = { at: 0, key: "", list: [] };
+        function insGloss() {
+          var now = Date.now();
+          if (now - insG.at < 800) return insG.list;
+          insG.at = now;
+          var lines = []; try { lines = effGlossary(); } catch (e) {}
+          var key = lines.join("\n");
+          if (key === insG.key) return insG.list;
+          insG.key = key;
+          insG.list = lines.map(function (l) { var k = l.indexOf("="); if (k < 1) return null; var a = l.slice(0, k).trim(), b = l.slice(k + 1).trim(); return a && b ? { a: a, b: b, re: new RegExp("(^|[^A-Za-z])" + a.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "($|[^A-Za-z])", "i") } : null; }).filter(Boolean);
+          return insG.list;
+        }
+        function qjBad(s) { return !!(s && s.qj && s.qj.t === s.text && s.qj.sc <= QJ_FLAG); }
+        function insIssues(s, txt, prior) {
+          var out = [];
+          if (!txt) return out;
+          if (qjBad(s)) out.push(["qj", "بازبینی: " + (s.qj.why || "ترجمهٔ ضعیف") + " (" + toFa(s.qj.sc) + " از ۵)", s.qj.sc <= 1]);
+          if (!isRtlTgt() || !HAS_FA.test(txt)) return out;
+          var G = insGloss(), allow = {};
+          G.forEach(function (g) { (g.b.match(/[A-Za-z]{2,}/g) || []).forEach(function (w) { allow[w.toLowerCase()] = 1; }); });
+          var lat = (txt.match(/[A-Za-z][A-Za-z'’-]{2,}/g) || []).filter(function (w) { return !allow[w.toLowerCase()]; });
+          if (lat.length) { if (prior) for (var q = prior.length - 1; q >= 0; q--) if (prior[q][0] === "sp-lat") prior.splice(q, 1); out.push(["leak", "واژهٔ لاتین در ترجمه: " + lat.slice(0, 3).join("، "), false]); }
+          var src = s.original || "";
+          if (src) {
+            for (var k = 0; k < INS_IDIOMS.length; k++) { var d = INS_IDIOMS[k]; if (d[0].test(src) && d[1].test(txt)) { out.push(["idiom", "شاید اصطلاح «" + d[2] + "» تحت‌اللفظی ترجمه شده", false]); break; } }
+            for (var j = 0; j < G.length; j++) { var g = G[j]; if (g.re.test(src) && txt.indexOf(g.b) < 0 && txt.replace(/\u200c/g, "").indexOf(g.b.replace(/\u200c/g, "")) < 0) { out.push(["name", "«" + g.a + "» در واژه‌نامه «" + g.b + "» است", false]); break; } }
+          }
+          return out;
+        }
+        function qjFlagged(s, iss) {
+          if (qjBad(s)) return true;
+          return (iss || []).some(function (x) { return x[0] === "untr" || x[0] === "leak" || x[0] === "idiom" || x[0] === "name"; });
+        }
+        /* a cue for re-translation carries what is wrong with it */
+        function qjCue(s) {
+          var o = ctxCue(s), why = [];
+          if (qjBad(s) && s.qj.why) why.push(s.qj.why);
+          try { insIssues(s, (s.text || "").trim()).forEach(function (x) { if (x[0] !== "qj") why.push(x[1]); }); } catch (e) {}
+          if (why.length) o.issue = why.join("؛ ");
+          return o;
+        }
+        function qjSave() {
+          var a = aiData();
+          a.qj = state.segments.map(function (s, i) { return s.qj && s.qj.t === s.text ? { i: i, t: s.text, sc: s.qj.sc, why: s.qj.why || "" } : null; }).filter(Boolean);
+          if (!a.qj.length) delete a.qj;
+        }
+        function qjAttach() {
+          var L = (state.ai && state.ai.qj) || [];
+          if (!Array.isArray(L)) return;
+          L.forEach(function (x) { var s = x && state.segments[x.i]; if (s && s.text === x.t) s.qj = { sc: +x.sc || 0, why: String(x.why || ""), t: x.t }; });
+        }
+        function qjModelName() { var v = $("qjModel"); return v ? v.value.trim() : ""; }
+        function qjEstimate() {
+          var segs = state.segments.filter(function (s) { return (s.text || "").trim(); });
+          if (!segs.length) return "";
+          var n = segs.length, b = Math.ceil(n / QJ_N), ch = segs.reduce(function (a, s) { return a + (s.text || "").length + (s.original || "").length + 24; }, 0);
+          var gl = 0; try { gl = effGlossary().slice(0, 60).join("; ").length; } catch (e) {}
+          var inT = ch / 3.2 + b * (420 + gl / 3), outT = n * 16, m = qjModelName() || trM(), u = m ? estUsd(m, inT, outT) : null;
+          return "برآورد: " + toFa(b) + " درخواست برای " + toFa(n) + " خط · ورودی ≈ " + approx(inT) + " و خروجی ≈ " + approx(outT) + " توکن" + (u != null ? " · ≈ " + fmtUsd(u) + " با «" + m + "»" : m ? " · قیمت «" + m + "» را نمی‌دانم" : "");
+        }
+        function qjSyncUi(n) {
+          var b = $("qjRt"); if (!b) return;
+          var segs = state.segments, scored = 0, sum = 0;
+          if (n == null) { n = 0; segs.forEach(function (s, i) { if (qjFlagged(s, cueIssues(s, i, segs))) n++; }); }
+          segs.forEach(function (s) { if (s.qj && s.qj.t === s.text) { scored++; sum += s.qj.sc; } });
+          b.textContent = n ? "ترجمهٔ دوبارهٔ پرچم‌دارها (" + toFa(n) + ")" : "ترجمهٔ دوبارهٔ پرچم‌دارها";
+          b.disabled = !n || !!state.rt || !!state.aiBusy;
+          $("qjOnly").disabled = !n;
+          $("qjClear").disabled = !scored;
+          $("qjSum").textContent = (n ? toFa(n) + " خط پرچم‌دار" : "خط پرچم‌داری نیست") + (scored ? " · " + toFa(scored) + " خط نمره گرفته، میانگین " + toFa((sum / scored).toFixed(1)) + " از ۵" : "");
+          if ($("qcFold").open) $("qjEst").textContent = qjEstimate();
+        }
+        async function qjJudge(model, st) {
+          var segs = state.segments, items = [];
+          segs.forEach(function (s, i) { if ((s.text || "").trim()) items.push(i); });
+          if (!items.length) throw new ApiError("زیرنویس ترجمه‌شده‌ای برای بازبینی نیست.", "", 0);
+          var jm = qjModelName() || model, batches = [];
+          for (var k = 0; k < items.length; k += QJ_N) batches.push(items.slice(k, k + QJ_N));
+          var gl = []; try { gl = effGlossary().slice(0, 60); } catch (e) {}
+          var sys = "You are a strict, experienced reviewer of " + tgtName() + " subtitle translations. The user message is JSON {glossary, previous, cues}; each cue has id, source (the original, may be null), text (the translation), sec (seconds on screen) and maybe speaker. Score every cue from 1 to 5: 5 = accurate and natural, 4 = minor nit, 3 = noticeable problem, 2 = wrong or clumsy, 1 = mistranslated or untranslated. Look for: meaning errors or omissions; English or source words left in the translation; idioms, sarcasm or slang translated word for word (calques) instead of with a natural equivalent; unnatural, bookish or translated-sounding wording in dialogue; names or terms rendered differently from the glossary or from other cues; a speaker's register or form of address changing for no reason; text too long to read in its time. Return ONLY a JSON array with one object per cue, same order: {\"id\": <id>, \"score\": 1-5, \"issue\": the main problem in Persian, at most 12 words, empty when score >= 4}. No extra text.";
+          var done = 0, scored = 0, failed = 0, next = 0, lastErr = null, pool = Math.max(1, Math.min(3, concurrency()));
+          setStatus(st, "بازبینی کیفیت… " + toFa(batches.length) + " دسته", "مدل داور: " + jm);
+          async function one(b) {
+            var texts = {};
+            var cs = b.map(function (i) { var s = segs[i]; texts[i] = s.text; var o = { id: i, source: (s.original || "").trim() || null, text: flat(s.text), sec: +Math.max(0, s.end - s.start).toFixed(1) }; if (s.spk) o.speaker = s.spk; return o; });
+            var prev = segs.slice(Math.max(0, b[0] - 3), b[0]).map(function (s) { return flat(s.text); });
+            var c = await chatCall({ model: jm, temperature: 0, messages: [{ role: "system", content: sys }, { role: "user", content: JSON.stringify({ glossary: gl, previous: prev, cues: cs }) }] }, retryNote(st));
+            var arr = parseArr(c);
+            if (!arr) { var o = parseObj(c); arr = o && (o.items || o.scores || o.cues || o.results); }
+            if (!Array.isArray(arr)) throw new ApiError("پاسخ داور قابل خواندن نبود (باید JSON باشد).", String(c || "").slice(0, 400), 200);
+            arr.forEach(function (x, j) {
+              if (x == null) return;
+              if (typeof x !== "object") x = { score: x };
+              var id = parseInt(x.id, 10); if (b.indexOf(id) < 0) id = b[j];
+              var s = segs[id], sc = Math.round(+x.score || +x.s || 0);
+              if (!s || !(sc >= 1)) return;
+              s.qj = { sc: Math.min(5, sc), why: flat(asText(x.issue || x.why || x.reason || "")).slice(0, 140), t: texts[id] };
+              scored++;
+            });
+          }
+          async function worker() {
+            while (next < batches.length) {
+              if (state.cancel) throw cancelErr();
+              var b = batches[next++];
+              try { await one(b); } catch (e) { if (e && e.status === -1) throw e; failed++; lastErr = e; logRun("بازبینی کیفیت: یک دسته خوانده نشد (" + String((e && e.fa) || (e && e.message) || e).slice(0, 140) + ")"); }
+              done++;
+              progSet(0.05 + 0.9 * done / batches.length, "بازبینی کیفیت… " + toFa(done) + " از " + toFa(batches.length) + " دسته");
+              setStatus(st, "بازبینی کیفیت… " + toFa(done) + " از " + toFa(batches.length) + " دسته", "مدل داور: " + jm);
+            }
+          }
+          var ws = []; for (var w = 0; w < pool; w++) ws.push(worker());
+          try { await Promise.all(ws); } finally { qjSave(); runQc(); applyFilter(); }
+          if (failed === batches.length && lastErr) throw lastErr;
+          var bad = state.segments.filter(qjBad).length;
+          logRun("بازبینی کیفیت: " + scored + " خط نمره گرفت، " + bad + " خط ضعیف");
+          return "بازبینی تمام شد: " + toFa(scored) + " خط نمره گرفت، " + toFa(bad) + " خط ضعیف (۳ یا کمتر)" + (failed ? "؛ " + toFa(failed) + " دسته خوانده نشد" : "") + ". «فقط پرچم‌دارها» را بزنید.";
+        }
+        function qjStart() { $("qcFold").open = true; return aiRun("بازبینی کیفیت", $("qjStatus"), $("qjError"), qjJudge); }
+        async function qjAutoRun() {
+          for (var t = 0; t < 900 && (progOp || state.aiBusy || state.busy || state.rt); t++) await sleep(1000);
+          if (!state.segments.length) return;
+          var ok = await qjStart();
+          if (ok) toast("بازبینی کیفیت تمام شد؛ خط‌های ضعیف در «کنترل کیفیت» پرچم خوردند.");
+        }
+
+        /* ---- speakers: register, gender and colour per speaker (stored with the episode) ---- */
+        function spkMeta(id) { var M = state.ai && state.ai.spk; return M && id ? M[id] || null : null; }
+        function spkMetaSet(id, k, v) { var a = aiData(), M = a.spk = a.spk || {}, m = M[id] = M[id] || {}; if (v) m[k] = v; else delete m[k]; if (!Object.keys(m).length) delete M[id]; markDirty(); }
+        function spkMetaMove(from, to) { var M = state.ai && state.ai.spk; if (!M || !M[from]) return; if (!M[to]) M[to] = M[from]; delete M[from]; }
+        function metaChar(id) { var m = spkMeta(id); return m && (m.reg === "to" || m.reg === "shoma") ? { id: "m:" + id, name: id, al: [], reg: m.reg } : null; }
+        function spkMetaPrompt(spk) {
+          if (tgt() !== "fa") return "";
+          var M = (state.ai && state.ai.spk) || {}, ids = [];
+          (spk && spk.some(Boolean) ? spk : Object.keys(M)).forEach(function (x) { if (x && ids.indexOf(x) < 0 && M[x]) ids.push(x); });
+          var p = curPair(), parts = [];
+          ids.slice(0, 16).forEach(function (id) {
+            var m = M[id], ch = p ? charOf(p.s, id) : null, reg = ch && ch.reg ? "" : m.reg, g = ch && ch.g ? "" : m.g;
+            if (!reg && !g) return;
+            parts.push(id + ": " + [g === "m" ? "male" : g === "f" ? "female" : "", reg === "to" ? "addresses others with informal «تو» (singular second person, spoken forms)" : reg === "shoma" ? "addresses others with formal, polite «شما» (plural second person)" : ""].filter(Boolean).join(", "));
+          });
+          return parts.length ? " Speakers (labels as in the speaker fields; keep each one's register consistent in every line they say, and use their gender wherever it shows, e.g. «آقا/خانم», titles, and how others refer to them): " + parts.join("; ") + "." : "";
+        }
+        function insSpkUi() {
+          var m = $("spkColorMirror"); if (m) m.checked = $("optSpkColor").checked;
+          var e = $("spkEst"); if (!e) return;
+          var n = state.segments.length;
+          if (!n) { e.textContent = ""; return; }
+          var ch = state.segments.reduce(function (a, s) { return a + (s.original || s.text || "").length + 30; }, 0), b = Math.ceil(n / 120), u = trM() ? estUsd(trM(), ch / 3.2 + b * 200, n * 5) : null;
+          e.textContent = "تشخیص با مدل: " + toFa(b) + " درخواست" + (u != null ? " · ≈ " + fmtUsd(u) : "") + " · از متن و فاصلهٔ زمانی خط‌ها (برای زیرنویس واردشده هم کار می‌کند)";
+        }
+        function spkMetaUi(r, id) {
+          var m = spkMeta(id) || {};
+          var rg = el("select", "x-select x-spkmeta"); rg.setAttribute("aria-label", "لحن گوینده " + id);
+          [["", "لحن؟"], ["to", "خودمونی (تو)"], ["shoma", "رسمی (شما)"]].forEach(function (o) { rg.appendChild(new Option(o[1], o[0])); });
+          rg.value = m.reg || "";
+          rg.addEventListener("change", function () { spkMetaSet(id, "reg", rg.value); runQc(); });
+          var gg = el("select", "x-select x-spkmeta"); gg.setAttribute("aria-label", "جنسیت گوینده " + id);
+          [["", "جنسیت؟"], ["m", "مرد"], ["f", "زن"]].forEach(function (o) { gg.appendChild(new Option(o[1], o[0])); });
+          gg.value = m.g || "";
+          gg.addEventListener("change", function () { spkMetaSet(id, "g", gg.value); });
+          var cl = el("input", "x-spkcol"); cl.type = "color"; cl.setAttribute("aria-label", "رنگ گوینده " + id);
+          cl.value = /^#[0-9a-f]{6}$/i.test(m.col || "") ? m.col : SPK_COLORS[spkIndex(id) % SPK_COLORS.length];
+          cl.addEventListener("change", function () { spkMetaSet(id, "col", cl.value); if (!$("optSpkColor").checked) { $("optSpkColor").checked = true; $("optSpkColor").dispatchEvent(new Event("change")); } renderList(); refreshSrt(); updateCap(); });
+          r.appendChild(rg); r.appendChild(gg); r.appendChild(cl);
+        }
+        async function spkDetectRun(model, st) {
+          var segs = state.segments;
+          setStatus(st, "در حال تشخیص گوینده…", "مدل: " + model);
+          var sp = await detectSpeakers(segs, model, retryNote(st), function (d, n) { progSet(0.05 + 0.9 * d / n, "تشخیص گوینده… " + toFa(d) + " از " + toFa(n)); setStatus(st, "در حال تشخیص گوینده… " + toFa(d) + " از " + toFa(n), "مدل: " + model); });
+          if (state.cancel) throw cancelErr();
+          var n = 0;
+          sp.ids.forEach(function (id, i) { if (id && segs[i]) { segs[i].spk = id; n++; } });
+          if (!n) throw new ApiError("مدل گوینده‌ای برنگرداند؛ «گزارش اجرا» را ببینید.", "", 0);
+          trackUndo(); renderList(); refreshSrt(); updateCap(); renderSpk();
+          return "گوینده‌ها تشخیص داده شد: " + toFa(spkStats().length) + " گوینده در " + toFa(n) + " زیرنویس" + (sp.ok ? "" : "؛ بعضی دسته‌ها جواب ندادند") + ". با «واگرد» برمی‌گردد.";
+        }
+
+        /* ---- chapters: clickable list, TXT / Markdown / FFmetadata / Matroska XML ---- */
+        function chapParse() {
+          var out = [];
+          String((state.ai && state.ai.chapters) || "").split("\n").forEach(function (l) {
+            var m = latinNum(l).match(/^\s*(\d{1,2}(?::\d{1,2}){1,2})\s*[-–—:|]?\s*(.+)$/);
+            if (m) out.push({ s: secOf(m[1]), t: flat(l.trim().replace(/^[\s\d۰-۹:]+[-–—:|]?\s*/, "")) || m[2].trim() });
+          });
+          out.sort(function (a, b) { return a.s - b.s; });
+          var d = mediaDur();
+          out.forEach(function (c, i) { c.e = i + 1 < out.length ? out[i + 1].s : Math.max(c.s + 1, d); });
+          return out;
+        }
+        function chapSeek(t) {
+          try { if (window.ZUI) ZUI.go("editor"); } catch (e) {}
+          var v = $("prevVideo"), S = state.segments, i = 0;
+          while (i < S.length - 1 && S[i].end <= t) i++;
+          if (S[i]) jumpTo(i);
+          if (v.readyState >= 1) v.currentTime = t;
+          setTimeout(function () { try { v.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) {} }, 60);
+        }
+        function renderChapList() {
+          var box = $("aiChapList"); if (!box) return;
+          box.textContent = "";
+          var C = chapParse();
+          ["aiSumTxt", "aiSumMd"].forEach(function (id) { $(id).disabled = !(C.length || (state.ai && state.ai.summary)); });
+          ["aiChapFf", "aiChapXml"].forEach(function (id) { $(id).disabled = !C.length; });
+          C.forEach(function (c) {
+            var b = el("button"); b.type = "button";
+            b.appendChild(el("b", null, toFa(tStamp(c.s))));
+            b.appendChild(el("span", null, c.t));
+            b.setAttribute("aria-label", "رفتن به فصل «" + c.t + "» در " + toFa(tStamp(c.s)));
+            b.addEventListener("click", function () { chapSeek(c.s); });
+            box.appendChild(b);
+          });
+        }
+        function msTime(sec, sep) { var ms = Math.max(0, Math.round(sec * 1000)), h = Math.floor(ms / 3600000); ms -= h * 3600000; var m = Math.floor(ms / 60000); ms -= m * 60000; var s = Math.floor(ms / 1000); ms -= s * 1000; return pad(h, 2) + ":" + pad(m, 2) + ":" + pad(s, 2) + sep + pad(ms, 3); }
+        function chapFfmeta(C, title) {
+          var esc = function (x) { return String(x || "").replace(/([=;#\\\n])/g, "\\$1"); };
+          return ";FFMETADATA1\n" + (title ? "title=" + esc(title) + "\n" : "") + "\n" + C.map(function (c) { return "[CHAPTER]\nTIMEBASE=1/1000\nSTART=" + Math.round(c.s * 1000) + "\nEND=" + Math.round(c.e * 1000) + "\ntitle=" + esc(c.t) + "\n"; }).join("\n");
+        }
+        function chapXml(C) {
+          var x = function (t) { return String(t || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); };
+          return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE Chapters SYSTEM \"matroskachapters.dtd\">\n<Chapters>\n  <EditionEntry>\n" + C.map(function (c) {
+            return "    <ChapterAtom>\n      <ChapterTimeStart>" + msTime(c.s, ".") + "</ChapterTimeStart>\n      <ChapterTimeEnd>" + msTime(c.e, ".") + "</ChapterTimeEnd>\n      <ChapterDisplay>\n        <ChapterString>" + x(c.t) + "</ChapterString>\n        <ChapterLanguage>per</ChapterLanguage>\n        <ChapLanguageIETF>fa</ChapLanguageIETF>\n      </ChapterDisplay>\n    </ChapterAtom>\n";
+          }).join("") + "  </EditionEntry>\n</Chapters>\n";
+        }
+        function sumText(md) {
+          var a = aiData(), C = chapParse(), t = baseName();
+          if (md) return "# " + t + "\n\n## خلاصه\n\n" + (a.summary || "—") + "\n\n## فصل‌ها\n\n" + (C.length ? C.map(function (c) { return "- **" + tStamp(c.s) + "** " + c.t; }).join("\n") : "—") + "\n";
+          return t + "\n\nخلاصه\n" + (a.summary || "—") + "\n\nفصل‌ها\n" + (C.length ? C.map(function (c) { return tStamp(c.s) + " " + c.t; }).join("\n") : "—") + "\n";
+        }
+        function sumEst() {
+          var e = $("aiSumEst"); if (!e) return;
+          if (!state.segments.length) { e.textContent = ""; return; }
+          var L = 0; try { L = transcriptFor(14000).length; } catch (x) {}
+          var inT = L / 3.2 + 400, u = trM() ? estUsd(trM(), inT, 700) : null;
+          e.textContent = "برآورد: ۱ درخواست · ورودی ≈ " + approx(inT) + " توکن" + (u != null ? " · ≈ " + fmtUsd(u) + " با «" + trM() + "»" : "");
+        }
+        function insInit() {
+          try { var v = localStorage.getItem("zf-qjauto"); if (v != null) $("qjAuto").checked = v === "1"; $("qjModel").value = localStorage.getItem("zf-qjmodel") || ""; } catch (e) {}
+          $("qjAuto").addEventListener("change", function () { try { localStorage.setItem("zf-qjauto", this.checked ? "1" : "0"); } catch (e) {} });
+          $("qjModel").addEventListener("change", function () { try { localStorage.setItem("zf-qjmodel", this.value.trim()); } catch (e) {} qjSyncUi(); });
+          $("qjRunBtn").addEventListener("click", qjStart);
+          $("qjOnly").addEventListener("click", function () {
+            $("flt").value = "flag"; applyFilter();
+            var r = Array.prototype.filter.call(segRows(), function (x) { return !x.hidden; })[0];
+            if (r) r.scrollIntoView({ behavior: "smooth", block: "center" });
+          });
+          $("qjRt").addEventListener("click", async function () {
+            var S = state.segments, list = S.filter(function (s, i) { return qjFlagged(s, cueIssues(s, i, S)); });
+            if (!list.length) return;
+            $("rtFold").open = true;
+            await retranslate(list, null);
+            qjSave(); runQc(); applyFilter();
+          });
+          $("qjClear").addEventListener("click", function () { state.segments.forEach(function (s) { delete s.qj; }); qjSave(); markDirty(); runQc(); applyFilter(); });
+          $("qcFold").addEventListener("toggle", function () { if (this.open) qjSyncUi(); });
+          $("spkDetect").addEventListener("click", function () { aiRun("تشخیص گوینده", $("spkStatus"), $("spkError"), spkDetectRun); });
+          $("spkColorMirror").addEventListener("change", function () { $("optSpkColor").checked = this.checked; $("optSpkColor").dispatchEvent(new Event("change")); renderList(); refreshSrt(); updateCap(); });
+          $("optSpkColor").addEventListener("change", function () { $("spkColorMirror").checked = this.checked; });
+          $("aiChap").addEventListener("input", renderChapList);
+          $("aiSumFold").addEventListener("toggle", function () { if (this.open) sumEst(); });
+          var dl = function (txt, ext, type) { download(new Blob([txt], { type: type + ";charset=utf-8" }), baseName() + ext, $("aiNote"), "اگر دانلود شروع نشد، متن را کپی کنید."); };
+          $("aiSumTxt").addEventListener("click", function () { dl("\ufeff" + sumText(false), "-summary.txt", "text/plain"); });
+          $("aiSumMd").addEventListener("click", function () { dl(sumText(true), "-summary.md", "text/markdown"); });
+          $("aiChapFf").addEventListener("click", function () { var C = chapParse(); if (C.length) dl(chapFfmeta(C, baseName()), "-chapters.txt", "text/plain"); });
+          $("aiChapXml").addEventListener("click", function () { var C = chapParse(); if (C.length) dl(chapXml(C), "-chapters.xml", "application/xml"); });
+          renderChapList(); insSpkUi();
+        }
+
         /* ---- init: each step on its own, so one failure never stops the others ---- */
         guard("صفحه‌های برنامه", initScreens);
         guard("پروفایل‌ها", function () { renderProfiles(); loadProfToUi(curProf()); syncQuick(); });
@@ -16359,6 +16696,7 @@
         });
         guard("ابزارهای هوشمند", function () { renderAi(); $("aiCard").hidden = $("results").hidden; });
         guard("گوینده‌ها", renderSpk);
+        guard("بازبینی کیفیت، گوینده‌ها و فصل‌ها", insInit);
         guard("ابزارهای تازه (PASS I)", piInit);
         guard("استخراج و خروجی‌های تازه (PASS J)", pjInit);
         guard("همگام‌سازی دستی", msInit);
