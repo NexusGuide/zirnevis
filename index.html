@@ -1761,6 +1761,7 @@
             <label class="x-check"><input id="qNoThink" type="checkbox" checked /> ترجمه بدون «فکر کردن» مدل (برای GPT-6/5، o، DeepSeek V4، Gemini 2.5؛ چند برابر ارزان‌تر و سریع‌تر)</label>
             <button class="btn x-btn" id="estBtn" type="button">برآورد هزینه و زمان</button>
             <div class="x-note" id="estNote" aria-live="polite" hidden></div>
+            <div class="x-error" id="genError" role="alert" hidden></div>
             <button class="x-primary" id="genBtn" type="button">شروع ساخت زیرنویس</button>
             <button class="btn x-btn" id="resumeBtn" type="button" hidden>ادامه از جای قطع‌شده</button>
             <div id="genProg" hidden>
@@ -1769,7 +1770,6 @@
               <p class="x-note" id="genNote" hidden></p>
               <p class="x-note" id="tmGenNote" hidden></p>
             </div>
-            <div class="x-error" id="genError" role="alert" hidden></div>
           </section>
 
           <section class="x-card x-edcard" id="results" aria-labelledby="t4" hidden>
@@ -2499,6 +2499,11 @@
           var go = /«(تنظیمات|ساخت)»/.exec(fa);
           if (go) { var gb = document.createElement("button"); gb.type = "button"; gb.className = "btn x-btn"; gb.setAttribute("data-go", go[1] === "ساخت" ? "make" : "providers"); gb.textContent = "رفتن به «" + go[1] + "»"; gb.style.justifySelf = "start"; box.appendChild(gb); }
           box.hidden = false;
+          /* the start button and progress bar are sticky: bring the message into view and echo it so it is never hidden behind them */
+          if (/^(genError|rtError|burnError)$/.test(box.id) && box.offsetParent) {
+            setTimeout(function () { try { box.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) { box.scrollIntoView(); } }, 60);
+            try { toast(fa.length > 140 ? fa.slice(0, 137) + "…" : fa); } catch (e) {}
+          }
         }
         function showNote(el, text) { el.textContent = text; el.hidden = false; }
 
@@ -3304,6 +3309,20 @@
           var sttModel = sttEff(), trModel = trM(), offT = !!offEng() && mode !== "chat", offOnly = offT && state.imported;
           if (!offOnly && !/^https?:\/\//i.test(baseUrl())) { showError(errBox, "اول Base URL سرویس‌دهنده را در «تنظیمات» وارد کنید."); $("baseUrl").focus(); return false; }
           if (!offOnly && !apiKey()) { showError(errBox, "اول کلید API را در «تنظیمات» وارد کنید."); $("apiKey").focus(); return false; }
+          /* DeepSeek hears audio only through its own ASR tool: a chat model in the speech slot or "direct audio" mode gets deepseek-asr instead of an error */
+          if (!state.imported && (!isSpeechModel(sttModel) || mode === "chat") && /deepseek/i.test(sttModel + " " + trModel)) {
+            var dsp0 = sttProfile(), dsBase = dsp0 ? dsp0.base : baseUrl();
+            if (/deepseek/i.test(dsBase || "")) {
+              var was = sttModel || "—";
+              sttModel = "deepseek-asr";
+              if (dsp0) dsp0.stt = sttModel; else { $("sttModel").value = sttModel; $("sttModel").dispatchEvent(new Event("change")); }
+              if (!trModel || isDsAsr(trModel)) { trModel = /deepseek/i.test(was) && !isDsAsr(was) ? was : "deepseek-v4-pro"; $("trModel").value = trModel; $("trModel").dispatchEvent(new Event("change")); }
+              if (mode === "chat") { mode = "whisper"; $("mode").value = "whisper"; updateMode(); }
+              modeNote = "DeepSeek صدا را فقط با «deepseek-asr» می‌شنود؛ گفتار با deepseek-asr و ترجمه با «" + trModel + "» انجام می‌شود.";
+              logRun("گفتار به متن روی deepseek-asr تنظیم شد (قبلاً: " + was + ").");
+              toast("گفتار به متن روی deepseek-asr تنظیم شد.");
+            }
+          }
           if (!trModel && sttModel && !isSpeechModel(sttModel)) { trModel = sttModel; $("trModel").value = sttModel; }
           /* a transcription model that is not a speech model (e.g. a Gemini chat model) cannot serve /audio/transcriptions: use direct audio-to-chat */
           if (mode === "whisper" && !state.imported && sttModel && !isSpeechModel(sttModel)) {
