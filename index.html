@@ -1370,6 +1370,8 @@
             <div class="x-row">
               <label class="x-field"><span>سقف هزینهٔ روزانهٔ این پروفایل (دلار)</span><input class="x-input" id="profCap" type="number" min="0" step="0.1" inputmode="decimal" placeholder="بدون سقف" /></label>
               <label class="x-field"><span>وقتی به سقف رسید</span><select class="x-select" id="profCapAct"><option value="backup">برو سراغ سرویس پشتیبان</option><option value="stop">کار را متوقف کن</option></select></label>
+              <label class="x-check" id="profNatBox"><input type="checkbox" id="profNat" /> <span>درخواست مستقیم از گوشی (دور زدن CORS)</span></label>
+              <span class="x-help">برای سرویس‌دهنده‌هایی که در برنامه خطای «اتصال برقرار نشد / CORS» می‌دهند ولی با curl کار می‌کنند. فقط در اپ اندروید؛ ارسال فایل صوتی همچنان عادی است.</span>
             </div>
             <span class="x-help" id="profCapNote"></span>
             <button class="btn x-btn x-danger" id="profDel" type="button">حذف این پروفایل</button>
@@ -2850,13 +2852,25 @@
           if (data && (data.message || data.detail)) return String(data.message || (typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail)));
           return (txt || "").slice(0, 600) || fallback || "";
         }
+        /* Android: send the request from the phone itself (CapacitorHttp), which no CORS rule applies to */
+        function natHttp() { try { var C = window.Capacitor; return !!(C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.CapacitorHttp); } catch (e) { return false; } }
+        async function natFetch(url, init) {
+          init = init || {};
+          var h = Object.assign({}, init.headers || {}), d;
+          if (typeof init.body === "string") { try { d = JSON.parse(init.body); } catch (e) { d = init.body; } }
+          var r = await window.Capacitor.Plugins.CapacitorHttp.request({ url: url, method: init.method || "GET", headers: h, data: d, responseType: "text", connectTimeout: 30000, readTimeout: 600000 });
+          var body = typeof r.data === "string" ? r.data : JSON.stringify(r.data == null ? "" : r.data);
+          var st = r.status || 0; if (st < 200 || st > 599) st = 599;
+          return new Response(st === 204 || st === 304 ? null : body, { status: st, headers: r.headers || {} });
+        }
         async function apiCall(path, init, prof) {
           var url = /^https?:\/\//i.test(path) ? path : (prof ? cleanTok(prof.base).replace(/\/+$/, "") : baseUrl()) + path, res;
           if (init && !init.signal && progSignal()) init.signal = progSignal();
           if (/\/(audio\/transcriptions|chat\/completions|tools\/asr)$/.test(path)) { costCheckBudget(true); capCheck(prof); }
           var rp = prof || curProf(), rid = rp ? rp.id : "", nk = keysOf(rawKeyOf(prof)).length, turns = 0, txt, data;
           while (true) {
-            try { res = await fetch(url, init); }
+            var np = prof || curProf();
+            try { res = (np && np.nat && natHttp() && !(init && init.body && typeof init.body !== "string")) ? await natFetch(url, init) : await fetch(url, init); }
             catch (e) {
               if (e && e.name === "AbortError") throw cancelErr();
               var em = String((e && e.message) || e);
@@ -5213,7 +5227,7 @@
           if (!state.profiles.some(function (p) { return p.id === state.sttProfId && p.id !== state.profId; })) state.sttProfId = "";
           sv.value = state.sttProfId;
           provSttHelp();
-          var cp = curProf(); $("profCap").value = cp && cp.cap > 0 ? cp.cap : ""; $("profCapAct").value = (cp && cp.capAct) || "backup";
+          var cp = curProf(); $("profCap").value = cp && cp.cap > 0 ? cp.cap : ""; $("profCapAct").value = (cp && cp.capAct) || "backup"; $("profNat").checked = !!(cp && cp.nat); $("profNatBox").hidden = !natHttp();
           capNote();
         }
         function switchProf(id) {
@@ -5312,6 +5326,7 @@
           var p = curProf(), v = parseFloat(faNum(this.value)); if (!p) return;
           p.cap = v > 0 ? v : 0; capNote(); markDirty(); if (typeof devSaveSoon === "function") devSaveSoon();
         });
+        $("profNat").addEventListener("change", function () { var p = curProf(); if (!p) return; p.nat = this.checked; markDirty(); if (typeof devSaveSoon === "function") devSaveSoon(); });
         $("profCapAct").addEventListener("change", function () { var p = curProf(); if (!p) return; p.capAct = this.value; markDirty(); if (typeof devSaveSoon === "function") devSaveSoon(); });
 
         /* ---- ready-made providers ---- */
@@ -6305,7 +6320,7 @@
         $("newSeries").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); $("addSeries").click(); } });
 
         /* ---- library / episode files ---- */
-        function profilesNoKey() { syncProfFromUi(); return state.profiles.map(function (p) { return { id: p.id, name: p.name, base: p.base, stt: p.stt, tr: p.tr, cap: p.cap || 0, capAct: p.capAct || "" }; }); }
+        function profilesNoKey() { syncProfFromUi(); return state.profiles.map(function (p) { return { id: p.id, name: p.name, base: p.base, stt: p.stt, tr: p.tr, cap: p.cap || 0, capAct: p.capAct || "", nat: !!p.nat }; }); }
         function jsonDownload(obj, name) { download(new Blob([JSON.stringify(obj, null, 1)], { type: "application/json" }), name, $("libNote"), "اگر دانلود شروع نشد، مرورگر این صفحه اجازهٔ دانلود نمی‌دهد."); }
         $("libSave").addEventListener("click", function () {
           saveCurrent();
@@ -8519,7 +8534,7 @@
         }
         function devPayload() {
           var m = keyMap();
-          var profs = state.profiles.filter(function (p) { return p.base; }).map(function (p) { return { id: p.id, name: p.name, base: p.base, stt: p.stt || "", tr: p.tr || "", cap: p.cap || 0, capAct: p.capAct || "" }; });
+          var profs = state.profiles.filter(function (p) { return p.base; }).map(function (p) { return { id: p.id, name: p.name, base: p.base, stt: p.stt || "", tr: p.tr || "", cap: p.cap || 0, capAct: p.capAct || "", nat: !!p.nat }; });
           var cp = curProf(), bp = state.profiles.filter(function (p) { return p.id === state.backupId; })[0], sp = state.profiles.filter(function (p) { return p.id === state.sttProfId; })[0];
           return { v: 1, profiles: profs, keys: m, cur: cp ? normBase(cp.base) : "", backup: bp ? normBase(bp.base) : "", stt: sp ? normBase(sp.base) : "" };
         }
@@ -8563,7 +8578,7 @@
               if (state.profId === p.id) state.profId = sp.id;
               p.id = sp.id;
             }
-            if (sp.cap > 0) p.cap = +sp.cap; if (sp.capAct) p.capAct = sp.capAct;
+            if (sp.cap > 0) p.cap = +sp.cap; if (sp.capAct) p.capAct = sp.capAct; if (sp.nat) p.nat = true;
           });
           var n = 0, m = o.keys || {};
           state.profiles.forEach(function (p) { var k = m[normBase(p.base)]; if (k && !profKeys[p.id]) { profKeys[p.id] = k; n++; } });
