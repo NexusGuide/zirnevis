@@ -1493,6 +1493,16 @@
               <input class="x-input x-mono" id="trModel" aria-labelledby="trLab" autocomplete="off" spellcheck="false" placeholder="gpt-4o-mini" />
               <span class="x-help" id="trHelp">از لیست انتخاب کنید یا نام مدل را دستی بنویسید.</span>
             </div>
+            <div class="x-field" id="fbBox">
+              <span><span id="fbLab">مدل‌های جایگزین هنگام شلوغی</span><button class="x-tip" type="button" aria-label="راهنمای مدل‌های جایگزین" data-tip="اگر مدل این پروفایل «شلوغ» باشد (خطای ۵۰۳ / UNAVAILABLE / high demand یا overloaded)، کلید عوض نمی‌شود چون مشکل از خود مدل است: بعد از یک تلاش کوتاه، همان بخش با مدل بعدی این فهرست فرستاده می‌شود و بقیهٔ کار هم با همان مدل ادامه پیدا می‌کند. اگر همه شلوغ بودند، نوبت سرویس‌های پشتیبان است.">؟</button></span>
+              <select class="x-select x-mono" id="fbSelect" aria-labelledby="fbLab" disabled><option value="">اول لیست مدل‌ها را بگیرید</option></select>
+              <input class="x-input x-mono" id="profFb" aria-labelledby="fbLab" autocomplete="off" spellcheck="false" dir="ltr" placeholder="gemini-3.5-flash, gemini-3.5-pro" />
+              <span class="x-help" id="fbHelp">اختیاری؛ با ویرگول جدا کنید. انتخاب از لیست، مدل را به آخر فهرست اضافه می‌کند.</span>
+            </div>
+            <label class="x-field" id="audBox"><span>پذیرش صدا (برای رونویسی مستقیم)</span>
+              <select class="x-select" id="profAud"><option value="">خودکار</option><option value="yes">بله، صدا می‌پذیرد</option><option value="no">نه، صدا نمی‌پذیرد</option></select>
+              <span class="x-help" id="audHelp"></span>
+            </label>
             <div class="x-field" id="ofBox">
               <span id="ofLab">موتور ترجمه</span>
               <select class="x-select" id="trEngine" aria-labelledby="ofLab">
@@ -3181,7 +3191,7 @@
             try { data = JSON.parse(txt); } catch (e) {}
             /* another key of the same profile: on a rate limit, a dead key or no credit. A key that ran out (quota, credit, refused) is
                marked and skipped until the next job; a plain rate limit only moves on to the next key. */
-            if (!res.ok && nk > 1 && turns < nk - 1 && init && init.headers && init.headers.Authorization && (res.status === 429 || quotaHit(res.status, txt) || CREDIT_RE.test(String(txt || "").slice(0, 600)))) {
+            if (!res.ok && nk > 1 && turns < nk - 1 && init && init.headers && init.headers.Authorization && !ovlHit(res.status, txt) && (res.status === 429 || quotaHit(res.status, txt) || CREDIT_RE.test(String(txt || "").slice(0, 600)))) {
               var usedK = String(init.headers.Authorization).replace(/^Bearer\s+/, ""), ksAll = keysOf(rawKeyOf(prof)), qh = quotaHit(res.status, txt);
               if (qh) keyDead[rid + "|" + usedK] = Date.now();
               var nx = nextKey(prof, usedK);
@@ -3200,9 +3210,18 @@
             var msg = errMsg(data, txt, res.statusText);
             var ra = parseFloat(res.headers.get("retry-after") || "") || 0;
             var cf = null; try { cf = costCreditFail(res.status, msg + " " + String(txt || "").slice(0, 400), prof); } catch (e) {}
-            if (cf) { var ce = new ApiError(cf, "HTTP " + res.status + ": " + msg, 402); ce.quota = true; throw ce; }
-            if ((res.status === 400 || res.status === 422) && /input_audio|audio input|does not support audio|unknown variant/i.test(msg + " " + String(txt || "").slice(0, 600)) && /input_audio|audio/i.test(String(txt || "").slice(0, 600) + msg))
-              throw new ApiError("این مدل صدا نمی‌پذیرد. برای روش «مدل صوتی» یک مدل صوتی (مثل Gemini یا gpt-4o-audio) انتخاب کنید یا روش را «Whisper + ترجمه» بگذارید.", "HTTP " + res.status + ": " + msg, res.status);
+            var ovl = ovlHit(res.status, msg + " " + String(txt || "").slice(0, 1500));
+            if (cf && !ovl) { var ce = new ApiError(cf, "HTTP " + res.status + ": " + msg, 402); ce.quota = true; throw ce; }
+            if (ovl) {
+              var om = ""; try { om = String(JSON.parse(init.body).model || ""); } catch (e) {}
+              var oe = new ApiError((om ? "مدل «" + om + "»" : "مدل") + " الان شلوغ است (" + toFa(res.status) + "، high demand). کمی بعد دوباره امتحان کنید یا در پروفایل «مدل‌های جایگزین هنگام شلوغی» بگذارید.", "HTTP " + res.status + ": " + msg, res.status, ra * 1000);
+              oe.ovl = true; oe.model = om; throw oe;
+            }
+            var audReq = init && typeof init.body === "string" && init.body.indexOf("\"input_audio\"") >= 0, tx6 = msg + " " + String(txt || "").slice(0, 600);
+            if (((res.status === 400 || res.status === 422) && /input_audio|audio input|does not support audio|unknown variant/i.test(tx6) && /input_audio|audio/i.test(tx6)) || (audReq && (res.status === 400 || res.status === 415 || res.status === 422) && /audio|unsupported|not supported|content[ _-]?type|modalit/i.test(tx6))) {
+              var ae = new ApiError("این مدل صدا نمی‌پذیرد. برای روش «مدل صوتی» یک مدل صوتی (مثل Gemini یا gpt-4o-audio) انتخاب کنید یا روش را «Whisper + ترجمه» بگذارید.", "HTTP " + res.status + ": " + msg, res.status);
+              ae.noAudio = true; throw ae;
+            }
             if (res.status === 413) throw new ApiError("سرویس‌دهنده این درخواست را بزرگ‌تر از حد مجازش دانست (۴۱۳).", "HTTP 413: " + msg, 413);
             var he = new ApiError(faForStatus(res.status), "HTTP " + res.status + ": " + msg, res.status, ra * 1000);
             if (quotaHit(res.status, msg + " " + String(txt || "").slice(0, 1500))) he.quota = true;
@@ -3239,8 +3258,9 @@
           }
           throw first;
         }
-        async function withRetry(fn, onRetry) {
+        async function withRetry(fn, onRetry, ro) {
           var attempt = 0;
+          ro = ro || {};
           while (true) {
             try { return await fn(); }
             catch (e) {
@@ -3249,9 +3269,12 @@
               /* a dropped connection (status 0) is retried too, with longer waits so a VPN or mobile network can come back */
               var net = apiOkOnce && err.status === 0 && /^Network error/.test(err.raw || "");
               var retryable = !err.quota && (err.status === 429 || err.status >= 500 || net);
-              if (!retryable || attempt >= (net ? 3 : 2)) throw err;
+              /* a busy model with an alternative waiting: one short retry, then the next model; an audio request to a backup that may not take audio: a dropped connection is not retried (the caller checks the service with a tiny text request) */
+              if (net && ro.netOnce) retryable = false;
+              if (err.ovl && ro.noOvlRetry) retryable = false;
+              if (!retryable || attempt >= (err.ovl && ro.fast ? 1 : net ? 3 : 2)) throw err;
               attempt++;
-              var wait = err.status === 429 ? Math.min(60000, Math.max(err.retryMs, 8000 * attempt)) : net ? [5000, 12000, 25000][attempt - 1] : 3000 * attempt;
+              var wait = err.ovl && ro.fast ? 6000 : err.status === 429 ? Math.min(60000, Math.max(err.retryMs, 8000 * attempt)) : net ? [5000, 12000, 25000][attempt - 1] : 3000 * attempt;
               if (onRetry) onRetry(err, wait, attempt);
               await sleep(wait);
             }
@@ -3294,6 +3317,58 @@
           return status >= 400 && typeof CREDIT_RE !== "undefined" && CREDIT_RE.test(t);
         }
         function switchToast(key, msg) { if (swToasted[key]) return; swToasted[key] = 1; try { toast(msg); } catch (e) {} }
+        /* ---- «مدل شلوغ است»: 503 / UNAVAILABLE / high demand / overloaded is about the model, not the key, so no key is
+           rotated and nothing is marked as run out; after one short retry the request goes to the next model of the profile's
+           «مدل‌های جایگزین هنگام شلوغی». A busy model is remembered for OVL_TTL (it outlives the job, so a resume starts
+           straight on the model that worked) and is tried again after that. ---- */
+        var OVL_TTL = 10 * 60 * 1000, ovlAt = {}, profModels = {};
+        function ovlHit(status, text) {
+          var t = String(text || "").slice(0, 2000);
+          var busy = /high demand|overload|over capacity|at capacity|model is (currently )?(busy|unavailable)|currently unavailable|\bUNAVAILABLE\b|try again later/i.test(t);
+          var money = /quota|per[ _-]?day|billing|credit|balance|insufficient|exceeded your|payment|api[ _]?key/i.test(t);
+          if (status === 503 || status === 529) return !money || busy;
+          if (status === 429) return /RESOURCE_EXHAUSTED/i.test(t) && busy && !money;
+          if (status === 500 || status === 502) return /high demand|overload|over capacity/i.test(t) && !money;
+          return false;
+        }
+        function ovlOn(pid, m) { var t = ovlAt[pid + "|" + m]; if (!t) return false; if (Date.now() - t > OVL_TTL) { delete ovlAt[pid + "|" + m]; return false; } return true; }
+        function isGemBase(b) { return /generativelanguage\.googleapis\.com/i.test(String(b || "")); }
+        var GEM_FB = ["gemini-3.5-flash", "gemini-3.5-pro", "gemini-3-flash-preview", "gemini-2.5-flash"];
+        function bareModel(m) { return String(m || "").trim().replace(/^models\//, ""); }
+        /* the profile's own list, or for Gemini (empty field) the other gemini-*-flash / -pro models of its model list, else well-known ids */
+        function fbModels(p, model) {
+          var base = bareModel(model), out = [];
+          var add = function (m) { m = bareModel(m); if (m && m !== base && out.indexOf(m) < 0) out.push(m); };
+          var own = String((p && p.fb) || "").split(/[\s,،;]+/).filter(Boolean);
+          if (own.length) { own.forEach(add); return out; }
+          if (!p || !isGemBase(p.base) || !/gemini/i.test(base)) return out;
+          var pro = /-pro\b/i.test(base), ver = function (id) { var m = /gemini-(\d+(?:\.\d+)?)/i.exec(id); return m ? parseFloat(m[1]) : 0; };
+          var ids = (profModels[p.id] || []).map(bareModel).filter(function (id) { return /^gemini-\d+(\.\d+)?-(flash|pro)(-lite)?(-preview[\w.-]*|-latest|-\d{3})?$/i.test(id) && !/tts|image|live|embed|transcribe|audio-dialog|thinking-exp/i.test(id); });
+          var rank = function (id) { return [(/-lite/i.test(id) ? 1 : 0), (/-pro\b/i.test(id) === pro ? 0 : 1), (/preview|-exp/i.test(id) ? 1 : 0), -ver(id)]; };
+          ids.sort(function (a, b) { var x = rank(a), y = rank(b); for (var i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] - y[i]; return a < b ? -1 : 1; });
+          ids.forEach(add);
+          if (!out.length) GEM_FB.forEach(add);
+          return out;
+        }
+        /* the models one request walks through on one profile: ones not marked busy first (the original before its alternatives), then the busy ones */
+        function modelSeq(p, m0) {
+          var all = [bareModel(m0)].concat(fbModels(p, m0)), pid = p ? p.id : "";
+          return all.filter(function (m) { return !ovlOn(pid, m); }).concat(all.filter(function (m) { return ovlOn(pid, m); }).sort(function (a, b) { return ovlAt[pid + "|" + a] - ovlAt[pid + "|" + b]; }));
+        }
+        /* «پذیرش صدا»: true / false / null (unknown). Auto: Gemini (native or its OpenAI-compatible endpoint) and audio models
+           (gpt-4o-audio…) take audio; anything else is unknown until it refuses an audio request, then it is marked «نه». */
+        function audOk(p, model) {
+          if (!p) return null;
+          if (p.aud === "yes") return true;
+          if (p.aud === "no") return false;
+          var m = String(model || p.tr || "");
+          if (isGemBase(p.base)) return true;
+          if (/gpt-4o(-mini)?-audio|gpt-audio|gpt-realtime/i.test(m)) return true;
+          return null;
+        }
+        function hasAudio(body) {
+          return !!(body && Array.isArray(body.messages) && body.messages.some(function (mm) { return mm && Array.isArray(mm.content) && mm.content.some(function (c) { return c && (c.type === "input_audio" || c.type === "audio_url"); }); }));
+        }
         function authHeaders(json, prof) {
           var h = { Authorization: "Bearer " + activeKey(prof) };
           if (json) h["Content-Type"] = "application/json";
@@ -3344,7 +3419,22 @@
           sel.value = list.indexOf(cur) >= 0 ? cur : "";
           sel.disabled = !models.length;
         }
-        function fillPickers() { pickers.forEach(fillPicker); }
+        function fillPickers() { pickers.forEach(fillPicker); fillFbPicker(); }
+        function fillFbPicker() {
+          var sel = $("fbSelect"); if (!sel) return;
+          var q = $("modelFilter").value.trim().toLowerCase(), tr = trM();
+          var list = models.filter(function (id) { return id !== tr && (!q || id.toLowerCase().indexOf(q) >= 0); });
+          var chatMode = $("mode").value === "chat", good = list.filter(function (id) { return chatMode ? audioChatModel(id) : !NOT_CHAT_RE.test(id); });
+          sel.textContent = "";
+          sel.appendChild(new Option(!models.length ? "اول لیست مدل‌ها را بگیرید" : "افزودن مدل جایگزین از لیست…", ""));
+          var opt = function (id) { var tg = modelTags(id); return new Option(id + (tg.length ? "  · " + tg.join("، ") : ""), id); };
+          var g1 = document.createElement("optgroup"); g1.label = chatMode ? "مدل‌هایی که صدا می‌فهمند" : "مناسب ترجمه";
+          good.forEach(function (id) { g1.appendChild(opt(id)); });
+          if (good.length) sel.appendChild(g1);
+          var rest = list.filter(function (id) { return good.indexOf(id) < 0; });
+          if (rest.length) { var g2 = document.createElement("optgroup"); g2.label = "مدل‌های دیگر"; rest.forEach(function (id) { g2.appendChild(opt(id)); }); sel.appendChild(g2); }
+          sel.value = ""; sel.disabled = !models.length;
+        }
         pickers.forEach(function (p) {
           $(p.sel).addEventListener("change", function () { if (this.value) $(p.inp).value = this.value; });
           $(p.inp).addEventListener("input", function () { var v = this.value.trim(), s = $(p.sel); s.value = Array.prototype.some.call(s.options, function (o) { return o.value === v; }) ? v : ""; });
@@ -3365,6 +3455,7 @@
             if (ids.length && /deepseek\.com/i.test(baseUrl()) && ids.indexOf("deepseek-asr") < 0) ids.push("deepseek-asr");
             if (!ids.length) throw new ApiError("لیست مدلی برنگشت. نام مدل را دستی بنویسید.", (r.text || "").slice(0, 600), 200);
             models = ids;
+            try { profModels[curProf().id] = ids.slice(); fbHelpUi(); } catch (e) {}
             if (!sttM()) {
               var w = ids.filter(function (id) { return /whisper|transcribe|deepseek-asr/i.test(id); })[0];
               if (w) $("sttModel").value = w;
@@ -3473,7 +3564,7 @@
               logRun((noThinkOn() ? "«بدون فکر»" : "«فکر کم»") + " را «" + b.model + "» نپذیرفت؛ عادی فرستاده شد.");
               return go(b);
             });
-          }, onRetry);
+          }, onRetry, { model: body.model, audio: hasAudio(body) });
           return contentOf(r);
         }
 
@@ -3800,7 +3891,7 @@
               var tr = await translateAll(src, trModel, function (done, n) {
                 setBar(bar, 0.05 + 0.95 * (done / n));
                 setStatus(st, "در حال ترجمه به فارسی… " + toFa(done) + " از " + toFa(n), "مدل: " + trModel);
-              }, function (err, wait) { setStatus(st, "در حال تلاش دوباره…", toFa(Math.round(wait / 1000)) + " ثانیه صبر · " + err.raw.slice(0, 160)); }, run.tr, state.segments);
+              }, function (err, wait) { if (err && err.ovlSwitch) { setStatus(st, err.fa, "مدل: " + trModel); return; } setStatus(st, "در حال تلاش دوباره…", toFa(Math.round(wait / 1000)) + " ثانیه صبر · " + err.raw.slice(0, 160)); }, run.tr, state.segments);
               state.segments.forEach(function (s, k) { var t = String(tr[k] || "").trim(); if (t) s.text = rebreak(t); });
               postTranslate();
               await mlAfterMain(st, bar);
@@ -3814,6 +3905,7 @@
             run = startRun(["aud", state.file.name, state.file.size, mode, sttModel, trModel, lang, $("optVad").checked, wantWords, wantSpk, R0.cpl, R0.lines, R0.maxDur].join("|"), opts.resume);
             var retryFor = function (label) {
               return function (err, wait) {
+                if (err && err.ovlSwitch) { setStatus(st, err.fa, label); return; }
                 setStatus(st, err.status === 429 ? "محدودیت درخواست؛ در حال تلاش دوباره…" : "خطای سرور؛ در حال تلاش دوباره…", label + " · " + toFa(Math.round(wait / 1000)) + " ثانیه صبر · " + err.raw.slice(0, 160));
               };
             };
@@ -4746,7 +4838,7 @@
           if (btn) btn.textContent = "…";
           st.hidden = false;
           var done = 0, pop = progStart("ترجمهٔ دوباره", null, true);
-          var onRt = function (err, wait) { setStatus(st, "در حال تلاش دوباره…", toFa(Math.round(wait / 1000)) + " ثانیه صبر · " + err.raw.slice(0, 160)); };
+          var onRt = function (err, wait) { if (err && err.ovlSwitch) { setStatus(st, err.fa); return; } setStatus(st, "در حال تلاش دوباره…", toFa(Math.round(wait / 1000)) + " ثانیه صبر · " + err.raw.slice(0, 160)); };
           var put = function (s, t) {
             if (!t) return;
             var i = state.segments.indexOf(s); if (i < 0) return;
@@ -5639,6 +5731,7 @@
           sv.value = state.sttProfId;
           provSttHelp();
           var cp = curProf(); $("profCap").value = cp && cp.cap > 0 ? cp.cap : ""; $("profCapAct").value = (cp && cp.capAct) || "backup"; $("profNat").checked = !!(cp && cp.nat); $("profNatBox").hidden = !natHttp(); $("profApi").value = (cp && cp.api) || ""; $("natAuto").checked = natAutoOn();
+          $("profFb").value = (cp && cp.fb) || ""; audUi(); fbHelpUi();
           capNote();
         }
         function switchProf(id) {
@@ -5698,7 +5791,7 @@
             if (id === state.profId) tags.push("همین حالا سرویس اصلی است؛ رد می‌شود");
             else {
               var u = bkUnfit(p, "tr"); if (u) { tags.push(u); bad = true; }
-              else { var ks = keysOf(rawKeyOf(p)).length; if (ks > 1) tags.push(toFa(ks) + " کلید"); tags.push(bkUnfit(p, "stt") ? "فقط ترجمه" : "ترجمه و گفتار"); }
+              else { var ks = keysOf(rawKeyOf(p)).length; if (ks > 1) tags.push(toFa(ks) + " کلید"); tags.push(bkUnfit(p, "stt") ? "فقط ترجمه" : "ترجمه و گفتار"); var au = audOk(p, p.tr); if (au === false) tags.push("صدا نمی‌پذیرد"); else if (au) tags.push("صدا می‌پذیرد"); }
               var x = exhOn(id); if (x) { tags.push("در این کار تمام شده"); bad = true; }
             }
             var tx = el("span", "x-bkrow__tx"); tx.appendChild(el("strong", null, toFa(i + 1) + ". " + (p.name || "بی‌نام")));
@@ -5751,21 +5844,81 @@
         /* the providers a request goes through, in order: the primary (or «سرویس گفتار به متن» for stt), then «سرویس‌های پشتیبان به ترتیب».
            Backups use their own model for the kind (tr / stt); for stt only profiles with a real /audio/transcriptions model count. */
         var bkSkipLogged = {};
-        function chainFor(kind, skipPrimary) {
+        function chainFor(kind, skipPrimary, audio) {
           syncProfFromUi();
           var sp = kind === "stt" ? sttProfile() : null, prim = sp || curProf(), out = [];
+          out.noAud = 0;
           if (!skipPrimary) out.push({ prof: sp, p: prim, m: sp ? sp.stt || null : null, primary: true });
           (state.backups || []).forEach(function (id) {
             if (prim && id === prim.id) return;
             var b = profById(id), why = bkUnfit(b, kind);
+            /* «پذیرش صدا: نه»: no audio request (direct transcription) goes to it */
+            if (!why && audio && audOk(b, b.tr) === false) { out.noAud++; why = "صدا نمی‌پذیرد (پذیرش صدا: نه)"; }
             if (why) { var k = kind + id + why; if (!bkSkipLogged[k]) { bkSkipLogged[k] = 1; logRun("سرویس پشتیبان «" + ((b && b.name) || "?") + "» برای " + (kind === "stt" ? "گفتار به متن" : "ترجمه") + " رد شد: " + why + "."); } return; }
             out.push({ prof: b, p: b, m: (kind === "stt" ? b.stt : b.tr) || null });
           });
           return out;
         }
+        /* a model id inside a right-to-left line: isolated so «gemini-3.8-flash» does not get reordered at a line edge */
+        function ltrI(m) { return "\u2068" + m + "\u2069"; }
+        /* one profile, its models in turn: a busy model (503 / high demand) moves this request, and the rest of the job, to the next one */
+        async function viaModels(c, make, onRetry, opt, nm) {
+          var m0 = c.m || opt.model || "", seq = opt.kind === "tr" && m0 ? modelSeq(c.p, m0) : [m0], pid = c.p ? c.p.id : "";
+          if (seq[0] && m0 && seq[0] !== bareModel(m0)) {
+            var sm = ltrI(m0) + " شلوغ است؛ ادامه با " + ltrI(seq[0]);
+            if (!swToasted["ovs" + pid + m0]) { swToasted["ovs" + pid + m0] = 1; logRun(sm + " (چند دقیقه پیش روی «" + nm + "» شلوغ بود؛ بعد از " + toFa(Math.round(OVL_TTL / 60000)) + " دقیقه دوباره امتحان می‌شود)."); }
+            if (onRetry) { var s0 = new ApiError(sm, sm, 0); s0.ovlSwitch = true; try { onRetry(s0, 0, 0); } catch (x) {} }
+          }
+          for (var j = 0; j < seq.length; j++) {
+            var mm = seq[j], more = j < seq.length - 1;
+            try {
+              var r = await withRetry(function () { return make(c.prof, mm === bareModel(m0) ? (c.m || null) : mm); }, onRetry, { fast: more, noOvlRetry: more && j > 0, netOnce: opt.netOnce });
+              delete ovlAt[pid + "|" + mm];
+              if (mm !== bareModel(m0) && !swToasted["ovok" + pid + mm]) { swToasted["ovok" + pid + mm] = 1; logRun("این بخش با مدل جایگزین «" + mm + "» روی «" + nm + "» انجام شد؛ بقیهٔ کار هم با همین مدل ادامه پیدا می‌کند."); }
+              return r;
+            } catch (e) {
+              if (state.cancel || !(e instanceof ApiError) || e.status < 0) throw e;
+              if (!more) {
+                if (e.ovl && j > 0) { e.fa = "مدل «" + m0 + "» و " + toFa(j) + " مدل جایگزین (" + seq.slice(0, j + 1).filter(function (x) { return x !== bareModel(m0); }).join("، ") + ") همه الان شلوغ‌اند (۵۰۳، high demand). کمی بعد دوباره امتحان کنید."; ovlAt[pid + "|" + mm] = Date.now(); }
+                throw e;
+              }
+              /* an alternative that this service does not have (404 / unknown model) is skipped too */
+              var gone = j > 0 && (e.status === 404 || ((e.status === 400 || e.status === 422) && /model/i.test(String(e.raw || "")) && /not found|not exist|unknown|invalid|not supported/i.test(String(e.raw || ""))));
+              if (!e.ovl && !gone) throw e;
+              if (e.ovl) ovlAt[pid + "|" + mm] = Date.now();
+              var nx = seq[j + 1], msg = e.ovl ? ltrI(mm) + " شلوغ است؛ ادامه با " + ltrI(nx) : ltrI(mm) + " روی «" + nm + "» پیدا نشد؛ ادامه با " + ltrI(nx);
+              logRun(msg + " (" + String(e.raw || "").slice(0, 160) + ")");
+              switchToast("ov" + pid + mm, msg);
+              if (onRetry) { var se = new ApiError(msg, msg, 0); se.ovlSwitch = true; try { onRetry(se, 0, 0); } catch (x) {} }
+            }
+          }
+        }
+        /* did this backup refuse the audio itself? A 400/415/422 about audio says so; a dropped connection (Broken pipe, reset) only
+           when a tiny text request to the same service then goes through */
+        async function audRefused(e, c) {
+          if (e.noAudio) return true;
+          var raw = String(e.raw || "") + " " + String(e.fa || "");
+          if ((e.status === 400 || e.status === 415 || e.status === 422) && /audio|unsupported|not supported|content[ _-]?type|modalit/i.test(raw)) return true;
+          if (e.status !== 0 || !/broken pipe|connection reset|reset by peer|ECONNRESET|EPIPE|connection abort|unexpected end of stream|end of file|socket hang up|failed to fetch|network ?error|ERR_CONNECTION|ERR_EMPTY_RESPONSE|load failed/i.test(raw)) return false;
+          try {
+            await apiCall("/chat/completions", { method: "POST", headers: authHeaders(true, c.prof), body: JSON.stringify({ model: c.m || "", max_tokens: 1, messages: [{ role: "user", content: "ok" }] }) }, c.prof);
+            return true;
+          } catch (x) { return !!(x instanceof ApiError && x.status >= 400 && x.status < 500 && x.status !== 408 && x.status !== 429); }
+        }
+        function markNoAud(p, e, nm) {
+          if (!p) return;
+          p.aud = "no"; p.audAuto = 1;
+          logRun("«" + nm + "» صدای ارسالی را نپذیرفت (" + String(e.raw || e.fa || "").slice(0, 140) + ")؛ «پذیرش صدا» در این پروفایل «نه» شد و برای رونویسی مستقیم دیگر به کار نمی‌رود.");
+          switchToast("noaud" + p.id, "«" + nm + "» صدا نمی‌پذیرد؛ برای رونویسی مستقیم کنار گذاشته شد.");
+          if (p.id === state.profId) audUi();
+          try { renderBackups(); markDirty(); } catch (x) {}
+          if (typeof devSaveSoon === "function") devSaveSoon();
+        }
+        var NO_AUD_FA = "هیچ سرویس پشتیبانی که صدا بپذیرد نمانده؛ در پروفایل‌ها یک سرویس با پشتیبانی صدا اضافه کنید یا مدل جایگزین بگذارید.";
         async function viaProviders(kind, make, onRetry, opt) {
           opt = opt || {};
-          var list = chainFor(kind, opt.skipPrimary), last = opt.err || null, prev = opt.fromName || "", tried = 0, big = null, fresh = !!opt.err;
+          var audio = !!opt.audio, list = chainFor(kind, opt.skipPrimary, audio), last = opt.err || null, prev = opt.fromName || "", tried = 0, big = null, fresh = !!opt.err;
+          var noAud = list.noAud, audBk = 0, primErr = null;
           for (var i = 0; i < list.length; i++) {
             var c = list[i], nm = (c.p && c.p.name) || "سرویس", x = c.p && exhOn(c.p.id);
             if (x) { if (!x.logged) { x.logged = 1; logRun("«" + nm + "» در این کار تمام‌شده علامت خورده (" + x.why + ")؛ رد می‌شود."); } if (!prev) prev = nm; continue; }
@@ -5777,12 +5930,17 @@
               switchToast((prev || "") + ">" + c.p.id, "سرویس «" + (prev || "اصلی") + "» جواب نداد؛ ادامه با «" + nm + "».");
             }
             tried++;
+            var audUnk = audio && !c.primary && audOk(c.p, c.m) === null;
             try {
-              var r = await withRetry(function () { return make(c.prof, c.m || null); }, onRetry);
+              var r = await viaModels(c, make, onRetry, { kind: kind, model: opt.model, netOnce: audUnk }, nm);
               if (fresh) logRun("این بخش با «" + nm + "» انجام شد.");
               return r;
             } catch (e) {
               if (state.cancel || !(e instanceof ApiError) || e.status === -1 || e.noBackup) throw e;
+              /* a backup that turns out not to take audio is marked and passed over; it is not the job's final error */
+              if (audUnk && e.status !== -2 && await audRefused(e, c)) { markNoAud(c.p, e, nm); noAud++; tried--; prev = prev || nm; continue; }
+              if (audio && !c.primary) audBk++;
+              if (c.primary) primErr = e;
               if (e.quota && c.p) {
                 exh[c.p.id] = { at: Date.now(), why: e.status === 402 ? "اعتبار یا سقف تمام شده" : e.status === 401 || e.status === 403 || e.status === 400 ? "کلید رد شد" : "سهمیه تمام شده" };
                 exh[c.p.id].logged = 1;
@@ -5794,6 +5952,12 @@
           }
           /* the 413 path splits the audio itself, so it gets the size error back rather than another provider's */
           if (big) throw big;
+          /* direct transcription: the backups that were left do not take audio, so say that instead of the last connection error */
+          if (audio && noAud && !audBk) {
+            var ne = new ApiError((primErr ? "سرویس اصلی خطا داد: " + primErr.fa + " " : "") + NO_AUD_FA, (primErr ? primErr.raw + " · " : "") + "no audio-capable backup left", primErr ? primErr.status : 0);
+            ne.noAudLeft = true; ne.ovl = !!(primErr && primErr.ovl);
+            throw ne;
+          }
           if (!last) throw new ApiError("سرویس اصلی و همهٔ سرویس‌های پشتیبان در این کار تمام‌شده‌اند (اعتبار، سهمیه یا سقف روزانه). یکی را شارژ کنید، کلید تازه بدهید یا در «تنظیمات › سرویس‌دهنده» پشتیبان دیگری اضافه کنید؛ کار بعدی دوباره همه را امتحان می‌کند.", "all providers exhausted", 402);
           if (tried > 1) last.fa = (opt.skipPrimary ? "سرویس‌های پشتیبان" : "سرویس اصلی و " + toFa(tried - 1) + " سرویس پشتیبان") + " همه خطا دادند. آخرین خطا: " + last.fa;
           throw last;
@@ -5838,6 +6002,33 @@
         });
         $("profNat").addEventListener("change", function () { var p = curProf(); if (!p) return; p.nat = this.checked; markDirty(); if (typeof devSaveSoon === "function") devSaveSoon(); });
         $("profApi").addEventListener("change", function () { var p = curProf(); if (!p) return; p.api = this.value; markDirty(); if (typeof devSaveSoon === "function") devSaveSoon(); });
+        /* «مدل‌های جایگزین هنگام شلوغی» + «پذیرش صدا» */
+        function fbClean(v) { var out = []; String(v || "").split(/[\s,،;]+/).map(bareModel).forEach(function (m) { if (m && out.indexOf(m) < 0) out.push(m); }); return out.join(", "); }
+        function fbHelpUi() {
+          var p = curProf(), h = $("fbHelp"); if (!p || !h) return;
+          var own = fbClean(p.fb), auto = !own ? fbModels(p, p.tr) : [];
+          var busy = Object.keys(ovlAt).filter(function (k) { return k.indexOf(p.id + "|") === 0 && ovlOn(p.id, k.slice(p.id.length + 1)); }).map(function (k) { return k.slice(p.id.length + 1); });
+          h.textContent = (own ? "به ترتیب امتحان می‌شوند. " : auto.length ? "خالی: برای Gemini خودکار " + auto.slice(0, 4).join("، ") + (profModels[p.id] ? " (از لیست مدل‌ها)" : " (لیست مدل‌ها را بگیرید تا دقیق‌تر شود)") + " به کار می‌رود. " : "اختیاری؛ با ویرگول جدا کنید. ")
+            + "انتخاب از لیست، مدل را به آخر فهرست اضافه می‌کند." + (busy.length ? " الان شلوغ: " + busy.join("، ") + "." : "");
+        }
+        function audUi() {
+          var p = curProf(), h = $("audHelp"); if (!p || !h) return;
+          $("profAud").value = p.aud === "yes" || p.aud === "no" ? p.aud : "";
+          var a = audOk(Object.assign({}, p, { aud: "" }), p.tr);
+          h.textContent = p.aud === "no" && p.audAuto ? "این سرویس در یک کار صدای ارسالی را نپذیرفت و خودکار «نه» خورد؛ در روش «ارسال مستقیم صدا» از آن رد می‌شود. اگر اشتباه است «خودکار» یا «بله» را بزنید."
+            : p.aud === "no" ? "در روش «ارسال مستقیم صدا» این پروفایل به‌عنوان پشتیبان به کار نمی‌رود."
+            : p.aud === "yes" ? "صدا برای رونویسی مستقیم به این پروفایل فرستاده می‌شود."
+            : a ? "خودکار: بله (Gemini یا مدل صوتی)." : "خودکار: نامعلوم؛ اگر این سرویس درخواست صوتی را رد کند یا اتصال را قطع کند (Broken pipe)، خودکار «نه» می‌شود و کار با سرویس بعدی ادامه پیدا می‌کند.";
+        }
+        $("profFb").addEventListener("change", function () { var p = curProf(); if (!p) return; p.fb = fbClean(this.value); this.value = p.fb; fbHelpUi(); markDirty(); if (typeof devSaveSoon === "function") devSaveSoon(); });
+        $("fbSelect").addEventListener("change", function () {
+          var v = this.value; if (!v) return;
+          var i = $("profFb"), cur = fbClean(i.value).split(", ").filter(Boolean);
+          if (cur.indexOf(v) < 0) cur.push(v);
+          i.value = cur.join(", "); this.value = ""; i.dispatchEvent(new Event("change"));
+        });
+        $("profAud").addEventListener("change", function () { var p = curProf(); if (!p) return; p.aud = this.value; delete p.audAuto; audUi(); renderBackups(); markDirty(); if (typeof devSaveSoon === "function") devSaveSoon(); });
+        $("trModel").addEventListener("change", function () { fbHelpUi(); audUi(); });
         $("natAuto").addEventListener("change", function () { try { localStorage.setItem("zf-nat-auto", this.checked ? "1" : "0"); } catch (e) {} });
         $("profCapAct").addEventListener("change", function () { var p = curProf(); if (!p) return; p.capAct = this.value; markDirty(); if (typeof devSaveSoon === "function") devSaveSoon(); });
 
@@ -6841,7 +7032,7 @@
         $("newSeries").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); $("addSeries").click(); } });
 
         /* ---- library / episode files ---- */
-        function profilesNoKey() { syncProfFromUi(); return state.profiles.map(function (p) { return { id: p.id, name: p.name, base: p.base, stt: p.stt, tr: p.tr, cap: p.cap || 0, capAct: p.capAct || "", nat: !!p.nat, api: p.api || "" }; }); }
+        function profilesNoKey() { syncProfFromUi(); return state.profiles.map(function (p) { return { id: p.id, name: p.name, base: p.base, stt: p.stt, tr: p.tr, cap: p.cap || 0, capAct: p.capAct || "", nat: !!p.nat, api: p.api || "", fb: p.fb || "", aud: p.aud || "" }; }); }
         function jsonDownload(obj, name) { download(new Blob([JSON.stringify(obj, null, 1)], { type: "application/json" }), name, $("libNote"), "اگر دانلود شروع نشد، مرورگر این صفحه اجازهٔ دانلود نمی‌دهد."); }
         $("libSave").addEventListener("click", function () {
           saveCurrent();
@@ -6866,7 +7057,7 @@
             if (first) { t = state.profiles[0]; t.name = p.name || hostOf(p.base); t.base = p.base; t.stt = p.stt || ""; t.tr = p.tr || ""; }
             else { t = { id: uid("p"), name: p.name || hostOf(p.base), base: p.base, stt: p.stt || "", tr: p.tr || "" }; state.profiles.push(t); }
             /* per-profile settings travel with it (daily cap, direct-from-phone, chat API) */
-            if (p.cap > 0) t.cap = +p.cap; if (p.capAct) t.capAct = String(p.capAct); if (p.nat) t.nat = true; if (p.api) t.api = String(p.api);
+            if (p.cap > 0) t.cap = +p.cap; if (p.capAct) t.capAct = String(p.capAct); if (p.nat) t.nat = true; if (p.api) t.api = String(p.api); if (p.fb) t.fb = String(p.fb); if (p.aud === "yes" || p.aud === "no") t.aud = p.aud;
             if (first) loadProfToUi(t);
           });
           renderProfiles();
@@ -7243,7 +7434,7 @@
           if (!model) return "مدل ترجمه را در «تنظیمات» انتخاب کنید یا بنویسید.";
           return "";
         }
-        function retryNote(elx) { return function (err, wait) { setStatus(elx, "در حال تلاش دوباره…", toFa(Math.round(wait / 1000)) + " ثانیه صبر · " + String(err.raw || "").slice(0, 160)); }; }
+        function retryNote(elx) { return function (err, wait) { if (err && err.ovlSwitch) { setStatus(elx, err.fa); return; } setStatus(elx, "در حال تلاش دوباره…", toFa(Math.round(wait / 1000)) + " ثانیه صبر · " + String(err.raw || "").slice(0, 160)); }; }
         function errOf(e, fa) { return e instanceof ApiError ? e : new ApiError(fa, String((e && e.message) || e), 0); }
         function parseObj(text) {
           var s = String(text || "").replace(/```(?:json)?/gi, "").trim();
@@ -9321,7 +9512,7 @@
         }
         function devPayload() {
           var m = keyMap();
-          var profs = state.profiles.filter(function (p) { return p.base; }).map(function (p) { return { id: p.id, name: p.name, base: p.base, stt: p.stt || "", tr: p.tr || "", cap: p.cap || 0, capAct: p.capAct || "", nat: !!p.nat, api: p.api || "" }; });
+          var profs = state.profiles.filter(function (p) { return p.base; }).map(function (p) { return { id: p.id, name: p.name, base: p.base, stt: p.stt || "", tr: p.tr || "", cap: p.cap || 0, capAct: p.capAct || "", nat: !!p.nat, api: p.api || "", fb: p.fb || "", aud: p.aud || "", audAuto: p.audAuto ? 1 : 0 }; });
           var cp = curProf(), sp = state.profiles.filter(function (p) { return p.id === state.sttProfId; })[0], bb = bkBases();
           return { v: 1, profiles: profs, keys: m, cur: cp ? normBase(cp.base) : "", backup: bb[0] || "", backups: bb, stt: sp ? normBase(sp.base) : "" };
         }
@@ -9375,6 +9566,7 @@
               p.id = sp.id;
             }
             if (sp.cap > 0) p.cap = +sp.cap; if (sp.capAct) p.capAct = sp.capAct; if (sp.nat) p.nat = true; if (sp.api && !p.api) p.api = String(sp.api);
+            if (sp.fb && !p.fb) p.fb = String(sp.fb); if ((sp.aud === "yes" || sp.aud === "no") && !p.aud) { p.aud = sp.aud; if (sp.audAuto) p.audAuto = 1; }
           });
           var n = 0, m = o.keys || {};
           state.profiles.forEach(function (p) { var k = m[normBase(p.base)]; if (k && !profKeys[p.id]) { profKeys[p.id] = k; n++; } });
