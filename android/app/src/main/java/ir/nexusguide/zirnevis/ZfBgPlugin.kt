@@ -66,6 +66,10 @@ class ZfBgPlugin : Plugin() {
         synchronized(pendingOpen) { for (p in pendingOpen) notifyListeners("open", JSObject().put("page", p), true); pendingOpen.clear() }
     }
 
+    /* the page needs to know when the app is really in the background (the WebView can stay "visible" during a job) */
+    override fun handleOnResume() { super.handleOnResume(); notifyListeners("fg", JSObject().put("on", true)) }
+    override fun handleOnPause() { super.handleOnPause(); notifyListeners("fg", JSObject().put("on", false)) }
+
     private fun setFields(call: PluginCall) {
         call.getString("title")?.let { BgJobService.title = it.take(120) }
         call.getString("text")?.let { BgJobService.text = it.take(300) }
@@ -130,7 +134,7 @@ class ZfBgPlugin : Plugin() {
     @PluginMethod
     fun requestNotif(call: PluginCall) {
         if (Build.VERSION.SDK_INT < 33 || getPermissionState("notif") == PermissionState.GRANTED) {
-            if (!notifObj().getBool("granted")) openNotifSettings()
+            if (notifObj().getBool("granted") != true) openNotifSettings()
             call.resolve(notifObj()); return
         }
         requestPermissionForAlias("notif", call, "notifCb")
@@ -139,7 +143,7 @@ class ZfBgPlugin : Plugin() {
     @PermissionCallback
     private fun notifCb(call: PluginCall) {
         val o = notifObj()
-        if (!o.getBool("granted") && getPermissionState("notif") == PermissionState.DENIED && call.getBoolean("settings", false) == true) openNotifSettings()
+        if (o.getBool("granted") != true && getPermissionState("notif") == PermissionState.DENIED && call.getBoolean("settings", false) == true) openNotifSettings()
         call.resolve(o)
     }
 
