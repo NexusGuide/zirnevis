@@ -2956,7 +2956,7 @@
             }
             $("filterBox").hidden = false;
             fillPickers();
-            st.textContent = toFa(ids.length) + " مدل پیدا شد.";
+            st.textContent = toFa(ids.length) + " مدل پیدا شد." + (/deepseek\.com/i.test(baseUrl()) ? " DeepSeek در API فقط همین‌ها را دارد: deepseek-flash (ارزان، برای ترجمه بهتر) و deepseek-v4-pro (قوی‌تر و حدود ۴ برابر گران‌تر). نام‌های قدیمی مثل deepseek-chat دیگر فهرست نمی‌شوند." : "");
           } catch (e) {
             var err = e instanceof ApiError ? e : new ApiError("خطای غیرمنتظره.", String((e && e.message) || e), 0);
             var hint = err.status === 0 ? "" : " اگر مشکل ادامه داشت، شاید سرویس‌دهنده درخواست‌های مرورگر را مسدود کند (CORS). نام مدل‌ها را دستی هم می‌توانید بنویسید.";
@@ -5182,7 +5182,7 @@
 
         /* ---- ready-made providers ---- */
         var PRESETS = {
-          deepseek: { name: "DeepSeek", base: "https://api.deepseek.com", stt: "", tr: "deepseek-chat", help: "کلید از platform.deepseek.com. DeepSeek صدا نمی‌شنود؛ برای گفتار یک پروفایل Groq یا OpenAI بسازید و در «سرویس گفتار به متن» انتخابش کنید." },
+          deepseek: { name: "DeepSeek", base: "https://api.deepseek.com", stt: "", tr: "deepseek-flash", help: "کلید از platform.deepseek.com. DeepSeek صدا نمی‌شنود؛ برای گفتار یک پروفایل Groq یا OpenAI بسازید و در «سرویس گفتار به متن» انتخابش کنید." },
           groq: { name: "Groq", base: "https://api.groq.com/openai/v1", stt: "whisper-large-v3-turbo", tr: "llama-3.3-70b-versatile", help: "کلید از console.groq.com. Whisper سریع و ارزان؛ برای گفتار به متن عالی است." },
           openai: { name: "OpenAI", base: "https://api.openai.com/v1", stt: "whisper-1", tr: "gpt-4o-mini", help: "کلید از platform.openai.com. هم گفتار به متن دارد هم ترجمه." },
           openrouter: { name: "OpenRouter", base: "https://openrouter.ai/api/v1", stt: "", tr: "google/gemini-2.5-flash", help: "کلید از openrouter.ai. گفتار به متن (Whisper) ندارد؛ برای ترجمه یا روش «مدل صوتی» با Gemini." },
@@ -12325,12 +12325,22 @@
           of.worker = w; return w;
         }
         function ofKill() { if (of.chromeAc) { try { of.chromeAc.abort(); } catch (e) {} of.chromeAc = null; } if (of.worker) { try { of.worker.terminate(); } catch (e) {} } of.worker = null; of.ready = ""; Object.keys(of.jobs).forEach(function (k) { of.jobs[k].on({ type: "error", message: "cancelled", cancel: true }); }); of.jobs = {}; }
-        function ofDevice() { return $("ofGpu").checked && navigator.gpu ? "webgpu" : "wasm"; }
-        function ofCall(msg, onLine) {
+        /* WebGPU with the q8 models can load and then never answer (seen on Android): remembered, then WASM is used */
+        function ofGpuBad() { try { return localStorage.getItem("zf-of-gpubad") === "1"; } catch (e) { return false; } }
+        function ofDevice() { return $("ofGpu").checked && navigator.gpu && !ofGpuBad() ? "webgpu" : "wasm"; }
+        function ofCall(msg, onLine, stallMs) {
           return new Promise(function (res, rej) {
-            var id = ++of.seq, files = {};
+            var id = ++of.seq, files = {}, dog = 0, first = true;
             msg.id = id;
+            var arm = function () {
+              if (!stallMs) return;
+              clearTimeout(dog);
+              dog = setTimeout(function () { if (!of.jobs[id]) return; delete of.jobs[id]; var e = new ApiError("مدل آفلاین جواب نداد.", "stalled " + Math.round((first ? stallMs * 2 : stallMs) / 1000) + " s", 0); e.stall = true; rej(e); }, first ? stallMs * 2 : stallMs);
+            };
+            arm();
             of.jobs[id] = { on: function (m) {
+              if (m.type === "line") { first = false; arm(); }
+              if (m.type !== "progress" && m.type !== "line") clearTimeout(dog);
               if (m.type === "progress" && m.p) {
                 var p = m.p;
                 if (p.file && p.total) { files[p.file] = { l: p.loaded || 0, t: p.total }; }
@@ -12390,7 +12400,18 @@
           for (var k = 0; k < flatT.length; k += CH) {
             if (state.cancel || stopAsked()) { ofKill(); throw cancelErr(); }
             var part = flatT.slice(k, k + CH), base = k;
-            var res = await ofCall({ type: "translate", model: L.M.id, device: L.dev, dtype: "q8", texts: part, src: sc, tgt: tc }, function (j, t) { if (onLine) onLine(base + j, t); });
+            var res;
+            try { res = await ofCall({ type: "translate", model: L.M.id, device: L.dev, dtype: "q8", texts: part, src: sc, tgt: tc }, function (j, t) { if (onLine) onLine(base + j, t); }, L.dev === "webgpu" ? 45000 : 0); }
+            catch (e) {
+              if (!(e && e.stall)) throw e;
+              /* WebGPU stalled: never use it again on this device for these models, reload with WASM and redo this part */
+              try { localStorage.setItem("zf-of-gpubad", "1"); } catch (x) {}
+              ofKill();
+              logRun("مدل آفلاین با WebGPU جواب نداد؛ از این به بعد روی این دستگاه با WASM اجرا می‌شود.");
+              toast("WebGPU گیر کرد؛ با WASM ادامه می‌دهم (کندتر ولی مطمئن).");
+              L = await ofLoadLocal();
+              res = await ofCall({ type: "translate", model: L.M.id, device: L.dev, dtype: "q8", texts: part, src: sc, tgt: tc }, function (j, t) { if (onLine) onLine(base + j, t); });
+            }
             res.out.forEach(function (t) { out.push(t); });
           }
           return out;
@@ -12431,12 +12452,12 @@
             else { ofSay("در حال بررسی مترجم Chrome…"); chromeAvail(src, tgt()).then(function (a) { ofSay({ available: "مترجم Chrome برای " + src + " → " + tgt() + " آماده است.", downloadable: "بستهٔ زبان " + src + " → " + tgt() + " باید یک بار دانلود شود؛ «بررسی و دانلود» را بزنید.", downloading: "بستهٔ زبان در حال دانلود است…", unavailable: "مترجم Chrome جفت " + src + " → " + tgt() + " را ندارد. «مدل داخل مرورگر» را انتخاب کنید." }[a] || String(a)); }, function (x) { ofSay(x instanceof ApiError ? x.fa : "بررسی مترجم Chrome ممکن نشد: " + String((x && x.message) || x)); }); }
           } else if (e === "local") {
             var M = OF_MODELS[$("ofModel").value];
-            ofCached(M).then(function (c) { ofSay(c ? M.name + " قبلاً دانلود شده و آفلاین در دسترس است." : M.name + " هنوز دانلود نشده (حدود " + toFa(M.mb) + " مگابایت، یک بار). «بررسی و دانلود مدل» را بزنید؛ کار در پس‌زمینه با " + (navigator.gpu && $("ofGpu").checked ? "WebGPU" : "WASM") + " انجام می‌شود."); });
+            ofCached(M).then(function (c) { ofSay(c ? M.name + " قبلاً دانلود شده و آفلاین در دسترس است." : M.name + " هنوز دانلود نشده (حدود " + toFa(M.mb) + " مگابایت، یک بار). «بررسی و دانلود مدل» را بزنید؛ کار در پس‌زمینه با " + (ofDevice() === "webgpu" ? "WebGPU" : "WASM") + " انجام می‌شود."); });
           }
         }
         function ofInit() {
           try { var sv = JSON.parse(localStorage.getItem("zf-of") || "null"); if (sv) { if (sv.eng) $("trEngine").value = sv.eng; if (sv.model) $("ofModel").value = sv.model; if (sv.src) $("ofSrc").value = sv.src; $("ofGpu").checked = sv.gpu !== false; } } catch (e) {}
-          ["trEngine", "ofModel", "ofSrc", "ofGpu"].forEach(function (id) { $(id).addEventListener("change", function () { if (id !== "ofSrc") { of.chrome = null; } ofPanel(); }); });
+          ["trEngine", "ofModel", "ofSrc", "ofGpu"].forEach(function (id) { $(id).addEventListener("change", function () { if (id !== "ofSrc") { of.chrome = null; } if (id === "ofGpu" && this.checked) { try { localStorage.removeItem("zf-of-gpubad"); } catch (e) {} } ofPanel(); }); });
           $("ofCheck").addEventListener("click", async function () {
             var b = this; b.disabled = true; $("ofCancel").disabled = false; state.cancel = false;
             try {
@@ -12451,10 +12472,11 @@
             try { await caches.delete("transformers-cache"); ofSay("مدل‌های دانلودشده پاک شدند."); } catch (e) { ofSay("پاک کردن ممکن نشد."); }
           });
           $("ofTryBtn").addEventListener("click", async function () {
-            var b = this; b.disabled = true; $("ofCancel").disabled = false; state.cancel = false; $("ofTryOut").textContent = "…";
-            try { var r = await ofTranslate([$("ofTry").value]); $("ofTryOut").textContent = r[0] || "—"; }
+            var b = this, t0 = Date.now(); b.disabled = true; $("ofCancel").disabled = false; state.cancel = false; $("ofTryOut").textContent = "…";
+            var tk = setInterval(function () { $("ofTryOut").textContent = "در حال ترجمه… " + toFa(Math.round((Date.now() - t0) / 1000)) + " ثانیه (" + (ofDevice() === "webgpu" ? "WebGPU" : "WASM") + "؛ بار اول روی گوشی ممکن است تا یک دقیقه طول بکشد)"; }, 1000);
+            try { var r = await ofTranslate([$("ofTry").value]); $("ofTryOut").textContent = (r[0] || "—") + "  (" + toFa(((Date.now() - t0) / 1000).toFixed(1)) + " ثانیه)"; }
             catch (e) { var er = errOf(e, "ترجمهٔ آزمایشی ممکن نشد."); $("ofTryOut").textContent = er.status === -1 ? "لغو شد." : er.fa + (er.raw ? " · " + String(er.raw).slice(0, 160) : ""); }
-            finally { b.disabled = false; $("ofCancel").disabled = true; }
+            finally { clearInterval(tk); b.disabled = false; $("ofCancel").disabled = true; }
           });
           ofPanel();
         }
@@ -13314,7 +13336,7 @@
           "gpt-5-mini": [0.25, 2], "gpt-5-nano": [0.05, 0.4], "gpt-5": [1.25, 10], "o4-mini": [1.1, 4.4],
           "gemini-2.5-flash": [0.3, 2.5], "gemini-2.5-flash-lite": [0.1, 0.4], "gemini-2.5-pro": [1.25, 10], "gemini-2.0-flash": [0.1, 0.4],
           "claude-3-5-haiku": [0.8, 4], "claude-haiku-4-5": [1, 5], "claude-sonnet-4": [3, 15], "claude-sonnet-4-5": [3, 15],
-          "deepseek-chat": [0.27, 1.1], "deepseek-flash": [0.3, 1.2], "deepseek-v4-flash": [0.3, 1.2], "deepseek-v4.1-flash": [0.3, 1.2], "deepseek-v4-pro": [1.32, 3.96],
+          "deepseek-chat": [0.3, 1.2], "deepseek-flash": [0.3, 1.2], "deepseek-v4-flash": [0.3, 1.2], "deepseek-v4.1-flash": [0.3, 1.2], "deepseek-v4-pro": [1.32, 3.96],
           "gpt-6-luna": [0.1, 0.5], "gpt-6-sol": [2, 10], "llama-3.3-70b": [0.6, 0.6], "mistral-small": [0.1, 0.3],
           "whisper-1": [0, 0, 0.006], "gpt-4o-transcribe": [2.5, 10, 0.006], "gpt-4o-mini-transcribe": [1.25, 5, 0.003], "whisper-large-v3": [0, 0, 0.0018], "whisper-large-v3-turbo": [0, 0, 0.0007]
         };
@@ -14537,14 +14559,29 @@
           download(zipStore(files), "zirnevis-" + new Date().toISOString().slice(0, 10) + ".zip", $("sbNote"), "مرورگر دانلود را اجازه نداد؛ فایل‌ها را یکی‌یکی بگیرید.");
         });
         function sbSleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
-        /* puts one item into the editor; false when it cannot be opened */
+        /* puts one item into the editor; false (with it.why) when it cannot be opened */
+        function sbStored(it) {
+          var d = null;
+          if (it.kind === "prj") { var p = prjById(it.ref); d = p && p.data; if ((!d || !(d.segments || []).length) && p && p.epId) { var f0 = findEp(p.epId); d = f0 && f0.e.data; } }
+          else if (it.kind === "ep") { var f = findEp(it.ref); d = f && f.e.data; if ((!d || !(d.segments || []).length) && prj.ok) { var pp = prj.list.filter(function (x) { return x.epId === it.ref && x.data && (x.data.segments || []).length; })[0]; d = pp ? pp.data : d; } }
+          return d && Array.isArray(d.segments) ? d : null;
+        }
+        function sbAsFile(it, d, why) {
+          if (state.cur) { saveCurrent(); state.cur = null; renderLib(); renderCrumb(); }
+          prjSetCur(null); prj.fresh = false; prj.skip = null;
+          if (state.file) prjClearSource();
+          importCues(d.segments.map(function (x) { return Object.assign({}, x); }), it.name, (d.subOrigin && d.subOrigin !== "audio") ? d.subOrigin : "batch");
+          logRun("ترجمهٔ گروهی: «" + it.name + "» " + why + "؛ از زیرنویس ذخیره‌شده‌اش ترجمه می‌شود و نتیجه یک پروژهٔ تازه است.");
+          it.kind = "file"; it.ref = null;
+        }
         async function sbLoad(it) {
+          var d = sbStored(it), opened = true;
           if (it.kind === "prj") {
-            await prjOpen(it.ref, { stay: true });
-            if (prj.cur !== it.ref) return false;
+            try { await prjOpen(it.ref, { stay: true }); } catch (e) { opened = false; }
+            if (prj.cur !== it.ref) opened = false;
           } else if (it.kind === "ep") {
-            openEpisode(it.ref, { force: true, noStash: true });
-            if (state.cur !== it.ref) return false;
+            try { openEpisode(it.ref, { force: true, noStash: true }); } catch (e) { opened = false; }
+            if (state.cur !== it.ref) opened = false;
           } else {
             if (state.cur) { saveCurrent(); state.cur = null; renderLib(); renderCrumb(); }
             prjSetCur(null); prj.fresh = false; prj.skip = null;
@@ -14552,11 +14589,23 @@
             importCues(it.segs.map(function (x) { return Object.assign({}, x); }), it.name, "batch");
             return true;
           }
-          if (!state.segments.length) return false;
-          if (!state.imported) {
-            /* saved work made from audio: translate its source lines as an imported subtitle */
-            if (!state.segments.some(function (x) { return String(x.original || "").trim(); })) return false;
-            setImported(true);
+          if (!opened) {
+            if (!d || !d.segments.length) { it.why = "باز نشد و زیرنویس ذخیره‌شده‌ای ندارد"; return false; }
+            sbAsFile(it, d, "باز نشد");
+          } else if (!state.segments.length && d && d.segments.length) {
+            /* the library episode held an older, empty copy: use the subtitles stored with the project */
+            applyProject(d, (curPair() || {}).s || null); renderLib(); renderCrumb();
+          }
+          if (!state.segments.length) { it.why = "زیرنویسی در آن نیست"; return false; }
+          if (!state.imported || !state.segments.some(function (x) { return String(x.original || "").trim(); })) {
+            if (!state.segments.some(function (x) { return String(x.original || "").trim(); })) {
+              /* only one text per line: an extracted or imported subtitle kept in «text» — it is the source unless it is already Persian */
+              var texts = state.segments.map(function (x) { return x.text || ""; });
+              if (!texts.some(function (t) { return String(t).trim(); })) { it.why = "خط‌هایش خالی است"; return false; }
+              if (faShare(texts) > 0.5) { it.why = "فقط متن فارسی دارد؛ متن اصلی برای ترجمه نیست"; return false; }
+              state.segments.forEach(function (x) { x.original = x.text; x.text = ""; });
+            }
+            setImported(true); showResults();
           }
           return true;
         }
@@ -14601,7 +14650,7 @@
               cur = it; it.st = "run"; it.msg = ""; sbRender();
               var ok = false, skipped = false;
               try {
-                if (!(await sbLoad(it))) { it.st = "fail"; it.msg = "باز نشد یا زیرنویس متنی ندارد"; failN++; cur = null; continue; }
+                it.why = ""; if (!(await sbLoad(it))) { it.st = "fail"; it.msg = it.why || "باز نشد یا زیرنویس متنی ندارد"; failN++; cur = null; continue; }
                 if ($("sbSkipFa").checked && faShare(state.segments.map(function (x) { return x.original || x.text; })) > 0.5) {
                   state.segments.forEach(function (x) { if (!String(x.text || "").trim()) x.text = x.original; });
                   showResults(); skipped = ok = true;
