@@ -3335,7 +3335,14 @@
         /* «بدون فکر کردن»: reasoning models spend 2-5x the answer's tokens thinking, which translation rarely needs.
            Each family has its own switch; a provider that rejects it (400) is remembered and asked again without it. */
         var thinkBad = {};
-        function thinkParams(model) {
+        /* OpenRouter-style ids ("vendor/model", e.g. cantrustai, OpenRouter) take one switch: reasoning: { effort }; a top-level reasoning_effort or thinking is ignored there and the model can spend the whole max_tokens thinking */
+        function routerThink(model, o) {
+          if (!o || String(model || "").indexOf("/") < 0) return o;
+          var e = o.reasoning_effort || (o.thinking && o.thinking.type === "disabled" ? "none" : null);
+          return e ? { reasoning: { effort: e } } : o;
+        }
+        function thinkParams(model) { return routerThink(model, thinkParams0(model)); }
+        function thinkParams0(model) {
           var m = String(model || "").toLowerCase().replace(/^.*\//, "");
           if (!m || thinkBad[m]) return null;
           if (/^gpt-6|^gpt-5\.[1-9]/.test(m)) return { reasoning_effort: "none" };
@@ -3349,7 +3356,8 @@
         }
         function noThinkOn() { var c = $("qNoThink"); return !c || c.checked; }
         /* thinking left on: DeepSeek V4 defaults to "high" effort, which spends ~10x the answer on reasoning; "low" gave the same translation quality in tests */
-        function thinkOnParams(model) {
+        function thinkOnParams(model) { return routerThink(model, thinkOnParams0(model)); }
+        function thinkOnParams0(model) {
           var m = String(model || "").toLowerCase().replace(/^.*\//, "");
           if (!m || thinkBad[m]) return null;
           if (/^deepseek-(flash|v4)/.test(m)) return { thinking: { type: "enabled" }, reasoning_effort: "low" };
