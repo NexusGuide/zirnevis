@@ -45,6 +45,28 @@ services:
     environment:
       TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
 
+  # ربات آپلودر (لینک اختصاصی ربات t.me/YourBot?start=…): docker compose --profile bot up -d
+  # راهنما: ../uploader-bot/README.md
+  uploader-bot:
+    image: python:3.12-alpine
+    restart: unless-stopped
+    profiles: ["bot"]
+    depends_on:
+      - bot-api
+    command: ["python3", "-u", "/app/bot.py"]
+    volumes:
+      - ../uploader-bot/bot.py:/app/bot.py:ro
+    environment:
+      BOT_TOKEN: ${BOT_TOKEN:-}
+      LINK_SECRET: ${LINK_SECRET:-}
+      # ربات از همین سرور شخصی پیام می‌گیرد (بعد از logOut از api.telegram.org)
+      BOT_API: ${BOT_API:-http://bot-api:8081}
+      ALLOWED_CHATS: ${ALLOWED_CHATS:-}
+      FORCE_JOIN: ${FORCE_JOIN:-}
+      AUTO_DELETE: ${AUTO_DELETE:-0}
+      PROTECT_CONTENT: ${PROTECT_CONTENT:-0}
+      WELCOME: ${WELCOME:-}
+
 volumes:
   bot-api-data:
   caddy-data:

@@ -1,0 +1,307 @@
+#!/usr/bin/env python3
+"""ربات آپلودر «زیرنویس فارسی» — لینک اختصاصی ربات (t.me/YourBot?start=CODE).
+
+برنامهٔ وب فایل را با ربات به کانال ذخیره می‌فرستد و یک لینک start امضاشده می‌سازد.
+این ربات وقتی کاربر لینک را باز می‌کند، امضا را با LINK_SECRET بررسی می‌کند و همان پیام(ها)
+را از کانال برای کاربر کپی می‌کند (copyMessages) — بدون پایگاه داده، فقط با کتابخانهٔ استاندارد پایتون.
+
+قالب کد (base64url بدون =):
+  payload = ver(1)=1 | chat_id(int64, big-endian, signed) | n(1) | message_id(uint32) * n
+  sig     = HMAC-SHA256(LINK_SECRET, b"zf1" + payload)[:12]
+  code    = b64url(payload) + b64url(sig)   (۱۶ نویسهٔ آخر امضاست)
+
+متغیرهای محیطی:
+  BOT_TOKEN        توکن ربات (همانی که در برنامه وارد کرده‌اید)                 — لازم
+  LINK_SECRET      کلید امضای لینک (همانی که در «تنظیمات › تلگرام» هست)          — لازم
+  BOT_API          ریشهٔ سرور Bot API؛ پیش‌فرض https://api.telegram.org
+  ALLOWED_CHATS    شناسه‌های عددی کانال‌های مجاز، با ویرگول (خالی = هر کانالی که امضا درست باشد)
+  FORCE_JOIN       کانال‌هایی که کاربر باید عضوشان باشد (@name یا -100…)، با ویرگول
+  AUTO_DELETE      حذف فایل از گفتگوی کاربر بعد از این چند ثانیه (۰ = هرگز)
+  PROTECT_CONTENT  1 = کاربر نتواند فایل را فوروارد یا ذخیره کند
+  WELCOME          متن /start بدون کد
+"""
+import base64
+import hashlib
+import hmac
+import json
+import os
+import struct
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+VER = 1
+SIG_LEN = 12  # bytes → 16 base64url chars
+
+
+def b64e(b: bytes) -> str:
+    return base64.urlsafe_b64encode(b).decode().rstrip("=")
+
+
+def b64d(s: str) -> bytes:
+    return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
+
+
+def sign(secret: str, payload: bytes) -> bytes:
+    return hmac.new(secret.encode(), b"zf1" + payload, hashlib.sha256).digest()[:SIG_LEN]
+
+
+def make_code(secret: str, chat_id: int, ids) -> str:
+    ids = list(ids)
+    payload = struct.pack(">Bqb", VER, int(chat_id), len(ids)) + b"".join(struct.pack(">I", int(i)) for i in ids)
+    return b64e(payload) + b64e(sign(secret, payload))
+
+
+def parse_code(secret: str, code: str):
+    """returns (chat_id, [message_ids]) or None when the code is malformed or forged"""
+    if not code or len(code) > 64 or len(code) <= 16:
+        return None
+    try:
+        payload, sig = b64d(code[:-16]), b64d(code[-16:])
+    except Exception:
+        return None
+    if len(sig) != SIG_LEN or not hmac.compare_digest(sig, sign(secret, payload)):
+        return None
+    if len(payload) < 10 or payload[0] != VER:
+        return None
+    _, chat_id, n = struct.unpack(">Bqb", payload[:10])
+    if n < 1 or n > 10 or len(payload) != 10 + 4 * n:
+        return None
+    ids = [struct.unpack(">I", payload[10 + 4 * k:14 + 4 * k])[0] for k in range(n)]
+    return chat_id, ids
+
+
+class TgError(Exception):
+    def __init__(self, code, desc, retry=0):
+        super().__init__(f"{code}: {desc}")
+        self.code, self.desc, self.retry = code, desc, retry
+
+
+class Bot:
+    def __init__(self, token, api):
+        self.base = api.rstrip("/") + "/bot" + token + "/"
+
+    def call(self, method, _http=40, **params):
+        data = {k: (json.dumps(v) if isinstance(v, (dict, list, bool)) else str(v)) for k, v in params.items() if v is not None}
+        req = urllib.request.Request(self.base + method, data=urllib.parse.urlencode(data).encode())
+        try:
+            with urllib.request.urlopen(req, timeout=_http) as r:
+                j = json.loads(r.read().decode())
+        except urllib.error.HTTPError as e:
+            try:
+                j = json.loads(e.read().decode())
+            except Exception:
+                raise TgError(e.code, str(e))
+        if not j.get("ok"):
+            raise TgError(j.get("error_code", 0), j.get("description", ""), (j.get("parameters") or {}).get("retry_after", 0))
+        return j["result"]
+
+
+def env_list(name):
+    return [x.strip() for x in os.environ.get(name, "").split(",") if x.strip()]
+
+
+TXT = {
+    "welcome": "سلام! برای گرفتن فایل، لینکی را که در کانال گذاشته شده باز کنید.",
+    "bad": "این لینک درست نیست یا باطل شده.",
+    "gone": "این فایل دیگر در کانال نیست.",
+    "join": "برای دریافت فایل، اول عضو کانال زیر شوید و بعد «دریافت فایل» را بزنید.",
+    "join_btn": "عضویت",
+    "retry_btn": "دریافت فایل",
+    "slow": "کمی صبر کنید و دوباره امتحان کنید.",
+    "autodel": "این فایل {m} دیگر از این گفتگو پاک می‌شود؛ اگر لازمش دارید، همین حالا ذخیره‌اش کنید.",
+    "deleted": "فایل طبق زمان‌بندی پاک شد. برای دریافت دوباره، همان لینک را باز کنید.",
+}
+
+
+def fa_num(n):
+    return str(n).translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹"))
+
+
+def human_wait(sec):
+    return fa_num(_human_wait(sec))
+
+
+def _human_wait(sec):
+    if sec % 3600 == 0:
+        return f"{sec // 3600} ساعت"
+    if sec >= 60:
+        return f"{round(sec / 60)} دقیقه"
+    return f"{sec} ثانیه"
+
+
+class Uploader:
+    def __init__(self):
+        self.token = os.environ.get("BOT_TOKEN", "").strip()
+        self.secret = os.environ.get("LINK_SECRET", "").strip()
+        if not self.token or not self.secret:
+            sys.exit("BOT_TOKEN و LINK_SECRET را تنظیم کنید.")
+        if len(self.secret) < 16:
+            sys.exit("LINK_SECRET دست‌کم ۱۶ نویسه باشد (همان کلیدی که برنامه ساخته).")
+        self.bot = Bot(self.token, os.environ.get("BOT_API", "https://api.telegram.org"))
+        self.allowed = {int(x) for x in env_list("ALLOWED_CHATS")}
+        self.force = env_list("FORCE_JOIN")
+        self.auto_delete = int(os.environ.get("AUTO_DELETE", "0") or 0)
+        self.protect = os.environ.get("PROTECT_CONTENT", "0").strip() in ("1", "true", "yes")
+        self.welcome = os.environ.get("WELCOME", "").replace("\\n", "\n") or TXT["welcome"]
+        self.last = {}  # user_id → time of last delivery (simple flood guard)
+        self.username = ""
+        self.join_links = {}
+
+    def log(self, *a):
+        print(time.strftime("%Y-%m-%d %H:%M:%S"), *a, flush=True)
+
+    # ---------- force-join ----------
+    def join_url(self, ch):
+        if ch in self.join_links:
+            return self.join_links[ch]
+        url = ""
+        if ch.startswith("@"):
+            url = "https://t.me/" + ch[1:]
+        else:
+            try:
+                info = self.bot.call("getChat", chat_id=ch)
+                url = ("https://t.me/" + info["username"]) if info.get("username") else info.get("invite_link") or ""
+                if not url:
+                    url = self.bot.call("exportChatInviteLink", chat_id=ch)
+            except TgError as e:
+                self.log("join link for", ch, "failed:", e)
+        self.join_links[ch] = url
+        return url
+
+    def missing_joins(self, uid):
+        miss = []
+        for ch in self.force:
+            try:
+                st = self.bot.call("getChatMember", chat_id=ch, user_id=uid)["status"]
+                if st in ("left", "kicked"):
+                    miss.append(ch)
+            except TgError as e:
+                # the bot must be admin of that channel to see members; fail open and say so in the log
+                self.log("getChatMember", ch, "failed:", e)
+        return miss
+
+    # ---------- delivery ----------
+    def deliver(self, uid, code):
+        got = parse_code(self.secret, code)
+        if not got:
+            self.bot.call("sendMessage", chat_id=uid, text=TXT["bad"])
+            return
+        chat_id, ids = got
+        if self.allowed and chat_id not in self.allowed:
+            self.bot.call("sendMessage", chat_id=uid, text=TXT["bad"])
+            return
+        miss = self.missing_joins(uid)
+        if miss:
+            rows = [[{"text": TXT["join_btn"], "url": u}] for u in (self.join_url(c) for c in miss) if u]
+            rows.append([{"text": TXT["retry_btn"], "url": f"https://t.me/{self.username}?start={code}"}])
+            self.bot.call("sendMessage", chat_id=uid, text=TXT["join"], reply_markup={"inline_keyboard": rows})
+            return
+        now = time.time()
+        if now - self.last.get(uid, 0) < 3:
+            self.bot.call("sendMessage", chat_id=uid, text=TXT["slow"])
+            return
+        self.last[uid] = now
+        try:
+            res = self.bot.call("copyMessages", chat_id=uid, from_chat_id=chat_id, message_ids=ids, protect_content=self.protect or None)
+            sent = [m["message_id"] for m in res]
+        except TgError as e:
+            if e.code == 404 or "method" in e.desc.lower():
+                sent = []  # older Bot API without copyMessages
+                for mid in ids:
+                    try:
+                        sent.append(self.bot.call("copyMessage", chat_id=uid, from_chat_id=chat_id, message_id=mid, protect_content=self.protect or None)["message_id"])
+                    except TgError as e2:
+                        self.log("copyMessage", chat_id, mid, "→", uid, "failed:", e2)
+            else:
+                self.log("copyMessages", chat_id, ids, "→", uid, "failed:", e)
+                sent = []
+        if not sent:
+            self.bot.call("sendMessage", chat_id=uid, text=TXT["gone"])
+            return
+        self.log("delivered", chat_id, ids, "→", uid)
+        if self.auto_delete > 0:
+            note = self.bot.call("sendMessage", chat_id=uid, text=TXT["autodel"].format(m=human_wait(self.auto_delete)))
+            sent.append(note["message_id"])
+            threading.Timer(self.auto_delete, self.cleanup, args=(uid, sent)).start()
+
+    def cleanup(self, uid, mids):
+        try:
+            self.bot.call("deleteMessages", chat_id=uid, message_ids=mids)
+        except TgError:
+            for m in mids:
+                try:
+                    self.bot.call("deleteMessage", chat_id=uid, message_id=m)
+                except TgError:
+                    pass
+        try:
+            self.bot.call("sendMessage", chat_id=uid, text=TXT["deleted"])
+        except TgError:
+            pass
+
+    def handle(self, upd):
+        m = upd.get("message")
+        if not m or m.get("chat", {}).get("type") != "private":
+            return
+        text = (m.get("text") or "").strip()
+        uid = m["chat"]["id"]
+        if text.startswith("/start"):
+            parts = text.split(maxsplit=1)
+            if len(parts) == 2:
+                self.deliver(uid, parts[1].strip())
+            else:
+                self.bot.call("sendMessage", chat_id=uid, text=self.welcome)
+        elif text:
+            self.bot.call("sendMessage", chat_id=uid, text=self.welcome)
+
+    def run(self):
+        while True:
+            try:
+                me = self.bot.call("getMe")
+                break
+            except TgError as e:
+                if e.code == 401:
+                    sys.exit("BOT_TOKEN پذیرفته نشد (401). اگر ربات را به سرور شخصی منتقل کرده‌اید، BOT_API باید همان سرور باشد.")
+                self.log("getMe:", e); time.sleep(5)
+            except Exception as e:
+                self.log("getMe network:", e); time.sleep(5)
+        self.username = me.get("username", "")
+        self.log(f"@{self.username} ready (force_join={self.force or '-'}, auto_delete={self.auto_delete}s, protect={self.protect})")
+        offset = 0
+        while True:
+            try:
+                ups = self.bot.call("getUpdates", _http=70, offset=offset, timeout=50, allowed_updates=["message"])
+            except TgError as e:
+                if e.code == 409:
+                    self.log("409: webhook روی این ربات فعال است یا برنامهٔ دیگری getUpdates می‌گیرد. deleteWebhook…")
+                    try:
+                        self.bot.call("deleteWebhook")
+                    except TgError:
+                        pass
+                time.sleep(max(3, e.retry))
+                continue
+            except Exception as e:
+                self.log("network:", e)
+                time.sleep(3)
+                continue
+            for u in ups:
+                offset = u["update_id"] + 1
+                try:
+                    self.handle(u)
+                except TgError as e:
+                    self.log("update", u.get("update_id"), "failed:", e)
+                    if e.retry:
+                        time.sleep(e.retry)
+                except Exception as e:
+                    self.log("update", u.get("update_id"), "error:", repr(e))
+
+
+if __name__ == "__main__":
+    if len(sys.argv) >= 2 and sys.argv[1] == "code":
+        # آزمایش: python3 bot.py code <chat_id> <msg_id> [msg_id…]   (LINK_SECRET از محیط)
+        print(make_code(os.environ["LINK_SECRET"], int(sys.argv[2]), [int(x) for x in sys.argv[3:]]))
+    else:
+        Uploader().run()

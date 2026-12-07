@@ -15,7 +15,7 @@
 
   var CLOUD = "https://api.telegram.org";
   var MB = 1048576, LIMIT_CLOUD = 50 * MB, LIMIT_LOCAL = 2000 * MB, CAP_MAX = 1024;
-  var DEF = { token: "", chat: "", server: CLOUD, tpl: "{series} {episode}\n{title}\nزیرنویس {lang}", auto: false, what: "sub", fmt: "srt", vsrc: "orig" };
+  var DEF = { token: "", chat: "", server: CLOUD, tpl: "{series} {episode}\n{title}\nزیرنویس {lang}", auto: false, what: "sub", fmt: "srt", vsrc: "orig", secret: "", botLink: true, linkBtn: true, btnText: "📥 دریافت از ربات" };
   var KEY = "zf-tg", HKEY = "zf-tg-sent", HMAX = 30;
 
   var cfg = (function () { var o = {}; try { o = JSON.parse(localStorage.getItem(KEY) || "null") || {}; } catch (e) {} return Object.assign({}, DEF, o); })();
@@ -157,6 +157,39 @@
     return null;
   }
 
+  /* ---------- bot deep link (t.me/<bot>?start=<code>) ----------
+     The code is signed with cfg.secret; server/uploader-bot/bot.py checks it with the same LINK_SECRET and copies the
+     channel message(s) to the user. Format (base64url, no padding):
+       payload = ver(1)=1 | chat_id(int64 BE) | n(1) | message_id(uint32 BE) * n ; sig = HMAC-SHA256(secret, "zf1"+payload)[:12]
+       code = b64(payload) + b64(sig)   → 24 chars + 16 chars for one message, 29 + 16 for two (Telegram allows 64). */
+  function b64u(bytes) { var s = ""; for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+  function secretOk(v) { return String(v || "").trim().length >= 16; }
+  function newSecret() { var b = new Uint8Array(24); crypto.getRandomValues(b); return b64u(b); }
+  async function linkCode(chatId, ids) {
+    var n = ids.length, buf = new ArrayBuffer(10 + 4 * n), dv = new DataView(buf);
+    dv.setUint8(0, 1); dv.setBigInt64(1, BigInt(String(chatId))); dv.setInt8(9, n);
+    ids.forEach(function (id, k) { dv.setUint32(10 + 4 * k, id); });
+    var payload = new Uint8Array(buf), msg = new Uint8Array(3 + payload.length);
+    msg.set([122, 102, 49]); msg.set(payload, 3); /* "zf1" */
+    var key = await crypto.subtle.importKey("raw", new TextEncoder().encode(String(cfg.secret).trim()), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    var sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, msg)).slice(0, 12);
+    return b64u(payload) + b64u(sig);
+  }
+  async function botUser() {
+    if (cfg.botName) return cfg.botName;
+    var me = await call("getMe"); cfg.botName = me.username || ""; save(); return cfg.botName;
+  }
+  async function botLinkFor(msgs) {
+    if (!cfg.botLink || !secretOk(cfg.secret) || !msgs.length || !window.crypto || !crypto.subtle) return "";
+    var u = await botUser(); if (!u) return "";
+    return "https://t.me/" + u + "?start=" + await linkCode(msgs[0].chat.id, msgs.map(function (m) { return m.message_id; }));
+  }
+  function copyText(t) {
+    var done = function () { H.toast("لینک کپی شد."); };
+    if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(t).then(done, function () { prompt("لینک:", t); });
+    prompt("لینک:", t);
+  }
+
   /* ---------- history («ارسال‌شده», per project, this device only) ---------- */
   function histAll() { try { return JSON.parse(localStorage.getItem(HKEY) || "null") || {}; } catch (e) { return {}; } }
   function histAdd(e) {
@@ -178,9 +211,10 @@
     $("tgHistNone").hidden = l.length > 0;
     box.innerHTML = l.map(function (e) {
       var kind = e.kind === "video" ? "ویدیو" : "زیرنویس";
+      var blink = e.blink ? '<a href="' + esc(e.blink) + '" target="_blank" rel="noopener" dir="ltr">لینک ربات</a><button class="btn x-btn" type="button" data-copy="' + esc(e.blink) + '">کپی</button>' : "";
       var link = e.link ? '<a href="' + esc(e.link) + '" target="_blank" rel="noopener" dir="ltr">' + (e.priv ? "پیوند (فقط اعضا)" : "پیوند پیام") + "</a>" : '<span class="x-count">کانال خصوصی؛ پیوند عمومی ندارد</span>';
       return '<div class="x-tmrow"><div class="x-tmrow__top"><span class="x-badge' + (e.kind === "video" ? " x-badge--ok" : "") + '">' + kind + '</span><span class="x-tmrow__src">' + esc(e.name) + '</span></div>' +
-        '<div class="x-tmrow__acts"><span class="x-count">' + esc(H.faTime(e.at)) + " · " + esc(e.chat) + (e.auto ? " · خودکار" : "") + "</span>" + link + "</div></div>";
+        '<div class="x-tmrow__acts"><span class="x-count">' + esc(H.faTime(e.at)) + " · " + esc(e.chat) + (e.auto ? " · خودکار" : "") + "</span>" + link + blink + "</div></div>";
     }).join("");
   }
 
@@ -275,13 +309,24 @@
         }
         if (it.kind === "video" && msg) replyTo = msg.message_id;
         var ln = msgLink(msg);
-        histAdd({ at: Date.now(), kind: it.kind, name: it.name, size: it.blob.size, chat: chatName(msg), link: ln.url, priv: !!ln.priv, auto: !!opt.auto });
-        sent.push({ it: it, msg: msg, link: ln });
+        sent.push({ it: it, msg: msg, link: ln, at: Date.now() });
       }
       progEnd();
+      var blink = "", bErr = "";
+      try { blink = await botLinkFor(sent.map(function (x) { return x.msg; })); } catch (e) { bErr = (e && e.fa) || String((e && e.message) || e); }
+      if (blink && cfg.linkBtn) {
+        try { await call("editMessageReplyMarkup", { chat_id: sent[0].msg.chat.id, message_id: sent[0].msg.message_id, reply_markup: { inline_keyboard: [[{ text: String(cfg.btnText || DEF.btnText).slice(0, 64), url: blink }]] } }); }
+        catch (e) { H.logRun("تلگرام: دکمهٔ لینک ربات به پست اضافه نشد: " + ((e && e.desc) || e)); }
+      }
+      sent.slice().reverse().forEach(function (x) {
+        histAdd({ at: x.at, kind: x.it.kind, name: x.it.name, size: x.it.blob.size, chat: chatName(x.msg), link: x.link.url, priv: !!x.link.priv, auto: !!opt.auto, blink: blink, cid: x.msg.chat.id, mid: x.msg.message_id });
+      });
       var last = sent[sent.length - 1], l0 = sent[0].link;
       var txt = (sent.length > 1 ? "ویدیو و زیرنویس" : sent[0].it.kind === "video" ? "ویدیو" : "زیرنویس") + " به «" + esc(chatName(last.msg)) + "» فرستاده شد.";
       if (l0.url) txt += ' <a href="' + esc(l0.url) + '" target="_blank" rel="noopener">دیدن پیام' + (l0.priv ? " (فقط اعضا)" : "") + "</a>";
+      if (blink) txt += '<br>لینک ربات: <a href="' + esc(blink) + '" target="_blank" rel="noopener" dir="ltr">' + esc(blink) + '</a> <button class="btn x-btn" type="button" data-copy="' + esc(blink) + '">کپی لینک</button>';
+      else if (bErr) txt += "<br>لینک ربات ساخته نشد: " + esc(bErr);
+      else if (cfg.botLink && !secretOk(cfg.secret)) txt += '<br><span class="x-count">برای لینک اختصاصی ربات، «کلید امضای لینک» را در <a href="#/telegram" data-page="telegram">تنظیمات › تلگرام</a> بسازید.</span>';
       setNote(note, txt, false, true);
       H.logRun("تلگرام: " + sent.map(function (s) { return s.it.name; }).join(" + ") + " → " + chatName(last.msg));
       return true;
@@ -342,6 +387,9 @@
       var c = $("tgCap").value.trim(); if (c.length > CAP_MAX) c = c.slice(0, CAP_MAX);
       sendNow(cfg.what, { caption: c });
     });
+    [$("tgNote"), $("tgHist")].forEach(function (el) {
+      el.addEventListener("click", function (e) { var b = e.target.closest ? e.target.closest("[data-copy]") : null; if (b) copyText(b.getAttribute("data-copy")); });
+    });
     $("tgCancel").addEventListener("click", function () { if (!job) return; job.cancelled = true; this.disabled = true; if (job.cur) job.cur.abort(); });
   }
 
@@ -356,9 +404,10 @@
   function setInit() {
     $("tgToken").value = cfg.token; $("tgChat").value = cfg.chat; $("tgServer").value = cfg.server === CLOUD ? "" : cfg.server;
     $("tgTpl").value = cfg.tpl; $("tgAuto").checked = !!cfg.auto;
+    $("tgSecret").value = cfg.secret; $("tgBotLink").checked = !!cfg.botLink; $("tgLinkBtn").checked = !!cfg.linkBtn; $("tgBtnText").value = cfg.btnText;
     function bind(id, key, norm) {
       var el = $(id);
-      var take = function () { var v = el.type === "checkbox" ? el.checked : el.value; if (norm) v = norm(v); if (cfg[key] !== v) { cfg[key] = v; if (key !== "tpl" && key !== "auto") { cfg.botName = ""; cfg.chatTitle = ""; } save(); } limitUi(); };
+      var take = function () { var v = el.type === "checkbox" ? el.checked : el.value; if (norm) v = norm(v); if (cfg[key] !== v) { cfg[key] = v; if (key === "token" || key === "server") cfg.botName = ""; if (key === "token" || key === "chat" || key === "server") cfg.chatTitle = ""; save(); } limitUi(); };
       el.addEventListener(el.type === "checkbox" ? "change" : "input", take);
       /* show the cleaned-up value once the field is left (t.me/x → @x; the default server stays as the placeholder) */
       if (norm && el.type !== "checkbox") el.addEventListener("change", function () { if (!el.value.trim()) return; el.value = key === "server" && cfg.server === CLOUD ? "" : cfg[key]; });
@@ -368,6 +417,15 @@
     bind("tgServer", "server", normServer);
     bind("tgTpl", "tpl");
     bind("tgAuto", "auto");
+    bind("tgSecret", "secret", function (v) { return String(v).trim(); });
+    bind("tgBotLink", "botLink"); bind("tgLinkBtn", "linkBtn"); bind("tgBtnText", "btnText");
+    $("tgSecretNew").addEventListener("click", async function () {
+      if (secretOk(cfg.secret) && !(await (window.uiConfirm ? window.uiConfirm("کلید تازه همهٔ لینک‌های ربات قبلی را باطل می‌کند (تا وقتی LINK_SECRET سرور را هم عوض کنید). ادامه می‌دهید؟", { title: "کلید امضای تازه", ok: "ساختن کلید تازه", danger: true }) : Promise.resolve(confirm("?"))))) return;
+      cfg.secret = newSecret(); save(); $("tgSecret").value = cfg.secret; secretUi();
+    });
+    $("tgSecretCopy").addEventListener("click", function () { if (secretOk(cfg.secret)) copyText("LINK_SECRET=" + cfg.secret); });
+    $("tgSecret").addEventListener("input", secretUi);
+    secretUi();
     $("tgTokenShow").addEventListener("click", function () {
       var on = $("tgToken").type === "password";
       $("tgToken").type = on ? "text" : "password";
@@ -376,6 +434,11 @@
     $("tgTest").addEventListener("click", testConn);
     $("tgLogout").addEventListener("click", logOutCloud);
     limitUi();
+  }
+  function secretUi() {
+    var el = $("tgSecretInfo"); if (!el) return;
+    el.textContent = secretOk(cfg.secret) ? "این خط را در فایل .env ربات آپلودر روی سرور بگذارید: LINK_SECRET=" + cfg.secret : "کلید هنوز ساخته نشده (یا کوتاه‌تر از ۱۶ نویسه است)؛ بدون آن لینک ربات ساخته نمی‌شود.";
+    el.classList.toggle("is-bad", !secretOk(cfg.secret));
   }
   async function testConn() {
     var note = $("tgTestNote"), btn = $("tgTest");
@@ -440,5 +503,5 @@
     cardUi();
   }
   try { init(); } catch (e) { try { H.logRun("«ارسال به تلگرام» راه نیفتاد: " + String((e && e.message) || e)); } catch (x) {} }
-  window.ZTG = { buildDone: buildDone, send: sendNow, cfg: function () { return cfg; }, limit: limit, render: render, info: info, _errFa: errFa };
+  window.ZTG = { buildDone: buildDone, send: sendNow, linkCode: linkCode, botLinkFor: botLinkFor, cfg: function () { return cfg; }, limit: limit, render: render, info: info, _errFa: errFa };
 })();
