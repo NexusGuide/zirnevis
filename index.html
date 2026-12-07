@@ -869,6 +869,23 @@
                   </div>
                   <p class="x-note" id="tgTestNote" aria-live="polite" hidden></p>
                 </section>
+                <section class="x-card x-solo" id="tgLinkCard" aria-labelledby="h-tglink">
+                  <h2 class="x-card__title" id="h-tglink">لینک اختصاصی ربات</h2>
+                  <p class="x-help">بعد از هر ارسال، یک لینک مثل ‎t.me/YourBot?start=…‎ ساخته می‌شود. کاربر با باز کردنش فایل را داخل خود ربات می‌گیرد، بدون اینکه عضو کانال ذخیره باشد. برای این کار «ربات آپلودر» (پوشهٔ server/uploader-bot در مخزن) باید روی سرور شما روشن باشد و همین کلید را داشته باشد.</p>
+                  <label class="x-check"><input id="tgBotLink" type="checkbox" /> بعد از ارسال، لینک ربات ساخته شود</label>
+                  <div class="x-field">
+                    <span id="tgSecretLab">کلید امضای لینک</span>
+                    <div class="x-urlrow">
+                      <input class="x-input x-mono" id="tgSecret" type="text" autocomplete="off" spellcheck="false" dir="ltr" placeholder="کلید را بسازید" aria-labelledby="tgSecretLab" />
+                      <button class="btn x-btn" id="tgSecretNew" type="button">ساختن کلید</button>
+                      <button class="btn x-btn" id="tgSecretCopy" type="button">کپی برای .env</button>
+                    </div>
+                    <span class="x-help">لینک‌ها با این کلید امضا می‌شوند تا کسی نتواند با حدس زدن شماره، فایل‌های دیگر کانال را از ربات بگیرد. کلید فقط روی همین دستگاه می‌ماند. اگر عوضش کنید، لینک‌های قبلی باطل می‌شوند.</span>
+                    <p class="x-count" id="tgSecretInfo" aria-live="polite"></p>
+                  </div>
+                  <label class="x-check"><input id="tgLinkBtn" type="checkbox" /> دکمهٔ لینک ربات زیر پست کانال گذاشته شود</label>
+                  <label class="x-field"><span>متن دکمه</span><input class="x-input" id="tgBtnText" type="text" maxlength="64" dir="auto" placeholder="📥 دریافت از ربات" /></label>
+                </section>
                 <section class="x-card x-solo" id="tgMoveCard" aria-labelledby="h-tgmove">
                   <h2 class="x-card__title" id="h-tgmove">انتقال ربات به سرور شخصی</h2>
                   <p class="x-help">اگر این ربات قبلاً با api.telegram.org کار کرده، پیش از اولین استفاده از سرور شخصی یک بار باید از سرور ابری «خارج» شود (logOut). بعد از آن تا ۱۰ دقیقه نمی‌شود ربات را به سرور ابری برگرداند. این دکمه درخواست logOut را مستقیم به api.telegram.org می‌فرستد.</p>

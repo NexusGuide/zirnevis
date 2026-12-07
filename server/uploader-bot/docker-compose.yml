@@ -1,0 +1,11 @@
+# ربات آپلودر بدون سرور Bot API شخصی (ربات روی api.telegram.org کار می‌کند؛ حد ارسال از برنامه ۵۰ مگابایت)
+# راه‌اندازی: cp .env.example .env ← BOT_TOKEN و LINK_SECRET را پر کنید ← docker compose up -d
+# اگر سرور شخصی (../telegram-bot-api) را دارید، این فایل را لازم ندارید: همان‌جا  docker compose --profile bot up -d
+services:
+  uploader-bot:
+    image: python:3.12-alpine
+    restart: unless-stopped
+    command: ["python3", "-u", "/app/bot.py"]
+    volumes:
+      - ./bot.py:/app/bot.py:ro
+    env_file: .env
