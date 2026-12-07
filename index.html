@@ -14,6 +14,7 @@
     <meta name="theme-color" content="#f6f6f7" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#0c0c0e" media="(prefers-color-scheme: dark)" />
     <link rel="stylesheet" href="app.css" />
+    <link rel="stylesheet" href="zf-learn.css" />
     <script>try{var t=localStorage.getItem("hark-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
   </head>
   <body>
@@ -225,6 +226,13 @@
                     <p class="x-help">اولین ترک استخراج‌شده به ویرایشگر می‌رود؛ همه در «خروجی › بستهٔ ترک‌ها» برای ‎.mks‎ و نام‌گذاری Plex آماده‌اند.</p>
                   </div>
                 </section>
+              </div>
+            </div>
+          </section>
+          <section class="x-screen" id="scr-live" data-screen="live" data-group="make" hidden>
+            <div class="x-page">
+              <div class="x-page__body">
+                <section class="x-card x-solo" id="liveCard" aria-labelledby="h-livec"><h2 class="x-card__title" id="h-livec">زیرنویس زنده</h2></section>
               </div>
             </div>
           </section>
@@ -871,6 +879,34 @@
                   <h2 class="x-card__title" id="h-aq">کیفیت ترجمه و بازبینی</h2>
                   <p class="x-help">زبان و سبک ترجمه، استخراج اسامی و اصطلاحات، مقایسهٔ دو مدل و بازبینی دور دوم.</p>
                   <div class="x-slot" data-move="qFold" data-bare></div>
+                </section>
+              </div>
+            </div>
+          </section>
+          <section class="x-screen" id="scr-learn" data-screen="learn" data-group="ai" hidden>
+            <div class="x-page">
+              <div class="x-page__body x-page__body--split">
+                <section class="x-card x-aside x-preview-card" aria-labelledby="h-lvp">
+                  <h2 class="x-card__title" id="h-lvp">پخش</h2>
+                  <div class="x-playerslot" id="learnPlayer"></div>
+                </section>
+                <section class="x-card x-needsubs" id="lvCard" aria-labelledby="h-lvc"><h2 class="x-card__title" id="h-lvc">حالت یادگیری زبان</h2></section>
+              </div>
+            </div>
+          </section>
+          <section class="x-screen" id="scr-vocab" data-screen="vocab" data-group="ai" hidden>
+            <div class="x-page">
+              <div class="x-page__body">
+                <section class="x-card x-solo" id="nbCard" aria-labelledby="h-nbc"><h2 class="x-card__title" id="h-nbc">دفترچهٔ لغت</h2></section>
+              </div>
+            </div>
+          </section>
+          <section class="x-screen" id="scr-dub" data-screen="dub" data-group="ai" hidden>
+            <div class="x-page">
+              <div class="x-page__body">
+                <section class="x-card x-solo" aria-labelledby="h-dubc">
+                  <h2 class="x-card__title" id="h-dubc">دوبله فارسی</h2>
+                  <div class="x-slot" data-move="ttsFold" data-bare></div>
                 </section>
               </div>
             </div>
@@ -2403,14 +2439,29 @@
                 </details>
 
                 <details class="x-fold" id="ttsFold">
-                  <summary>خواندن با صدا (دوبله ساده)</summary>
+                  <summary>دوبله فارسی</summary>
                   <div class="x-fold__body">
-                    <span class="x-help">به مسیر /audio/speech سرویس‌دهنده نیاز دارد. برای هر زیرنویس یک صدا ساخته و سر زمان شروعش گذاشته می‌شود.</span>
+                    <span class="x-help">هر زیرنویس فارسی با صدا خوانده و سر زمان خودش گذاشته می‌شود؛ جمله‌های بلند بدون زیر شدن صدا تندتر خوانده می‌شوند تا در زمان خط جا شوند و صدای اصلی هنگام گفتار کم می‌شود. خروجی: ترک صدا (WAV) و ویدیوی MP4 از «ویدیو با زیرنویس».</span>
+                    <div class="x-row">
+                      <label class="x-field">
+                        <span>موتور صدا</span>
+                        <select class="x-select" id="ttsEng">
+                          <option value="auto" selected>خودکار (از روی سرویس‌دهنده)</option>
+                          <option value="api">سرویس‌دهندهٔ OpenAI‌سازگار (/audio/speech)</option>
+                          <option value="gemini">Gemini TTS</option>
+                          <option value="browser">صدای فارسی مرورگر (رایگان، فقط پیش‌نمایش)</option>
+                        </select>
+                      </label>
+                      <label class="x-field">
+                        <span>پروفایل صدا</span>
+                        <select class="x-select" id="ttsProf"><option value="">پروفایل فعلی</option></select>
+                      </label>
+                    </div>
                     <div class="x-row">
                       <label class="x-field">
                         <span>مدل گفتار</span>
                         <input class="x-input x-mono" id="ttsModel" list="ttsList" autocomplete="off" spellcheck="false" placeholder="gpt-4o-mini-tts" />
-                        <datalist id="ttsList"><option value="gpt-4o-mini-tts"></option><option value="tts-1"></option><option value="tts-1-hd"></option></datalist>
+                        <datalist id="ttsList"><option value="gpt-4o-mini-tts"></option><option value="tts-1"></option><option value="tts-1-hd"></option><option value="gemini-2.5-flash-preview-tts"></option><option value="gemini-2.5-pro-preview-tts"></option></datalist>
                       </label>
                       <label class="x-field">
                         <span>صدا</span>
@@ -2420,11 +2471,24 @@
                         </select>
                       </label>
                     </div>
+                    <span class="x-help" id="ttsEngHelp"></span>
                     <label class="x-check"><input id="ttsOrig" type="checkbox" checked /> صدای اصلی ویدیو هم در ترک باشد</label>
-                    <label class="x-check"><input id="ttsDuck" type="checkbox" checked /> کم‌کردن صدای اصلی به ۲۰٪ هنگام گفتار</label>
-                    <label class="x-check"><input id="ttsFit" type="checkbox" checked /> تندتر خواندن جمله‌های بلند تا به زیرنویس بعدی نرسند</label>
+                    <div class="x-row">
+                      <label class="x-check"><input id="ttsDuck" type="checkbox" checked /> کم‌کردن صدای اصلی هنگام گفتار</label>
+                      <label class="x-field"><span>صدای اصلی هنگام گفتار</span>
+                        <select class="x-select" id="ttsDuckLvl"><option value="0.1">۱۰٪</option><option value="0.2" selected>۲۰٪</option><option value="0.35">۳۵٪</option><option value="0.5">۵۰٪</option></select>
+                      </label>
+                    </div>
+                    <div class="x-row">
+                      <label class="x-check"><input id="ttsFit" type="checkbox" checked /> هم‌اندازه کردن با زمان هر خط (تندتر خواندن بدون زیر شدن صدا)</label>
+                      <label class="x-field"><span>بیشترین تندی</span>
+                        <select class="x-select" id="ttsMaxRate"><option value="1.25">۱٫۲۵×</option><option value="1.5" selected>۱٫۵×</option><option value="1.75">۱٫۷۵×</option><option value="2">۲×</option></select>
+                      </label>
+                    </div>
+                    <p class="x-help" id="ttsCost" aria-live="polite"></p>
                     <div class="x-btns">
                       <button class="btn x-btn" id="ttsTest" type="button">پیش‌نمایش زیرنویس فعلی</button>
+                      <button class="btn x-btn" id="ttsLive" type="button" aria-pressed="false">پخش با صدای مرورگر</button>
                       <button class="btn x-btn" id="ttsGen" type="button">ساخت صدای همه و ترک ترکیبی</button>
                       <button class="btn x-btn" id="ttsMix" type="button" disabled>ترکیب دوباره</button>
                     </div>
@@ -2432,7 +2496,7 @@
                     <div class="x-error" id="ttsError" role="alert" hidden></div>
                     <div class="x-out" id="ttsOut" hidden>
                       <audio class="x-audio" id="ttsAudio" controls preload="metadata"></audio>
-                      <div class="x-btns"><button class="btn x-btn" id="ttsDl" type="button">دانلود WAV</button></div>
+                      <div class="x-btns"><button class="btn x-btn" id="ttsDl" type="button">دانلود ترک صدا (WAV)</button><button class="x-primary" id="ttsMp4" type="button">ساخت ویدیوی دوبله‌شده (MP4)</button></div>
                       <label class="x-check"><input id="ttsBurn" type="checkbox" /> استفاده به‌جای صدای ویدیو در «ویدیو با زیرنویس»</label>
                     </div>
                   </div>
@@ -8499,8 +8563,14 @@
           renderVocab();
           var t = a.tts || {};
           if (t.model) $("ttsModel").value = t.model;
+          if (t.eng) $("ttsEng").value = t.eng;
+          if (t.prof) { ttsProfList(); if (Array.prototype.some.call($("ttsProf").options, function (o) { return o.value === t.prof; })) $("ttsProf").value = t.prof; }
+          if (t.duckLvl) $("ttsDuckLvl").value = t.duckLvl;
+          if (t.maxRate) $("ttsMaxRate").value = t.maxRate;
+          ttsVoiceList();
           if (t.voice && Array.prototype.some.call($("ttsVoice").options, function (o) { return o.value === t.voice; })) $("ttsVoice").value = t.voice;
           ["orig", "duck", "fit", "burn"].forEach(function (k) { if (k in t) $("tts" + k.charAt(0).toUpperCase() + k.slice(1)).checked = !!t[k]; });
+          ttsEngUi();
           renderLang();
         }
         function aiLoaded(d) {
@@ -8531,39 +8601,146 @@
         });
         new MutationObserver(function () { $("aiCard").hidden = $("results").hidden; }).observe($("results"), { attributes: true, attributeFilter: ["hidden"] });
 
-        /* ---- 4. TTS read-aloud (simple dubbing) ---- */
+        /* ---- 4. «دوبله فارسی»: TTS for the translated lines ----
+           engines: an OpenAI-compatible /audio/speech (gpt-4o-mini-tts, tts-1…), Gemini TTS (native generateContent with
+           responseModalities AUDIO: Gemini's OpenAI-compatible endpoint has no /audio/speech and drops the audio of chat
+           completions), or the browser's own fa-IR voice (speechSynthesis cannot be recorded, so preview only).
+           Long lines are time-stretched (WSOLA, pitch kept) to fit their cue; the original is ducked under the speech. */
         var DUB_RATE = 24000;
-        var dub = { clips: {}, n: 0, mix: null, orig: null, origFile: null, url: "", dec: null, play: null };
+        var dub = { clips: {}, n: 0, mix: null, orig: null, origFile: null, url: "", dec: null, play: null, live: null };
+        var GEM_VOICES = ["Kore", "Puck", "Charon", "Zephyr", "Fenrir", "Leda", "Orus", "Aoede", "Callirrhoe", "Autonoe", "Enceladus", "Iapetus", "Umbriel", "Algieba", "Despina", "Erinome", "Algenib", "Rasalgethi", "Laomedeia", "Achernar", "Alnilam", "Schedar", "Gacrux", "Pulcherrima", "Achird", "Zubenelgenubi", "Vindemiatrix", "Sadachbia", "Sadaltager", "Sulafat"];
+        var OAI_VOICES = ["alloy", "ash", "ballad", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer", "verse"];
         function dubReset() {
           dub.mix = null; dub.n = 0;
           if (dub.url) { URL.revokeObjectURL(dub.url); dub.url = ""; }
           $("ttsAudio").removeAttribute("src"); $("ttsOut").hidden = true; $("ttsMix").disabled = true;
         }
         function ttsSave() {
-          aiData().tts = { model: $("ttsModel").value.trim(), voice: $("ttsVoice").value, orig: $("ttsOrig").checked, duck: $("ttsDuck").checked, fit: $("ttsFit").checked, burn: $("ttsBurn").checked };
+          aiData().tts = { model: $("ttsModel").value.trim(), voice: $("ttsVoice").value, orig: $("ttsOrig").checked, duck: $("ttsDuck").checked, fit: $("ttsFit").checked, burn: $("ttsBurn").checked,
+            eng: $("ttsEng").value, prof: $("ttsProf").value, duckLvl: $("ttsDuckLvl").value, maxRate: $("ttsMaxRate").value };
           markDirty();
         }
-        ["ttsModel", "ttsVoice", "ttsOrig", "ttsDuck", "ttsFit", "ttsBurn"].forEach(function (id) { $(id).addEventListener("change", ttsSave); });
+        ["ttsModel", "ttsVoice", "ttsOrig", "ttsDuck", "ttsFit", "ttsBurn", "ttsDuckLvl", "ttsMaxRate"].forEach(function (id) { $(id).addEventListener("change", function () { ttsSave(); ttsCostShow(); }); });
+        function ttsProfile() { var id = $("ttsProf").value, p = id ? profById(id) : null; return p && /^https?:\/\//i.test(p.base || "") && keysOf(rawKeyOf(p)).length ? p : curProf(); }
+        function ttsBase(p) { return p && p.id !== state.profId ? cleanTok(p.base).replace(/\/+$/, "") : baseUrl(); }
+        function isGemBase(b) { return /generativelanguage\.googleapis\.com|aiplatform\.googleapis\.com/i.test(String(b || "")); }
+        function ttsEng() {
+          var e = $("ttsEng").value;
+          if (e !== "auto") return e;
+          var m = $("ttsModel").value.trim();
+          return /^gemini.*tts/i.test(m) || isGemBase(ttsBase(ttsProfile())) ? "gemini" : "api";
+        }
+        function faVoices() { try { return (window.speechSynthesis ? speechSynthesis.getVoices() : []).filter(function (v) { return /^fa/i.test(v.lang); }); } catch (e) { return []; } }
+        function ttsVoiceList() {
+          var e = ttsEng(), sel = $("ttsVoice"), want = (aiData().tts || {}).voice || sel.value, list;
+          if (e === "gemini") list = GEM_VOICES;
+          else if (e === "browser") { list = faVoices().map(function (v) { return v.name; }); if (!list.length) list = ["پیش‌فرض دستگاه"]; }
+          else list = OAI_VOICES;
+          if (sel.dataset.eng === e && sel.options.length === list.length) return;
+          sel.dataset.eng = e; sel.textContent = "";
+          list.forEach(function (v) { var o = document.createElement("option"); o.value = v; o.textContent = v; sel.appendChild(o); });
+          sel.value = list.indexOf(want) >= 0 ? want : e === "api" ? "nova" : list[0];
+        }
+        function ttsProfList() {
+          var sel = $("ttsProf"), v = sel.value || (aiData().tts || {}).prof || "";
+          sel.textContent = "";
+          var o0 = document.createElement("option"); o0.value = ""; o0.textContent = "پروفایل فعلی"; sel.appendChild(o0);
+          state.profiles.forEach(function (p) { if (p.id === state.profId) return; var o = document.createElement("option"); o.value = p.id; o.textContent = p.name || hostOf(p.base) || p.id; sel.appendChild(o); });
+          sel.value = Array.prototype.some.call(sel.options, function (o) { return o.value === v; }) ? v : "";
+        }
+        function ttsEngUi() {
+          ttsVoiceList();
+          var e = ttsEng(), m = $("ttsModel"), h = $("ttsEngHelp"), br = e === "browser";
+          m.disabled = br; $("ttsProf").disabled = br;
+          if (e === "gemini" && !/^gemini.*tts/i.test(m.value.trim())) m.value = "gemini-2.5-flash-preview-tts";
+          if (e === "api" && (!m.value.trim() || /^gemini/i.test(m.value.trim()))) m.value = "gpt-4o-mini-tts";
+          m.placeholder = e === "gemini" ? "gemini-2.5-flash-preview-tts" : "gpt-4o-mini-tts";
+          h.textContent = br ? (faVoices().length ? "صدای فارسی دستگاه: " + faVoices()[0].name + ". رایگان است ولی مرورگر اجازهٔ ضبطش را نمی‌دهد؛ فقط «پخش با صدای مرورگر» روی همین ویدیو کار می‌کند، نه ساخت فایل." : "روی این دستگاه صدای فارسی (fa-IR) نصب نیست؛ مرورگر با صدای پیش‌فرض می‌خواند. فقط برای پیش‌نمایش است، نه ساخت فایل.")
+            : e === "gemini" ? "با کلید Gemini (aistudio.google.com) از راه API اصلی Gemini؛ صدای فارسی طبیعی. پروفایل صدا باید کلید Gemini داشته باشد."
+            : "مسیر /audio/speech پروفایل صدا (مثلاً OpenAI: gpt-4o-mini-tts یا tts-1). سرویسی که این مسیر را ندارد خطای ۴۰۴ می‌دهد؛ برای آن موتور Gemini یا پروفایل دیگری را انتخاب کنید.";
+          $("ttsGen").disabled = br || state.aiBusy;
+          ttsCostShow();
+        }
+        $("ttsEng").addEventListener("change", function () { ttsEngUi(); ttsSave(); });
+        $("ttsProf").addEventListener("change", function () { ttsEngUi(); ttsSave(); });
+        $("ttsModel").addEventListener("change", ttsEngUi);
+        $("ttsProf").addEventListener("focus", ttsProfList);
+        if (window.speechSynthesis && speechSynthesis.addEventListener) speechSynthesis.addEventListener("voiceschanged", function () { if (ttsEng() === "browser") ttsEngUi(); });
+        /* price per minute of speech (USD), from the providers' list prices; Persian speech ≈ 14 characters a second */
+        function ttsPrice(model) {
+          var m = String(model || "").toLowerCase();
+          if (/tts-1-hd/.test(m)) return { perChar: 30e-6 };
+          if (/tts-1/.test(m)) return { perChar: 15e-6 };
+          if (/gpt-4o-mini-tts/.test(m)) return { perMin: 0.015 };
+          if (/gemini.*pro.*tts/.test(m)) return { perMin: 0.03 };
+          if (/gemini.*tts/.test(m)) return { perMin: 0.015 };
+          return null;
+        }
+        function ttsTodo() {
+          var todo = [], seen = {};
+          state.segments.forEach(function (s) { var t = cueSpeech(s); if (t && !dub.clips[clipKey(t)] && !seen[t]) { seen[t] = 1; todo.push(t); } });
+          return todo;
+        }
+        function ttsEstimate(todo) {
+          var chars = todo.reduce(function (n, t) { return n + t.length; }, 0), min = chars / 14 / 60, pr = ttsPrice($("ttsModel").value.trim()), usd = null;
+          if (pr) usd = pr.perChar ? chars * pr.perChar : min * pr.perMin;
+          return { n: todo.length, chars: chars, min: min, usd: usd };
+        }
+        function ttsCostShow() {
+          var c = $("ttsCost"); if (!c || !dub) return;
+          if (!state.segments.length) { c.textContent = ""; return; }
+          if (ttsEng() === "browser") { c.textContent = "صدای مرورگر رایگان است."; return; }
+          var e = ttsEstimate(ttsTodo());
+          c.textContent = !e.n ? "صدای همهٔ خط‌ها ساخته شده؛ «ترکیب دوباره» هزینه ندارد." : "برآورد: " + toFa(e.n) + " خط، حدود " + toFa(Math.max(1, Math.round(e.min))) + " دقیقه گفتار" + (e.usd != null ? "، تقریباً " + fmtUsd(e.usd) : "، هزینهٔ این مدل نامشخص") + ".";
+        }
         function decCtx() {
           var OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
           if (!dub.dec) dub.dec = new OAC(1, 1, DUB_RATE);
           return dub.dec;
         }
         function cueSpeech(s) { return flat(stripSdh(String(s.text || ""))); }
+        function pcmToBuffer(b64, rate) {
+          var bin = atob(b64), n = bin.length >> 1, ab = decCtx().createBuffer(1, Math.max(1, n), rate || 24000), d = ab.getChannelData(0);
+          for (var i = 0; i < n; i++) { var v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); d[i] = (v >= 32768 ? v - 65536 : v) / 32768; }
+          return ab;
+        }
+        async function ttsFetch(url, init, prof) {
+          var res;
+          try { res = await provFetch(url, Object.assign({ signal: progSignal() }, init), prof); }
+          catch (e) {
+            if (e && e.name === "AbortError") throw cancelErr();
+            throw new ApiError(netFa(prof, e), "Network error: " + String((e && e.message) || e), 0);
+          }
+          if (!res.ok) {
+            var txt = await res.text().catch(function () { return ""; }), data = null;
+            try { data = JSON.parse(txt); } catch (e) {}
+            var he = new ApiError(res.status === 404 ? "این سرویس‌دهنده مسیر تبدیل متن به گفتار را ندارد یا مدل گفتار «" + ($("ttsModel").value.trim() || "?") + "» پیدا نشد. موتور یا پروفایل صدا را عوض کنید." : faForStatus(res.status), "HTTP " + res.status + ": " + errMsg(data, txt, res.statusText), res.status, (parseFloat(res.headers.get("retry-after") || "") || 0) * 1000);
+            if (quotaHit(res.status, txt)) he.quota = true;
+            throw he;
+          }
+          return res;
+        }
         async function speechClip(text, model, voice, st) {
+          var prof = ttsProfile(), base = ttsBase(prof), eng = ttsEng();
           return await withRetry(async function () {
-            var res;
-            try {
-              res = await provFetch(baseUrl() + "/audio/speech", { method: "POST", headers: authHeaders(true), body: JSON.stringify({ model: model, voice: voice, input: text, response_format: "mp3" }), signal: progSignal(), binary: true }, curProf());
-            } catch (e) {
-              if (e && e.name === "AbortError") throw cancelErr();
-              throw new ApiError(netFa(curProf(), e), "Network error: " + String((e && e.message) || e), 0);
+            if (stopAsked()) throw cancelErr();
+            if (eng === "gemini") {
+              var origin = "https://generativelanguage.googleapis.com";
+              try { if (isGemBase(base)) origin = new URL(base).origin; } catch (e) {}
+              var gb = { contents: [{ role: "user", parts: [{ text: "Read this Persian (Farsi) line aloud as a natural, expressive film-dubbing voice, exactly as written: " + text }] }],
+                generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice || "Kore" } } } } };
+              var gr = await ttsFetch(origin + "/v1beta/models/" + encodeURIComponent(model) + ":generateContent", { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": activeKey(prof) }, body: JSON.stringify(gb) }, prof);
+              var gd = null; try { gd = await gr.json(); } catch (e) { if (e && e.name === "AbortError") throw cancelErr(); }
+              var part = null;
+              (((gd && gd.candidates) || [])[0] || { content: { parts: [] } }).content.parts.forEach(function (p) { if (!part && p && p.inlineData && p.inlineData.data) part = p.inlineData; });
+              if (!part) throw new ApiError("Gemini صدایی برنگرداند.", JSON.stringify(gd || {}).slice(0, 400), 200);
+              var rm = /rate=(\d+)/i.exec(part.mimeType || "");
+              if (/wav|mpeg|mp3|ogg/i.test(part.mimeType || "")) { var bb = Uint8Array.from(atob(part.data), function (c) { return c.charCodeAt(0); }); return await decCtx().decodeAudioData(bb.buffer); }
+              return pcmToBuffer(part.data, rm ? +rm[1] : 24000);
             }
-            if (!res.ok) {
-              var txt = await res.text().catch(function () { return ""; }), data = null;
-              try { data = JSON.parse(txt); } catch (e) {}
-              throw new ApiError(res.status === 404 ? "این سرویس‌دهنده مسیر /audio/speech (تبدیل متن به گفتار) را ندارد یا مدل گفتار پیدا نشد." : faForStatus(res.status), "HTTP " + res.status + ": " + errMsg(data, txt, res.statusText), res.status, (parseFloat(res.headers.get("retry-after") || "") || 0) * 1000);
-            }
+            var body = { model: model, voice: voice, input: text, response_format: "mp3" };
+            if (/gpt-4o.*tts/i.test(model)) body.instructions = "Speak in natural, fluent Persian (Farsi) like a professional film dubbing actor: warm, expressive, clear, at a lively conversational pace.";
+            var res = await ttsFetch(base + "/audio/speech", { method: "POST", headers: authHeaders(true, prof), body: JSON.stringify(body), binary: true }, prof);
             var buf;
             try { buf = await res.arrayBuffer(); } catch (e) { if (e && e.name === "AbortError") throw cancelErr(); throw e; }
             try { return await decCtx().decodeAudioData(buf); }
@@ -8571,12 +8748,13 @@
           }, retryNote(st));
         }
         function ttsReady() {
-          var m = apiReady(trM() || "x");
-          if (m) return m;
-          if (!$("ttsModel").value.trim()) return "نام مدل گفتار را بنویسید، مثلاً gpt-4o-mini-tts یا tts-1.";
+          if (ttsEng() === "browser") return "صدای مرورگر ضبط نمی‌شود و فایل نمی‌سازد؛ برای پیش‌نمایش «پخش با صدای مرورگر» را بزنید، یا موتور دیگری انتخاب کنید.";
+          var p = ttsProfile();
+          if (!/^https?:\/\//i.test(ttsBase(p)) || !activeKey(p)) return "پروفایل صدا Base URL یا کلید API ندارد.";
+          if (!$("ttsModel").value.trim()) return "نام مدل گفتار را بنویسید، مثلاً gpt-4o-mini-tts یا gemini-2.5-flash-preview-tts.";
           return "";
         }
-        function clipKey(text) { return $("ttsModel").value.trim() + "|" + $("ttsVoice").value + "|" + text; }
+        function clipKey(text) { return ttsEng() + "|" + $("ttsModel").value.trim() + "|" + $("ttsVoice").value + "|" + text; }
         function playBuffer(ab) {
           var AC = window.AudioContext || window.webkitAudioContext;
           beepCtx = beepCtx || new AC();
@@ -8585,6 +8763,42 @@
           var s = beepCtx.createBufferSource();
           s.buffer = ab; s.connect(beepCtx.destination); s.start();
           dub.play = s;
+        }
+        /* WSOLA time-stretch (rate > 1 = shorter), pitch kept: 30 ms Hann frames, the next frame is the one within ±10 ms that best continues the last */
+        function wsola(x, rate, sr) {
+          if (!(rate > 1.01) || x.length < sr * 0.1) return x;
+          var W = Math.round(sr * 0.03), Hs = W >> 1, Ha = Math.round(Hs * rate), tol = Math.round(sr * 0.01), outLen = Math.ceil(x.length / rate);
+          var out = new Float32Array(outLen + W), nrm = new Float32Array(outLen + W), win = new Float32Array(W);
+          for (var i = 0; i < W; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (W - 1));
+          var op = 0, ip = 0, last = 0;
+          while (op < outLen) {
+            var pos = 0;
+            if (op > 0) {
+              var nat = last + Hs, best = 0, bv = -Infinity;
+              for (var d = -tol; d <= tol; d += 2) {
+                var c = ip + d; if (c < 0 || c + W > x.length || nat + W > x.length) continue;
+                var sum = 0; for (var k = 0; k < W; k += 4) sum += x[c + k] * x[nat + k];
+                if (sum > bv) { bv = sum; best = d; }
+              }
+              pos = Math.max(0, Math.min(x.length - W, ip + best));
+              if (bv === -Infinity) pos = Math.max(0, Math.min(x.length - W, ip));
+            }
+            if (pos < 0 || pos + W > x.length) break;
+            for (var j = 0; j < W; j++) { out[op + j] += x[pos + j] * win[j]; nrm[op + j] += win[j]; }
+            last = pos; op += Hs; ip += Ha;
+            if (ip + W > x.length) break;
+          }
+          for (var q = 0; q < out.length; q++) if (nrm[q] > 1e-3) out[q] /= nrm[q];
+          return out.subarray(0, Math.min(outLen, op + Hs));
+        }
+        var fitCache = {};
+        function fitClip(ab, rate, key) {
+          var k = key + "|" + rate.toFixed(3);
+          if (fitCache[k]) return fitCache[k];
+          var y = wsola(ab.getChannelData(0), rate, ab.sampleRate), nb = decCtx().createBuffer(1, Math.max(1, y.length), ab.sampleRate);
+          nb.getChannelData(0).set(y);
+          fitCache[k] = nb;
+          return nb;
         }
         function wavFromBuffer(ab) {
           var nCh = ab.numberOfChannels, len = ab.length, rate = ab.sampleRate, bytes = len * nCh * 2;
@@ -8611,27 +8825,35 @@
           return dub.orig;
         }
         async function ttsMixRender(st) {
-          var segs = state.segments, dur = mediaDur() + 1, spans = [], n = 0;
+          var segs = state.segments, dur = mediaDur() + 1, spans = [], n = 0, nFit = 0, maxR = parseFloat($("ttsMaxRate").value) || 1.5, over = 0;
           var OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
           var oc = new OAC(1, Math.ceil(dur * DUB_RATE), DUB_RATE);
-          segs.forEach(function (s, i) {
-            var t = cueSpeech(s), ab = t && dub.clips[clipKey(t)];
-            if (!ab) return;
-            var next = segs[i + 1], room = Math.max(0.3, (next ? next.start : s.end + 1) - s.start), rate = 1;
-            if ($("ttsFit").checked && ab.duration > room) rate = Math.min(1.5, ab.duration / room);
+          for (var i = 0; i < segs.length; i++) {
+            var s = segs[i], t = cueSpeech(s), key = t && clipKey(t), ab = key && dub.clips[key];
+            if (!ab) continue;
+            if (i % 20 === 0) { if (stopAsked()) throw cancelErr(); setStatus(st, "در حال هم‌اندازه کردن خط‌ها… " + toFa(i + 1) + " از " + toFa(segs.length)); await new Promise(function (r) { setTimeout(r, 0); }); }
+            /* fit into the cue (plus a little of the gap after it, never past the next cue) */
+            var next = segs[i + 1], cueLen = Math.max(0.3, s.end - s.start), room = Math.max(0.3, (next ? next.start : s.end + 1) - s.start);
+            var target = Math.min(room, cueLen + 0.4), rate = 1, buf = ab;
+            if ($("ttsFit").checked && ab.duration > target) {
+              rate = Math.min(maxR, ab.duration / target);
+              buf = fitClip(ab, rate, key); nFit++;
+              if (ab.duration / rate > room + 0.05) over++;
+            }
             var src = oc.createBufferSource();
-            src.buffer = ab; src.playbackRate.value = rate;
+            src.buffer = buf;
             src.connect(oc.destination); src.start(Math.max(0, s.start));
-            spans.push([Math.max(0, s.start), s.start + ab.duration / rate]); n++;
-          });
+            spans.push([Math.max(0, s.start), s.start + buf.duration]); n++;
+          }
           if (!n) throw new ApiError("هنوز صدایی ساخته نشده است.", "", 0);
+          if (nFit) logRun("دوبله: " + toFa(nFit) + " خط تندتر خوانده شد تا در زمانش جا شود" + (over ? "؛ " + toFa(over) + " خط حتی با " + toFa(maxR) + "× هم کمی به خط بعد می‌رسد" : "") + ".");
           if ($("ttsOrig").checked && state.file) {
             setStatus(st, "در حال خواندن صدای اصلی ویدیو…"); progSet(null, "در حال خواندن صدای اصلی ویدیو…");
             if (stopAsked()) throw cancelErr();
             var orig = await origAudio();
             if (stopAsked()) throw cancelErr();
             if (orig) {
-              var os = oc.createBufferSource(), g = oc.createGain();
+              var os = oc.createBufferSource(), g = oc.createGain(), low = parseFloat($("ttsDuckLvl").value) || 0.2;
               os.buffer = orig; os.connect(g); g.connect(oc.destination);
               if ($("ttsDuck").checked) {
                 var merged = [];
@@ -8642,8 +8864,8 @@
                 g.gain.setValueAtTime(1, 0);
                 merged.forEach(function (p) {
                   g.gain.setValueAtTime(1, Math.max(0, p[0] - 0.2));
-                  g.gain.linearRampToValueAtTime(0.2, Math.max(0.01, p[0]));
-                  g.gain.setValueAtTime(0.2, p[1]);
+                  g.gain.linearRampToValueAtTime(low, Math.max(0.01, p[0]));
+                  g.gain.setValueAtTime(low, p[1]);
                   g.gain.linearRampToValueAtTime(1, p[1] + 0.3);
                 });
               }
@@ -8655,8 +8877,8 @@
           var out = await oc.startRendering();
           if (stopAsked()) { out = null; throw cancelErr(); }
           var d = out.getChannelData(0), peak = 0;
-          for (var i = 0; i < d.length; i++) { var a = Math.abs(d[i]); if (a > peak) peak = a; }
-          if (peak > 0.99) { var k = 0.98 / peak; for (var j = 0; j < d.length; j++) d[j] *= k; }
+          for (var pi = 0; pi < d.length; pi++) { var a = Math.abs(d[pi]); if (a > peak) peak = a; }
+          if (peak > 0.99) { var kk = 0.98 / peak; for (var j = 0; j < d.length; j++) d[j] *= kk; }
           dub.mix = out; dub.n = n;
           if (dub.url) URL.revokeObjectURL(dub.url);
           dub.url = URL.createObjectURL(wavFromBuffer(out));
@@ -8666,38 +8888,54 @@
         }
         async function ttsGenerateAll(model, st) {
           var voice = $("ttsVoice").value, ttsM = $("ttsModel").value.trim();
-          var todo = [], seen = {};
-          state.segments.forEach(function (s) { var t = cueSpeech(s); if (t && !dub.clips[clipKey(t)] && !seen[t]) { seen[t] = 1; todo.push(t); } });
-          var done = 0, total = todo.length;
-          setStatus(st, "در حال ساخت صدا… ۰ از " + toFa(total), "مدل: " + ttsM + " · صدا: " + voice);
+          var todo = ttsTodo(), done = 0, total = todo.length;
+          var sub = "موتور: " + (ttsEng() === "gemini" ? "Gemini" : "/audio/speech") + " · مدل: " + ttsM + " · صدا: " + voice + " · پروفایل: " + (ttsProfile().name || "");
+          setStatus(st, "در حال ساخت صدا… ۰ از " + toFa(total), sub);
           await pool(concurrency(), todo, async function (t) {
             var ab = await speechClip(t, ttsM, voice, st);
-            dub.clips[ttsM + "|" + voice + "|" + t] = ab;
+            dub.clips[clipKey(t)] = ab;
             done++;
-            progSet(0.9 * done / Math.max(1, total));
-            setStatus(st, "در حال ساخت صدا… " + toFa(done) + " از " + toFa(total), "مدل: " + ttsM + " · صدا: " + voice);
+            progSet(0.85 * done / Math.max(1, total));
+            setStatus(st, "در حال ساخت صدا… " + toFa(done) + " از " + toFa(total), sub);
           });
           var n = await ttsMixRender(st);
           progSet(1);
+          ttsCostShow();
           notifyDone("ترک صدای دوبله آماده شد", toFa(n) + " زیرنویس");
-          return "ترک صدا با " + toFa(n) + " زیرنویس آماده شد. پیش‌نمایش را پخش کنید یا WAV بگیرید.";
+          return "ترک صدا با " + toFa(n) + " زیرنویس آماده شد. پیش‌نمایش را پخش کنید، WAV بگیرید یا «ساخت ویدیوی دوبله‌شده» را بزنید.";
         }
-        $("ttsGen").addEventListener("click", function () {
+        $("ttsGen").addEventListener("click", async function () {
           var m = ttsReady();
           if (m) { $("ttsError").hidden = false; showError($("ttsError"), m); return; }
           ttsSave();
+          var e = ttsEstimate(ttsTodo());
+          if (e.n && window.ZUI && ZUI.confirm) {
+            var ok = await ZUI.confirm("ساخت صدای " + toFa(e.n) + " خط (حدود " + toFa(Math.max(1, Math.round(e.min))) + " دقیقه گفتار) با «" + $("ttsModel").value.trim() + "»" + (e.usd != null ? "؛ هزینهٔ تقریبی " + fmtUsd(e.usd) : "؛ هزینهٔ این مدل را نمی‌دانیم") + ". هر وقت خواستید از نوار پیشرفت لغو کنید؛ صداهای ساخته‌شده نگه داشته می‌شوند.", { title: "دوبله فارسی", ok: "ساخت" });
+            if (!ok) return;
+          }
           aiRun("ساخت صدای دوبله", $("ttsStatus"), $("ttsError"), ttsGenerateAll);
         });
         $("ttsMix").addEventListener("click", function () {
           ttsSave();
           aiRun("ترکیب دوبارهٔ ترک صدا", $("ttsStatus"), $("ttsError"), async function (model, st) { var n = await ttsMixRender(st); return "ترک صدا دوباره ترکیب شد (" + toFa(n) + " زیرنویس)."; });
         });
+        function browserSay(t, rate, onEnd) {
+          if (!window.speechSynthesis) return false;
+          try { speechSynthesis.cancel(); } catch (e) {}
+          var u = new SpeechSynthesisUtterance(t), vs = faVoices(), want = $("ttsVoice").value;
+          u.lang = "fa-IR"; u.rate = rate || 1;
+          var v = vs.filter(function (x) { return x.name === want; })[0] || vs[0]; if (v) u.voice = v;
+          if (onEnd) { u.onend = onEnd; u.onerror = onEnd; }
+          speechSynthesis.speak(u);
+          return true;
+        }
         $("ttsTest").addEventListener("click", function () {
-          var m = ttsReady();
-          if (m) { showError($("ttsError"), m); return; }
           var i = curIdx(); if (i < 0) i = 0;
           var s = state.segments[i], t = s ? cueSpeech(s) : "";
           if (!t) { showError($("ttsError"), "زیرنویس فعلی متنی برای خواندن ندارد."); return; }
+          if (ttsEng() === "browser") { $("ttsError").hidden = true; if (!browserSay(t, 1)) showError($("ttsError"), "این مرورگر خواندن با صدا ندارد."); return; }
+          var m = ttsReady();
+          if (m) { showError($("ttsError"), m); return; }
           aiRun("پیش‌نمایش صدا", $("ttsStatus"), $("ttsError"), async function (model, st) {
             var k = clipKey(t), ab = dub.clips[k] || await speechClip(t, $("ttsModel").value.trim(), $("ttsVoice").value, st);
             dub.clips[k] = ab;
@@ -8705,10 +8943,51 @@
             return "پیش‌نمایش زیرنویس " + toFa(i + 1) + " پخش شد (" + toFa(ab.duration.toFixed(1)) + " ثانیه). سرویس‌دهنده تبدیل متن به گفتار را پشتیبانی می‌کند.";
           });
         });
+        /* «پخش با صدای مرورگر»: each cue is spoken by the device's Persian voice as the editor's video reaches it; the video is ducked meanwhile */
+        function dubLiveStop() {
+          var L = dub.live; if (!L) return;
+          dub.live = null;
+          var v = $("prevVideo");
+          ["timeupdate", "seeked", "pause"].forEach(function (ev) { v.removeEventListener(ev, L.on); });
+          try { speechSynthesis.cancel(); } catch (e) {}
+          if (L.vol != null) v.volume = L.vol;
+          $("ttsLive").setAttribute("aria-pressed", "false"); $("ttsLive").textContent = "پخش با صدای مرورگر";
+        }
+        $("ttsLive").addEventListener("click", function () {
+          if (dub.live) { dubLiveStop(); return; }
+          if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) { showError($("ttsError"), "این مرورگر خواندن با صدا (speechSynthesis) ندارد."); return; }
+          var v = $("prevVideo"), low = parseFloat($("ttsDuckLvl").value) || 0.2;
+          if (!v.currentSrc && !v.src) { showError($("ttsError"), "ویدیویی در ویرایشگر باز نیست."); return; }
+          var L = { last: -1, vol: v.volume };
+          L.on = function (e) {
+            if (e && e.type === "pause") { try { speechSynthesis.cancel(); } catch (x) {} v.volume = L.vol; return; }
+            if (e && e.type === "seeked") { L.last = -1; try { speechSynthesis.cancel(); } catch (x) {} }
+            var r = liveAt(v.currentTime || 0), s = r.s, i = s ? state.segments.indexOf(s) : -1;
+            if (i < 0 || i === L.last || v.paused) return;
+            L.last = i;
+            var t = cueSpeech(s); if (!t) return;
+            var room = Math.max(0.5, s.end - s.start), rate = Math.max(1, Math.min(1.8, t.length / 14 / room));
+            if ($("ttsDuck").checked) v.volume = Math.min(L.vol, low);
+            browserSay(t, rate, function () { if (dub.live === L) v.volume = L.vol; });
+          };
+          ["timeupdate", "seeked", "pause"].forEach(function (ev) { v.addEventListener(ev, L.on); });
+          dub.live = L;
+          $("ttsLive").setAttribute("aria-pressed", "true"); $("ttsLive").textContent = "توقف صدای مرورگر";
+          if (!faVoices().length) toast("صدای فارسی روی این دستگاه نصب نیست؛ صدای پیش‌فرض می‌خواند.");
+          else toast("ویدیو را در ویرایشگر پخش کنید؛ هر خط با صدای «" + faVoices()[0].name + "» خوانده می‌شود.");
+        });
+        document.addEventListener("zf:page", function (e) { if (dub.live && e.detail && e.detail.changed && !/^(editor|dub|style|dual|learn)$/.test(e.detail.page)) dubLiveStop(); });
+        document.addEventListener("zf:page", function (e) { if (e.detail && e.detail.page === "dub") { ttsProfList(); ttsEngUi(); } });
         $("ttsDl").addEventListener("click", function () {
           if (!dub.mix) return;
           download(wavFromBuffer(dub.mix), baseName() + "-dub.wav", $("aiNote"), "اگر دانلود شروع نشد، از منوی ⋮ پخش‌کنندهٔ صدا «دانلود» را بزنید.");
           notifyDone("خروجی WAV آماده شد", "");
+        });
+        $("ttsMp4").addEventListener("click", function () {
+          if (!dub.mix) { showError($("ttsError"), "اول «ساخت صدای همه و ترک ترکیبی» را بزنید."); return; }
+          $("ttsBurn").checked = true; ttsSave();
+          showTab("burn");
+          toast("ترک دوبله به‌جای صدای ویدیو گذاشته شد؛ در «ویدیو با زیرنویس» دکمهٔ ساخت را بزنید (MP4).");
         });
         function genDone() {
           try { if (window.ZTG && ZTG.buildDone) ZTG.buildDone({ queue: queueRunning }); } catch (e) {}
@@ -16744,10 +17023,17 @@
               }
             } finally { if (back && findEp(back)) openEpisode(back, { force: true }); }
           } };
+        /* «یادگیری زبان»، «دفترچهٔ لغت» و «زیرنویس زنده» (zf-learn.js) use the current subtitles and the provider chain through this bridge */
+        window.ZLV_HOST = { state: state, toast: toast, logRun: logRun, toFa: toFa, tStamp: tStamp, flat: flat, faTime: faTime, download: download, baseName: baseName, notifyDone: notifyDone, markDirty: markDirty,
+          ApiError: ApiError, errOf: errOf, chatCall: chatCall, trM: trM, apiReady: apiReady, translateBatch: translateBatch, tgt: tgt,
+          transcribe: transcribe, sttEff: sttEff, isSpeechModel: isSpeechModel, audioChatSplit: audioChatSplit, wavBlob: wavBlob, RATE: RATE,
+          mode: function () { return $("mode").value; }, srcLang: function () { return $("lang").value || aiData().lang || ""; },
+          liveAt: liveAt, video: function () { return $("prevVideo"); }, showTab: showTab, fmtUsd: fmtUsd, fileName: function () { return state.file ? state.file.name : state.subName || ""; } };
         logRun("صفحه آماده است.");
         if (bootIssues.length) { var bi = bootIssues.slice(); bootIssues.length = 0; bi.forEach(function (m) { logRun(m); }); }
       })();
     </script>
     <script src="zf-telegram.js"></script>
+    <script src="zf-learn.js"></script>
   </body>
 </html>
