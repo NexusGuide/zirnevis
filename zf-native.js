@@ -264,7 +264,18 @@
     } catch (e) { try { console.warn("share intake failed", e); } catch (er) {} }
   });
 
-  window.zfNative = { platform: "android", hardsub: hardsub, engineFor: engineFor, plugin: P };
+  /* ---------- default save folder: Android folder picker (persisted permission) ---------- */
+  var dir = {
+    info: function () { return P.dirInfo().then(function (r) { return r && r.uri ? r : null; }, function () { return null; }); },
+    pick: function () { return P.pickDir().then(function (r) { return r && r.uri ? r : null; }); },
+    forget: function () { return P.forgetDir(); },
+    save: async function (blob, name) {
+      var path = await toTemp(blob, name, "", null);
+      return P.saveToDir({ path: path, name: name, mime: blob.type || "application/octet-stream" });
+    }
+  };
+
+  window.zfNative = { platform: "android", hardsub: hardsub, engineFor: engineFor, plugin: P, dir: dir };
   document.documentElement.classList.add("zf-native");
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", uiInit); else uiInit();
 })();

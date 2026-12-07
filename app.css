@@ -1034,3 +1034,11 @@ body:not(.x-nosubs) .x-onlynosubs { display: none !important; }
 .x-eprow__more { width: 44px; border: 0; background: none; color: var(--text-2); font-size: 20px; cursor: pointer; }
 .x-ep__edit { grid-column: 1 / -1; display: grid; gap: var(--s-2); padding: 4px 12px 12px; }
 #libCard { display: grid; gap: var(--s-3); }
+
+/* export page: two-up buttons and the save-destination line */
+.x-actions.x-grid2 > .x-btn, .x-actions.x-grid2 > .btn, .x-actions.x-grid2 > .x-primary { flex: 1 1 calc(50% - var(--s-2)); min-width: 0; }
+@media (max-width: 640px) { .x-actions.x-grid2 > .x-btn, .x-actions.x-grid2 > .btn, .x-actions.x-grid2 > .x-primary { flex-basis: calc(50% - var(--s-2)); } }
+.x-dirline { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 6px 12px; border: 0; border-radius: var(--r-sm); background: var(--surface-3); color: var(--text-2); font: inherit; font-size: var(--fs-sm); text-align: start; cursor: pointer; }
+.x-dirline b { color: var(--text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr; unicode-bidi: plaintext; min-width: 0; }
+.x-dirline__go { margin-inline-start: auto; color: var(--accent); flex: none; }
+.x-card > .x-dirline + .x-fold { margin-top: 0; }

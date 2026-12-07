@@ -1,6 +1,10 @@
 package ir.nexusguide.zirnevis
 
+import android.app.Activity
 import android.content.ContentValues
+import android.provider.DocumentsContract
+import androidx.activity.result.ActivityResult
+import com.getcapacitor.annotation.ActivityCallback
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -133,6 +137,87 @@ class NativeOcrPlugin : Plugin() {
             src.delete()
             activity?.runOnUiThread { Toast.makeText(context, "ذخیره شد: " + r.getString("where"), Toast.LENGTH_LONG).show() }
             call.resolve(r)
+        } catch (e: Exception) { call.reject(e.message ?: "save failed") }
+    }
+
+    /* ---------- default save folder (Storage Access Framework tree, persisted) ---------- */
+    private fun prefs() = context.getSharedPreferences("zirnevis", 0)
+    private fun treeName(t: Uri): String {
+        val id = try { DocumentsContract.getTreeDocumentId(t) } catch (e: Exception) { "" }
+        val path = id.substringAfter(':', id)
+        val vol = id.substringBefore(':', "")
+        return if (path.isEmpty()) (if (vol == "primary") "حافظهٔ داخلی" else vol) else path.trimEnd('/').substringAfterLast('/')
+    }
+    private fun treeOk(t: Uri): Boolean = context.contentResolver.persistedUriPermissions.any { it.uri == t && it.isWritePermission }
+    private fun dirObj(t: Uri?): JSObject {
+        val r = JSObject()
+        if (t != null && treeOk(t)) { r.put("uri", t.toString()); r.put("name", treeName(t)); r.put("path", try { DocumentsContract.getTreeDocumentId(t) } catch (e: Exception) { "" }) }
+        return r
+    }
+
+    @PluginMethod
+    fun dirInfo(call: PluginCall) {
+        val s = prefs().getString("outdir", null)
+        call.resolve(dirObj(s?.let { Uri.parse(it) }))
+    }
+
+    @PluginMethod
+    fun pickDir(call: PluginCall) {
+        val i = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
+        try { startActivityForResult(call, i, "pickDirResult") } catch (e: Exception) { call.reject(e.message ?: "no folder picker") }
+    }
+
+    @ActivityCallback
+    private fun pickDirResult(call: PluginCall?, result: ActivityResult) {
+        if (call == null) return
+        val t = result.data?.data
+        if (result.resultCode != Activity.RESULT_OK || t == null) { call.resolve(JSObject().apply { put("cancelled", true) }); return }
+        try {
+            val res = context.contentResolver
+            val old = prefs().getString("outdir", null)
+            res.takePersistableUriPermission(t, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            if (old != null && old != t.toString()) try { res.releasePersistableUriPermission(Uri.parse(old), Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (e: Exception) {}
+            prefs().edit().putString("outdir", t.toString()).apply()
+            call.resolve(dirObj(t))
+        } catch (e: Exception) { call.reject(e.message ?: "permission failed") }
+    }
+
+    @PluginMethod
+    fun forgetDir(call: PluginCall) {
+        val s = prefs().getString("outdir", null)
+        if (s != null) try { context.contentResolver.releasePersistableUriPermission(Uri.parse(s), Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (e: Exception) {}
+        prefs().edit().remove("outdir").apply()
+        call.resolve()
+    }
+
+    /** a finished temp file → the chosen folder; a taken name gets " (2)", never overwritten */
+    @PluginMethod
+    fun saveToDir(call: PluginCall) {
+        val path = call.getString("path") ?: return call.reject("path")
+        val name = call.getString("name") ?: File(path).name
+        val s = prefs().getString("outdir", null) ?: return call.reject("no folder")
+        val t = Uri.parse(s)
+        if (!treeOk(t)) return call.reject("folder permission lost")
+        try {
+            val res = context.contentResolver
+            val docId = DocumentsContract.getTreeDocumentId(t)
+            val parent = DocumentsContract.buildDocumentUriUsingTree(t, docId)
+            val taken = HashSet<String>()
+            res.query(DocumentsContract.buildChildDocumentsUriUsingTree(t, docId), arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { c ->
+                while (c.moveToNext()) c.getString(0)?.let { taken.add(it.lowercase()) }
+            }
+            val dot = name.lastIndexOf('.')
+            val base = if (dot > 0) name.substring(0, dot) else name
+            val ext = if (dot > 0) name.substring(dot) else ""
+            var nm = name; var n = 2
+            while (taken.contains(nm.lowercase()) && n < 1000) { nm = "$base ($n)$ext"; n++ }
+            val doc = DocumentsContract.createDocument(res, parent, "application/octet-stream", nm) ?: throw IllegalStateException("create failed")
+            res.openOutputStream(doc, "w")!!.use { out -> FileInputStream(File(path)).use { it.copyTo(out, 1 shl 16) } }
+            File(path).delete()
+            var real = nm
+            res.query(doc, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0)?.let { real = it } }
+            call.resolve(JSObject().apply { put("name", real); put("uri", doc.toString()); put("folder", treeName(t)) })
         } catch (e: Exception) { call.reject(e.message ?: "save failed") }
     }
 

@@ -645,25 +645,55 @@
               <div class="x-page__body">
                 <section class="x-card x-needsubs" aria-labelledby="h-ofile">
                   <h2 class="x-card__title" id="h-ofile">فایل زیرنویس</h2>
-                  <p class="x-help">SRT، VTT، ASS یا TXT با کدگذاری و ارقام دلخواه.</p>
-                  <div class="x-slot" data-move="fmtField ptOutBox dlActs srtNote srtField"></div>
+                  <div class="x-slot" data-move="fmtField dlActs srtNote"></div>
+                  <button class="x-dirline" id="dirLine" type="button" aria-controls="dirFold"><span class="x-dirline__k">ذخیره در</span><b id="dirLineName">دانلودها</b><span class="x-dirline__go">تغییر</span></button>
+                  <details class="x-fold" id="outMore">
+                    <summary>ارقام، کدگذاری و RLM</summary>
+                    <div class="x-fold__body"><div class="x-slot" data-move="ptOutBox"></div></div>
+                  </details>
+                  <details class="x-fold">
+                    <summary>پیش‌نمایش متن خروجی</summary>
+                    <div class="x-fold__body"><div class="x-slot" data-move="srtField"></div></div>
+                  </details>
+                  <details class="x-fold" id="dirFold">
+                    <summary>پوشهٔ ذخیره</summary>
+                    <div class="x-fold__body">
+                      <p class="x-help" id="bdDirInfo">پوشه‌ای انتخاب نشده؛ فایل‌ها دانلود می‌شوند.</p>
+                      <div class="x-actions x-grid2">
+                        <button class="btn x-btn" id="bdDirPick" type="button">انتخاب پوشه</button>
+                        <button class="btn x-btn x-danger" id="bdDirForget" type="button" disabled>فراموش کردن</button>
+                      </div>
+                      <label class="x-check"><input id="bdDirOn" type="checkbox" checked /> همهٔ خروجی‌ها در این پوشه ذخیره شوند (نام تکراری شماره می‌گیرد)</label>
+                      <p class="x-note" id="dirNote" aria-live="polite" hidden></p>
+                    </div>
+                  </details>
                 </section>
                 <section class="x-card x-needsubs" aria-labelledby="h-oart">
-                  <h2 class="x-card__title" id="h-oart">متن و صدا</h2>
-                  <p class="x-help">متن پیوسته به شکل مقاله، رونوشت زبان اصلی و صدای WAV ویدیو.</p>
-                  <div class="x-slot" data-move="artActs"></div>
+                  <h2 class="x-card__title" id="h-oart">خروجی‌های دیگر</h2>
+                  <details class="x-fold">
+                    <summary>متن مقاله، رونوشت اصلی و صدا</summary>
+                    <div class="x-fold__body"><div class="x-slot" data-move="artActs"></div></div>
+                  </details>
+                  <details class="x-fold" id="mlOutCard">
+                    <summary>چندزبانه</summary>
+                    <div class="x-fold__body">
+                      <p class="x-help">هر زبان یک فایل جدا (‎.fa.srt‎، ‎.en.srt‎) یا یک ASS ترکیبی با سبک جدا برای هر زبان.</p>
+                      <p class="x-count" id="mlOutInfo"></p>
+                      <div class="x-btns" id="mlOutOne"></div>
+                      <div class="x-actions x-grid2">
+                        <button class="btn x-btn" id="mlDlEach" type="button">همهٔ زبان‌ها</button>
+                        <button class="btn x-btn" id="mlDlAss" type="button">ASS ترکیبی</button>
+                      </div>
+                      <p class="x-note" id="mlOutNote" hidden></p>
+                    </div>
+                  </details>
                 </section>
-                <section class="x-card x-needsubs" id="mlOutCard" aria-labelledby="h-mlout">
-                  <h2 class="x-card__title" id="h-mlout">خروجی چندزبانه</h2>
-                  <p class="x-help">هر زبان یک فایل جدا با پسوند زبان (مثل ‎.fa.srt‎ و ‎.en.srt‎) در قالب بالا، یا یک ASS ترکیبی با یک سبک برای هر زبان: زبان اول پایین، دومی بالا، بعدی‌ها روی هم.</p>
-                  <p class="x-count" id="mlOutInfo"></p>
-                  <div class="x-btns" id="mlOutOne"></div>
-                  <div class="x-actions">
-                    <button class="btn x-btn" id="mlDlEach" type="button">دانلود همهٔ زبان‌ها</button>
-                    <button class="btn x-btn" id="mlDlAss" type="button">ASS ترکیبی همهٔ زبان‌ها</button>
-                  </div>
-                  <p class="x-note" id="mlOutNote" hidden></p>
-                </section>
+              </div>
+            </div>
+          </section>
+          <section class="x-screen" id="scr-tgsend" data-screen="tgsend" data-group="out" hidden>
+            <div class="x-page">
+              <div class="x-page__body">
                 <section class="x-card" id="tgCard" aria-labelledby="h-tgout">
                   <div class="x-headrow"><h2 class="x-card__title" id="h-tgout">ارسال به تلگرام</h2><span class="pill" id="tgPill">تنظیم نشده</span></div>
                   <p class="x-help" id="tgDest">زیرنویس یا ویدیوی همین پروژه را با ربات خودتان به کانال بفرستید.</p>
@@ -757,24 +787,15 @@
             <div class="x-page">
               <div class="x-page__body">
                 <section class="x-card x-solo x-needsubs" id="bdCard" aria-labelledby="h-bd" data-pro>
-                  <h2 class="x-card__title" id="h-bd">بستهٔ ترک‌ها، نام‌گذاری و پوشهٔ ذخیره</h2>
+                  <h2 class="x-card__title" id="h-bd">بستهٔ ترک‌ها و نام‌گذاری</h2>
                   <p class="x-help">ترک‌ها را انتخاب کنید، زبان و پرچم هر کدام را بگذارید و همه را یک‌جا در یک فایل ‎.mks‎ بگیرید یا با نام‌گذاری Plex و Jellyfin (مثل ‎Name.fa.srt‎، ‎Name.fa.forced.srt‎، ‎Name.fa.sdh.srt‎).</p>
                   <label class="x-field"><span>نام پایه</span><input class="x-input" id="bdName" type="text" dir="auto" autocomplete="off" spellcheck="false" placeholder="نام ویدیو بدون پسوند" /></label>
                   <div class="x-stack" id="bdTracks"></div>
-                  <div class="x-actions">
-                    <button class="btn x-btn" id="bdMks" type="button">‎.mks‎ همهٔ ترک‌های انتخاب‌شده</button>
-                    <button class="btn x-btn" id="bdPlex" type="button">فایل‌های جدا با نام Plex/Jellyfin</button>
-                    <button class="btn x-btn" id="bdTxt" type="button">TXT ساده (فقط متن، هر خط یک زیرنویس)</button>
-                    <button class="btn x-btn" id="bdAudio" type="button">صدای ویدیو (بدون تبدیل در صورت امکان)</button>
-                  </div>
-                  <div class="x-group">
-                    <h3>پوشهٔ پیش‌فرض ذخیره</h3>
-                    <p class="x-help" id="bdDirInfo">پوشه‌ای انتخاب نشده؛ فایل‌ها دانلود می‌شوند.</p>
-                    <div class="x-actions">
-                      <button class="btn x-btn" id="bdDirPick" type="button">انتخاب پوشه</button>
-                      <button class="btn x-btn x-danger" id="bdDirForget" type="button" disabled>فراموش کردن پوشه</button>
-                    </div>
-                    <label class="x-check"><input id="bdDirOn" type="checkbox" checked /> همهٔ خروجی‌ها در این پوشه ذخیره شوند (نام تکراری با شماره، بدون بازنویسی)</label>
+                  <div class="x-actions x-grid2">
+                    <button class="btn x-btn" id="bdMks" type="button">یک فایل ‎.mks‎</button>
+                    <button class="btn x-btn" id="bdPlex" type="button">فایل‌های Plex</button>
+                    <button class="btn x-btn" id="bdTxt" type="button">TXT ساده</button>
+                    <button class="btn x-btn" id="bdAudio" type="button">صدای ویدیو</button>
                   </div>
                   <p class="x-note" id="bdNote" hidden></p>
                 </section>
@@ -1564,6 +1585,7 @@
                 <optgroup label="گفتاری">
                   <option value="tehrani">محاوره‌ای خودمانی (تهرانی)</option>
                   <option value="teen">نوجوانانه و عامیانهٔ امروزی</option>
+                  <option value="anime">انیمه و دونگهوا (خودمونی، مثل فن‌ساب)</option>
                 </optgroup>
                 <optgroup label="ژانر و مخاطب">
                   <option value="cinematic">سینمایی دراماتیک</option>
@@ -1577,6 +1599,19 @@
               </select>
               <span class="x-help" id="toneHelp"></span>
             </label>
+            <details class="x-fold" id="ssFold">
+              <summary>نمونهٔ لحن دلخواه <span class="pill" id="ssPill" hidden>فعال</span></summary>
+              <div class="x-fold__body">
+                <p class="x-help">یک زیرنویس فارسی که لحنش را دوست دارید بدهید؛ چند ده خط از آن به مدل نشان داده می‌شود تا ترجمه همان حال‌وهوا، فعل‌ها و واژه‌ها را بگیرد (محتوایش کپی نمی‌شود). <b id="ssScope"></b></p>
+                <textarea class="x-textarea" id="styleSample" rows="5" dir="rtl" placeholder="مثلاً:&#10;داداش آن که چیزیش نمی‌شه، نه؟&#10;بانوی حراج‌سرا دعوتتون کردن"></textarea>
+                <div class="x-actions x-grid2">
+                  <button class="btn x-btn" id="ssFile" type="button">از فایل زیرنویس</button>
+                  <button class="btn x-btn x-danger" id="ssClear" type="button">پاک کردن</button>
+                </div>
+                <input id="ssInput" type="file" accept=".srt,.vtt,.ass,.ssa,.sub,.txt" hidden />
+                <p class="x-count" id="ssInfo"></p>
+              </div>
+            </details>
             <details class="x-fold" id="lrFold">
               <summary>قواعد خط و کیفیت <span class="x-count" id="lrSum"></span></summary>
               <div class="x-fold__body">
@@ -1726,6 +1761,7 @@
             <label class="x-check"><input id="qNoThink" type="checkbox" checked /> ترجمه بدون «فکر کردن» مدل (برای GPT-6/5، o، DeepSeek V4، Gemini 2.5؛ چند برابر ارزان‌تر و سریع‌تر)</label>
             <button class="btn x-btn" id="estBtn" type="button">برآورد هزینه و زمان</button>
             <div class="x-note" id="estNote" aria-live="polite" hidden></div>
+            <div class="x-error" id="genError" role="alert" hidden></div>
             <button class="x-primary" id="genBtn" type="button">شروع ساخت زیرنویس</button>
             <button class="btn x-btn" id="resumeBtn" type="button" hidden>ادامه از جای قطع‌شده</button>
             <div id="genProg" hidden>
@@ -1734,7 +1770,6 @@
               <p class="x-note" id="genNote" hidden></p>
               <p class="x-note" id="tmGenNote" hidden></p>
             </div>
-            <div class="x-error" id="genError" role="alert" hidden></div>
           </section>
 
           <section class="x-card x-edcard" id="results" aria-labelledby="t4" hidden>
@@ -2133,14 +2168,14 @@
                 <option value="txt">TXT (فقط متن)</option>
               </select>
             </label>
-            <div class="x-actions" id="dlActs">
-              <button class="btn x-btn" id="dlSrt" type="button">دانلود فایل</button>
+            <div class="x-actions x-grid2" id="dlActs">
+              <button class="x-primary" id="dlSrt" type="button">دانلود فایل</button>
               <button class="btn x-btn" id="cpSrt" type="button">کپی متن</button>
               <button class="btn x-btn" id="shSrt" type="button" hidden>اشتراک</button>
             </div>
-            <div class="x-actions" id="artActs">
-              <button class="btn x-btn" id="dlArtTxt" type="button">متن مقاله TXT</button>
-              <button class="btn x-btn" id="dlArtMd" type="button">متن مقاله MD</button>
+            <div class="x-actions x-grid2" id="artActs">
+              <button class="btn x-btn" id="dlArtTxt" type="button">مقاله TXT</button>
+              <button class="btn x-btn" id="dlArtMd" type="button">مقاله MD</button>
               <button class="btn x-btn" id="dlOrig" type="button">رونوشت اصلی</button>
               <button class="btn x-btn" id="dlWav" type="button">صدای WAV</button>
             </div>
@@ -2464,6 +2499,11 @@
           var go = /«(تنظیمات|ساخت)»/.exec(fa);
           if (go) { var gb = document.createElement("button"); gb.type = "button"; gb.className = "btn x-btn"; gb.setAttribute("data-go", go[1] === "ساخت" ? "make" : "providers"); gb.textContent = "رفتن به «" + go[1] + "»"; gb.style.justifySelf = "start"; box.appendChild(gb); }
           box.hidden = false;
+          /* the start button and progress bar are sticky: bring the message into view and echo it so it is never hidden behind them */
+          if (/^(genError|rtError|burnError)$/.test(box.id) && box.offsetParent) {
+            setTimeout(function () { try { box.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) { box.scrollIntoView(); } }, 60);
+            try { toast(fa.length > 140 ? fa.slice(0, 137) + "…" : fa); } catch (e) {}
+          }
         }
         function showNote(el, text) { el.textContent = text; el.hidden = false; }
 
@@ -2788,7 +2828,9 @@
           if (status >= 500) return "سرور سرویس‌دهنده خطا داد. کمی بعد دوباره امتحان کنید.";
           return "خطا در ارتباط با سرویس‌دهنده (" + toFa(status) + ").";
         }
-        function baseUrl() { return $("baseUrl").value.trim().replace(/\/+$/, ""); }
+        /* invisible direction marks and zero-width characters slip in when a key or URL is pasted in a right-to-left field; fetch then fails before it reaches the server */
+        function cleanTok(v) { return String(v || "").replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF\u00A0]/g, "").trim(); }
+        function baseUrl() { return cleanTok($("baseUrl").value).replace(/\/+$/, ""); }
         function apiKey() { return $("apiKey").value.trim(); }
         /* the effective model: the typed name, or the picker's choice when nothing is typed (and the picker's choice is copied into the field) */
         function pickModel(inpId, selId) {
@@ -2809,13 +2851,19 @@
           return (txt || "").slice(0, 600) || fallback || "";
         }
         async function apiCall(path, init, prof) {
-          var url = /^https?:\/\//i.test(path) ? path : (prof ? String(prof.base || "").trim().replace(/\/+$/, "") : baseUrl()) + path, res;
+          var url = /^https?:\/\//i.test(path) ? path : (prof ? cleanTok(prof.base).replace(/\/+$/, "") : baseUrl()) + path, res;
           if (init && !init.signal && progSignal()) init.signal = progSignal();
           if (/\/(audio\/transcriptions|chat\/completions|tools\/asr)$/.test(path)) { costCheckBudget(true); capCheck(prof); }
           var rp = prof || curProf(), rid = rp ? rp.id : "", nk = keysOf(rawKeyOf(prof)).length, turns = 0, txt, data;
           while (true) {
             try { res = await fetch(url, init); }
-            catch (e) { if (e && e.name === "AbortError") throw cancelErr(); throw new ApiError(NET_FA, "Network error: " + String((e && e.message) || e) + " · " + url, 0); }
+            catch (e) {
+              if (e && e.name === "AbortError") throw cancelErr();
+              var em = String((e && e.message) || e);
+              if (/ISO-8859-1|non ISO|Invalid value|header/i.test(em)) throw new ApiError("کلید API کاراکتر نامعتبر دارد (مثلاً حرف فارسی یا فاصله). کلید را دوباره از سایت سرویس‌دهنده کپی و جای‌گذاری کنید.", "Bad header: " + em, 400);
+              if (/Invalid URL|Failed to parse URL/i.test(em)) throw new ApiError("Base URL درست نیست: " + url, "Bad URL: " + em, 400);
+              throw new ApiError(NET_FA + " (" + em + ")", "Network error: " + em + " · " + url, 0);
+            }
             data = null;
             /* the connection can drop while a slow model's answer is still arriving (VPN, mobile data): that is a network error too, so it is retried */
             try { txt = await res.text(); } catch (e) { if (e && e.name === "AbortError") throw cancelErr(); throw new ApiError(NET_FA, "Network error while reading the answer: " + String((e && e.message) || e) + " · " + url, 0); }
@@ -2845,7 +2893,7 @@
         }
         /* model list: some OpenAI-compatible providers serve it outside <base>/models (e.g. /api/v1/models) */
         function modelUrls(base) {
-          base = String(base || "").trim().replace(/\/+$/, "");
+          base = cleanTok(base).replace(/\/+$/, "");
           var out = [base + "/models"], origin = "";
           try { origin = new URL(base).origin; } catch (e) {}
           var root = base.replace(/\/(api\/)?v\d+$/i, "");
@@ -2888,7 +2936,7 @@
         }
         /* several keys in one field ("sk-a, sk-b"): the active one is used until it hits a limit or runs dry */
         var keyIx = {};
-        function keysOf(raw) { return String(raw || "").split(/[\s,،;]+/).map(function (k) { return k.trim(); }).filter(Boolean); }
+        function keysOf(raw) { return cleanTok(raw).split(/[\s,،;]+/).map(function (k) { return cleanTok(k); }).filter(Boolean); }
         function rawKeyOf(prof) { return prof ? profKeys[prof.id] || (prof.id === state.profId ? apiKey() : "") : apiKey(); }
         function activeKey(prof) {
           var ks = keysOf(rawKeyOf(prof)), id = prof ? prof.id : state.profId;
@@ -3147,10 +3195,14 @@
           literary: { h: "واژه‌های سنجیده و جمله‌های آهنگین؛ ادبی اما قابل فهم.", p: "literary, elegant Persian: rich vocabulary, well-crafted rhythmic phrasing, written verb forms, an occasional poetic or classical turn where the source is lyrical; never so archaic that it is hard to follow" },
           news: { h: "روایت خبری یا مستند: دقیق، بی‌طرف و رسمی.", p: "a neutral news/documentary narration register (news anchor or documentary narrator): precise, objective, formal written grammar, standard terminology and the usual Persian spelling of names and places; no slang and no emotional colouring" },
           edu: { h: "اصطلاح علمی درست و جمله‌های روشن برای یادگیری.", p: "clear educational/scientific Persian: accurate standard technical terms (the common English term in parentheses on first use when it helps), simple explanatory sentences for learners, written register and consistent terminology throughout" },
+          anime: { h: "مثل زیرنویس‌های فن‌ساب انیمه و دونگهوا: گفتاری و خودمونی، با احترام به بزرگ‌ترها، اصطلاح‌های فارسی به‌جای لفظی و اسم‌های ثابت.", p: "the casual spoken Persian of good Iranian anime/donghua fansubs. Rules: (1) always spoken Tehrani forms, never written ones: می‌شه، نمی‌دونم، اون، اینو، اونجا، مهمون، خونه، بفرمایین، بشینین (not می‌شود، آن، مهمان، خانه، بفرمایید); (2) short lively lines with natural interjections and address words (داداش، آبجی، ارشد، استاد، قربان، هی، وای، بیچاره شدیم، کارمون تمومه); (3) register by relationship: servants, staff, hosts and juniors speak to guests, masters, elders, nobles and ladies with the polite plural (دعوتتون کردن، شمایین، کلِ شهر رو به هم ریختین، بانوی حراج‌سرا گفتن) and the honorific plural verb for a respected third person; «تو» only between friends, rivals, siblings, enemies, or a superior talking down; keep each pair of characters consistent once chosen; (4) Chinese idioms, proverbs and set phrases (chengyu) become the Persian expression a Persian speaker would use, never word for word (e.g. a turtle in a jar → مثلِ موشِ توی تله، courting death → داری با دمِ شیر بازی می‌کنی، a frog in a well → قورباغه‌ی توی چاه / از دنیا بی‌خبر); (5) objects and titles by their everyday Persian word (烟斗 pipe of an elder → چپق، magic treasure/artifact → ابزارِ جادویی / گنجینه، cultivation → تهذیب، sect → فرقه، elder sister disciple → خواهر ارشد، young master → ارباب‌زاده، city lord → اربابِ شهر); (6) every name, sect, place, technique and item keeps one Persian rendering for the whole episode, the first one you used; (7) jokes, flirting, boasting and insults must land like real Persian banter; never stiff or bookish, and no vulgar slang unless the source is vulgar; (8) do not end a line with a period; keep ? ! and … where the speech needs them" },
           dub: { h: "مثل دوبلهٔ فارسی: کوتاه، گفتنی و هم‌اندازهٔ گفتار اصلی.", p: "the style of Persian film dubbing (دوبله): natural spoken lines an actor can say aloud, each about as long as the original speech (similar syllable count) so it fits mouth movements and timing; prefer short words, drop filler, keep the emotional beat in the same place in the line" }
         };
         function promptExtras(spk) {
           var x = tgt() === "fa" ? " Tone: write " + (TONES[$("tone").value] || TONES.natural).p + "." : "";
+          var ss = tgt() === "fa" ? ssEff() : "";
+          if (ss) x += ssRules();
+          if (ss) x += " Style reference: below are lines from a Persian subtitle whose voice the user wants. Match its register, verb forms, word choices, forms of address and overall feel (this overrides the tone above where they differ), but translate the actual source; never copy these lines:\n<<<\n" + ss + "\n>>>\n";
           var g = effGlossary();
           if (g.length) x += " Always use this glossary (source = " + tgtName() + "): " + g.join("; ") + ".";
           var c = effContext();
@@ -3265,6 +3317,20 @@
           var sttModel = sttEff(), trModel = trM(), offT = !!offEng() && mode !== "chat", offOnly = offT && state.imported;
           if (!offOnly && !/^https?:\/\//i.test(baseUrl())) { showError(errBox, "اول Base URL سرویس‌دهنده را در «تنظیمات» وارد کنید."); $("baseUrl").focus(); return false; }
           if (!offOnly && !apiKey()) { showError(errBox, "اول کلید API را در «تنظیمات» وارد کنید."); $("apiKey").focus(); return false; }
+          /* DeepSeek hears audio only through its own ASR tool: a chat model in the speech slot or "direct audio" mode gets deepseek-asr instead of an error */
+          if (!state.imported && (!isSpeechModel(sttModel) || mode === "chat") && /deepseek/i.test(sttModel + " " + trModel)) {
+            var dsp0 = sttProfile(), dsBase = dsp0 ? dsp0.base : baseUrl();
+            if (/deepseek/i.test(dsBase || "")) {
+              var was = sttModel || "—";
+              sttModel = "deepseek-asr";
+              if (dsp0) dsp0.stt = sttModel; else { $("sttModel").value = sttModel; $("sttModel").dispatchEvent(new Event("change")); }
+              if (!trModel || isDsAsr(trModel)) { trModel = /deepseek/i.test(was) && !isDsAsr(was) ? was : "deepseek-v4-pro"; $("trModel").value = trModel; $("trModel").dispatchEvent(new Event("change")); }
+              if (mode === "chat") { mode = "whisper"; $("mode").value = "whisper"; updateMode(); }
+              modeNote = "DeepSeek صدا را فقط با «deepseek-asr» می‌شنود؛ گفتار با deepseek-asr و ترجمه با «" + trModel + "» انجام می‌شود.";
+              logRun("گفتار به متن روی deepseek-asr تنظیم شد (قبلاً: " + was + ").");
+              toast("گفتار به متن روی deepseek-asr تنظیم شد.");
+            }
+          }
           if (!trModel && sttModel && !isSpeechModel(sttModel)) { trModel = sttModel; $("trModel").value = sttModel; }
           /* a transcription model that is not a speech model (e.g. a Gemini chat model) cannot serve /audio/transcriptions: use direct audio-to-chat */
           if (mode === "whisper" && !state.imported && sttModel && !isSpeechModel(sttModel)) {
@@ -5587,7 +5653,69 @@
           var own = $("context").value.trim(), p = curPair();
           return [p ? String(p.s.context || "").trim() : "", own].filter(Boolean).join(" ");
         }
+        /* ---- style sample: a Persian subtitle whose voice the translation should match (series first, then device-wide) ---- */
+        var SS_LS = "zf-style-sample";
+        function ssGlobal() { try { return localStorage.getItem(SS_LS) || ""; } catch (e) { return ""; } }
+        function ssEff() { var p = curPair(), t = (p && p.s.styleSample) || ssGlobal(); return String(t || "").trim().slice(0, 3000); }
+        function ssClean(text) {
+          var cues; try { cues = parseAnySub(text, ""); } catch (e) { cues = null; }
+          var lines = cues && cues.length ? cues.map(function (c) { return c.text || c.original || ""; }) : String(text).split(/\r?\n/);
+          var out = [], seen = {};
+          lines.forEach(function (l) {
+            String(l || "").split(/\n|\\N/).forEach(function (t) {
+              t = t.replace(/<[^>]*>|\{\\[^}]*\}/g, "").replace(/\s+/g, " ").trim();
+              if (t.length < 3 || t.length > 120) return;
+              if (!/[\u0600-\u06FF]/.test(t)) return;
+              if (/https?:|www\.|@\w|t\.me|مترجم|ترجمه\s*:|زیرنویس\s*:|کانال|[━═✦༺༻]|^\[.*\]$/.test(t)) return;
+              if (seen[t]) return; seen[t] = 1; out.push(t);
+            });
+          });
+          /* spread the picks across the file so the sample has calm and heated scenes */
+          var want = 45;
+          if (out.length > want) { var step = out.length / want, pick = []; for (var i = 0; i < want; i++) pick.push(out[Math.floor(i * step)]); out = pick; }
+          return out.join("\n");
+        }
+        /* habits read from the sample, so the model and the clean-up follow them exactly */
+        function ssTraits() {
+          var t = ssEff(); if (!t) return null;
+          var L = t.split("\n").filter(Boolean), n = L.length || 1;
+          var dot = L.filter(function (l) { return /[^.…]\.$/.test(l); }).length;
+          return { noDot: dot / n < 0.15, hey: (t.match(/ه\u200cی(?=[\s،؟!.]|$)/g) || []).length, hamze: (t.match(/هٔ/g) || []).length, kasra: (t.match(/[\u0600-\u06FF]\u0650/g) || []).length };
+        }
+        function ssRules() {
+          var r = ssTraits(); if (!r) return "";
+          var x = [];
+          if (r.noDot) x.push("never end a line with a period (keep ? ! …)");
+          if (r.hey > r.hamze) x.push("write the ezafe after a silent h as ه‌ی (هسته‌ی، خونه‌ی), never هٔ");
+          else if (r.hamze > r.hey) x.push("write the ezafe after a silent h as هٔ");
+          if (r.kasra >= 5) x.push("mark the ezafe with a kasra where it helps reading, as the sample does (راهِ نجات، مثلِ موش)");
+          return x.length ? " Punctuation and spelling, exactly as in the user's sample: " + x.join("; ") + "." : "";
+        }
+        function ssPost(t) {
+          var r = ssTraits(); if (!r || !t) return t;
+          return String(t).split("\n").map(function (l) {
+            if (r.noDot) l = l.replace(/([^.…])\.\s*$/, "$1");
+            if (r.hey > r.hamze) l = l.replace(/هٔ/g, "ه\u200cی");
+            else if (r.hamze > r.hey && r.hamze) l = l.replace(/ه\u200cی(?=[\s،؟!.]|$)/g, "هٔ");
+            return l;
+          }).join("\n");
+        }
+        function ssSet(v) {
+          var p = curPair();
+          if (p) { p.s.styleSample = v; markDirty(); }
+          else { try { if (v) localStorage.setItem(SS_LS, v); else localStorage.removeItem(SS_LS); } catch (e) {} }
+          ssUi(true);
+        }
+        function ssUi(keepText) {
+          var p = curPair(), own = p ? String(p.s.styleSample || "") : ssGlobal(), eff = ssEff();
+          if (!keepText && document.activeElement !== $("styleSample")) $("styleSample").value = own;
+          $("ssScope").textContent = p ? "برای همهٔ قسمت‌های «" + p.s.name + "» ذخیره می‌شود" + (!own && ssGlobal() ? "؛ فعلاً نمونهٔ عمومی دستگاه به کار می‌رود." : ".") : "برای همهٔ پروژه‌های بدون مجموعه ذخیره می‌شود.";
+          var n = eff ? eff.split("\n").length : 0;
+          $("ssPill").hidden = !n;
+          $("ssInfo").textContent = n ? toFa(n) + " خط نمونه به مدل نشان داده می‌شود." : "نمونه‌ای داده نشده؛ فقط «لحن ترجمه» به کار می‌رود.";
+        }
         function updateInheritHelp() {
+          try { ssUi(); } catch (e) {}
           var p = curPair(), h = $("inheritHelp");
           if (!p) { h.hidden = true; return; }
           var g = glossLines(p.s.glossary).length, c = String(p.s.context || "").trim();
@@ -6186,7 +6314,7 @@
           markClean(); logRun("کتابخانه ذخیره شد (" + toFa(lib.series.length) + " مجموعه).");
         });
         function normSeries(s) {
-          return { id: s.id || uid("s"), name: String(s.name || "بی‌نام"), glossary: String(s.glossary || ""), context: String(s.context || ""), style: s.style || null,
+          return { id: s.id || uid("s"), name: String(s.name || "بی‌نام"), glossary: String(s.glossary || ""), context: String(s.context || ""), style: s.style || null, styleSample: String(s.styleSample || ""),
             tags: normTags(s.tags), cover: typeof s.cover === "string" && /^data:image\//.test(s.cover) ? s.cover : "", stats: normStats(s.stats),
             chars: normChars(s.chars), pairs: normPairs(s.pairs, normChars(s.chars)),
             seasons: (s.seasons || []).map(Number).filter(function (n) { return n > 0; }),
@@ -6213,7 +6341,7 @@
           if (merge) inc.forEach(function (s) {
             var ex = lib.series.filter(function (x) { return x.name.toLowerCase() === s.name.toLowerCase(); })[0];
             if (!ex) { lib.series.push(s); return; }
-            if (!ex.glossary) ex.glossary = s.glossary; if (!ex.context) ex.context = s.context; if (!ex.style) ex.style = s.style;
+            if (!ex.glossary) ex.glossary = s.glossary; if (!ex.context) ex.context = s.context; if (!ex.style) ex.style = s.style; if (!ex.styleSample) ex.styleSample = s.styleSample;
             if (!ex.cover) ex.cover = s.cover; if (!ex.tags) ex.tags = s.tags;
             if (!(ex.chars && ex.chars.length) && s.chars.length) { ex.chars = s.chars; ex.pairs = s.pairs; }
             s.seasons.forEach(function (n) { if (ex.seasons.indexOf(n) < 0) ex.seasons.push(n); }); ex.seasons.sort(function (a, b) { return a - b; });
@@ -6551,6 +6679,7 @@
         function normIf(t) {
           t = String(t || "");
           if ($("ptNormAuto").checked && isRtlTgt()) t = faNormalize(t);
+          if (tgt() === "fa") t = ssPost(t);
           if ($("qProf").value === "censor") t = censor(t);
           return t;
         }
@@ -6564,6 +6693,7 @@
         function postTranslate() {
           var n = 0;
           if ($("ptNormAuto").checked && isRtlTgt()) n = normalizeAll();
+          if (tgt() === "fa" && ssTraits()) state.segments.forEach(function (s) { var v = ssPost(s.text || ""); if (v !== s.text) { s.text = v; n++; } });
           if ($("qProf").value === "censor") state.segments.forEach(function (s) { s.text = censor(s.text || ""); });
           if (n) logRun("نرمال‌سازی فارسی: " + toFa(n) + " زیرنویس اصلاح شد.");
         }
@@ -11944,12 +12074,15 @@
         }
         function dirKv(mode, fn) { return dirDb().then(function (db) { return new Promise(function (res, rej) { var tx = db.transaction("kv", mode), q = fn(tx.objectStore("kv")); tx.oncomplete = function () { res(q && q.result); }; tx.onerror = function () { rej(tx.error); }; }); }); }
         function dirOn() { return !!(outDir.handle && $("bdDirOn").checked); }
+        function natDir() { return window.zfNative && window.zfNative.dir ? window.zfNative.dir : null; }
         function dirUi() {
-          var ok = !!window.showDirectoryPicker;
+          var ok = !!(natDir() || window.showDirectoryPicker);
           $("bdDirPick").disabled = !ok; $("bdDirForget").disabled = !outDir.handle;
-          $("bdDirInfo").textContent = !ok ? "این مرورگر انتخاب پوشه را پشتیبانی نمی‌کند (Chrome یا Edge روی کامپیوتر لازم است)؛ فایل‌ها دانلود می‌شوند." : outDir.handle ? "پوشهٔ پیش‌فرض: «" + outDir.handle.name + "». فایل هم‌نام بازنویسی نمی‌شود؛ شماره می‌گیرد." : "پوشه‌ای انتخاب نشده؛ فایل‌ها دانلود می‌شوند.";
+          var ln = $("dirLineName"); if (ln) ln.textContent = dirOn() ? outDir.handle.name : natDir() ? "Download/Zirnevis" : "دانلودها";
+          $("bdDirInfo").textContent = !ok ? "این مرورگر انتخاب پوشه را پشتیبانی نمی‌کند (Chrome یا Edge روی کامپیوتر لازم است)؛ فایل‌ها دانلود می‌شوند." : outDir.handle ? "پوشهٔ پیش‌فرض: «" + outDir.handle.name + "». فایل هم‌نام بازنویسی نمی‌شود؛ شماره می‌گیرد." : natDir() ? "پوشه‌ای انتخاب نشده؛ فایل‌ها در Download/Zirnevis ذخیره می‌شوند." : "پوشه‌ای انتخاب نشده؛ فایل‌ها دانلود می‌شوند.";
         }
         async function dirSave(blob, name) {
+          if (outDir.handle && outDir.handle.native) { var r = await natDir().save(blob, name); return r.name; }
           var h = outDir.handle, p = await h.queryPermission({ mode: "readwrite" });
           if (p !== "granted") p = await h.requestPermission({ mode: "readwrite" });
           if (p !== "granted") throw new Error("permission " + p);
@@ -12255,17 +12388,29 @@
           });
           $("bdAudio").addEventListener("click", function () { piRun("جداسازی صدای ویدیو", $("bdNote"), $("bdNote"), pjAudio, { needSubs: false, api: false }); });
           $("bdDirPick").addEventListener("click", async function () {
+            if (natDir()) {
+              try {
+                var r = await natDir().pick();
+                if (!r) return;
+                outDir.handle = { native: true, name: r.name }; $("bdDirOn").checked = true;
+                try { localStorage.setItem("zf-diron", "1"); } catch (e) {}
+                dirUi(); showNote($("dirNote"), "از این به بعد خروجی‌ها در «" + r.name + "» ذخیره می‌شوند.");
+              } catch (e) { showNote($("dirNote"), "انتخاب پوشه ممکن نشد: " + String((e && (e.message || e.errorMessage)) || e).slice(0, 120)); }
+              return;
+            }
             try {
               var h = await window.showDirectoryPicker({ id: "zirnevis-out", mode: "readwrite" });
               outDir.handle = h; $("bdDirOn").checked = true;
               await dirKv("readwrite", function (s) { return s.put(h, "dir"); });
-              dirUi(); showNote($("bdNote"), "از این به بعد خروجی‌ها در «" + h.name + "» ذخیره می‌شوند.");
-            } catch (e) { if (!(e && e.name === "AbortError")) showNote($("bdNote"), "انتخاب پوشه ممکن نشد: " + String((e && e.message) || e).slice(0, 120)); }
+              dirUi(); showNote($("dirNote"), "از این به بعد خروجی‌ها در «" + h.name + "» ذخیره می‌شوند.");
+            } catch (e) { if (!(e && e.name === "AbortError")) showNote($("dirNote"), "انتخاب پوشه ممکن نشد: " + String((e && e.message) || e).slice(0, 120)); }
           });
-          $("bdDirForget").addEventListener("click", function () { outDir.handle = null; dirKv("readwrite", function (s) { return s.delete("dir"); }).catch(function () {}); dirUi(); });
-          $("bdDirOn").addEventListener("change", function () { try { localStorage.setItem("zf-diron", this.checked ? "1" : "0"); } catch (e) {} });
+          $("bdDirForget").addEventListener("click", function () { if (outDir.handle && outDir.handle.native && natDir()) natDir().forget().catch(function () {}); outDir.handle = null; dirKv("readwrite", function (s) { return s.delete("dir"); }).catch(function () {}); dirUi(); });
+          $("dirLine").addEventListener("click", function () { var f = $("dirFold"); f.open = true; f.scrollIntoView({ block: "center", behavior: "smooth" }); });
+          $("bdDirOn").addEventListener("change", function () { dirUi(); try { localStorage.setItem("zf-diron", this.checked ? "1" : "0"); } catch (e) {} });
           try { if (localStorage.getItem("zf-diron") === "0") $("bdDirOn").checked = false; } catch (e) {}
-          if (window.showDirectoryPicker && window.indexedDB) dirKv("readonly", function (s) { return s.get("dir"); }).then(function (h) { if (h) outDir.handle = h; dirUi(); }).catch(function () { dirUi(); }); else dirUi();
+          if (natDir()) natDir().info().then(function (r) { if (r) outDir.handle = { native: true, name: r.name }; dirUi(); });
+          else if (window.showDirectoryPicker && window.indexedDB) dirKv("readonly", function (s) { return s.get("dir"); }).then(function (h) { if (h) outDir.handle = h; dirUi(); }).catch(function () { dirUi(); }); else dirUi();
           document.addEventListener("click", function (e) { var g = e.target && e.target.closest ? e.target.closest('[data-tab="out"], [data-go="out"]') : null; if (g) setTimeout(bdRender, 30); });
           document.addEventListener("zf:page", function (e) { if (e.detail && e.detail.group === "out" && e.detail.changed) setTimeout(bdRender, 30); });
           /* image OCR */
@@ -15472,6 +15617,14 @@
           });
           document.addEventListener("zf:page", function (e) { var p = e.detail && e.detail.page; if (p === "memory") tmRender(); if (p === "usage") tmUseRender(); if (p === "create") runRestore(); if (p === "hardsub") hsRestore(); });
           $("tone").addEventListener("change", toneHelp); toneHelp();
+          $("styleSample").addEventListener("change", function () { ssSet(this.value.trim()); });
+          $("ssFile").addEventListener("click", function () { $("ssInput").click(); });
+          $("ssInput").addEventListener("change", function () {
+            var f = this.files && this.files[0]; this.value = ""; if (!f) return;
+            f.arrayBuffer().then(function (ab) { var t = decodeSubBytes(new Uint8Array(ab)); var v = ssClean(t); if (!v) { $("ssInfo").textContent = "در این فایل خط فارسی قابل استفاده پیدا نشد."; return; } $("styleSample").value = v; ssSet(v); $("ssFold").open = true; });
+          });
+          $("ssClear").addEventListener("click", function () { $("styleSample").value = ""; ssSet(""); });
+          ssUi();
           try { var cp = ZUI.current(); if (cp === "memory") tmRender(); else if (cp === "usage") tmUseRender(); } catch (e) {}
         }
 
