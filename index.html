@@ -87,6 +87,30 @@
               </div>
             </div>
           </section>
+          <section class="x-screen" id="scr-subs" data-screen="subs" data-group="lib" hidden>
+            <div class="x-page">
+              <div class="x-page__body">
+                <section class="x-card x-solo" id="subsCard" aria-labelledby="h-subsl">
+                  <div class="x-headrow"><h2 class="x-card__title" id="h-subsl">زیرنویس‌ها</h2><span class="pill" id="subsPill">—</span></div>
+                  <p class="x-help">همهٔ زیرنویس‌هایی که وارد، استخراج، ساخته یا ترجمه کرده‌اید، از «پروژه‌ها» و «مجموعه‌ها». ترجمه‌نشده‌ها را انتخاب کنید تا با هم ترجمه شوند.</p>
+                  <input class="x-input" id="subsSearch" type="search" dir="auto" autocomplete="off" placeholder="جستجو در زیرنویس‌ها" aria-label="جستجو در زیرنویس‌ها" />
+                  <div class="x-seg-tabs" role="group" aria-label="نمایش" id="subsFilter">
+                    <button type="button" data-v="all" aria-pressed="true">همه</button>
+                    <button type="button" data-v="todo" aria-pressed="false">ترجمه‌نشده</button>
+                    <button type="button" data-v="done" aria-pressed="false">ترجمه‌شده</button>
+                    <button type="button" data-v="ext" aria-pressed="false">استخراج‌شده</button>
+                  </div>
+                  <div class="x-actions" id="subsSelBar" hidden>
+                    <span class="x-count" id="subsSelN"></span>
+                    <button class="x-primary" id="subsToBatch" type="button">ترجمهٔ انتخاب‌شده‌ها</button>
+                    <button class="btn x-btn" id="subsSelNone" type="button">لغو انتخاب</button>
+                  </div>
+                  <div class="x-prjgrid" id="subsList" role="list"></div>
+                  <p class="x-note" id="subsNote" aria-live="polite" hidden></p>
+                </section>
+              </div>
+            </div>
+          </section>
           <section class="x-screen" id="scr-make" data-screen="create" data-group="make" data-head-id="h-make" hidden>
             <div class="x-page">
               <div class="x-page__body">
@@ -379,6 +403,33 @@
                     </div>
                     <details class="x-fold"><summary>جفت‌های پیداشده <span class="x-badge" id="sncPairsN">۰</span></summary><div class="x-fold__body"><div class="x-queue" id="sncPairs"></div></div></details>
                   </div>
+                </section>
+              </div>
+            </div>
+          </section>
+          <section class="x-screen" id="scr-subbatch" data-screen="subbatch" data-group="make" hidden>
+            <div class="x-page">
+              <div class="x-page__body">
+                <section class="x-card x-solo" id="sbCard" aria-labelledby="h-sbc">
+                  <div class="x-headrow"><h2 class="x-card__title" id="h-sbc">ترجمهٔ چند زیرنویس با هم</h2><span class="pill" id="sbPill">۰ فایل</span></div>
+                  <p class="x-help">چند فایل زیرنویس را با هم انتخاب کنید؛ پشت سر هم با سرویس، مدل، لحن و واژه‌نامهٔ «تنظیمات» ترجمه می‌شوند. ویدیو لازم نیست. هر کدام در «کتابخانه › زیرنویس‌ها» هم می‌ماند.</p>
+                  <div class="x-actions">
+                    <label class="btn x-btn x-file">انتخاب فایل‌های زیرنویس<input id="sbFiles" type="file" multiple accept=".srt,.vtt,.ass,.ssa,.sbv,.ttml,.dfxp,.xml,.sub,.txt,text/vtt,application/x-subrip,text/plain,application/ttml+xml,application/octet-stream" /></label>
+                    <a class="btn x-btn" href="#/subs" data-page="subs">از زیرنویس‌های ذخیره‌شده</a>
+                  </div>
+                  <label class="x-field"><span>قالب خروجی</span>
+                    <select class="x-select" id="sbFmt"><option value="srt">SRT</option><option value="ass">ASS (با سبک)</option><option value="vtt">VTT</option><option value="same">مثل فایل اصلی</option></select>
+                  </label>
+                  <label class="x-check"><input id="sbSkipFa" type="checkbox" checked /> فایل‌هایی که خودشان فارسی‌اند ترجمه نشوند</label>
+                  <p class="x-count" id="sbEst" aria-live="polite"></p>
+                  <div class="x-queue" id="sbList"></div>
+                  <div class="x-actions">
+                    <button class="x-primary" id="sbStart" type="button" disabled>شروع ترجمه</button>
+                    <button class="btn x-btn x-danger" id="sbStop" type="button" hidden>توقف بعد از فایل فعلی</button>
+                    <button class="btn x-btn" id="sbZip" type="button" disabled>دانلود همه (ZIP)</button>
+                    <button class="btn x-btn" id="sbClear" type="button" disabled>پاک کردن فهرست</button>
+                  </div>
+                  <p class="x-note" id="sbNote" aria-live="polite" hidden></p>
                 </section>
               </div>
             </div>
@@ -2461,8 +2512,14 @@
           }
           return out;
         }
-        function importCues(segs, name) {
+        function importCues(segs, name, origin) {
+          /* a different subtitle file opened over a subtitle-only project becomes a project of its own instead of overwriting that one */
+          try {
+            var cp = prj.ok ? prjById(prj.cur) : null;
+            if (cp && !cp.vid && !(cp.epId && cp.epId === state.cur) && cp.lines && (cp.data && cp.data.subName) !== name) { prjSetCur(null); prj.fresh = false; prj.skip = null; }
+          } catch (e) {}
           if (state.viewLang) state.viewLang = "";
+          state.subOrigin = origin || "file";
           state.segments = cleanSegments(segs, 0);
           state.subName = name;
           $("subName").textContent = name;
@@ -5222,7 +5279,7 @@
         /* ---- episode project data (never the API key) ---- */
         function captureProject() {
           return {
-            segments: snapSegs(), imported: !!state.imported, subName: state.subName || "", fileName: state.file ? state.file.name : "",
+            segments: snapSegs(), imported: !!state.imported, subName: state.subName || "", subOrigin: state.imported ? state.subOrigin || "file" : "audio", fileName: state.file ? state.file.name : "",
             glossary: $("glossary").value, context: $("context").value, tone: $("tone").value,
             mode: $("mode").value, lang: $("lang").value,
             lrProfile: $("lrProfile").value, rules: Object.assign({}, state.rules),
@@ -5242,6 +5299,7 @@
             state.viewLang = typeof d.viewLang === "string" ? d.viewLang : "";
             state.mlLangs = Array.isArray(d.mlLangs) ? d.mlLangs.filter(function (k) { return typeof k === "string"; }) : [];
             state.subName = d.subName || "";
+            state.subOrigin = d.subOrigin || (d.imported ? "file" : "audio");
             $("subName").textContent = state.subName; $("subCount").textContent = toFa(state.segments.length) + " زیرنویس";
             setImported(!!d.imported);
             $("glossary").value = d.glossary || ""; $("context").value = d.context || "";
@@ -9010,7 +9068,7 @@
           var go = function (cues) {
             if (!cues.length) throw new ApiError("این ترک زیرنویس متنی ندارد.", "empty track", 0);
             var nm = emb.file.name.replace(/\.[^.]+$/, "") + "." + (t.lang || "und") + ".srt";
-            importCues(cues.map(function (c) { return Object.assign({}, c); }), nm);
+            importCues(cues.map(function (c) { return Object.assign({}, c); }), nm, "track");
             logRun("زیرنویس داخلی وارد شد: " + t.label + " (" + toFa(cues.length) + ")");
             return toFa(cues.length) + " زیرنویس از «" + t.label + "» وارد شد.";
           };
@@ -9085,6 +9143,8 @@
           if (page === "editor") drawTlSoon();
           if (group === "edit" || group === "look") setTimeout(updateCap, 40);
           if (page === "create") syncQuick();
+          if (page === "subs") { try { subsRender(); } catch (e) {} }
+          if (page === "subbatch") { try { sbRender(); } catch (e) {} }
         }
         function pageAllowed(p) {
           if (!document.body.classList.contains("x-simple")) return null;
@@ -9695,7 +9755,7 @@
         function hsCuesForEditor() { return hs.cues.map(function (c) { return { start: c.start, end: c.end, text: "", original: c.text }; }); }
         function hsToEditor() {
           if (!hs.cues.length) return;
-          importCues(hsCuesForEditor(), (hs.name || "video").replace(/\.[^.]+$/, "") + ".hardsub.srt");
+          importCues(hsCuesForEditor(), (hs.name || "video").replace(/\.[^.]+$/, "") + ".hardsub.srt", "ocr");
           hs.imported = true;
           logRun("زیرنویس چسبیده به ویرایشگر رفت: " + toFa(hs.cues.length) + " خط");
           toast(toFa(hs.cues.length) + " خط به ویرایشگر رفت؛ برای ترجمه «شروع ترجمهٔ زیرنویس» را بزنید.");
@@ -10115,7 +10175,7 @@
             if (er.status !== -1) showError(errBox, er.fa, er.raw);
           } finally { progEnd(pop); hs.running = null; }
           if (!ok) return false;
-          importCues(hsCuesForEditor(), q.file.name.replace(/\.[^.]+$/, "") + ".hardsub.srt");
+          importCues(hsCuesForEditor(), q.file.name.replace(/\.[^.]+$/, "") + ".hardsub.srt", "ocr");
           hs.imported = true;
           if (cfg.translate) return await generate({});
           return true;
@@ -10748,7 +10808,7 @@
         function trkFileName(t, ext) { return ovBase() + "." + pjPlexCode(t.det || t.lang) + (t.forcedGuess ? ".forced" : "") + (t.sdh ? ".sdh" : "") + "." + ext; }
         function ovToEditor(t) {
           if (!t.cues || !t.cues.length) return;
-          importCues(t.cues.map(function (c) { return { start: c.start, end: c.end, text: "", original: c.original || c.text }; }), trkFileName(t, "srt"));
+          importCues(t.cues.map(function (c) { return { start: c.start, end: c.end, text: "", original: c.original || c.text }; }), trkFileName(t, "srt"), "track");
           var L = pjL(t.det || t.lang); if (L && L !== "fa" && !aiData().lang) { try { setDetectedLang(L, "track"); } catch (e) {} }
           toast("«" + (t.name || pjLangFa(t.det || t.lang)) + "» به ویرایشگر رفت (" + toFa(t.cues.length) + " خط).");
         }
@@ -12310,7 +12370,7 @@
           if (!segs.length) throw new ApiError("این فایل زیرنویس قابل خواندن نبود.", name, 0);
           var isTgt = r.lang && r.lang === tgt();
           if (isTgt) segs.forEach(function (s) { s.text = s.original; });
-          importCues(segs, name);
+          importCues(segs, name, "online");
           logRun("زیرنویس آنلاین بارگذاری شد: " + name + " (" + r.provName + "، " + (FS_LFA[r.lang] || r.lang) + "، " + toFa(segs.length) + " خط)");
           $("fsStatus").textContent = "«" + name + "» با " + toFa(segs.length) + " زیرنویس در ویرایشگر باز شد.";
           toast("زیرنویس باز شد: " + toFa(segs.length) + " خط");
@@ -12852,7 +12912,7 @@
               if (!segs.length) throw new ApiError("فایل زیرنویس خوانده نشد.", got.name, 0);
               isTgt = found.r.lang === tgt();
               if (isTgt) segs.forEach(function (s) { s.text = s.original; });
-              importCues(segs, got.name);
+              importCues(segs, got.name, "online");
               steps.push("زیرنویس " + (FS_LFA[found.r.lang] || found.r.lang) + (found.r.hash ? " (هش دقیق)" : "") + " از " + found.r.provName);
               logRun("صف · زیرنویس آنلاین: " + got.name + " (" + found.r.provName + ")");
             } catch (e) { logRun("صف · دریافت زیرنویس نشد: " + errOf(e, "خطا").fa); found = null; }
@@ -13757,7 +13817,8 @@
           } finally { prj.saving = false; }
         }
         /* reopen: subtitles (library episode or loose work) + the stored video, then go to «ویرایش» */
-        async function prjOpen(id) {
+        async function prjOpen(id, o) {
+          o = o || {};
           var p = prjById(id), note = $("prjNote"); if (!p) return;
           if (state.busy) { showNote(note, "تا پایان ساخت زیرنویس نمی‌توانید پروژه را عوض کنید."); return; }
           await prjSave(false);
@@ -13788,6 +13849,7 @@
           if (ep) { if (state.file && p.vid && prjVidOf(state.file) === p.vid) $("libNote").hidden = true; }
           p.updated = Date.now(); prjPut("projects", p.id, p).catch(function () {});
           prjRender();
+          if (o.stay) return;
           showTab(p.lines ? "edit" : "make");
           toast(msg);
           logRun(msg);
@@ -13870,6 +13932,7 @@
           else if (!list.length) box.appendChild(el("p", "x-help", "پروژه‌ای با این نام پیدا نشد."));
           list.forEach(function (p) { box.appendChild(prjItem(p)); });
           prjStorageUi();
+          if (curPage === "subs") subsRenderSoon();
         }
         async function prjStorageUi() {
           var used = 0, n = 0;
@@ -13938,6 +14001,309 @@
           document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") prjSave(false); });
           logRun("«پروژه‌ها» آماده است: " + toFa(prj.list.length) + " پروژه · ذخیرهٔ ویدیو: " + (prj.where === "opfs" ? "OPFS" : prj.where === "idb" ? "IndexedDB" : "ندارد") + ".");
         }
+
+        /* ==== ترجمهٔ گروهی زیرنویس (ساخت › ترجمهٔ گروهی) و «کتابخانه › زیرنویس‌ها» ====
+           Each file goes through the normal import + generate() path one at a time, with queueRunning set so that
+           termsGate applies terms by itself, genDone stays on this page, and «لغو» in the progress bar stops the batch.
+           Every finished file is saved as its own subtitle-only project, so it shows up in «زیرنویس‌ها». */
+        var SB = { items: [], run: false, stop: false }, sbSeq = 0;
+        var SUB_ORIGIN = { file: "فایل", track: "استخراج از ویدیو", ocr: "متن روی تصویر", online: "دانلود آنلاین", audio: "ساخته از صدا", batch: "ترجمهٔ گروهی" };
+        var SB_LABEL = { wait: "در صف", run: "در حال ترجمه", done: "ترجمه شد", skip: "فارسی بود", fail: "خطا", cancel: "لغو شد" };
+        function faShare(texts) {
+          var fa = 0, lat = 0;
+          texts.forEach(function (t) { t = String(t || ""); fa += (t.match(/[\u0600-\u06FF]/g) || []).length; lat += (t.match(/[A-Za-z\u00C0-\u024F\u0400-\u04FF]/g) || []).length; });
+          return fa + lat ? fa / (fa + lat) : 0;
+        }
+        function sbExt(name) { var m = /\.([a-z0-9]{2,5})$/i.exec(String(name || "")); return m ? m[1].toLowerCase() : "srt"; }
+        function sbBase(name) { return cleanName(String(name || "subtitle").replace(/\.[a-z0-9]{2,5}$/i, "").replace(/\.(en|eng|english|und|fa|fas|per)$/i, "")) || "subtitle"; }
+        function sbFmtFor(it) { var f = $("sbFmt").value; if (f === "same") f = sbExt(it.name); return FMTS[f] && f !== "txt" ? f : "srt"; }
+        function srtTs(t) { t = Math.max(0, +t || 0); var ms = Math.round(t * 1000), h = Math.floor(ms / 3600000), m = Math.floor(ms / 60000) % 60, s = Math.floor(ms / 1000) % 60; return pad(h, 2) + ":" + pad(m, 2) + ":" + pad(s, 2) + "," + pad(ms % 1000, 3); }
+        /* a plain SRT straight from stored data, for items that are not open in the editor */
+        function srtOfData(segs) {
+          return segs.map(function (s, i) { return (i + 1) + "\n" + srtTs(s.start) + " --> " + srtTs(s.end) + "\n" + (String(s.text || "").trim() || String(s.original || "").trim()); }).join("\n\n") + "\n";
+        }
+        /* store-only ZIP with UTF-8 names */
+        var CRC_T = null;
+        function crc32(u8) {
+          if (!CRC_T) { CRC_T = new Uint32Array(256); for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; CRC_T[n] = c >>> 0; } }
+          var x = 0xFFFFFFFF; for (var i = 0; i < u8.length; i++) x = CRC_T[(x ^ u8[i]) & 255] ^ (x >>> 8);
+          return (x ^ 0xFFFFFFFF) >>> 0;
+        }
+        function zipStore(files) {
+          var enc = new TextEncoder(), parts = [], cen = [], off = 0, used = {};
+          files.forEach(function (f) {
+            var nm = f.name, k = 2; while (used[nm.toLowerCase()]) nm = f.name.replace(/(\.[^.]+)$/, " (" + k++ + ")$1"); used[nm.toLowerCase()] = 1;
+            var name = enc.encode(nm), data = f.data, crc = crc32(data);
+            var h = new DataView(new ArrayBuffer(30));
+            h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+            h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true);
+            parts.push(new Uint8Array(h.buffer), name, data);
+            var c = new DataView(new ArrayBuffer(46));
+            c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
+            c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, name.length, true); c.setUint32(42, off, true);
+            cen.push(new Uint8Array(c.buffer), name);
+            off += 30 + name.length + data.length;
+          });
+          var cl = cen.reduce(function (a, b) { return a + b.length; }, 0), e = new DataView(new ArrayBuffer(22));
+          e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cl, true); e.setUint32(16, off, true);
+          return new Blob(parts.concat(cen, [new Uint8Array(e.buffer)]), { type: "application/zip" });
+        }
+        function sbEstimate() {
+          var chars = 0, n = 0;
+          SB.items.forEach(function (it) { if (it.st !== "wait" || it.fa) return; n++; chars += it.chars || 0; });
+          if (!n) return "";
+          var nb = Math.ceil(chars / 1500) || 1, usd = estUsd(trM(), chars / 3.5 + nb * 500, chars / 3.5 * 1.8);
+          return toFa(n) + " فایل برای ترجمه · حدود " + approx(chars) + " نویسه" + (usd != null ? " · هزینهٔ تقریبی با «" + trM() + "»: " + fmtUsd(usd) : trM() ? "" : " · مدل ترجمه در «تنظیمات» انتخاب نشده");
+        }
+        function sbRender() {
+          var list = $("sbList"); if (!list) return;
+          list.textContent = "";
+          SB.items.forEach(function (it) {
+            var r = el("div", "x-queue__row");
+            r.appendChild(el("span", null, it.name + (it.lines ? " · " + toFa(it.lines) + " خط" : "") + (it.kind !== "file" ? " · ذخیره‌شده" : "")));
+            r.appendChild(el("span", "chip" + (it.st === "run" ? " chip--solid" : ""), SB_LABEL[it.st] + (it.msg ? " · " + it.msg : "")));
+            if (it.out) r.appendChild(btn("دانلود", function () { download(it.out.blob, it.out.name, $("sbNote"), "مرورگر دانلود را اجازه نداد."); }, "دانلود " + it.out.name));
+            if (!SB.run && it.st !== "run") r.appendChild(btn("حذف", function () { SB.items = SB.items.filter(function (x) { return x !== it; }); sbRender(); }, "حذف از فهرست"));
+            list.appendChild(r);
+          });
+          var wait = SB.items.filter(function (x) { return x.st === "wait"; }).length, outs = SB.items.filter(function (x) { return x.out; }).length;
+          $("sbPill").textContent = toFa(SB.items.length) + " فایل";
+          $("sbStart").disabled = SB.run || !wait;
+          $("sbStart").textContent = SB.items.some(function (x) { return x.st === "done" || x.st === "skip"; }) && wait ? "ترجمهٔ باقی‌مانده‌ها (" + toFa(wait) + ")" : "شروع ترجمه";
+          $("sbStop").hidden = !SB.run;
+          $("sbZip").disabled = SB.run || outs < 1;
+          $("sbClear").disabled = SB.run || !SB.items.length;
+          $("sbEst").textContent = SB.run ? "" : sbEstimate();
+        }
+        function sbAddData(kind, ref, name, segs) {
+          if (SB.items.some(function (x) { return x.kind === kind && x.ref === ref && x.st === "wait"; })) return false;
+          var orig = segs.map(function (s) { return s.original || s.text; });
+          SB.items.push({ id: ++sbSeq, kind: kind, ref: ref, name: name, lines: segs.length, chars: orig.join("").length, fa: faShare(orig) > 0.5, st: "wait", msg: "" });
+          return true;
+        }
+        $("sbFiles").addEventListener("change", async function () {
+          var files = Array.prototype.slice.call(this.files || []); this.value = "";
+          var bad = 0;
+          files.sort(function (a, b) { return a.name.localeCompare(b.name, undefined, { numeric: true }); });
+          for (var i = 0; i < files.length; i++) {
+            var f = files[i], it = { id: ++sbSeq, kind: "file", name: f.name, st: "wait", msg: "" };
+            try {
+              var text = decodeSubBytes(new Uint8Array(await f.arrayBuffer()));
+              if (isMicroDvd(text)) throw new Error("MicroDVD (نرخ فریم لازم است؛ از «ساخت» واردش کنید)");
+              var segs = parseSubs(text); if (!segs.length) throw new Error("زیرنویسی پیدا نشد");
+              var orig = segs.map(function (s) { return s.original || s.text; });
+              it.segs = segs; it.lines = segs.length; it.chars = orig.join("").length; it.fa = faShare(orig) > 0.5;
+            } catch (e) { it.st = "fail"; it.msg = String((e && e.message) || e).slice(0, 80); bad++; }
+            SB.items.push(it);
+          }
+          sbRender();
+          showNote($("sbNote"), toFa(files.length) + " فایل اضافه شد" + (bad ? "؛ " + toFa(bad) + " فایل خوانده نشد." : "."));
+        });
+        $("sbClear").addEventListener("click", function () { if (SB.run) return; SB.items = []; sbRender(); $("sbNote").hidden = true; });
+        $("sbStop").addEventListener("click", function () { SB.stop = true; this.hidden = true; showNote($("sbNote"), "بعد از همین فایل متوقف می‌شود."); });
+        $("sbFmt").addEventListener("change", sbRender);
+        $("sbZip").addEventListener("click", async function () {
+          var outs = SB.items.filter(function (x) { return x.out; }), files = [];
+          for (var i = 0; i < outs.length; i++) files.push({ name: outs[i].out.name, data: new Uint8Array(await outs[i].out.blob.arrayBuffer()) });
+          download(zipStore(files), "zirnevis-" + new Date().toISOString().slice(0, 10) + ".zip", $("sbNote"), "مرورگر دانلود را اجازه نداد؛ فایل‌ها را یکی‌یکی بگیرید.");
+        });
+        function sbSleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+        /* puts one item into the editor; false when it cannot be opened */
+        async function sbLoad(it) {
+          if (it.kind === "prj") {
+            await prjOpen(it.ref, { stay: true });
+            if (prj.cur !== it.ref) return false;
+          } else if (it.kind === "ep") {
+            openEpisode(it.ref, { force: true, noStash: true });
+            if (state.cur !== it.ref) return false;
+          } else {
+            if (state.cur) { saveCurrent(); state.cur = null; renderLib(); renderCrumb(); }
+            prjSetCur(null); prj.fresh = false; prj.skip = null;
+            if (state.file) prjClearSource();
+            importCues(it.segs.map(function (x) { return Object.assign({}, x); }), it.name, "batch");
+            return true;
+          }
+          if (!state.segments.length) return false;
+          if (!state.imported) {
+            /* saved work made from audio: translate its source lines as an imported subtitle */
+            if (!state.segments.some(function (x) { return String(x.original || "").trim(); })) return false;
+            setImported(true);
+          }
+          return true;
+        }
+        async function sbRun() {
+          var note = $("sbNote");
+          if (SB.run) return;
+          if (state.busy || queueRunning) { showNote(note, "تا پایان کار فعلی (ساخت یا صف پردازش) صبر کنید."); return; }
+          if (!SB.items.some(function (x) { return x.st === "wait"; })) return;
+          while (prj.saving) await sbSleep(50);
+          try { await prjSave(false); } catch (e) {}
+          SB.run = true; SB.stop = false; queueRunning = true; state.queueCancel = false; state.queuePause = false;
+          renderQueue(); sbRender(); note.hidden = true;
+          logRun("ترجمهٔ گروهی: شروع (" + toFa(SB.items.filter(function (x) { return x.st === "wait"; }).length) + " فایل)");
+          var cur = null, tick = setInterval(function () {
+            if (!cur) return;
+            var t = String($("genStatus").textContent || "").replace(/^در حال ترجمه به فارسی…\s*/, "").trim();
+            if (t && t !== cur.msg) { cur.msg = t.slice(0, 40); sbRender(); }
+          }, 700);
+          var stopWhy = "", okN = 0, failN = 0;
+          try {
+            for (var i = 0; i < SB.items.length; i++) {
+              var it = SB.items[i];
+              if (it.st !== "wait") continue;
+              if (SB.stop || state.queueCancel) break;
+              cur = it; it.st = "run"; it.msg = ""; sbRender();
+              var ok = false, skipped = false;
+              try {
+                if (!(await sbLoad(it))) { it.st = "fail"; it.msg = "باز نشد یا زیرنویس متنی ندارد"; failN++; cur = null; continue; }
+                if ($("sbSkipFa").checked && faShare(state.segments.map(function (x) { return x.original || x.text; })) > 0.5) {
+                  state.segments.forEach(function (x) { if (!String(x.text || "").trim()) x.text = x.original; });
+                  showResults(); skipped = ok = true;
+                } else ok = await generate({});
+              } catch (e) { ok = false; it.msg = String((e && e.message) || e).slice(0, 80); }
+              while (prj.saving) await sbSleep(50);
+              if (it.kind === "ep") saveCurrent();
+              try { await prjSave(true); } catch (e) {}
+              if (it.kind === "file" && prj.cur) { it.kind = "prj"; it.ref = prj.cur; delete it.segs; }
+              cur = null;
+              if (ok && state.segments.length) {
+                var fmt = sbFmtFor(it), keep = $("fmt").value;
+                $("fmt").value = fmt;
+                try { it.out = { blob: encodeOut(buildOut(), FMTS[fmt][1]), name: sbBase(it.name) + "." + tgt() + "." + fmt }; } finally { $("fmt").value = keep; }
+                it.st = skipped ? "skip" : "done"; it.lines = state.segments.length; it.msg = ""; okN++;
+                if (!skipped && window.ZTG && ZTG.queueItemDone) {
+                  it.msg = "ارسال به تلگرام…"; sbRender();
+                  var tgOk = null; try { tgOk = await ZTG.queueItemDone(); } catch (e) { tgOk = false; }
+                  it.msg = tgOk === true ? "تلگرام ✓" : tgOk === false ? "تلگرام ✗" : "";
+                }
+              } else {
+                it.st = state.queueCancel ? "cancel" : "fail";
+                if (it.st === "fail") {
+                  failN++;
+                  it.msg = (it.msg || ($("genError").querySelector("strong") || {}).textContent || $("genError").textContent || "").trim().slice(0, 80);
+                  if (/Base URL|کلید API|مدل .*«تنظیمات»/.test(it.msg)) { stopWhy = "سرویس‌دهنده در «تنظیمات» کامل نیست."; it.st = "wait"; it.msg = ""; break; }
+                }
+              }
+              sbRender();
+            }
+          } finally {
+            clearInterval(tick);
+            if (state.queueCancel) SB.items.forEach(function (x) { if (x.st === "run") x.st = "cancel"; });
+            queueRunning = false; state.queueCancel = false; state.queuePause = false; SB.run = false;
+            renderQueue(); sbRender(); try { subsRender(); } catch (e) {}
+          }
+          var left = SB.items.filter(function (x) { return x.st === "wait"; }).length;
+          showNote(note, (stopWhy ? "متوقف شد: " + stopWhy + " " : "") + toFa(okN) + " فایل آماده شد" + (failN ? "، " + toFa(failN) + " خطا" : "") + (left ? "، " + toFa(left) + " مانده" : "") + "." + (okN ? " «دانلود همه (ZIP)» را بزنید؛ در «کتابخانه › زیرنویس‌ها» هم هستند." : ""));
+          logRun("ترجمهٔ گروهی: " + okN + " آماده، " + failN + " خطا، " + left + " مانده");
+          if (okN) notifyDone("ترجمهٔ گروهی تمام شد", toFa(okN) + " زیرنویس");
+        }
+        $("sbStart").addEventListener("click", sbRun);
+
+        /* ---- «کتابخانه › زیرنویس‌ها» ---- */
+        var subsF = "all", subsSel = {}, subsQ = "";
+        function subsItems() {
+          var out = [], seen = {};
+          if (prj.ok) prj.list.forEach(function (p) {
+            var d = p.data; if (!d || !d.segments || !d.segments.length) return;
+            if (p.epId) seen[p.epId] = 1;
+            out.push({ key: "p:" + p.id, kind: "prj", ref: p.id, name: p.name, d: d, updated: p.updated || 0, thumb: p.thumb, open: p.id === prj.cur });
+          });
+          lib.series.forEach(function (s) {
+            s.episodes.forEach(function (e) {
+              var d = e.data; if (seen[e.id] || !d || !d.segments || !d.segments.length) return;
+              out.push({ key: "e:" + e.id, kind: "ep", ref: e.id, name: epLabel(s, e), d: d, updated: e.updated || 0, open: state.cur === e.id });
+            });
+          });
+          out.forEach(function (x) {
+            var S = x.d.segments, n = S.length;
+            x.n = n;
+            x.tr = S.filter(function (s) { return String(s.text || "").trim(); }).length;
+            var orig = S.map(function (s) { return s.original || s.text; });
+            x.isFa = faShare(orig) > 0.5;
+            x.origin = x.d.subOrigin || (x.d.imported ? "file" : "audio");
+            x.todo = !x.isFa && x.tr < n && S.some(function (s) { return String(s.original || "").trim(); });
+            x.fmt = x.d.subName ? sbExt(x.d.subName).toUpperCase() : "";
+          });
+          return out.sort(function (a, b) { return b.updated - a.updated; });
+        }
+        function subsRenderSoon() { clearTimeout(subsRenderSoon.t); subsRenderSoon.t = setTimeout(function () { try { subsRender(); } catch (e) {} }, 150); }
+        function subsOpen(x) {
+          if (x.kind === "prj") { prjOpen(x.ref); return; }
+          if (state.busy) { showNote($("subsNote"), "تا پایان ساخت زیرنویس نمی‌توانید زیرنویس را عوض کنید."); return; }
+          openEpisode(x.ref, { force: state.cur !== x.ref });
+          showTab("edit");
+        }
+        function subsItem(x) {
+          var c = el("div", "x-prj" + (x.open ? " is-open" : "")); c.setAttribute("role", "listitem");
+          var th = el("button", "x-prj__thumb"); th.type = "button"; th.setAttribute("aria-label", "باز کردن " + x.name);
+          if (x.thumb) { var im = el("img"); im.src = x.thumb; im.alt = ""; im.loading = "lazy"; th.appendChild(im); }
+          else th.appendChild(el("span", "x-prj__ph", (x.fmt ? x.fmt + " · " : "") + (SUB_ORIGIN[x.origin] || "زیرنویس")));
+          th.addEventListener("click", function () { subsOpen(x); });
+          c.appendChild(th);
+          c.appendChild(el("span", "x-prj__name", x.name));
+          var meta = el("div", "x-meta");
+          meta.appendChild(el("span", "pill", toFa(x.n) + " خط"));
+          meta.appendChild(el("span", "pill", x.isFa ? "فارسی" : x.tr >= x.n ? "ترجمه‌شده" : x.tr ? toFa(Math.round(100 * x.tr / x.n)) + "٪ ترجمه" : "ترجمه‌نشده"));
+          meta.appendChild(el("span", "pill", SUB_ORIGIN[x.origin] || x.origin));
+          if (x.kind === "ep") meta.appendChild(el("span", "pill", "کتابخانه"));
+          if (x.open) meta.appendChild(el("span", "pill", "باز است"));
+          c.appendChild(meta);
+          c.appendChild(el("span", "x-count", "آخرین تغییر: " + faTime(x.updated)));
+          if (x.todo) {
+            var lab = el("label", "x-check"), cb = el("input"); cb.type = "checkbox"; cb.checked = !!subsSel[x.key];
+            cb.addEventListener("change", function () { if (cb.checked) subsSel[x.key] = x; else delete subsSel[x.key]; subsSelUi(); });
+            lab.appendChild(cb); lab.appendChild(document.createTextNode(" انتخاب برای ترجمه")); c.appendChild(lab);
+          }
+          var acts = el("div", "x-prj__acts");
+          acts.appendChild(btn("باز کردن", function () { subsOpen(x); }, "باز کردن " + x.name));
+          acts.appendChild(btn("دانلود SRT", function () {
+            download(new Blob(["\ufeff" + srtOfData(x.d.segments)], { type: "application/x-subrip" }), sbBase(x.d.subName || x.name) + (x.tr || x.isFa ? "." + tgt() : "") + ".srt", $("subsNote"), "مرورگر دانلود را اجازه نداد.");
+          }, "دانلود " + x.name));
+          if (x.todo) acts.appendChild(btn("ترجمه", function () { subsSel = {}; subsSel[x.key] = x; subsToBatch(); }, "ترجمهٔ " + x.name));
+          if (x.kind === "prj") acts.appendChild(confirmBtn("حذف", function () { var p = prjById(x.ref); if (p) prjRemove(p).then(subsRender); }, "حذف " + x.name));
+          c.appendChild(acts);
+          return c;
+        }
+        function subsSelUi() {
+          var n = Object.keys(subsSel).length;
+          $("subsSelBar").hidden = !n;
+          $("subsSelN").textContent = toFa(n) + " انتخاب شده";
+        }
+        function subsRender() {
+          var box = $("subsList"); if (!box) return;
+          var all = subsItems(), q = subsQ.trim().toLowerCase();
+          var list = all.filter(function (x) {
+            if (subsF === "todo" && !x.todo) return false;
+            if (subsF === "done" && !(x.isFa || x.tr >= x.n)) return false;
+            if (subsF === "ext" && !/^(track|ocr|online)$/.test(x.origin)) return false;
+            return !q || (x.name + " " + (x.d.subName || "")).toLowerCase().indexOf(q) >= 0;
+          });
+          Object.keys(subsSel).forEach(function (k) { if (!all.some(function (x) { return x.key === k && x.todo; })) delete subsSel[k]; });
+          box.textContent = "";
+          $("subsPill").textContent = toFa(all.length) + " زیرنویس";
+          if (!all.length) box.appendChild(el("p", "x-help", "هنوز زیرنویسی ذخیره نشده. در «ساخت» زیرنویس بسازید یا وارد کنید، یا از «ترجمهٔ گروهی» چند فایل را با هم ترجمه کنید."));
+          else if (!list.length) box.appendChild(el("p", "x-help", "زیرنویسی با این فیلتر نیست."));
+          list.forEach(function (x) { box.appendChild(subsItem(x)); });
+          subsSelUi();
+        }
+        function subsToBatch() {
+          if (SB.run) { showNote($("subsNote"), "ترجمهٔ گروهی در حال اجراست؛ بعد از پایانش اضافه کنید."); return; }
+          var n = 0;
+          Object.keys(subsSel).forEach(function (k) { var x = subsSel[k]; if (sbAddData(x.kind, x.ref, x.d.subName || x.name, x.d.segments)) n++; });
+          subsSel = {}; subsSelUi();
+          if (window.ZUI) ZUI.go("subbatch");
+          sbRender();
+          showNote($("sbNote"), toFa(n) + " زیرنویس ذخیره‌شده اضافه شد؛ «شروع ترجمه» را بزنید.");
+        }
+        $("subsToBatch").addEventListener("click", subsToBatch);
+        $("subsSelNone").addEventListener("click", function () { subsSel = {}; subsRender(); });
+        $("subsSearch").addEventListener("input", function () { subsQ = this.value; subsRender(); });
+        $("subsFilter").addEventListener("click", function (e) {
+          var b = e.target.closest("button[data-v]"); if (!b) return;
+          subsF = b.getAttribute("data-v");
+          this.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
+          subsRender();
+        });
 
         /* ==== 8. حافظهٔ ترجمه (translation memory), per-character forms of address (تو/شما), pause + resume that outlives a reload ==== */
         /* TM lives in lib.tm-free closure state `tm` and rides inside libPayload() as "tm", so autosave, snapshots, the library file,
