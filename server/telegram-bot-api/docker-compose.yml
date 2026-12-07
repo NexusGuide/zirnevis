@@ -1,0 +1,73 @@
+# سرور Bot API شخصی تلگرام برای «زیرنویس فارسی» — ارسال فایل تا ۲۰۰۰ مگابایت
+# telegram-bot-api (کد رسمی github.com/tdlib/telegram-bot-api، ایمیج aiogram/telegram-bot-api) پشت Caddy با HTTPS خودکار و CORS.
+# راه‌اندازی: cp .env.example .env ← مقدارها را پر کنید ← docker compose up -d
+# بدون دامنه با Cloudflare Tunnel:  docker compose --profile tunnel up -d   (README را ببینید؛ حد ۱۰۰ مگابایت Cloudflare)
+
+services:
+  bot-api:
+    image: aiogram/telegram-bot-api:latest
+    restart: unless-stopped
+    environment:
+      TELEGRAM_API_ID: ${TELEGRAM_API_ID:?TELEGRAM_API_ID را در .env بنویسید}
+      TELEGRAM_API_HASH: ${TELEGRAM_API_HASH:?TELEGRAM_API_HASH را در .env بنویسید}
+      # حالت local: آپلود تا ۲۰۰۰ مگابایت (بدون آن همان حد ۵۰ مگابایت می‌ماند)
+      TELEGRAM_LOCAL: "1"
+    volumes:
+      - bot-api-data:/var/lib/telegram-bot-api
+    # پورت 8081 فقط داخل شبکهٔ docker است؛ از بیرون فقط از راه Caddy (HTTPS) در دسترس است
+    expose:
+      - "8081"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - bot-api
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+  # فقط برای حالت بدون دامنه: docker compose --profile tunnel up -d
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    profiles: ["tunnel"]
+    depends_on:
+      - caddy
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+
+  # ربات آپلودر (لینک اختصاصی ربات t.me/YourBot?start=…): docker compose --profile bot up -d
+  # راهنما: ../uploader-bot/README.md
+  uploader-bot:
+    image: python:3.12-alpine
+    restart: unless-stopped
+    profiles: ["bot"]
+    depends_on:
+      - bot-api
+    command: ["python3", "-u", "/app/bot.py"]
+    volumes:
+      - ../uploader-bot/bot.py:/app/bot.py:ro
+    environment:
+      BOT_TOKEN: ${BOT_TOKEN:-}
+      LINK_SECRET: ${LINK_SECRET:-}
+      # ربات از همین سرور شخصی پیام می‌گیرد (بعد از logOut از api.telegram.org)
+      BOT_API: ${BOT_API:-http://bot-api:8081}
+      ALLOWED_CHATS: ${ALLOWED_CHATS:-}
+      FORCE_JOIN: ${FORCE_JOIN:-}
+      AUTO_DELETE: ${AUTO_DELETE:-0}
+      PROTECT_CONTENT: ${PROTECT_CONTENT:-0}
+      WELCOME: ${WELCOME:-}
+
+volumes:
+  bot-api-data:
+  caddy-data:
+  caddy-config:

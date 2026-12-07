@@ -35,6 +35,7 @@
     moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
     help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 0 1 4.8 1c0 1.7-2.3 2-2.3 3.5M12 17h.01"/>',
     mem: '<path d="M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
+    send: '<path d="M21 3L3 10.5l6.5 2.5L12 20l3.5-5.5"/><path d="M21 3l-11.5 10"/><path d="M21 3l-5.5 12"/>',
     subs: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 15h4M13 15h4M7 11h10"/>'
   };
   function svg(name, cls) { return '<svg class="' + (cls || "x-ic") + '" viewBox="0 0 24 24" aria-hidden="true">' + (I[name] || "") + "</svg>"; }
@@ -75,6 +76,7 @@
     { id: "providers", group: "set", title: "سرویس‌دهنده و کلید API", desc: "پروفایل‌ها، آدرس سرویس، کلید، مدل‌ها و موتور ترجمه.", icon: "key", sec: "سرویس" },
     { id: "processing", group: "set", title: "پردازش و ابزار فارسی", desc: "زمان‌بندی کلمه‌ای، حذف سکوت، گوینده، هم‌زمانی و نرمال‌سازی.", icon: "cpu", sec: "سرویس" },
     { id: "sources", group: "set", title: "منابع زیرنویس آنلاین", desc: "کلیدهای OpenSubtitles و SubDL و پراکسی.", icon: "search", sec: "سرویس" },
+    { id: "telegram", group: "set", title: "تلگرام", desc: "ربات، کانال، سرور Bot API و ارسال خودکار به کانال.", icon: "send", sec: "سرویس" },
     { id: "glossary", group: "set", title: "واژه‌نامهٔ سراسری", desc: "واژه‌های مشترک همهٔ مجموعه‌ها، ورود و خروج CSV.", icon: "book", sec: "محتوا" },
     { id: "memory", group: "set", title: "حافظهٔ ترجمه", desc: "خط‌های ترجمه‌شده برای پر کردن خودکار و پیشنهاد؛ جستجو، ویرایش، ورود و خروج.", icon: "mem", sec: "محتوا" },
     { id: "usage", group: "set", title: "مصرف و هزینه", desc: "دقیقه‌ها، توکن‌ها، هزینه، بودجه و اعتبار.", icon: "chart", sec: "محتوا" },

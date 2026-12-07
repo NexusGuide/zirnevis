@@ -613,6 +613,44 @@
                   </div>
                   <p class="x-note" id="mlOutNote" hidden></p>
                 </section>
+                <section class="x-card" id="tgCard" aria-labelledby="h-tgout">
+                  <div class="x-headrow"><h2 class="x-card__title" id="h-tgout">ارسال به تلگرام</h2><span class="pill" id="tgPill">تنظیم نشده</span></div>
+                  <p class="x-help" id="tgDest">زیرنویس یا ویدیوی همین پروژه را با ربات خودتان به کانال بفرستید.</p>
+                  <p class="x-note" id="tgNeedSet" hidden>اول توکن ربات و کانال را در <a href="#/telegram" data-page="telegram">تنظیمات › تلگرام</a> وارد کنید.</p>
+                  <div class="x-field">
+                    <span>چه چیزی فرستاده شود</span>
+                    <div class="x-seg-tabs" role="group" aria-label="چه چیزی فرستاده شود" id="tgWhat">
+                      <button type="button" data-v="sub" aria-pressed="true">زیرنویس</button>
+                      <button type="button" data-v="video" aria-pressed="false">ویدیو</button>
+                      <button type="button" data-v="both" aria-pressed="false">هر دو</button>
+                    </div>
+                  </div>
+                  <div class="x-row">
+                    <label class="x-field" id="tgFmtBox"><span>قالب زیرنویس</span>
+                      <select class="x-select" id="tgFmt"><option value="srt">SRT</option><option value="ass">ASS (با سبک)</option></select>
+                    </label>
+                    <label class="x-field" id="tgVidBox" hidden><span>کدام ویدیو</span>
+                      <select class="x-select" id="tgVidSrc"><option value="orig">ویدیوی اصلی پروژه</option><option value="burn">ویدیوی ساخته‌شده با زیرنویس</option></select>
+                    </label>
+                  </div>
+                  <label class="x-field"><span>متن پیام</span><textarea class="x-textarea" id="tgCap" rows="3" dir="auto"></textarea></label>
+                  <p class="x-count" id="tgSize" aria-live="polite"></p>
+                  <div class="x-actions">
+                    <button class="x-primary" id="tgSend" type="button">ارسال به تلگرام</button>
+                  </div>
+                  <div class="x-stack" id="tgProg" hidden>
+                    <div class="x-headrow"><p class="x-status" id="tgStage" aria-live="polite"></p><span class="x-op__pct" id="tgPct"></span></div>
+                    <div class="x-bar" role="progressbar" aria-labelledby="tgStage" aria-valuemin="0" aria-valuemax="100" id="tgBarBox"><i id="tgBar"></i></div>
+                    <p class="x-count" id="tgMeta"></p>
+                    <div class="x-actions"><button class="btn x-btn x-danger" id="tgCancel" type="button">لغو ارسال</button></div>
+                  </div>
+                  <p class="x-note" id="tgNote" aria-live="polite" hidden></p>
+                  <div class="x-group">
+                    <h3>ارسال‌شده</h3>
+                    <div class="x-tmlist" id="tgHist"></div>
+                    <p class="x-help" id="tgHistNone">هنوز چیزی از این پروژه به تلگرام فرستاده نشده.</p>
+                  </div>
+                </section>
               </div>
             </div>
           </section>
@@ -801,6 +839,60 @@
                   <label class="x-field"><span>پراکسی برای منابع زیرنویس (اختیاری)</span><input class="x-input x-mono" id="fsProxy" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://zirnevis-proxy.نام.workers.dev" /></label>
                   <label class="x-check"><input id="fsProxyAlways" type="checkbox" /> همهٔ درخواست‌های زیرنویس از پراکسی بروند</label>
                   <span class="x-help">اگر مرورگر یک منبع را به‌خاطر CORS مسدود کند، درخواست خودکار از این پراکسی (همان Worker پوشهٔ proxy) فرستاده می‌شود. کلیدها فقط روی همین دستگاه می‌مانند؛ رمز ذخیره نمی‌شود و فقط توکن ورود نگه داشته می‌شود.</span>
+                </section>
+              </div>
+            </div>
+          </section>
+          <section class="x-screen" id="scr-telegram" data-screen="telegram" data-group="set" hidden>
+            <div class="x-page">
+              <div class="x-page__body">
+                <section class="x-card x-solo" id="tgSetCard" aria-labelledby="h-tgset">
+                  <h2 class="x-card__title" id="h-tgset">ربات و کانال تلگرام</h2>
+                  <p class="x-help">زیرنویس و ویدیو از «خروجی › ارسال به تلگرام» با ربات خودتان به کانال یا گروه شما فرستاده می‌شود. ربات را با ‎@BotFather‎ بسازید و در کانال «ادمین» با اجازهٔ «ارسال پیام» کنید.</p>
+                  <div class="x-field">
+                    <span id="tgTokenLab">توکن ربات</span>
+                    <div class="x-urlrow">
+                      <input class="x-input x-mono" id="tgToken" type="password" autocomplete="off" spellcheck="false" dir="ltr" placeholder="123456789:AA…" aria-labelledby="tgTokenLab" />
+                      <button class="btn x-btn" id="tgTokenShow" type="button" aria-pressed="false" aria-controls="tgToken">نمایش</button>
+                    </div>
+                    <span class="x-help">توکن فقط روی همین دستگاه می‌ماند و فقط به سرور Bot API که پایین‌تر وارد می‌کنید فرستاده می‌شود؛ در پشتیبان، Gist و Drive نمی‌رود.</span>
+                  </div>
+                  <label class="x-field"><span>کانال یا گروه</span><input class="x-input x-mono" id="tgChat" type="text" autocomplete="off" spellcheck="false" dir="ltr" placeholder="@my_channel یا ‎-1001234567890" /></label>
+                  <label class="x-field"><span>آدرس سرور Bot API</span><input class="x-input x-mono" id="tgServer" type="url" inputmode="url" autocomplete="off" spellcheck="false" dir="ltr" placeholder="https://api.telegram.org" /></label>
+                  <p class="x-help">با سرور ابری تلگرام (api.telegram.org) هر فایل حداکثر ۵۰ مگابایت است. با سرور Bot API شخصی روی سرور خودتان (پوشهٔ server/telegram-bot-api در مخزن برنامه) تا ۲۰۰۰ مگابایت می‌شود فرستاد. آدرس سرور باید HTTPS باشد.</p>
+                  <p class="x-count" id="tgLimitInfo" aria-live="polite"></p>
+                  <label class="x-field"><span>الگوی متن پیام (کپشن)</span><textarea class="x-textarea" id="tgTpl" rows="3" dir="auto" placeholder="{series} {episode}&#10;{title}&#10;زیرنویس {lang}"></textarea></label>
+                  <span class="x-help">جای‌نگهدارها: ‎{series}‎ نام مجموعه، ‎{episode}‎ کد قسمت (مثل S01E02)، ‎{title}‎ عنوان قسمت یا نام فایل، ‎{lang}‎ زبان زیرنویس. خط‌هایی که خالی بمانند حذف می‌شوند؛ حداکثر ۱۰۲۴ نویسه.</span>
+                  <label class="x-check"><input id="tgAuto" type="checkbox" /> ارسال خودکار بعد از ساخت (زیرنویس، وقتی ساخت زیرنویس تمام شد)</label>
+                  <div class="x-actions">
+                    <button class="btn x-btn" id="tgTest" type="button">آزمایش اتصال</button>
+                  </div>
+                  <p class="x-note" id="tgTestNote" aria-live="polite" hidden></p>
+                </section>
+                <section class="x-card x-solo" id="tgLinkCard" aria-labelledby="h-tglink">
+                  <h2 class="x-card__title" id="h-tglink">لینک اختصاصی ربات</h2>
+                  <p class="x-help">بعد از هر ارسال، یک لینک مثل ‎t.me/YourBot?start=…‎ ساخته می‌شود. کاربر با باز کردنش فایل را داخل خود ربات می‌گیرد، بدون اینکه عضو کانال ذخیره باشد. برای این کار «ربات آپلودر» (پوشهٔ server/uploader-bot در مخزن) باید روی سرور شما روشن باشد و همین کلید را داشته باشد.</p>
+                  <label class="x-check"><input id="tgBotLink" type="checkbox" /> بعد از ارسال، لینک ربات ساخته شود</label>
+                  <div class="x-field">
+                    <span id="tgSecretLab">کلید امضای لینک</span>
+                    <div class="x-urlrow">
+                      <input class="x-input x-mono" id="tgSecret" type="text" autocomplete="off" spellcheck="false" dir="ltr" placeholder="کلید را بسازید" aria-labelledby="tgSecretLab" />
+                      <button class="btn x-btn" id="tgSecretNew" type="button">ساختن کلید</button>
+                      <button class="btn x-btn" id="tgSecretCopy" type="button">کپی برای .env</button>
+                    </div>
+                    <span class="x-help">لینک‌ها با این کلید امضا می‌شوند تا کسی نتواند با حدس زدن شماره، فایل‌های دیگر کانال را از ربات بگیرد. کلید فقط روی همین دستگاه می‌ماند. اگر عوضش کنید، لینک‌های قبلی باطل می‌شوند.</span>
+                    <p class="x-count" id="tgSecretInfo" aria-live="polite"></p>
+                  </div>
+                  <label class="x-check"><input id="tgLinkBtn" type="checkbox" /> دکمهٔ لینک ربات زیر پست کانال گذاشته شود</label>
+                  <label class="x-field"><span>متن دکمه</span><input class="x-input" id="tgBtnText" type="text" maxlength="64" dir="auto" placeholder="📥 دریافت از ربات" /></label>
+                </section>
+                <section class="x-card x-solo" id="tgMoveCard" aria-labelledby="h-tgmove">
+                  <h2 class="x-card__title" id="h-tgmove">انتقال ربات به سرور شخصی</h2>
+                  <p class="x-help">اگر این ربات قبلاً با api.telegram.org کار کرده، پیش از اولین استفاده از سرور شخصی یک بار باید از سرور ابری «خارج» شود (logOut). بعد از آن تا ۱۰ دقیقه نمی‌شود ربات را به سرور ابری برگرداند. این دکمه درخواست logOut را مستقیم به api.telegram.org می‌فرستد.</p>
+                  <div class="x-actions">
+                    <button class="btn x-btn x-danger" id="tgLogout" type="button">انتقال ربات به سرور شخصی</button>
+                  </div>
+                  <p class="x-note" id="tgMoveNote" aria-live="polite" hidden></p>
                 </section>
               </div>
             </div>
@@ -7249,6 +7341,7 @@
           notifyDone("خروجی WAV آماده شد", "");
         });
         function genDone() {
+          try { if (window.ZTG && ZTG.buildDone) ZTG.buildDone({ queue: queueRunning }); } catch (e) {}
           if (!queueRunning) {
             notifyDone("زیرنویس آماده شد", toFa(state.segments.length) + " زیرنویس");
             showTab("edit");
@@ -14418,9 +14511,13 @@
             try { localStorage.setItem("zf-guide", "1"); } catch (e) {}
           }
         });
+        /* «ارسال به تلگرام» (zf-telegram.js) reads the current work through this bridge; it never writes app state */
+        window.ZTG_HOST = { state: state, buildSrt: buildSrt, buildAss: buildAss, baseName: baseName, curPair: curPair, epCode: epCode, tgt: tgt, langFa: pjLangFa,
+          prj: prj, prjVideoFile: prjVideoFile, toast: toast, logRun: logRun, toFa: toFa, faTime: faTime, notifyDone: notifyDone };
         logRun("صفحه آماده است.");
         if (bootIssues.length) { var bi = bootIssues.slice(); bootIssues.length = 0; bi.forEach(function (m) { logRun(m); }); }
       })();
     </script>
+    <script src="zf-telegram.js"></script>
   </body>
 </html>
