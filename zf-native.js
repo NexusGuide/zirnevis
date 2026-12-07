@@ -275,7 +275,7 @@
     }
   };
 
-  window.zfNative = { platform: "android", hardsub: hardsub, engineFor: engineFor, plugin: P, dir: dir };
+  window.zfNative = { platform: "android", hardsub: hardsub, engineFor: engineFor, plugin: P, dir: dir, toTemp: toTemp };
   document.documentElement.classList.add("zf-native");
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", uiInit); else uiInit();
 })();

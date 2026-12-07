@@ -2547,6 +2547,7 @@
     </div>
     <script src="ui.js"></script>
     <script src="zf-native.js"></script>
+    <script src="zf-bg.js"></script>
     <script>
       (function () {
         "use strict";
@@ -2598,6 +2599,7 @@
         }
         function setBar(el, frac) { if (el.id === "genBar" || el.id === "burnBar") progSet(frac); el.style.width = Math.max(0, Math.min(100, frac * 100)).toFixed(1) + "%"; }
         function showError(box, fa, raw) {
+          zfHook("error", { id: box.id, fa: fa, raw: raw || "" });
           box.textContent = "";
           if (/^(genError|rtError|modelsError|burnError)$/.test(box.id)) logRun("خطا: " + fa + (raw ? " · " + String(raw).slice(0, 300) : ""));
           var s = document.createElement("strong"); s.textContent = fa; box.appendChild(s);
@@ -3519,6 +3521,7 @@
           return res.filter(Boolean);
         }
         async function transcribe(blob, filename, model, lang, chunkDur, onRetry, words) {
+          if (window.zfBg && window.zfBg.isDevModel(model)) return await window.zfBg.transcribe(blob, filename, model, lang, chunkDur);
           var dsp = sttProfile();
           var dsErr = null;
           if (isDsAsr((dsp && dsp.stt) || model)) {
@@ -3734,7 +3737,9 @@
           var errBox = $("genError");
           errBox.hidden = true;
           var mode = $("mode").value, lang = $("lang").value, modeNote = "", sttOk = false;
-          var sttModel = sttEff(), trModel = trM(), offT = !!offEng() && mode !== "chat", offOnly = offT && state.imported;
+          var sttModel = sttEff(), trModel = trM(), offT = !!offEng() && mode !== "chat", devStt = !!(window.zfBg && window.zfBg.isDevModel(sttModel)), offOnly = offT && (state.imported || devStt);
+          /* «گفتار به متن آفلاین (روی گوشی)»: always the Whisper path, one chunk at a time */
+          if (devStt && mode === "chat") { mode = "whisper"; $("mode").value = "whisper"; updateMode(); }
           if (!offOnly && !/^https?:\/\//i.test(baseUrl())) { showError(errBox, "اول Base URL سرویس‌دهنده را در «تنظیمات» وارد کنید."); $("baseUrl").focus(); return false; }
           if (!offOnly && !apiKey()) { showError(errBox, "اول کلید API را در «تنظیمات» وارد کنید."); $("apiKey").focus(); return false; }
           /* DeepSeek hears audio only through its own ASR tool: a chat model in the speech slot or "direct audio" mode gets deepseek-asr instead of an error */
@@ -3852,7 +3857,7 @@
             var todo = chunks.map(function (c, k) { return k; }).filter(function (k) { return !run.chunks[k]; });
             var spkChain = mode === "chat" && wantSpk && chunks.length > 1;
             if (spkChain && concurrency() > 1) logRun("تشخیص گوینده در روش مدل صوتی: بخش‌ها یکی‌یکی فرستاده می‌شوند تا گوینده‌های هر بخش به بخش بعد برسد.");
-            await pool(spkChain ? 1 : concurrency(), todo, async function (i) {
+            await pool(spkChain || devStt ? 1 : concurrency(), todo, async function (i) {
               var ch = chunks[i];
               var label = "بخش " + toFa(i + 1) + " از " + toFa(chunks.length);
               setStatus(st, "در حال آماده‌سازی " + label + "…");
@@ -5628,7 +5633,9 @@
           var sv = $("sttProf"); sv.textContent = "";
           sv.appendChild(new Option("همین پروفایل", ""));
           state.profiles.forEach(function (p) { if (p.id !== state.profId) sv.appendChild(new Option(p.name || "بی‌نام", p.id)); });
-          if (!state.profiles.some(function (p) { return p.id === state.sttProfId && p.id !== state.profId; })) state.sttProfId = "";
+          var devOk = !!(window.zfBg && window.zfBg.devAvailable());
+          if (devOk) sv.appendChild(new Option("گفتار به متن آفلاین (روی گوشی)", "@device"));
+          if (!(devOk && state.sttProfId === "@device") && !state.profiles.some(function (p) { return p.id === state.sttProfId && p.id !== state.profId; })) state.sttProfId = "";
           sv.value = state.sttProfId;
           provSttHelp();
           var cp = curProf(); $("profCap").value = cp && cp.cap > 0 ? cp.cap : ""; $("profCapAct").value = (cp && cp.capAct) || "backup"; $("profNat").checked = !!(cp && cp.nat); $("profNatBox").hidden = !natHttp(); $("profApi").value = (cp && cp.api) || ""; $("natAuto").checked = natAutoOn();
@@ -5740,7 +5747,7 @@
           if (!p || !/^https?:\/\//i.test(p.base || "") || !profKeys[p.id]) return null;
           return p;
         }
-        function sttEff() { var sp = sttProfile(); return sp ? sp.stt || sttM() : sttM(); }
+        function sttEff() { if (state.sttProfId === "@device" && window.zfBg && window.zfBg.devAvailable()) return window.zfBg.devModelName(); var sp = sttProfile(); return sp ? sp.stt || sttM() : sttM(); }
         /* the providers a request goes through, in order: the primary (or «سرویس گفتار به متن» for stt), then «سرویس‌های پشتیبان به ترتیب».
            Backups use their own model for the kind (tr / stt); for stt only profiles with a real /audio/transcriptions model count. */
         var bkSkipLogged = {};
@@ -5794,17 +5801,19 @@
 
         function provSttHelp() {
           var h = $("sttProfHelp"), sp = sttProfile(), sel = state.profiles.filter(function (p) { return p.id === state.sttProfId; })[0];
-          if (!sel) h.textContent = "مثلاً گفتار با Groq (Whisper) و ترجمه با DeepSeek. مدل گفتارِ همان پروفایل به کار می‌رود.";
+          if (state.sttProfId === "@device") h.textContent = "گفتار روی خود گوشی با Whisper تبدیل می‌شود: بدون اینترنت و بدون هزینه، ولی کندتر از سرویس آنلاین. مدل را همین پایین انتخاب و دانلود کنید. ترجمه با همین پروفایل (یا موتور ترجمهٔ آفلاین).";
+          else if (!sel) h.textContent = "مثلاً گفتار با Groq (Whisper) و ترجمه با DeepSeek. مدل گفتارِ همان پروفایل به کار می‌رود.";
           else if (!sp) h.textContent = "پروفایل «" + sel.name + "» هنوز Base URL یا کلید ندارد؛ آن را باز کنید و کامل کنید.";
           else h.textContent = "گفتار با «" + sp.name + "»" + (sp.stt ? " · مدل " + sp.stt : " · مدل گفتار آن پروفایل خالی است؛ مدل همین صفحه به کار می‌رود") + ". ترجمه با همین پروفایل.";
-          $("sttBox").classList.toggle("is-dim", !!sp);
+          $("sttBox").classList.toggle("is-dim", !!sp || state.sttProfId === "@device");
+          zfHook("sttprof", state.sttProfId);
         }
         $("sttProf").addEventListener("change", function () {
           state.sttProfId = this.value; provSttHelp(); syncQuick(); markDirty();
           var sp = sttProfile();
           if (sp && $("mode").value === "chat" && isSpeechModel(sp.stt || "")) { $("mode").value = "whisper"; updateMode(); }
           if (typeof devSaveSoon === "function") devSaveSoon();
-          logRun(sp ? "گفتار به متن با پروفایل «" + sp.name + "»." : "گفتار به متن با همین پروفایل.");
+          logRun(state.sttProfId === "@device" ? "گفتار به متن آفلاین روی گوشی." : sp ? "گفتار به متن با پروفایل «" + sp.name + "»." : "گفتار به متن با همین پروفایل.");
         });
 
         /* ---- per-profile daily spending cap ---- */
@@ -8225,6 +8234,8 @@
 
         /* ---- 10. unified progress ---- */
         var progOp = null, progTimer = 0;
+        /* Android / PWA background glue (zf-bg.js): progress → foreground-service notification, done/error notifications, checkpoints */
+        function zfHook(k, d) { try { if (window.zfBg && window.zfBg.hook) window.zfBg.hook(k, d); } catch (e) {} }
         function progPaint() {
           if (!progOp) return;
           var el = (Date.now() - progOp.t0) / 1000, f = progOp.frac;
@@ -8235,6 +8246,8 @@
           var eta = f > 0.03 && f < 1 ? el * (1 - f) / f : null;
           $("opTime").textContent = "گذشته " + fmtDur(el) + (eta != null ? " · مانده حدود " + fmtDur(eta) : "");
           pjBgProgress(progOp);
+          zfHook("paint", progOp);
+          runCheckpoint(false).catch(function () {});
         }
         function progStart(name, onCancel, parse, onPause, keepAsPause) {
           if (progOp) return null;
@@ -8243,6 +8256,7 @@
           $("opCancel").disabled = false;
           $("opPause").hidden = !onPause; $("opPause").disabled = false;
           $("opProg").hidden = false;
+          zfHook("start", progOp);
           progPaint();
           clearInterval(progTimer);
           progTimer = setInterval(progPaint, 500);
@@ -8260,8 +8274,33 @@
           state.pausing = false;
           clearInterval(progTimer);
           pjBgProgress(null);
+          zfHook("end", op);
           $("opProg").hidden = true;
         }
+        /* for zf-bg.js: the running job, cancel from the notification (progress is kept, like «نگه داشتن و لغو»), on-device STT helpers */
+        window.zfApp = {
+          op: function () { return progOp; },
+          cancel: function () {
+            var op = progOp;
+            if (!op || op.stopping) return;
+            if (op.onPause) op.keep = true;
+            if (op.onPause && op.keepAsPause) { op.stage = "در حال ذخیرهٔ پیشرفت…"; op.stopping = true; progPaint(); logRun("لغو «" + op.name + "» از اعلان (پیشرفت نگه داشته شد)"); op.onPause(); return; }
+            op.stage = "در حال توقف…"; op.stopping = true; progPaint();
+            logRun("لغو «" + op.name + "» از اعلان" + (op.onPause ? " (پیشرفت نگه داشته شد)" : ""));
+            if (op.ctl) { try { op.ctl.abort(); } catch (e) {} }
+            if (op.onCancel) op.onCancel();
+          },
+          stage: function (t) { progSet(null, t); },
+          toast: function (m) { toast(m); },
+          log: function (m) { logRun(m); },
+          stopAsked: function () { return stopAsked(); },
+          cancelErr: function () { return cancelErr(); },
+          apiError: function (fa, raw, st) { return new ApiError(fa, raw, st || 0); },
+          setLang: function (c) { setDetectedLang(c, "whisper"); },
+          checkpoint: function () { return runCheckpoint(true); },
+          sttProfId: function () { return state.sttProfId; },
+          renderProfiles: function () { try { renderProfiles(); } catch (e) {} }
+        };
         function progSignal() { return progOp && progOp.ctl ? progOp.ctl.signal : undefined; }
         function progHook(el, text) {
           if (!progOp || !/^(genStatus|burnStatus|rtStatus|qRevStatus|qTermsStatus|aiStatus|ttsStatus)$/.test(el.id)) return;
@@ -8340,6 +8379,7 @@
           var msg = title + (body ? " · " + body : "");
           beep();
           logRun("✓ " + msg);
+          zfHook("done", { title: title, body: body || "" });
           var sys = false;
           try {
             if (window.Notification && Notification.permission === "granted" && document.visibilityState !== "visible") {
@@ -13095,6 +13135,7 @@
         function pjNotify(title, body, tag, silent) {
           try {
             if (!window.Notification || Notification.permission !== "granted") return false;
+            if (window.zfBg && window.zfBg.notifOff && window.zfBg.notifOff()) return false;
             var opt = { body: body || "", lang: "fa", dir: "rtl", tag: tag || "zf-done", icon: "./icon-192.png", badge: "./icon-192.png", silent: !!silent, renotify: !silent, data: { url: location.href } };
             if (navigator.serviceWorker && navigator.serviceWorker.controller) { navigator.serviceWorker.ready.then(function (reg) { reg.showNotification(title, opt); }).catch(function () { try { new Notification(title, opt); } catch (e) {} }); return true; }
             new Notification(title, opt); return true;
@@ -16616,6 +16657,21 @@
           updateResumeBtn();
           return true;
         }
+        /* periodic quiet checkpoint while a job runs (and when the app goes to the background), so a job the system killed
+           continues from the last checkpoint when the app is reopened («ادامه از جای قطع‌شده») */
+        var ckAt = 0;
+        async function runCheckpoint(force) {
+          var r = state.run;
+          if (!state.busy || !r || r.done || !store.ok || !runInfo(r).any) return false;
+          if (!force && Date.now() - ckAt < 15000) return false;
+          ckAt = Date.now();
+          r.scope = r.scope || runScope();
+          var rec = { v: 1, job: "gen", why: "auto", at: Date.now(), scope: r.scope, run: JSON.parse(JSON.stringify(r)), file: state.file ? { name: state.file.name, size: state.file.size } : null, imported: !!state.imported };
+          try { await idbPut("kv", "run:" + rec.scope, rec); } catch (e) { return false; }
+          if (state.run !== r || r.done) { try { await idbDel("kv", "run:" + rec.scope); } catch (e) {} return false; }
+          return true;
+        }
+        document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") runCheckpoint(true).catch(function () {}); });
         async function runForget() {
           var ks = runScopes(); if (state.runRec && ks.indexOf(state.runRec.scope) < 0) ks.push(state.runRec.scope);
           if (state.run && state.run.scope && ks.indexOf(state.run.scope) < 0) ks.push(state.run.scope);
