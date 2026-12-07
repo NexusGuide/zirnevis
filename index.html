@@ -1585,6 +1585,7 @@
                 <optgroup label="گفتاری">
                   <option value="tehrani">محاوره‌ای خودمانی (تهرانی)</option>
                   <option value="teen">نوجوانانه و عامیانهٔ امروزی</option>
+                  <option value="anime">انیمه و دونگهوا (خودمونی، مثل فن‌ساب)</option>
                 </optgroup>
                 <optgroup label="ژانر و مخاطب">
                   <option value="cinematic">سینمایی دراماتیک</option>
@@ -1598,6 +1599,19 @@
               </select>
               <span class="x-help" id="toneHelp"></span>
             </label>
+            <details class="x-fold" id="ssFold">
+              <summary>نمونهٔ لحن دلخواه <span class="pill" id="ssPill" hidden>فعال</span></summary>
+              <div class="x-fold__body">
+                <p class="x-help">یک زیرنویس فارسی که لحنش را دوست دارید بدهید؛ چند ده خط از آن به مدل نشان داده می‌شود تا ترجمه همان حال‌وهوا، فعل‌ها و واژه‌ها را بگیرد (محتوایش کپی نمی‌شود). <b id="ssScope"></b></p>
+                <textarea class="x-textarea" id="styleSample" rows="5" dir="rtl" placeholder="مثلاً:&#10;داداش آن که چیزیش نمی‌شه، نه؟&#10;بانوی حراج‌سرا دعوتتون کردن"></textarea>
+                <div class="x-actions x-grid2">
+                  <button class="btn x-btn" id="ssFile" type="button">از فایل زیرنویس</button>
+                  <button class="btn x-btn x-danger" id="ssClear" type="button">پاک کردن</button>
+                </div>
+                <input id="ssInput" type="file" accept=".srt,.vtt,.ass,.ssa,.sub,.txt" hidden />
+                <p class="x-count" id="ssInfo"></p>
+              </div>
+            </details>
             <details class="x-fold" id="lrFold">
               <summary>قواعد خط و کیفیت <span class="x-count" id="lrSum"></span></summary>
               <div class="x-fold__body">
@@ -3168,10 +3182,13 @@
           literary: { h: "واژه‌های سنجیده و جمله‌های آهنگین؛ ادبی اما قابل فهم.", p: "literary, elegant Persian: rich vocabulary, well-crafted rhythmic phrasing, written verb forms, an occasional poetic or classical turn where the source is lyrical; never so archaic that it is hard to follow" },
           news: { h: "روایت خبری یا مستند: دقیق، بی‌طرف و رسمی.", p: "a neutral news/documentary narration register (news anchor or documentary narrator): precise, objective, formal written grammar, standard terminology and the usual Persian spelling of names and places; no slang and no emotional colouring" },
           edu: { h: "اصطلاح علمی درست و جمله‌های روشن برای یادگیری.", p: "clear educational/scientific Persian: accurate standard technical terms (the common English term in parentheses on first use when it helps), simple explanatory sentences for learners, written register and consistent terminology throughout" },
+          anime: { h: "مثل زیرنویس‌های فن‌ساب انیمه و دونگهوا: گفتاری و خودمونی، با احترام به بزرگ‌ترها و اصطلاح‌های ثابت.", p: "the casual spoken Persian of good Iranian anime/donghua fansubs: everyday Tehrani spoken verb forms and pronouns (می‌شه، نمی‌دونم، اون، اینو، داری چی‌کار می‌کنی؟), short lively lines, natural interjections and address words (داداش، آبجی، ارشد، استاد، قربان، هی، وای، بیچاره شدیم); polite plural spoken forms for elders, masters, nobles and strangers (بفرمایین، دعوتتون کردن، شمایین) and «تو» between friends, rivals and siblings; keep cultivation/fantasy terms consistent and in natural Persian (فرقه، استاد، مرید، ارشد، آرایه، مُهر، حراج‌سرا، چی، رتبه) and names transliterated the usual way; insults and banter should land like real Persian speech, not literal; never stiff or bookish, but no vulgar slang unless the source is vulgar" },
           dub: { h: "مثل دوبلهٔ فارسی: کوتاه، گفتنی و هم‌اندازهٔ گفتار اصلی.", p: "the style of Persian film dubbing (دوبله): natural spoken lines an actor can say aloud, each about as long as the original speech (similar syllable count) so it fits mouth movements and timing; prefer short words, drop filler, keep the emotional beat in the same place in the line" }
         };
         function promptExtras(spk) {
           var x = tgt() === "fa" ? " Tone: write " + (TONES[$("tone").value] || TONES.natural).p + "." : "";
+          var ss = tgt() === "fa" ? ssEff() : "";
+          if (ss) x += " Style reference: below are lines from a Persian subtitle whose voice the user wants. Match its register, verb forms, word choices, forms of address and overall feel (this overrides the tone above where they differ), but translate the actual source; never copy these lines:\n<<<\n" + ss + "\n>>>\n";
           var g = effGlossary();
           if (g.length) x += " Always use this glossary (source = " + tgtName() + "): " + g.join("; ") + ".";
           var c = effContext();
@@ -5608,7 +5625,44 @@
           var own = $("context").value.trim(), p = curPair();
           return [p ? String(p.s.context || "").trim() : "", own].filter(Boolean).join(" ");
         }
+        /* ---- style sample: a Persian subtitle whose voice the translation should match (series first, then device-wide) ---- */
+        var SS_LS = "zf-style-sample";
+        function ssGlobal() { try { return localStorage.getItem(SS_LS) || ""; } catch (e) { return ""; } }
+        function ssEff() { var p = curPair(), t = (p && p.s.styleSample) || ssGlobal(); return String(t || "").trim().slice(0, 3000); }
+        function ssClean(text) {
+          var cues; try { cues = parseAnySub(text, ""); } catch (e) { cues = null; }
+          var lines = cues && cues.length ? cues.map(function (c) { return c.text || c.original || ""; }) : String(text).split(/\r?\n/);
+          var out = [], seen = {};
+          lines.forEach(function (l) {
+            String(l || "").split(/\n|\\N/).forEach(function (t) {
+              t = t.replace(/<[^>]*>|\{\\[^}]*\}/g, "").replace(/\s+/g, " ").trim();
+              if (t.length < 3 || t.length > 120) return;
+              if (!/[\u0600-\u06FF]/.test(t)) return;
+              if (/https?:|www\.|@\w|t\.me|مترجم|ترجمه\s*:|زیرنویس\s*:|کانال|[━═✦༺༻]|^\[.*\]$/.test(t)) return;
+              if (seen[t]) return; seen[t] = 1; out.push(t);
+            });
+          });
+          /* spread the picks across the file so the sample has calm and heated scenes */
+          var want = 45;
+          if (out.length > want) { var step = out.length / want, pick = []; for (var i = 0; i < want; i++) pick.push(out[Math.floor(i * step)]); out = pick; }
+          return out.join("\n");
+        }
+        function ssSet(v) {
+          var p = curPair();
+          if (p) { p.s.styleSample = v; markDirty(); }
+          else { try { if (v) localStorage.setItem(SS_LS, v); else localStorage.removeItem(SS_LS); } catch (e) {} }
+          ssUi(true);
+        }
+        function ssUi(keepText) {
+          var p = curPair(), own = p ? String(p.s.styleSample || "") : ssGlobal(), eff = ssEff();
+          if (!keepText && document.activeElement !== $("styleSample")) $("styleSample").value = own;
+          $("ssScope").textContent = p ? "برای همهٔ قسمت‌های «" + p.s.name + "» ذخیره می‌شود" + (!own && ssGlobal() ? "؛ فعلاً نمونهٔ عمومی دستگاه به کار می‌رود." : ".") : "برای همهٔ پروژه‌های بدون مجموعه ذخیره می‌شود.";
+          var n = eff ? eff.split("\n").length : 0;
+          $("ssPill").hidden = !n;
+          $("ssInfo").textContent = n ? toFa(n) + " خط نمونه به مدل نشان داده می‌شود." : "نمونه‌ای داده نشده؛ فقط «لحن ترجمه» به کار می‌رود.";
+        }
         function updateInheritHelp() {
+          try { ssUi(); } catch (e) {}
           var p = curPair(), h = $("inheritHelp");
           if (!p) { h.hidden = true; return; }
           var g = glossLines(p.s.glossary).length, c = String(p.s.context || "").trim();
@@ -6207,7 +6261,7 @@
           markClean(); logRun("کتابخانه ذخیره شد (" + toFa(lib.series.length) + " مجموعه).");
         });
         function normSeries(s) {
-          return { id: s.id || uid("s"), name: String(s.name || "بی‌نام"), glossary: String(s.glossary || ""), context: String(s.context || ""), style: s.style || null,
+          return { id: s.id || uid("s"), name: String(s.name || "بی‌نام"), glossary: String(s.glossary || ""), context: String(s.context || ""), style: s.style || null, styleSample: String(s.styleSample || ""),
             tags: normTags(s.tags), cover: typeof s.cover === "string" && /^data:image\//.test(s.cover) ? s.cover : "", stats: normStats(s.stats),
             chars: normChars(s.chars), pairs: normPairs(s.pairs, normChars(s.chars)),
             seasons: (s.seasons || []).map(Number).filter(function (n) { return n > 0; }),
@@ -6234,7 +6288,7 @@
           if (merge) inc.forEach(function (s) {
             var ex = lib.series.filter(function (x) { return x.name.toLowerCase() === s.name.toLowerCase(); })[0];
             if (!ex) { lib.series.push(s); return; }
-            if (!ex.glossary) ex.glossary = s.glossary; if (!ex.context) ex.context = s.context; if (!ex.style) ex.style = s.style;
+            if (!ex.glossary) ex.glossary = s.glossary; if (!ex.context) ex.context = s.context; if (!ex.style) ex.style = s.style; if (!ex.styleSample) ex.styleSample = s.styleSample;
             if (!ex.cover) ex.cover = s.cover; if (!ex.tags) ex.tags = s.tags;
             if (!(ex.chars && ex.chars.length) && s.chars.length) { ex.chars = s.chars; ex.pairs = s.pairs; }
             s.seasons.forEach(function (n) { if (ex.seasons.indexOf(n) < 0) ex.seasons.push(n); }); ex.seasons.sort(function (a, b) { return a - b; });
@@ -15508,6 +15562,14 @@
           });
           document.addEventListener("zf:page", function (e) { var p = e.detail && e.detail.page; if (p === "memory") tmRender(); if (p === "usage") tmUseRender(); if (p === "create") runRestore(); if (p === "hardsub") hsRestore(); });
           $("tone").addEventListener("change", toneHelp); toneHelp();
+          $("styleSample").addEventListener("change", function () { ssSet(this.value.trim()); });
+          $("ssFile").addEventListener("click", function () { $("ssInput").click(); });
+          $("ssInput").addEventListener("change", function () {
+            var f = this.files && this.files[0]; this.value = ""; if (!f) return;
+            f.arrayBuffer().then(function (ab) { var t = decodeSubBytes(new Uint8Array(ab)); var v = ssClean(t); if (!v) { $("ssInfo").textContent = "در این فایل خط فارسی قابل استفاده پیدا نشد."; return; } $("styleSample").value = v; ssSet(v); $("ssFold").open = true; });
+          });
+          $("ssClear").addEventListener("click", function () { $("styleSample").value = ""; ssSet(""); });
+          ssUi();
           try { var cp = ZUI.current(); if (cp === "memory") tmRender(); else if (cp === "usage") tmUseRender(); } catch (e) {}
         }
 
