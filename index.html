@@ -3300,6 +3300,19 @@
           }
           return arr;
         }
+        /* a provider that caps the request size (HTTP 413) gets the audio in halves, down to 20 s, with the second half's times shifted back */
+        async function audioChatSplit(samples, model, lang, onRetry, prevSpk) {
+          try { var b64 = await blobToBase64(wavBlob(samples)); return await audioChat(b64, model, lang, onRetry, prevSpk); }
+          catch (e) {
+            if (!(e instanceof ApiError && e.status === 413) || samples.length < RATE * 40) throw e;
+            var mid = Math.floor(samples.length / 2), off = mid / RATE;
+            logRun("سرویس‌دهنده درخواست بزرگ را نپذیرفت (۴۱۳)؛ صدا به دو نیمه تقسیم شد.");
+            var a = await audioChatSplit(samples.subarray(0, mid), model, lang, onRetry, prevSpk);
+            var b = await audioChatSplit(samples.subarray(mid), model, lang, onRetry, prevSpk);
+            b.forEach(function (x) { if (x && typeof x === "object") { x.start = Number(x.start) + off; if (x.end != null) x.end = Number(x.end) + off; } });
+            return a.concat(b);
+          }
+        }
         /* speakers from text + timing (Whisper mode) */
         async function detectSpeakers(segs, model, onRetry, onProgress) {
           var SIZE = 120, ids = [], ok = true;
@@ -3477,10 +3490,8 @@
                   segs.mapped = true;
                 } else if (wantWords && segs.length) wordsMissing = true;
               } else {
-                var b64 = await blobToBase64(wavBlob(ch.samples || mono.subarray(ch.start, ch.end)));
                 setStatus(st, "در حال رونویسی و ترجمهٔ " + label + "…", "مدل: " + trModel + " · هر بخش تا ۵ دقیقه صداست.");
-                segs = await audioChat(b64, trModel, lang, retryFor(label), wantSpk ? spkCarry(run.chunks[i - 1]) : null);
-                b64 = null;
+                segs = await audioChatSplit(ch.samples || mono.subarray(ch.start, ch.end), trModel, lang, retryFor(label), wantSpk ? spkCarry(run.chunks[i - 1]) : null);
               }
               var done = !!segs.mapped, part = [];
               segs.forEach(function (s) {
