@@ -2757,6 +2757,8 @@
             var ra = parseFloat(res.headers.get("retry-after") || "") || 0;
             var cf = null; try { cf = costCreditFail(res.status, msg + " " + String(txt || "").slice(0, 400), prof); } catch (e) {}
             if (cf) throw new ApiError(cf, "HTTP " + res.status + ": " + msg, 402);
+            if ((res.status === 400 || res.status === 422) && /input_audio|audio input|does not support audio|unknown variant/i.test(msg + " " + String(txt || "").slice(0, 600)) && /input_audio|audio/i.test(String(txt || "").slice(0, 600) + msg))
+              throw new ApiError("این مدل صدا نمی‌پذیرد. برای روش «مدل صوتی» یک مدل صوتی (مثل Gemini یا gpt-4o-audio) انتخاب کنید یا روش را «Whisper + ترجمه» بگذارید.", "HTTP " + res.status + ": " + msg, res.status);
             throw new ApiError(faForStatus(res.status), "HTTP " + res.status + ": " + msg, res.status, ra * 1000);
           }
           apiOkOnce = true;
@@ -3121,6 +3123,11 @@
           }
           if (mode === "whisper" && !state.imported && !sttModel) { showError(errBox, "مدل تبدیل گفتار به متن را در «تنظیمات» انتخاب کنید یا بنویسید."); $("sttModel").focus(); return false; }
           if (mode === "chat") offT = false;
+          /* DeepSeek (and other text-only models) reject input_audio with a 400/422: say so before sending the whole file */
+          if (mode === "chat" && !state.imported && /deepseek/i.test(trModel)) {
+            showError(errBox, "«" + trModel + "» صدا نمی‌شنود و برای روش «مدل صوتی» مناسب نیست. روش را «Whisper + ترجمه» بگذارید (گفتار با یک مدل Whisper، ترجمه با DeepSeek) یا یک مدل صوتی مثل Gemini یا gpt-4o-audio انتخاب کنید.");
+            return false;
+          }
           if (offT && !trModel) trModel = "آفلاین: " + ofLabel();
           if (!trModel) { showError(errBox, (mode === "chat" ? "مدل صوتی" : "مدل ترجمه") + " را در «تنظیمات» انتخاب کنید یا بنویسید."); $("trModel").focus(); return false; }
           if (!state.file && !state.imported) { showError(errBox, "اول یک ویدیو در «ساخت» انتخاب کنید."); return false; }
