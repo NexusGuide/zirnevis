@@ -1,0 +1,66 @@
+# Caddy جلوی telegram-bot-api: HTTPS خودکار، CORS برای برنامهٔ وب و اندروید، بدنهٔ درخواست تا ۲ گیگابایت، timeout طولانی
+{
+	servers {
+		timeouts {
+			read_body 2h
+			read_header 30s
+			write 2h
+			idle 10m
+		}
+	}
+}
+
+(tgapi) {
+	# مبدأهای مجاز: نسخهٔ وب (GitHub Pages)، برنامهٔ اندروید (Capacitor) و آزمایش محلی.
+	# اگر برنامه را روی دامنهٔ دیگری باز می‌کنید، آن را به همین فهرست اضافه کنید.
+	@cors header_regexp Origin ^(https://nexusguide\.github\.io|capacitor://localhost|https?://localhost(:[0-9]+)?|https?://127\.0\.0\.1(:[0-9]+)?)$
+	@preflight {
+		method OPTIONS
+		header_regexp Origin ^(https://nexusguide\.github\.io|capacitor://localhost|https?://localhost(:[0-9]+)?|https?://127\.0\.0\.1(:[0-9]+)?)$
+	}
+
+	request_body {
+		max_size 2100MB
+	}
+
+	handle @preflight {
+		header {
+			Access-Control-Allow-Origin "{http.request.header.Origin}"
+			Access-Control-Allow-Methods "GET, POST, OPTIONS"
+			Access-Control-Allow-Headers "Content-Type, Authorization, X-Requested-With"
+			Access-Control-Max-Age "86400"
+			Vary "Origin"
+		}
+		respond 204
+	}
+
+	header @cors {
+		Access-Control-Allow-Origin "{http.request.header.Origin}"
+		Access-Control-Expose-Headers "Content-Length, Content-Type"
+		Vary "Origin"
+	}
+
+	handle {
+		reverse_proxy bot-api:8081 {
+			# یک CORS، فقط از Caddy
+			header_down -Access-Control-Allow-Origin
+			flush_interval -1
+			transport http {
+				dial_timeout 30s
+				response_header_timeout 2h
+				read_timeout 2h
+				write_timeout 2h
+			}
+		}
+	}
+}
+
+# دامنهٔ اصلی با HTTPS خودکار (Let's Encrypt)
+{$DOMAIN} {
+	import tgapi
+}
+
+# برای Cloudflare Tunnel: cloudflared به http://caddy:8080 وصل می‌شود (HTTPS را خود Cloudflare می‌دهد)
+:8080 {
+	import tgapi
+}
