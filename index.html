@@ -2793,13 +2793,14 @@
           flush();
           return out;
         }
-        function wavBlob(samples) {
+        function wavBlob(samples, rate) {
+          rate = rate || RATE;
           var buffer = new ArrayBuffer(44 + samples.length * 2);
           var v = new DataView(buffer);
           function str(o, s) { for (var i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); }
           str(0, "RIFF"); v.setUint32(4, 36 + samples.length * 2, true); str(8, "WAVE");
           str(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-          v.setUint32(24, RATE, true); v.setUint32(28, RATE * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+          v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
           str(36, "data"); v.setUint32(40, samples.length * 2, true);
           var o = 44;
           for (var i = 0; i < samples.length; i++, o += 2) {
@@ -3300,17 +3301,28 @@
           }
           return arr;
         }
-        /* a provider that caps the request size (HTTP 413) gets the audio in halves, down to 5 s, with the second half's times shifted back */
-        async function audioChatSplit(samples, model, lang, onRetry, prevSpk) {
-          try { var b64 = await blobToBase64(wavBlob(samples)); return await audioChat(b64, model, lang, onRetry, prevSpk); }
-          catch (e) {
-            if (!(e instanceof ApiError && e.status === 413) || samples.length < RATE * 10) throw e;
-            var mid = Math.floor(samples.length / 2), off = mid / RATE;
-            logRun("سرویس‌دهنده درخواست بزرگ را نپذیرفت (۴۱۳)؛ صدا به دو نیمه تقسیم شد.");
-            var a = await audioChatSplit(samples.subarray(0, mid), model, lang, onRetry, prevSpk);
-            var b = await audioChatSplit(samples.subarray(mid), model, lang, onRetry, prevSpk);
-            b.forEach(function (x) { if (x && typeof x === "object") { x.start = Number(x.start) + off; if (x.end != null) x.end = Number(x.end) + off; } });
-            return a.concat(b);
+        /* a provider that caps the request size (HTTP 413) gets the audio in halves (down to ~4 s), switching to 8 kHz under 20 s, down to ~3.5 s; the smallest refused size is remembered so later parts are cut before sending */
+        var audioCap = 0;
+        function half8k(x) { var n = x.length >> 1, o = new Float32Array(n); for (var i = 0; i < n; i++) o[i] = (x[2 * i] + x[2 * i + 1]) / 2; return o; }
+        async function audioChatSplit(samples, model, lang, onRetry, prevSpk, rate) {
+          rate = rate || RATE;
+          var b64 = await blobToBase64(wavBlob(samples, rate));
+          try {
+            if (audioCap && b64.length >= audioCap) throw new ApiError("too large", "", 413);
+            return await audioChat(b64, model, lang, onRetry, prevSpk);
+          } catch (e) {
+            if (!(e instanceof ApiError && e.status === 413)) throw e;
+            if (!audioCap || b64.length < audioCap) { audioCap = b64.length; logRun("سرویس‌دهنده درخواست " + toFa(Math.round(b64.length / 1024)) + " کیلوبایتی را نپذیرفت (۴۱۳)؛ صدا کوچک‌تر فرستاده می‌شود."); }
+            var sec = samples.length / rate;
+            if (rate === RATE && sec <= 20) return audioChatSplit(half8k(samples), model, lang, onRetry, prevSpk, RATE / 2);
+            if (sec >= 7) {
+              var mid = Math.floor(samples.length / 2), off = mid / rate;
+              var a = await audioChatSplit(samples.subarray(0, mid), model, lang, onRetry, prevSpk, rate);
+              var b = await audioChatSplit(samples.subarray(mid), model, lang, onRetry, prevSpk, rate);
+              b.forEach(function (x) { if (x && typeof x === "object") { x.start = Number(x.start) + off; if (x.end != null) x.end = Number(x.end) + off; } });
+              return a.concat(b);
+            }
+            throw new ApiError("این سرویس‌دهنده حتی صدای " + toFa(Math.round(sec)) + " ثانیه‌ای (" + toFa(Math.round(b64.length / 1024)) + " کیلوبایت) را هم نمی‌پذیرد؛ برای گفتار از پروفایل دیگری استفاده کنید («سرویس گفتار به متن» در تنظیمات سرویس).", e.raw || "HTTP 413: Request body too large", 413);
           }
         }
         /* speakers from text + timing (Whisper mode) */
@@ -3335,6 +3347,7 @@
         $("genBtn").addEventListener("click", function () { generate({}); });
         $("resumeBtn").addEventListener("click", function () { generate({ resume: true }); });
         async function generate(opts) {
+          audioCap = 0;
           opts = opts || {};
           if (state.busy) return false;
           if (state.queueResume) { opts.resume = true; state.queueResume = false; }
