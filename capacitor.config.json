@@ -1,0 +1,13 @@
+{
+  "appId": "ir.nexusguide.zirnevis",
+  "appName": "زیرنویس",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": true
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}

@@ -1,0 +1,85 @@
+apply plugin: 'com.android.application'
+
+def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
+def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
+def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
+def junitVersion = rootProject.ext.junitVersion
+def androidxJunitVersion = rootProject.ext.androidxJunitVersion
+def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
+
+def zfVersionCode = (project.findProperty('versionCode') ?: '1').toString().toInteger()
+
+android {
+    namespace = "ir.nexusguide.zirnevis"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "ir.nexusguide.zirnevis"
+        minSdkVersion rootProject.ext.minSdkVersion
+        versionCode = zfVersionCode
+        versionName = "1.0." + zfVersionCode
+        ndk {
+            abiFilters 'arm64-v8a', 'armeabi-v7a'
+        }
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    // one fixed, public test key for both builds so a newer APK installs over an older one.
+    // Not a secret: replace with your own keystore (GitHub secret) before publishing anywhere.
+    signingConfigs {
+        zirnevis {
+            storeFile file('zirnevis-test.p12')
+            storePassword 'zirnevis-test'
+            keyAlias 'zirnevis'
+            keyPassword 'zirnevis-test'
+            storeType 'pkcs12'
+        }
+    }
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.zirnevis
+        }
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.zirnevis
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+    androidResources {
+        noCompress += ['traineddata']
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    implementation "androidx.core:core:$rootProject.ext.androidxCoreVersion"
+    // on-device OCR: ML Kit Text Recognition v2 (bundled models) + Tesseract 5 for Persian/Arabic and other scripts
+    implementation 'com.google.mlkit:text-recognition:16.0.1'
+    implementation 'com.google.mlkit:text-recognition-chinese:16.0.1'
+    implementation 'com.google.mlkit:text-recognition-devanagari:16.0.1'
+    implementation 'com.google.mlkit:text-recognition-japanese:16.0.1'
+    implementation 'com.google.mlkit:text-recognition-korean:16.0.1'
+    implementation 'cz.adaptech.tesseract4android:tesseract4android:4.9.0'
+
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}
