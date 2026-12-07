@@ -15,8 +15,8 @@
 
   var CLOUD = "https://api.telegram.org";
   var MB = 1048576, LIMIT_CLOUD = 50 * MB, LIMIT_LOCAL = 2000 * MB, CAP_MAX = 1024;
-  var DEF = { token: "", chat: "", server: CLOUD, tpl: "{series} {episode}\n{title}\nزیرنویس {lang}", auto: false, what: "sub", fmt: "srt", vsrc: "orig", secret: "", botLink: true, linkBtn: true, btnText: "📥 دریافت از ربات" };
-  var KEY = "zf-tg", HKEY = "zf-tg-sent", HMAX = 30;
+  var DEF = { token: "", chat: "", server: CLOUD, tpl: "{series} {episode}\n{title}\nزیرنویس {lang}", auto: false, autoQueue: false, what: "sub", fmt: "srt", vsrc: "orig", secret: "", botLink: true, linkBtn: true, btnText: "📥 دریافت از ربات" };
+  var KEY = "zf-tg", HKEY = "zf-tg-sent", HMAX = 30, EKEY = "zf-tg-ep", TRIES = 3;
 
   var cfg = (function () { var o = {}; try { o = JSON.parse(localStorage.getItem(KEY) || "null") || {}; } catch (e) {} return Object.assign({}, DEF, o); })();
   function save() { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (e) {} }
@@ -161,7 +161,7 @@
      The code is signed with cfg.secret; server/uploader-bot/bot.py checks it with the same LINK_SECRET and copies the
      channel message(s) to the user. Format (base64url, no padding):
        payload = ver(1)=1 | chat_id(int64 BE) | n(1) | message_id(uint32 BE) * n ; sig = HMAC-SHA256(secret, "zf1"+payload)[:12]
-       code = b64(payload) + b64(sig)   → 24 chars + 16 chars for one message, 29 + 16 for two (Telegram allows 64). */
+       code = b64(payload) + b64(sig)   → 19 + 16 = 35 chars for one message, 24 + 16 = 40 for two (Telegram allows 64, so at most 6). */
   function b64u(bytes) { var s = ""; for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
   function secretOk(v) { return String(v || "").trim().length >= 16; }
   function newSecret() { var b = new Uint8Array(24); crypto.getRandomValues(b); return b64u(b); }
@@ -262,50 +262,79 @@
   }
   function chatName(m) { var c = m && m.chat; return c ? (c.title || (c.username ? "@" + c.username : String(c.id))) : normChat(cfg.chat); }
 
+  /* a dropped connection, a 5xx from the proxy or a 429 is retried by itself (up to TRIES times) before the send fails */
+  function transient(e) { return e instanceof TgError && (e.code === 0 || e.code === 429 || (e.code >= 500 && e.code <= 504)); }
+  function waitSec(sec, label) {
+    return new Promise(function (res, rej) {
+      var end = Date.now() + sec * 1000;
+      (function tick() {
+        if (job && job.cancelled) { rej(new TgError(errFa(-1), -1)); return; }
+        var left = Math.ceil((end - Date.now()) / 1000);
+        if (left <= 0) { res(); return; }
+        $("tgStage").textContent = label + " · ارتباط قطع شد؛ تلاش دوباره تا " + fa(left) + " ثانیهٔ دیگر";
+        setTimeout(tick, 250);
+      })();
+    });
+  }
+  async function sendItem(method, fields, field, it, label) {
+    for (var a = 1; ; a++) {
+      var lab = label + (a > 1 ? " · تلاش " + fa(a) + " از " + fa(TRIES) : "");
+      progStart(lab);
+      job.cur = upload(method, fields, field, it.blob, it.name, progMaker(lab));
+      try { return await job.cur.promise; }
+      catch (e) {
+        if (!transient(e) || a >= TRIES || job.cancelled) throw e;
+        var w = e.code === 429 ? Math.max(1, e.retry || 5) : [3, 10, 30][a - 1];
+        H.logRun("تلگرام: " + (e.desc || e.fa) + " · تلاش دوباره بعد از " + w + " ثانیه");
+        await waitSec(w, lab);
+      }
+    }
+  }
+  var lastFail = null, lastSent = null;
+  function retryUi() { var b = $("tgRetryBox"); if (b) b.hidden = !lastFail; }
+
   async function sendNow(what, opt) {
     opt = opt || {};
     var note = $("tgNote");
     if (job) return false;
+    lastSent = null;
     if (!ready()) { setNote(note, "اول توکن ربات و کانال را در «تنظیمات › تلگرام» وارد کنید.", true); return false; }
     var items = [], cap = opt.caption != null ? opt.caption : render(cfg.tpl, info());
-    if (what === "video" || what === "both") {
+    var skip = opt.skip || [];
+    if ((what === "video" || what === "both") && skip.indexOf("video") < 0) {
       var v = await videoFile();
       if (!v) { setNote(note, cfg.vsrc === "burn" ? "هنوز ویدیوی با زیرنویس ساخته نشده؛ در «خروجی › ویدیو با زیرنویس» بسازید یا «ویدیوی اصلی پروژه» را انتخاب کنید." : "این پروژه ویدیو ندارد؛ در «ساخت» ویدیو را انتخاب کنید.", true); return false; }
       items.push({ kind: "video", blob: v.blob, name: v.name, v: v });
     }
-    if (what === "sub" || what === "both") {
+    if ((what === "sub" || what === "both") && skip.indexOf("sub") < 0) {
       var s = subBlob();
       if (!s) { setNote(note, "زیرنویسی برای فرستادن نیست؛ اول زیرنویس بسازید یا وارد کنید.", true); return false; }
       items.push({ kind: "sub", blob: s.blob, name: s.name });
     }
     for (var i = 0; i < items.length; i++) if (items[i].blob.size > limit()) { setNote(note, sizeErr(items[i].name, items[i].blob.size, items[i].kind), true); return false; }
-    setNote(note, "");
+    setNote(note, ""); lastFail = null; retryUi();
     job = { cancelled: false, cur: null };
-    var chat = normChat(cfg.chat), replyTo = 0, sent = [];
+    var chat = normChat(cfg.chat), replyTo = opt.replyTo || 0, sent = (opt.prev || []).slice(), total = sent.length + items.length;
     try {
       for (var k = 0; k < items.length; k++) {
         if (job.cancelled) throw new TgError(errFa(-1), -1);
-        var it = items[k], label = (items.length > 1 ? fa(k + 1) + " از " + fa(items.length) + " · " : "") + (it.kind === "video" ? "ارسال ویدیو" : "ارسال زیرنویس");
-        var c = it.kind === "sub" && items.length > 1 ? render("زیرنویس {lang}", info()) : cap;
+        var it = items[k], label = (total > 1 ? fa(sent.length + 1) + " از " + fa(total) + " · " : "") + (it.kind === "video" ? "ارسال ویدیو" : "ارسال زیرنویس");
+        var c = it.kind === "sub" && total > 1 ? render("زیرنویس {lang}", info()) : cap;
         var base = { chat_id: chat, caption: c };
         if (replyTo) base.reply_parameters = { message_id: replyTo, allow_sending_without_reply: true };
-        progStart(label);
         var msg;
         if (it.kind === "video") {
           try {
-            job.cur = upload("sendVideo", Object.assign({}, base, videoFields(it.v)), "video", it.blob, it.name, progMaker(label));
-            msg = await job.cur.promise;
+            msg = await sendItem("sendVideo", Object.assign({}, base, videoFields(it.v)), "video", it, label);
           } catch (e) {
             /* sendVideo refused the file itself (codec, container): the same file as a plain document */
             if (!(e instanceof TgError) || e.code !== 400 || /chat|rights|member|admin|caption|reply/i.test(e.desc)) throw e;
             H.logRun("تلگرام ویدیو را به‌صورت «ویدیو» نپذیرفت (" + e.desc + ")؛ به‌صورت فایل فرستاده می‌شود.");
-            label += " (به‌صورت فایل)"; progStart(label);
-            job.cur = upload("sendDocument", base, "document", it.blob, it.name, progMaker(label));
-            msg = await job.cur.promise;
+            label += " (به‌صورت فایل)";
+            msg = await sendItem("sendDocument", base, "document", it, label);
           }
         } else {
-          job.cur = upload("sendDocument", base, "document", it.blob, it.name, progMaker(label));
-          msg = await job.cur.promise;
+          msg = await sendItem("sendDocument", base, "document", it, label);
         }
         if (it.kind === "video" && msg) replyTo = msg.message_id;
         var ln = msgLink(msg);
@@ -329,12 +358,17 @@
       else if (cfg.botLink && !secretOk(cfg.secret)) txt += '<br><span class="x-count">برای لینک اختصاصی ربات، «کلید امضای لینک» را در <a href="#/telegram" data-page="telegram">تنظیمات › تلگرام</a> بسازید.</span>';
       setNote(note, txt, false, true);
       H.logRun("تلگرام: " + sent.map(function (s) { return s.it.name; }).join(" + ") + " → " + chatName(last.msg));
+      lastSent = { blink: blink, link: l0.url, msg: sent[0].msg };
       return true;
     } catch (e) {
       progEnd();
       var fa0 = e instanceof TgError ? e.fa : "ارسال ممکن نشد: " + String((e && e.message) || e);
       if (sent.length) fa0 = "بخش اول فرستاده شد، ولی بقیه نه: " + fa0;
       setNote(note, fa0, !(e instanceof TgError && e.code === -1));
+      if (!opt.auto && !opt.season) {
+        lastFail = { what: what, opt: Object.assign({}, opt, { prev: sent.slice(), skip: sent.map(function (x) { return x.it.kind; }), replyTo: replyTo }) };
+        retryUi();
+      }
       H.logRun("تلگرام: " + fa0 + (e && e.desc ? " · " + e.desc : ""));
       if (opt.auto) throw e;
       return false;
@@ -374,6 +408,7 @@
     if (k !== capKey || !capDirty) { capKey = k; capDirty = false; $("tgCap").value = render(cfg.tpl, info()); }
     histRender();
     sizeUi();
+    seasonUi();
   }
   function cardInit() {
     $("tgWhat").addEventListener("click", function (e) {
@@ -391,6 +426,8 @@
       el.addEventListener("click", function (e) { var b = e.target.closest ? e.target.closest("[data-copy]") : null; if (b) copyText(b.getAttribute("data-copy")); });
     });
     $("tgCancel").addEventListener("click", function () { if (!job) return; job.cancelled = true; this.disabled = true; if (job.cur) job.cur.abort(); });
+    $("tgRetry").addEventListener("click", function () { if (!lastFail || job) return; var f = lastFail; sendNow(f.what, f.opt); });
+    seasonInit();
   }
 
   /* ---------- settings page ---------- */
@@ -403,7 +440,7 @@
   }
   function setInit() {
     $("tgToken").value = cfg.token; $("tgChat").value = cfg.chat; $("tgServer").value = cfg.server === CLOUD ? "" : cfg.server;
-    $("tgTpl").value = cfg.tpl; $("tgAuto").checked = !!cfg.auto;
+    $("tgTpl").value = cfg.tpl; $("tgAuto").checked = !!cfg.auto; $("tgAutoQueue").checked = !!cfg.autoQueue;
     $("tgSecret").value = cfg.secret; $("tgBotLink").checked = !!cfg.botLink; $("tgLinkBtn").checked = !!cfg.linkBtn; $("tgBtnText").value = cfg.btnText;
     function bind(id, key, norm) {
       var el = $(id);
@@ -416,7 +453,7 @@
     bind("tgChat", "chat", function (v) { return normChat(v); });
     bind("tgServer", "server", normServer);
     bind("tgTpl", "tpl");
-    bind("tgAuto", "auto");
+    bind("tgAuto", "auto"); bind("tgAutoQueue", "autoQueue");
     bind("tgSecret", "secret", function (v) { return String(v).trim(); });
     bind("tgBotLink", "botLink"); bind("tgLinkBtn", "linkBtn"); bind("tgBtnText", "btnText");
     $("tgSecretNew").addEventListener("click", async function () {
@@ -496,6 +533,96 @@
     }, 900);
   }
 
+  /* «صف پردازش»: the queue awaits this after each episode, while that episode is still the open one */
+  async function queueItemDone() {
+    if (!cfg.auto || !cfg.autoQueue || !ready() || !H.state.segments.length) return null;
+    if (job) return false;
+    try { return await sendNow("sub", { auto: true }); } catch (e) { return false; }
+  }
+
+  /* ---------- «ارسال یکجای فصل» ---------- */
+  var season = { run: false, stop: false };
+  function epSent() { try { return JSON.parse(localStorage.getItem(EKEY) || "null") || {}; } catch (e) { return {}; } }
+  function epSentSet(id, v) { var a = epSent(); a[id] = v; try { localStorage.setItem(EKEY, JSON.stringify(a)); } catch (e) {} }
+  function hasSubs(e) { return !!(e && e.data && e.data.segments && e.data.segments.some(function (x) { return String(x.text || x.original || "").trim(); })); }
+  function seasonList() {
+    var out = [], lib = H.lib ? H.lib() : null;
+    if (!lib) return out;
+    lib.series.forEach(function (s) {
+      var by = {};
+      s.episodes.forEach(function (e) { var k = e.season || 0; (by[k] = by[k] || []).push(e); });
+      Object.keys(by).sort(function (a, b) { return a - b; }).forEach(function (k) {
+        var eps = by[k].filter(hasSubs);
+        if (eps.length) out.push({ key: s.id + "|" + k, s: s, season: +k, eps: eps });
+      });
+    });
+    return out;
+  }
+  function seasonUi() {
+    var sel = $("tgSeason"); if (!sel) return;
+    var list = seasonList(), cur = sel.value;
+    sel.innerHTML = "";
+    list.forEach(function (x) { sel.appendChild(new Option(x.s.name + (x.season ? " · فصل " + fa(x.season) : "") + " (" + fa(x.eps.length) + " قسمت با زیرنویس)", x.key)); });
+    if (!list.length) sel.appendChild(new Option("هیچ فصلی در کتابخانه زیرنویس ندارد", ""));
+    if (cur && list.some(function (x) { return x.key === cur; })) sel.value = cur;
+    sel.disabled = !list.length || season.run;
+    var x = list.filter(function (y) { return y.key === sel.value; })[0], info = $("tgSeasonInfo");
+    if (!x) { info.textContent = ""; $("tgSeasonSend").disabled = true; return; }
+    var done = epSent(), already = x.eps.filter(function (e) { return done[e.id]; }).length;
+    info.textContent = fa(x.eps.length) + " قسمت" + (already ? " · " + fa(already) + " قسمت قبلاً فرستاده شده" : "") + " · قالب " + cfg.fmt.toUpperCase() + " · بین هر قسمت ۳ ثانیه مکث (محدودیت تلگرام)";
+    $("tgSeasonSend").disabled = season.run || !ready() || !!job;
+  }
+  async function seasonRun() {
+    var note = $("tgSeasonNote"), x = seasonList().filter(function (y) { return y.key === $("tgSeason").value; })[0];
+    if (!x || season.run || job) return;
+    if (!ready()) { setNote(note, "اول توکن ربات و کانال را در «تنظیمات › تلگرام» وارد کنید.", true); return; }
+    var done = epSent(), eps = $("tgSeasonSkip").checked ? x.eps.filter(function (e) { return !done[e.id]; }) : x.eps;
+    var res = x.eps.filter(function (e) { return done[e.id] && eps.indexOf(e) < 0; }).map(function (e) { return { e: e, url: done[e.id].blink || done[e.id].link || "" }; });
+    if (!eps.length) { setNote(note, res.length ? "همهٔ قسمت‌های این فصل قبلاً فرستاده شده‌اند؛ برای ارسال دوباره، تیک «دوباره نروند» را بردارید." : "قسمتی برای فرستادن نیست.", !res.length); return; }
+    season.run = true; season.stop = false; $("tgSeasonStop").hidden = false; seasonUi();
+    var title = x.s.name + (x.season ? " · فصل " + fa(x.season) : ""), err = "";
+    try {
+      await H.forEachEp(eps.map(function (e) { return e.id; }), async function (pair, i) {
+        if (season.stop) return false;
+        if (i) { setNote(note, "مکث کوتاه برای محدودیت تلگرام…"); await new Promise(function (r) { setTimeout(r, 3000); }); if (season.stop) return false; }
+        setNote(note, "قسمت " + fa(i + 1) + " از " + fa(eps.length) + ": " + H.epLabel(pair.s, pair.e));
+        for (var a = 0; a < 2; a++) {
+          try { await sendNow("sub", { auto: true, season: true, caption: render(cfg.tpl, info()) }); break; }
+          catch (e) {
+            if (e instanceof TgError && e.code === 429 && !a) { await new Promise(function (r) { setTimeout(r, 1000 * Math.max(3, e.retry || 10)); }); continue; }
+            err = (e && e.fa) || String((e && e.message) || e); return false;
+          }
+        }
+        if (!lastSent) { err = err || "ارسال نشد."; return false; }
+        epSentSet(pair.e.id, { at: Date.now(), blink: lastSent.blink, link: lastSent.link });
+        res.push({ e: pair.e, url: lastSent.blink || lastSent.link || "" });
+      });
+    } catch (e) {
+      var m = String((e && e.message) || e);
+      err = m === "busy" ? "تا پایان کار فعلی (ساخت یا استخراج) صبر کنید." : m === "loose" ? "کار فعلی در هیچ قسمتی ذخیره نشده؛ اول در «کتابخانه» آن را در یک قسمت بگذارید تا گم نشود." : m;
+    }
+    var idxMsg = "", sentN = res.length - x.eps.filter(function (e) { return done[e.id] && eps.indexOf(e) < 0; }).length;
+    if (sentN > 0 && $("tgSeasonIdx").checked && !err) {
+      res.sort(function (a, b) { return (a.e.num || 0) - (b.e.num || 0); });
+      var btns = res.filter(function (r) { return r.url; }).slice(0, 99).map(function (r) { return { text: H.epCode(r.e), url: r.url }; }), rows = [];
+      for (var k = 0; k < btns.length; k += 4) rows.push(btns.slice(k, k + 4));
+      try {
+        await call("sendMessage", { chat_id: normChat(cfg.chat), text: "📺 " + title + "\nزیرنویس " + info().lang + " · " + fa(res.length) + " قسمت" + (btns.length ? "\nبرای دریافت، قسمت را بزنید:" : ""), reply_markup: rows.length ? { inline_keyboard: rows } : null });
+        idxMsg = " پست فهرست هم فرستاده شد.";
+      } catch (e) { idxMsg = " پست فهرست فرستاده نشد: " + ((e && e.fa) || e); }
+    }
+    setNote(note, (err ? "ارسال فصل نیمه‌کاره ماند: " + err + " " : season.stop ? "متوقف شد. " : "") + fa(sentN) + " قسمت فرستاده شد." + idxMsg, !!err);
+    H.logRun("تلگرام · فصل «" + title + "»: " + sentN + " قسمت" + (err ? " · " + err : ""));
+    season.run = false; $("tgSeasonStop").hidden = true; seasonUi();
+  }
+  function seasonInit() {
+    if (!$("tgSeason")) return;
+    $("tgSeason").addEventListener("change", seasonUi);
+    $("tgSeasonSkip").addEventListener("change", seasonUi);
+    $("tgSeasonSend").addEventListener("click", seasonRun);
+    $("tgSeasonStop").addEventListener("click", function () { season.stop = true; this.hidden = true; });
+  }
+
   function init() {
     if (!$("tgCard") || !$("tgSetCard")) return;
     setInit(); cardInit();
@@ -503,5 +630,5 @@
     cardUi();
   }
   try { init(); } catch (e) { try { H.logRun("«ارسال به تلگرام» راه نیفتاد: " + String((e && e.message) || e)); } catch (x) {} }
-  window.ZTG = { buildDone: buildDone, send: sendNow, linkCode: linkCode, botLinkFor: botLinkFor, cfg: function () { return cfg; }, limit: limit, render: render, info: info, _errFa: errFa };
+  window.ZTG = { buildDone: buildDone, queueItemDone: queueItemDone, seasonRun: seasonRun, send: sendNow, linkCode: linkCode, botLinkFor: botLinkFor, cfg: function () { return cfg; }, limit: limit, render: render, info: info, _errFa: errFa };
 })();

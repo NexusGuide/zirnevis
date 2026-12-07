@@ -8,4 +8,6 @@ services:
     command: ["python3", "-u", "/app/bot.py"]
     volumes:
       - ./bot.py:/app/bot.py:ro
+      # آمار و زمان‌بندی حذف خودکار (state.json)
+      - ./data:/data
     env_file: .env

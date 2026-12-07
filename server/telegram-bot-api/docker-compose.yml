@@ -56,6 +56,8 @@ services:
     command: ["python3", "-u", "/app/bot.py"]
     volumes:
       - ../uploader-bot/bot.py:/app/bot.py:ro
+      # آمار و زمان‌بندی حذف خودکار (state.json)
+      - uploader-data:/data
     environment:
       BOT_TOKEN: ${BOT_TOKEN:-}
       LINK_SECRET: ${LINK_SECRET:-}
@@ -66,8 +68,10 @@ services:
       AUTO_DELETE: ${AUTO_DELETE:-0}
       PROTECT_CONTENT: ${PROTECT_CONTENT:-0}
       WELCOME: ${WELCOME:-}
+      ADMIN_IDS: ${ADMIN_IDS:-}
 
 volumes:
+  uploader-data:
   bot-api-data:
   caddy-data:
   caddy-config:
