@@ -2828,7 +2828,9 @@
           if (status >= 500) return "سرور سرویس‌دهنده خطا داد. کمی بعد دوباره امتحان کنید.";
           return "خطا در ارتباط با سرویس‌دهنده (" + toFa(status) + ").";
         }
-        function baseUrl() { return $("baseUrl").value.trim().replace(/\/+$/, ""); }
+        /* invisible direction marks and zero-width characters slip in when a key or URL is pasted in a right-to-left field; fetch then fails before it reaches the server */
+        function cleanTok(v) { return String(v || "").replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF\u00A0]/g, "").trim(); }
+        function baseUrl() { return cleanTok($("baseUrl").value).replace(/\/+$/, ""); }
         function apiKey() { return $("apiKey").value.trim(); }
         /* the effective model: the typed name, or the picker's choice when nothing is typed (and the picker's choice is copied into the field) */
         function pickModel(inpId, selId) {
@@ -2849,13 +2851,19 @@
           return (txt || "").slice(0, 600) || fallback || "";
         }
         async function apiCall(path, init, prof) {
-          var url = /^https?:\/\//i.test(path) ? path : (prof ? String(prof.base || "").trim().replace(/\/+$/, "") : baseUrl()) + path, res;
+          var url = /^https?:\/\//i.test(path) ? path : (prof ? cleanTok(prof.base).replace(/\/+$/, "") : baseUrl()) + path, res;
           if (init && !init.signal && progSignal()) init.signal = progSignal();
           if (/\/(audio\/transcriptions|chat\/completions|tools\/asr)$/.test(path)) { costCheckBudget(true); capCheck(prof); }
           var rp = prof || curProf(), rid = rp ? rp.id : "", nk = keysOf(rawKeyOf(prof)).length, turns = 0, txt, data;
           while (true) {
             try { res = await fetch(url, init); }
-            catch (e) { if (e && e.name === "AbortError") throw cancelErr(); throw new ApiError(NET_FA, "Network error: " + String((e && e.message) || e) + " · " + url, 0); }
+            catch (e) {
+              if (e && e.name === "AbortError") throw cancelErr();
+              var em = String((e && e.message) || e);
+              if (/ISO-8859-1|non ISO|Invalid value|header/i.test(em)) throw new ApiError("کلید API کاراکتر نامعتبر دارد (مثلاً حرف فارسی یا فاصله). کلید را دوباره از سایت سرویس‌دهنده کپی و جای‌گذاری کنید.", "Bad header: " + em, 400);
+              if (/Invalid URL|Failed to parse URL/i.test(em)) throw new ApiError("Base URL درست نیست: " + url, "Bad URL: " + em, 400);
+              throw new ApiError(NET_FA + " (" + em + ")", "Network error: " + em + " · " + url, 0);
+            }
             data = null;
             /* the connection can drop while a slow model's answer is still arriving (VPN, mobile data): that is a network error too, so it is retried */
             try { txt = await res.text(); } catch (e) { if (e && e.name === "AbortError") throw cancelErr(); throw new ApiError(NET_FA, "Network error while reading the answer: " + String((e && e.message) || e) + " · " + url, 0); }
@@ -2885,7 +2893,7 @@
         }
         /* model list: some OpenAI-compatible providers serve it outside <base>/models (e.g. /api/v1/models) */
         function modelUrls(base) {
-          base = String(base || "").trim().replace(/\/+$/, "");
+          base = cleanTok(base).replace(/\/+$/, "");
           var out = [base + "/models"], origin = "";
           try { origin = new URL(base).origin; } catch (e) {}
           var root = base.replace(/\/(api\/)?v\d+$/i, "");
@@ -2928,7 +2936,7 @@
         }
         /* several keys in one field ("sk-a, sk-b"): the active one is used until it hits a limit or runs dry */
         var keyIx = {};
-        function keysOf(raw) { return String(raw || "").split(/[\s,،;]+/).map(function (k) { return k.trim(); }).filter(Boolean); }
+        function keysOf(raw) { return cleanTok(raw).split(/[\s,،;]+/).map(function (k) { return cleanTok(k); }).filter(Boolean); }
         function rawKeyOf(prof) { return prof ? profKeys[prof.id] || (prof.id === state.profId ? apiKey() : "") : apiKey(); }
         function activeKey(prof) {
           var ks = keysOf(rawKeyOf(prof)), id = prof ? prof.id : state.profId;
