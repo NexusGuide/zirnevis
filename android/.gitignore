@@ -102,3 +102,7 @@ app/src/main/res/xml/config.xml
 
 # Tesseract models are downloaded by CI (see .github/workflows/android.yml)
 app/src/main/assets/tessdata/
+
+# whisper.cpp source is downloaded by CI / CMake (see app/src/main/cpp/CMakeLists.txt)
+app/src/main/cpp/whisper.cpp/
+app/src/main/cpp/cmake.lock

@@ -54,6 +54,13 @@ jobs:
           done
           ls -la android/app/src/main/assets/tessdata
 
+      - name: whisper.cpp source (on-device speech to text; models are downloaded by the app, not bundled)
+        run: |
+          V=$(sed -n 's/^set(ZF_WHISPER_VERSION "\(.*\)")/\1/p' android/app/src/main/cpp/CMakeLists.txt)
+          curl -fsSL --retry 3 "https://github.com/ggml-org/whisper.cpp/archive/refs/tags/v$V.tar.gz" | tar xz -C android/app/src/main/cpp
+          rm -rf android/app/src/main/cpp/whisper.cpp && mv "android/app/src/main/cpp/whisper.cpp-$V" android/app/src/main/cpp/whisper.cpp
+          ls android/app/src/main/cpp/whisper.cpp/include
+
       - name: Build debug + release APKs
         working-directory: android
         run: |
