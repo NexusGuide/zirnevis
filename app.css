@@ -950,3 +950,12 @@ body:not(.x-nosubs) .x-onlynosubs { display: none !important; }
 #tgTestNote { white-space: pre-line; }
 #tgProg .x-status { flex: 1 1 auto; min-width: 0; }
 #tgHist .x-tmrow__acts a { font-size: var(--fs-sm); }
+
+/* projects grouped by series (default group first) */
+.x-prjhead { grid-column: 1 / -1; justify-self: stretch; justify-content: flex-start; text-align: start; font-weight: 600; margin-top: var(--s-2); }
+.x-prjhint { grid-column: 1 / -1; margin: 0; font-size: var(--fs-xs); color: var(--text-3); }
+.x-prj__asg { display: grid; gap: 6px; padding-top: 6px; border-top: 1px dashed var(--border-strong); }
+.x-prj__asg .x-select, .x-prj__asg .x-input { min-height: 34px; font-size: var(--fs-xs); }
+.x-prj__asgrow { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.x-prj__asgrow .x-input { padding: 0 8px; text-align: center; min-width: 0; }
+.x-prj__asg > .x-btn { min-height: 34px; font-size: var(--fs-xs); }

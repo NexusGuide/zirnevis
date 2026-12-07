@@ -1311,7 +1311,7 @@
               <label class="x-field"><span>نام پروفایل</span><input class="x-input" id="profName" type="text" autocomplete="off" /></label>
               <label class="x-field"><span>سرویس پشتیبان</span><select class="x-select" id="profBackup"></select></label>
             </div>
-            <span class="x-help">اگر درخواستی بعد از تلاش‌های دوباره شکست بخورد، همان بخش با سرویس پشتیبان فرستاده می‌شود. کلید هر پروفایل فقط در حافظهٔ صفحه می‌ماند.</span>
+            <span class="x-help">اگر درخواستی بعد از تلاش‌های دوباره شکست بخورد، همان بخش با سرویس پشتیبان فرستاده می‌شود. <span id="keyWhere">کلید هر پروفایل فقط در حافظهٔ صفحه می‌ماند.</span></span>
             <button class="btn x-btn x-danger" id="profDel" type="button">حذف این پروفایل</button>
             <label class="x-field">
               <span>Base URL</span>
@@ -1321,8 +1321,10 @@
               <span>کلید API</span>
               <input class="x-input x-mono" id="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…" />
             </label>
+            <label class="x-check" id="keyRemBox" hidden><input id="keyRemember" type="checkbox" checked /> سرویس‌دهنده‌ها و کلیدها روی همین دستگاه به خاطر سپرده شوند (بدون نیاز به رمز)</label>
+            <span class="x-help" id="keyRemNote" hidden></span>
             <div class="x-field" id="keyStoreBox" hidden>
-              <span>ذخیره کلید API در همین مرورگر (رمزگذاری‌شده)</span>
+              <span>یا: ذخیره با رمز عبور (امن‌تر، هر بار رمز می‌خواهد)</span>
               <div class="x-urlrow">
                 <input class="x-input" id="keyPass" type="password" autocomplete="new-password" placeholder="رمز عبور دلخواه" aria-label="رمز عبور برای رمزگذاری کلیدها" />
                 <button class="btn x-btn" id="keySave" type="button">ذخیره کلید API</button>
@@ -4970,6 +4972,7 @@
           p.base = $("baseUrl").value.trim(); p.stt = sttM(); p.tr = trM();
           p.name = $("profName").value.trim() || p.name;
           profKeys[p.id] = apiKey();
+          if (typeof devSaveSoon === "function") devSaveSoon();
         }
         function loadProfToUi(p) {
           $("baseUrl").value = p.base || ""; $("sttModel").value = p.stt || ""; $("trModel").value = p.tr || "";
@@ -5010,6 +5013,7 @@
           state.profId = state.profiles[0].id;
           loadProfToUi(curProf()); renderProfiles(); markDirty();
           logRun("پروفایل حذف شد: " + name);
+          if (typeof devSaveSoon === "function") devSaveSoon();
         });
         $("profName").addEventListener("input", function () {
           var p = curProf(); p.name = this.value.trim() || "بی‌نام";
@@ -7779,8 +7783,87 @@
         $("unlockBtn").addEventListener("click", keysUnlock);
         $("unlockPass").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); keysUnlock(); } });
         $("unlockSkip").addEventListener("click", function () { $("keyUnlock").hidden = true; });
+        /* ---- remembered providers: profiles + keys encrypted with a non-extractable AES-GCM key kept in IndexedDB.
+           No password: anyone with this device and app could use them, so it can be turned off (then everything is wiped). ---- */
+        var dev = { ready: false, last: "", t: 0 };
+        function devOn() { try { return localStorage.getItem("zf-key-remember") !== "0"; } catch (e) { return true; } }
+        async function devCryptoKey(make) {
+          var k = await idbGet("kv", "devkey");
+          if (k || !make) return k || null;
+          k = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+          await idbPut("kv", "devkey", k);
+          return k;
+        }
+        function devPayload() {
+          var m = keyMap();
+          var profs = state.profiles.filter(function (p) { return p.base; }).map(function (p) { return { name: p.name, base: p.base, stt: p.stt || "", tr: p.tr || "" }; });
+          var cp = curProf(), bp = state.profiles.filter(function (p) { return p.id === state.backupId; })[0];
+          return { v: 1, profiles: profs, keys: m, cur: cp ? normBase(cp.base) : "", backup: bp ? normBase(bp.base) : "" };
+        }
+        function devNote() {
+          var n = Object.keys(keyMap()).length, on = devOn();
+          $("keyWhere").textContent = on ? "سرویس‌دهنده‌ها و کلیدها روی همین دستگاه ذخیره می‌شوند." : "کلید هر پروفایل فقط در حافظهٔ صفحه می‌ماند.";
+          var t = $("keyRemNote"); t.hidden = false;
+          t.textContent = on ? (n ? "کلید " + toFa(n) + " سرویس ذخیره است و دفعهٔ بعد خودکار پر می‌شود." : "بعد از وارد کردن Base URL و کلید، خودکار ذخیره می‌شود.") + " کلیدها در پشتیبان، Gist و Drive نمی‌روند." : "خاموش است؛ با بستن برنامه باید کلید را دوباره وارد کنید.";
+        }
+        async function devSave() {
+          if (!dev.ready || !devOn() || !vaultOk()) return;
+          syncProfFromUi.busy = true;
+          var o; try { o = devPayload(); } finally { syncProfFromUi.busy = false; }
+          var j = JSON.stringify(o); if (j === dev.last) return;
+          try {
+            var key = await devCryptoKey(true), iv = crypto.getRandomValues(new Uint8Array(12));
+            var ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, key, new TextEncoder().encode(j));
+            await idbPut("kv", "devvault", { v: 1, iv: iv, ct: new Uint8Array(ct), at: Date.now() });
+            dev.last = j; devNote();
+          } catch (e) { if (!dev.warned) { dev.warned = true; logRun("به خاطر سپردن سرویس‌دهنده ممکن نشد: " + String((e && e.message) || e).slice(0, 120)); } }
+        }
+        function devSaveSoon() {
+          if (!dev.ready || syncProfFromUi.busy) return;
+          clearTimeout(dev.t); dev.t = setTimeout(devSave, 800);
+        }
+        async function devLoad() {
+          var rec = await idbGet("kv", "devvault"); if (!rec) return 0;
+          var key = await devCryptoKey(false); if (!key) return 0;
+          var o = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: rec.iv }, key, rec.ct)));
+          importProfiles(o.profiles || []);
+          var n = 0, m = o.keys || {};
+          state.profiles.forEach(function (p) { var k = m[normBase(p.base)]; if (k && !profKeys[p.id]) { profKeys[p.id] = k; n++; } });
+          var want = state.profiles.filter(function (p) { return o.cur && normBase(p.base) === o.cur; })[0];
+          var bk = state.profiles.filter(function (p) { return o.backup && normBase(p.base) === o.backup; })[0];
+          if (want && want.id !== state.profId && !apiKey()) { state.profId = want.id; loadProfToUi(want); }
+          if (bk && bk.id !== state.profId) state.backupId = bk.id;
+          var cp = curProf(); if (cp && profKeys[cp.id] && !apiKey()) $("apiKey").value = profKeys[cp.id];
+          renderProfiles(); syncQuick();
+          dev.last = JSON.stringify(o);
+          return n;
+        }
+        async function devBoot() {
+          if (!vaultOk()) return;
+          $("keyRemBox").hidden = false;
+          $("keyRemember").checked = devOn();
+          if (devOn()) {
+            try { var n = await devLoad(); if (n) logRun("کلید API " + toFa(n) + " سرویس از حافظهٔ دستگاه پر شد."); }
+            catch (e) { logRun("خواندن سرویس‌دهنده‌های ذخیره‌شده ممکن نشد: " + String((e && e.message) || e).slice(0, 120)); }
+          }
+          dev.ready = true;
+          devNote();
+          devSaveSoon();
+        }
+        $("keyRemember").addEventListener("change", async function () {
+          try { localStorage.setItem("zf-key-remember", this.checked ? "1" : "0"); } catch (e) {}
+          if (this.checked) { dev.last = ""; await devSave(); toast("سرویس‌دهنده‌ها و کلیدها روی این دستگاه ذخیره شدند."); }
+          else {
+            try { await idbDel("kv", "devvault"); await idbDel("kv", "devkey"); } catch (e) {}
+            dev.last = ""; toast("کلیدهای ذخیره‌شده از این دستگاه پاک شدند.");
+          }
+          devNote();
+        });
+        ["baseUrl", "sttModel", "trModel", "profName", "profBackup"].forEach(function (id) { $(id).addEventListener("change", function () { setTimeout(function () { if (id === "profBackup") state.backupId = $("profBackup").value; syncProfFromUi(); }, 0); }); });
+        $("apiKey").addEventListener("input", function () { clearTimeout(dev.k); dev.k = setTimeout(function () { syncProfFromUi(); }, 600); });
         async function keysBoot() {
           if (!vaultOk()) return;
+          await devBoot();
           $("keyStoreBox").hidden = false;
           var rec = null;
           try { rec = await idbGet("kv", "vault"); } catch (e) { rec = null; }
@@ -13924,14 +14007,64 @@
           };
           inp.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); doRen(); } });
           ren.appendChild(inp); ren.appendChild(btn("ذخیره", doRen, "ذخیرهٔ نام پروژه"));
-          var acts = el("div", "x-prj__acts");
+          var acts = el("div", "x-prj__acts"), asg = null;
           acts.appendChild(btn("باز کردن", function () { prjOpen(p.id); }, "باز کردن پروژهٔ " + p.name));
+          if (!(p.epId && findEp(p.epId))) {
+            asg = prjAssignBox(p);
+            acts.appendChild(btn("انتخاب مجموعه", function () { asg.hidden = !asg.hidden; if (!asg.hidden) asg.querySelector("select").focus(); }, "انتخاب مجموعه برای پروژهٔ " + p.name));
+          }
           acts.appendChild(btn("تغییر نام", function () { ren.hidden = !ren.hidden; if (!ren.hidden) { inp.focus(); inp.select(); } }, "تغییر نام پروژهٔ " + p.name));
           acts.appendChild(btn("کپی", function () { prjDupe(p); }, "کپی از پروژهٔ " + p.name));
           if (vok) acts.appendChild(confirmBtn("فقط حذف ویدیو", function () { prjRemoveVideo(p); }, "حذف ویدیوی پروژهٔ " + p.name + " و نگه داشتن زیرنویس‌ها"));
           acts.appendChild(confirmBtn("حذف", function () { prjRemove(p); }, "حذف پروژهٔ " + p.name));
           c.appendChild(acts); c.appendChild(ren);
+          if (asg) c.appendChild(asg);
           return c;
+        }
+        /* «پیش‌فرض»: projects with no library episode. Picking a series adds an episode there and moves the subtitles into it. */
+        function prjAssignBox(p) {
+          var box = el("div", "x-prj__asg"); box.hidden = true;
+          var guess = parseEpName(p.vname || (p.data && p.data.subName) || p.name), gs = findSeriesByName(guess.series);
+          var sel = el("select", "x-select"); sel.setAttribute("aria-label", "مجموعه");
+          lib.series.forEach(function (x) { sel.appendChild(new Option(x.name, x.id)); });
+          sel.appendChild(new Option("+ مجموعهٔ تازه…", ""));
+          sel.value = gs ? gs.id : lib.series.length && !guess.series ? lib.series[0].id : "";
+          var nm = el("input", "x-input"); nm.type = "text"; nm.dir = "auto"; nm.placeholder = "نام مجموعهٔ تازه"; nm.value = gs ? "" : guess.series; nm.setAttribute("aria-label", "نام مجموعهٔ تازه");
+          var row = el("div", "x-prj__asgrow");
+          var se = el("input", "x-input"); se.type = "number"; se.min = "0"; se.max = "99"; se.inputMode = "numeric"; se.placeholder = "فصل"; se.title = "فصل"; se.setAttribute("aria-label", "فصل"); se.value = guess.season != null ? guess.season : "";
+          var ep = el("input", "x-input"); ep.type = "number"; ep.min = "1"; ep.max = "999"; ep.inputMode = "numeric"; ep.placeholder = "قسمت"; ep.title = "قسمت"; ep.setAttribute("aria-label", "قسمت"); ep.value = guess.episode != null ? guess.episode : "";
+          var sync = function () { nm.hidden = !!sel.value; };
+          sel.addEventListener("change", sync); sync();
+          row.appendChild(se); row.appendChild(ep);
+          box.appendChild(sel); box.appendChild(nm); box.appendChild(row);
+          box.appendChild(btn("افزودن", function () { prjAssign(p, sel.value, nm.value.trim(), parseInt(faNum(se.value), 10) || 0, parseInt(faNum(ep.value), 10) || 0); }, "افزودن پروژه به مجموعه"));
+          box.appendChild(el("span", "x-help", "شمارهٔ قسمت را خالی بگذارید تا قسمت بعدی گذاشته شود."));
+          return box;
+        }
+        function prjAssign(p, sid, newName, season, num) {
+          var note = $("prjNote");
+          if (state.busy) { showNote(note, "تا پایان ساخت زیرنویس نمی‌شود پروژه را جابه‌جا کرد."); return; }
+          var s = sid ? lib.series.filter(function (x) { return x.id === sid; })[0] : null;
+          if (!s && !newName) { showNote(note, "نام مجموعهٔ تازه را بنویسید."); return; }
+          if (!s) s = findSeriesByName(newName) && findSeriesByName(newName).name.toLowerCase() === newName.toLowerCase() ? findSeriesByName(newName) : newSeries(newName);
+          var e = num ? s.episodes.filter(function (x) { return x.num === num && (x.season || 0) === (season || 0); })[0] : null;
+          if (e && (e.data || prj.list.some(function (x) { return x.epId === e.id; }))) { showNote(note, "«" + epLabel(s, e) + "» در کتابخانه هست و کار دارد؛ شمارهٔ دیگری بدهید."); return; }
+          if (!e) e = addEp(s, season || 0, num || 0, "");
+          if (prj.cur === p.id && !state.cur) {
+            openEpisode(e.id, { carry: true });
+          } else {
+            e.data = p.data ? JSON.parse(JSON.stringify(p.data)) : null;
+            e.updated = Date.now();
+            p.epId = e.id; p.updated = Date.now();
+            if (!p.nameOwn) p.name = prjAutoName(p);
+            prjPut("projects", p.id, p).catch(function () {});
+            libChanged();
+          }
+          openSer[s.id] = true;
+          autoSoon();
+          prjRender();
+          showNote(note, "پروژه به «" + epLabel(s, e) + "» رفت.");
+          logRun("پروژهٔ «" + p.name + "» به " + epLabel(s, e) + " منتقل شد.");
         }
         function prjRender() {
           var box = $("prjList"); box.textContent = "";
@@ -13943,7 +14076,20 @@
           });
           if (!prj.list.length) box.appendChild(el("p", "x-help", "هنوز پروژه‌ای نیست؛ در «ساخت» ویدیو یا زیرنویسی انتخاب کنید تا خودکار اینجا بیاید."));
           else if (!list.length) box.appendChild(el("p", "x-help", "پروژه‌ای با این نام پیدا نشد."));
-          list.forEach(function (p) { box.appendChild(prjItem(p)); });
+          /* groups: «پیش‌فرض» (no series yet) first, then each series in library order */
+          var groups = [{ id: "", name: "پیش‌فرض (بدون مجموعه)", items: [] }], gi = {};
+          lib.series.forEach(function (x) { gi[x.id] = groups.length; groups.push({ id: x.id, name: x.name, items: [] }); });
+          list.forEach(function (p) { var f = p.epId && findEp(p.epId); groups[f ? gi[f.s.id] : 0].items.push(p); });
+          prj.closed = prj.closed || {};
+          groups.forEach(function (g) {
+            if (!g.items.length) return;
+            var shut = !!prj.closed[g.id || "_"];
+            var h = btn((shut ? "◂ " : "▾ ") + g.name + " · " + toFa(g.items.length), function () { prj.closed[g.id || "_"] = !shut; prjRender(); }, (shut ? "باز کردن" : "بستن") + " گروه " + g.name);
+            h.className = "btn x-btn x-prjhead"; h.setAttribute("aria-expanded", shut ? "false" : "true");
+            box.appendChild(h);
+            if (!g.id) box.appendChild(el("p", "x-prjhint", "ویدیو یا زیرنویس تازه تا وقتی مجموعه‌اش را انتخاب نکرده‌اید اینجا می‌ماند؛ «انتخاب مجموعه» را بزنید."));
+            if (!shut) g.items.forEach(function (p) { box.appendChild(prjItem(p)); });
+          });
           prjStorageUi();
           if (curPage === "subs") subsRenderSoon();
         }
