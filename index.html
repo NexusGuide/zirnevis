@@ -1370,10 +1370,14 @@
             <div class="x-row">
               <label class="x-field"><span>سقف هزینهٔ روزانهٔ این پروفایل (دلار)</span><input class="x-input" id="profCap" type="number" min="0" step="0.1" inputmode="decimal" placeholder="بدون سقف" /></label>
               <label class="x-field"><span>وقتی به سقف رسید</span><select class="x-select" id="profCapAct"><option value="backup">برو سراغ سرویس پشتیبان</option><option value="stop">کار را متوقف کن</option></select></label>
-              <label class="x-check" id="profNatBox"><input type="checkbox" id="profNat" /> <span>درخواست مستقیم از گوشی (دور زدن CORS)</span></label>
-              <span class="x-help">برای سرویس‌دهنده‌هایی که در برنامه خطای «اتصال برقرار نشد / CORS» می‌دهند ولی با curl کار می‌کنند. فقط در اپ اندروید؛ ارسال فایل صوتی همچنان عادی است.</span>
             </div>
             <span class="x-help" id="profCapNote"></span>
+            <label class="x-field"><span>نوع API گفتگو</span><select class="x-select" id="profApi"><option value="">خودکار (پیشنهادی)</option><option value="chat">فقط Chat Completions</option><option value="responses">فقط Responses API</option></select><span class="x-help">«خودکار»: اول <bdi dir="ltr">/chat/completions</bdi>؛ اگر سرویس‌دهنده آن را نداشت (مثل رله‌های Codex)، <bdi dir="ltr">/responses</bdi> امتحان و برای این پروفایل به خاطر سپرده می‌شود.</span></label>
+            <div class="x-field" id="profNatBox" hidden>
+              <label class="x-check"><input type="checkbox" id="profNat" /> <span>درخواست مستقیم از گوشی (دور زدن CORS)</span></label>
+              <span class="x-help">همهٔ درخواست‌های این پروفایل (لیست مدل‌ها، ترجمه و چت، Responses، گفتار به متن با ارسال فایل صوتی، متن به گفتار) از خود گوشی فرستاده می‌شود و محدودیت CORS مرورگر روی آن‌ها نیست. برای سرویس‌دهنده‌هایی که در برنامه خطای «اتصال برقرار نشد / CORS» می‌دهند ولی با curl کار می‌کنند.</span>
+              <label class="x-check"><input type="checkbox" id="natAuto" checked /> <span>اگر درخواست عادی نرسید، خودکار از گوشی امتحان شود و این گزینه روشن شود</span></label>
+            </div>
             <button class="btn x-btn x-danger" id="profDel" type="button">حذف این پروفایل</button>
             <label class="x-field">
               <span>Base URL</span>
@@ -2853,31 +2857,221 @@
           if (data && (data.message || data.detail)) return String(data.message || (typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail)));
           return (txt || "").slice(0, 600) || fallback || "";
         }
-        /* Android: send the request from the phone itself (CapacitorHttp), which no CORS rule applies to */
-        function natHttp() { try { var C = window.Capacitor; return !!(C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.CapacitorHttp); } catch (e) { return false; } }
+        /* ---- Android: provider requests sent by the phone itself (Capacitor's built-in CapacitorHttp), which no CORS rule applies to.
+           Per profile («درخواست مستقیم از گوشی»), and switched on by itself (unless turned off) when a normal request cannot reach the service at all.
+           Covers JSON (models, chat, Responses), multipart uploads (/audio/transcriptions, DeepSeek ASR) and binary answers (/audio/speech). ---- */
+        function natHttp() { try { var C = window.Capacitor; return !!(C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.CapacitorHttp && typeof C.Plugins.CapacitorHttp.request === "function"); } catch (e) { return false; } }
+        function natAutoOn() { try { return localStorage.getItem("zf-nat-auto") !== "0"; } catch (e) { return true; } }
+        function natOf(prof) { return !!(prof && prof.nat && natHttp()); }
+        function abortErr() { try { return new DOMException("The operation was aborted.", "AbortError"); } catch (e) { var x = new Error("The operation was aborted."); x.name = "AbortError"; return x; } }
+        function blobB64(blob) {
+          return new Promise(function (res, rej) {
+            var r = new FileReader();
+            r.onload = function () { var s = String(r.result || ""); res(s.slice(s.indexOf(",") + 1)); };
+            r.onerror = function () { rej(r.error || new Error("read failed")); };
+            r.readAsDataURL(blob);
+          });
+        }
+        function hdrHas(h, name) { name = name.toLowerCase(); return Object.keys(h).some(function (k) { return k.toLowerCase() === name; }); }
+        function hdrDel(h, name) { name = name.toLowerCase(); Object.keys(h).forEach(function (k) { if (k.toLowerCase() === name) delete h[k]; }); }
+        /* the native multipart writer puts the file name into the part header byte by byte: keep it ASCII */
+        function asciiName(n) { var s = String(n || "blob"), ext = (/\.[A-Za-z0-9]{1,8}$/.exec(s) || [""])[0], base = s.slice(0, s.length - ext.length).replace(/[^\x20-\x7E]|["\\]/g, "_").replace(/_+/g, "_"); return (/[A-Za-z0-9]/.test(base) ? base : "file") + ext; }
+        /* fetch() look-alike over CapacitorHttp: string / FormData / Blob bodies, init.signal (the answer is dropped on cancel), init.binary for raw bytes back */
         async function natFetch(url, init) {
           init = init || {};
-          var h = Object.assign({}, init.headers || {}), d;
-          if (typeof init.body === "string") { try { d = JSON.parse(init.body); } catch (e) { d = init.body; } }
-          var r = await window.Capacitor.Plugins.CapacitorHttp.request({ url: url, method: init.method || "GET", headers: h, data: d, responseType: "text", connectTimeout: 30000, readTimeout: 600000 });
-          var body = typeof r.data === "string" ? r.data : JSON.stringify(r.data == null ? "" : r.data);
-          var st = r.status || 0; if (st < 200 || st > 599) st = 599;
-          return new Response(st === 204 || st === 304 ? null : body, { status: st, headers: r.headers || {} });
+          var sig = init.signal, h = {}, src = init.headers || {};
+          if (sig && sig.aborted) throw abortErr();
+          if (typeof Headers !== "undefined" && src instanceof Headers) src.forEach(function (v, k) { h[k] = v; });
+          else Object.keys(src).forEach(function (k) { if (src[k] != null) h[k] = String(src[k]); });
+          var o = { url: url, method: String(init.method || "GET").toUpperCase(), headers: h, responseType: init.binary ? "blob" : "text", connectTimeout: 30000, readTimeout: 600000 }, b = init.body;
+          if (b != null && o.method !== "GET" && o.method !== "HEAD") {
+            if (b instanceof ArrayBuffer || ArrayBuffer.isView(b)) b = new Blob([b]);
+            if (typeof b === "string") {
+              o.data = b; /* sent as is (no parse / re-serialise); the native side only writes a body when Content-Type is set */
+              if (!hdrHas(h, "content-type")) h["Content-Type"] = "text/plain;charset=UTF-8";
+            } else if (typeof FormData !== "undefined" && b instanceof FormData) {
+              var parts = [], ents = Array.from(b.entries());
+              for (var i = 0; i < ents.length; i++) {
+                var v = ents[i][1];
+                if (typeof v === "string") parts.push({ key: ents[i][0], value: v, type: "string" });
+                else parts.push({ key: ents[i][0], value: await blobB64(v), type: "base64File", contentType: v.type || "application/octet-stream", fileName: asciiName(v.name) });
+                if (sig && sig.aborted) throw abortErr();
+              }
+              hdrDel(h, "content-type");
+              h["Content-Type"] = "multipart/form-data; boundary=----zfBoundary" + Math.random().toString(36).slice(2) + Date.now().toString(36);
+              o.data = parts; o.dataType = "formData";
+            } else if (typeof Blob !== "undefined" && b instanceof Blob) {
+              o.data = await blobB64(b); o.dataType = "file";
+              if (!hdrHas(h, "content-type")) h["Content-Type"] = b.type || "application/octet-stream";
+            } else throw new TypeError("natFetch: unsupported body");
+          }
+          var r, req = window.Capacitor.Plugins.CapacitorHttp.request(o);
+          try {
+            if (sig) {
+              var onAb = null;
+              r = await new Promise(function (res, rej) { onAb = function () { rej(abortErr()); }; sig.addEventListener("abort", onAb); req.then(res, rej); });
+              sig.removeEventListener("abort", onAb);
+            } else r = await req;
+          } catch (e) {
+            if (sig && onAb) sig.removeEventListener("abort", onAb);
+            if (e && e.name === "AbortError") throw e;
+            var msg = String((e && (e.message || e.errorMessage)) || e), code = String((e && e.code) || "");
+            /* HttpURLConnection throws (instead of answering) for an error status with an empty body */
+            var m = /response code:?\s*(\d{3})/i.exec(msg), st0 = m ? +m[1] : /FileNotFound/i.test(code + " " + msg) ? 404 : 0;
+            if (st0 >= 400 && st0 <= 599) return new Response("", { status: st0 });
+            var ne = new Error((code && msg.indexOf(code) < 0 ? code + ": " : "") + msg); ne.name = "NativeHttpError"; throw ne;
+          }
+          var st = +r.status || 0; if (st < 200 || st > 599) st = 502;
+          var hd = new Headers(), rh = r.headers || {};
+          Object.keys(rh).forEach(function (k) { try { if (k && k !== "null") hd.append(k, String(rh[k])); } catch (e) {} });
+          var body;
+          if (init.binary && st >= 200 && st < 300 && typeof r.data === "string" && !/json|^text\//i.test(hd.get("content-type") || "")) {
+            var bin = atob(r.data.replace(/\s+/g, "")), u8 = new Uint8Array(bin.length);
+            for (var j = 0; j < bin.length; j++) u8[j] = bin.charCodeAt(j);
+            body = u8;
+          } else body = typeof r.data === "string" ? r.data : r.data == null ? "" : JSON.stringify(r.data); /* a JSON answer arrives already parsed */
+          return new Response(st === 204 || st === 205 || st === 304 ? null : body, { status: st, headers: hd });
         }
+        /* how a provider request goes out: from the phone when the profile says so, otherwise the WebView's fetch.
+           In the Android app a request the WebView cannot send at all (CORS, blocked preflight) is tried once from the phone;
+           if the service answers that way, the profile keeps «درخواست مستقیم از گوشی» on. */
+        async function provFetch(url, init, prof) {
+          if (natOf(prof)) return natFetch(url, init);
+          try { return await fetch(url, init); }
+          catch (e) {
+            var em = String((e && e.message) || e);
+            if ((e && e.name === "AbortError") || !prof || !natHttp() || !natAutoOn() || !/^https?:\/\//i.test(url) || /ISO-8859-1|non ISO|Invalid value|Invalid URL|Failed to parse URL/i.test(em)) throw e;
+            var r;
+            try { r = await natFetch(url, init); }
+            catch (e2) { if (e2 && e2.name === "AbortError") throw e2; e2.message = String(e2.message || e2) + " · WebView: " + em; throw e2; }
+            natRemember(prof);
+            return r;
+          }
+        }
+        function natRemember(prof) {
+          if (!prof || prof.nat) return;
+          prof.nat = true;
+          logRun("درخواست عادی به «" + (prof.name || hostOf(prof.base)) + "» نرسید (احتمالاً CORS) ولی از خود گوشی رسید؛ «درخواست مستقیم از گوشی» برای این پروفایل روشن شد.");
+          if (prof.id === state.profId && $("profNat")) $("profNat").checked = true;
+          try { markDirty(); } catch (e) {}
+          if (typeof devSaveSoon === "function") devSaveSoon();
+        }
+        var NET_FA_NAT = "اتصال به سرویس‌دهنده (مستقیم از گوشی) برقرار نشد. Base URL، اینترنت و VPN را بررسی کنید.";
+        function netFa(prof, e) {
+          if ((e && e.name === "NativeHttpError") || natOf(prof)) return NET_FA_NAT;
+          if (natHttp() && !natAutoOn()) return NET_FA + " در «تنظیمات › سرویس‌دهنده» گزینهٔ «درخواست مستقیم از گوشی» را روشن کنید.";
+          return NET_FA;
+        }
+
+        /* ---- Responses API (/responses): per profile («نوع API گفتگو»), or as a fallback when /chat/completions is missing or refused as unsupported ---- */
+        function chatToResp(b) {
+          var o = { model: b.model, input: [], store: false };
+          (b.messages || []).forEach(function (m) {
+            if (!m) return;
+            var role = m.role === "tool" || m.role === "function" ? "user" : m.role || "user", out = role === "assistant", c = m.content;
+            if (c == null || typeof c === "string") { o.input.push({ role: role, content: String(c || "") }); return; }
+            o.input.push({ role: role, content: (Array.isArray(c) ? c : [c]).map(function (p) {
+              if (typeof p === "string") return { type: out ? "output_text" : "input_text", text: p };
+              if (!p) return null;
+              if (p.type === "text") return { type: out ? "output_text" : "input_text", text: String(p.text || "") };
+              if (p.type === "image_url") { var iu = p.image_url; return { type: "input_image", image_url: typeof iu === "string" ? iu : iu && iu.url, detail: (iu && iu.detail) || "auto" }; }
+              return p; /* input_audio keeps its chat shape */
+            }).filter(Boolean) });
+          });
+          if (b.temperature != null) o.temperature = b.temperature;
+          if (b.top_p != null) o.top_p = b.top_p;
+          var mt = b.max_completion_tokens || b.max_tokens; if (mt) o.max_output_tokens = Math.max(16, +mt || 16);
+          if (b.reasoning_effort) o.reasoning = { effort: b.reasoning_effort };
+          var rf = b.response_format;
+          if (rf && rf.type === "json_object") o.text = { format: { type: "json_object" } };
+          else if (rf && rf.type === "json_schema" && rf.json_schema) o.text = { format: Object.assign({ type: "json_schema" }, rf.json_schema) };
+          return o;
+        }
+        /* a streamed (SSE) Responses answer, read whole: the final response object, or the text deltas */
+        function respSse(txt) {
+          var fin = null, acc = "", err = null;
+          String(txt || "").split(/\r?\n/).forEach(function (l) {
+            var m = /^data:\s?(.*)$/.exec(l); if (!m || m[1] === "[DONE]") return;
+            var ev; try { ev = JSON.parse(m[1]); } catch (e) { return; }
+            if (!ev || typeof ev !== "object") return;
+            if (ev.type === "response.output_text.delta" && typeof ev.delta === "string") acc += ev.delta;
+            else if ((ev.type === "response.completed" || ev.type === "response.done" || ev.type === "response.incomplete") && ev.response) fin = ev.response;
+            else if (ev.type === "error" || ev.type === "response.failed") err = ev.error || (ev.response && ev.response.error) || ev;
+          });
+          if (fin) { if (acc && !respText(fin)) fin.output_text = acc; return fin; }
+          if (acc) return { output_text: acc, status: "completed" };
+          if (err) return { status: "failed", error: err };
+          return null;
+        }
+        function respText(d) {
+          if (typeof d.output_text === "string" && d.output_text) return d.output_text;
+          var t = "";
+          if (Array.isArray(d.output)) d.output.forEach(function (it) { if (it && Array.isArray(it.content)) it.content.forEach(function (p) { if (p && (p.type === "output_text" || p.type === "text") && typeof p.text === "string") t += p.text; }); });
+          return t;
+        }
+        function respToChat(d) {
+          if (!d || typeof d !== "object" || Array.isArray(d.choices)) return d;
+          if (d.status === "failed" && d.error) throw new ApiError("سرویس‌دهنده پاسخ را نساخت: " + String(d.error.message || d.error.code || "خطا").slice(0, 200), "Responses failed: " + JSON.stringify(d.error).slice(0, 400), 502);
+          var u = d.usage;
+          return { id: d.id, model: d.model, object: "chat.completion",
+            choices: [{ index: 0, message: { role: "assistant", content: respText(d) }, finish_reason: d.status === "incomplete" ? "length" : "stop" }],
+            usage: u ? Object.assign({}, u, { prompt_tokens: +u.input_tokens || 0, completion_tokens: +u.output_tokens || 0, total_tokens: +u.total_tokens || (+u.input_tokens || 0) + (+u.output_tokens || 0) }) : undefined };
+        }
+        async function respCall(path, init, prof) {
+          var cb = JSON.parse(init.body), rb = chatToResp(cb), rpath = path.replace(/\/chat\/completions$/, "/responses");
+          var map = function (data, txt) { var d = data && typeof data === "object" ? data : /^\s*(event|data):/m.test(String(txt || "")) ? respSse(txt) : data; return respToChat(d); };
+          var go = function (b) { return apiCall0(rpath, Object.assign({}, init, { body: JSON.stringify(b) }), prof, { path: path, init: init, map: map }); };
+          var rp = prof || curProf(), sk = rp ? rp.id : "";
+          if (respStream[sk]) return go(Object.assign({}, rb, { stream: true }));
+          try { return await go(rb); }
+          catch (e) {
+            /* relays in front of Codex often accept only streamed answers (read here whole, not shown as it arrives) */
+            if (e instanceof ApiError && e.status === 400 && /stream/i.test(String(e.raw || ""))) { var r = await go(Object.assign({}, rb, { stream: true })); respStream[sk] = 1; return r; }
+            throw e;
+          }
+        }
+        var respStream = {};
+        function respWorth(e) {
+          if (!(e instanceof ApiError)) return false;
+          if (e.status === 404 || e.status === 405 || e.status === 501) return true;
+          if (e.status === 400 || e.status === 422) return /\/responses|responses api|wire_?api|chat\/completions.{0,40}(not|un)\s*(supported|available|allowed)|(not|un)\s*supported.{0,40}(endpoint|path|route|api|chat\/completions)|not implemented|unknown (url|endpoint|path|route)|no route|invalid (url|endpoint)|convert_request_failed/i.test(String(e.raw || ""));
+          return false;
+        }
+        var PROF_API = { "": "خودکار", chat: "Chat Completions", responses: "Responses" };
         async function apiCall(path, init, prof) {
+          if (!/\/chat\/completions$/.test(path) || !init || typeof init.body !== "string") return apiCall0(path, init, prof);
+          var rp = prof || curProf(), mode = (rp && rp.api) || "";
+          if (mode === "responses") return respCall(path, init, prof);
+          try { return await apiCall0(path, init, prof); }
+          catch (e) {
+            if (mode === "chat" || !respWorth(e)) throw e;
+            var r;
+            try { r = await respCall(path, init, prof); }
+            catch (e2) { if (e2 instanceof ApiError && e2.status === -1) throw e2; throw e; }
+            if (rp && rp.api !== "responses") {
+              rp.api = "responses";
+              logRun("«" + (rp.name || hostOf(rp.base)) + "» به /chat/completions جواب نداد (" + String(e.raw || "").slice(0, 80) + ") ولی Responses API کار کرد؛ از این به بعد همان به کار می‌رود.");
+              if (rp.id === state.profId && $("profApi")) $("profApi").value = "responses";
+              try { markDirty(); } catch (x) {}
+              if (typeof devSaveSoon === "function") devSaveSoon();
+            }
+            return r;
+          }
+        }
+        async function apiCall0(path, init, prof, acct) {
           var url = /^https?:\/\//i.test(path) ? path : (prof ? cleanTok(prof.base).replace(/\/+$/, "") : baseUrl()) + path, res;
           if (init && !init.signal && progSignal()) init.signal = progSignal();
-          if (/\/(audio\/transcriptions|chat\/completions|tools\/asr)$/.test(path)) { costCheckBudget(true); capCheck(prof); }
+          if (/\/(audio\/transcriptions|chat\/completions|responses|tools\/asr)$/.test(path)) { costCheckBudget(true); capCheck(prof); }
           var rp = prof || curProf(), rid = rp ? rp.id : "", nk = keysOf(rawKeyOf(prof)).length, turns = 0, txt, data;
           while (true) {
-            var np = prof || curProf();
-            try { res = (np && np.nat && natHttp() && !(init && init.body && typeof init.body !== "string")) ? await natFetch(url, init) : await fetch(url, init); }
+            try { res = await provFetch(url, init || {}, rp); }
             catch (e) {
               if (e && e.name === "AbortError") throw cancelErr();
-              var em = String((e && e.message) || e);
-              if (/ISO-8859-1|non ISO|Invalid value|header/i.test(em)) throw new ApiError("کلید API کاراکتر نامعتبر دارد (مثلاً حرف فارسی یا فاصله). کلید را دوباره از سایت سرویس‌دهنده کپی و جای‌گذاری کنید.", "Bad header: " + em, 400);
-              if (/Invalid URL|Failed to parse URL/i.test(em)) throw new ApiError("Base URL درست نیست: " + url, "Bad URL: " + em, 400);
-              throw new ApiError(NET_FA + " (" + em + ")", "Network error: " + em + " · " + url, 0);
+              var em = String((e && e.message) || e), nat = e && e.name === "NativeHttpError";
+              if (!nat && /ISO-8859-1|non ISO|Invalid value|header/i.test(em)) throw new ApiError("کلید API کاراکتر نامعتبر دارد (مثلاً حرف فارسی یا فاصله). کلید را دوباره از سایت سرویس‌دهنده کپی و جای‌گذاری کنید.", "Bad header: " + em, 400);
+              if (/Invalid URL|Failed to parse URL|MalformedURL|no protocol/i.test(em)) throw new ApiError("Base URL درست نیست: " + url, "Bad URL: " + em, 400);
+              if (nat && /Cleartext HTTP traffic/i.test(em)) throw new ApiError("اندروید اجازهٔ اتصال http (بدون رمزنگاری) به این آدرس را نمی‌دهد؛ اگر می‌شود آدرس https بدهید.", "Network error: " + em + " · " + url, 0);
+              throw new ApiError(netFa(rp, e) + " (" + em.slice(0, 160) + ")", "Network error: " + em + " · " + url, 0);
             }
             data = null;
             /* the connection can drop while a slow model's answer is still arriving (VPN, mobile data): that is a network error too, so it is retried */
@@ -2899,9 +3093,11 @@
             if (cf) throw new ApiError(cf, "HTTP " + res.status + ": " + msg, 402);
             if ((res.status === 400 || res.status === 422) && /input_audio|audio input|does not support audio|unknown variant/i.test(msg + " " + String(txt || "").slice(0, 600)) && /input_audio|audio/i.test(String(txt || "").slice(0, 600) + msg))
               throw new ApiError("این مدل صدا نمی‌پذیرد. برای روش «مدل صوتی» یک مدل صوتی (مثل Gemini یا gpt-4o-audio) انتخاب کنید یا روش را «Whisper + ترجمه» بگذارید.", "HTTP " + res.status + ": " + msg, res.status);
+            if (res.status === 413) throw new ApiError("سرویس‌دهنده این درخواست را بزرگ‌تر از حد مجازش دانست (۴۱۳).", "HTTP 413: " + msg, 413);
             throw new ApiError(faForStatus(res.status), "HTTP " + res.status + ": " + msg, res.status, ra * 1000);
           }
           apiOkOnce = true;
+          if (acct) { data = acct.map(data, txt); path = acct.path; init = acct.init; }
           try { usageHook(path, init, data, txt); } catch (e) {}
           try { costRecord(path, init, data, txt, prof); } catch (e) {}
           return { data: data, text: txt };
@@ -5251,7 +5447,7 @@
           if (!state.profiles.some(function (p) { return p.id === state.sttProfId && p.id !== state.profId; })) state.sttProfId = "";
           sv.value = state.sttProfId;
           provSttHelp();
-          var cp = curProf(); $("profCap").value = cp && cp.cap > 0 ? cp.cap : ""; $("profCapAct").value = (cp && cp.capAct) || "backup"; $("profNat").checked = !!(cp && cp.nat); $("profNatBox").hidden = !natHttp();
+          var cp = curProf(); $("profCap").value = cp && cp.cap > 0 ? cp.cap : ""; $("profCapAct").value = (cp && cp.capAct) || "backup"; $("profNat").checked = !!(cp && cp.nat); $("profNatBox").hidden = !natHttp(); $("profApi").value = (cp && cp.api) || ""; $("natAuto").checked = natAutoOn();
           capNote();
         }
         function switchProf(id) {
@@ -5351,6 +5547,8 @@
           p.cap = v > 0 ? v : 0; capNote(); markDirty(); if (typeof devSaveSoon === "function") devSaveSoon();
         });
         $("profNat").addEventListener("change", function () { var p = curProf(); if (!p) return; p.nat = this.checked; markDirty(); if (typeof devSaveSoon === "function") devSaveSoon(); });
+        $("profApi").addEventListener("change", function () { var p = curProf(); if (!p) return; p.api = this.value; markDirty(); if (typeof devSaveSoon === "function") devSaveSoon(); });
+        $("natAuto").addEventListener("change", function () { try { localStorage.setItem("zf-nat-auto", this.checked ? "1" : "0"); } catch (e) {} });
         $("profCapAct").addEventListener("change", function () { var p = curProf(); if (!p) return; p.capAct = this.value; markDirty(); if (typeof devSaveSoon === "function") devSaveSoon(); });
 
         /* ---- ready-made providers ---- */
@@ -5477,7 +5675,7 @@
           btn.disabled = true; showNote(note, "در حال تست اتصال…");
           function explain(e) {
             if (!(e instanceof ApiError)) return "خطای غیرمنتظره: " + String((e && e.message) || e);
-            if (e.status === 0) return "اتصال برقرار نشد: آدرس یا اینترنت را بررسی کنید؛ ممکن است سرویس‌دهنده درخواست مستقیم مرورگر را مسدود کند (CORS).";
+            if (e.status === 0) return natHttp() ? e.fa : "اتصال برقرار نشد: آدرس یا اینترنت را بررسی کنید؛ ممکن است سرویس‌دهنده درخواست مستقیم مرورگر را مسدود کند (CORS).";
             if (e.status === 401 || e.status === 403) return "خطای احراز هویت · " + faForStatus(e.status);
             return faForStatus(e.status);
           }
@@ -5523,6 +5721,9 @@
               lines.push("✗ گفتار به متن (/audio/transcriptions) با «" + probeModel + "»: " + why + ".");
             }
           }
+          var tp = curProf();
+          if (natOf(tp)) lines.push("درخواست‌های این پروفایل مستقیم از گوشی فرستاده شد (بدون محدودیت CORS).");
+          if (tp && tp.api === "responses") lines.push("گفتگو با Responses API (/responses) انجام می‌شود.");
           if (sttTried) {
             var rec = sttWorks ? "whisper" : "chat";
             lines.push("پیشنهاد روش: " + (sttWorks ? "«Whisper + ترجمه»" : "«مدل صوتی» (صدا مستقیم به مدل چت" + (m ? " «" + m + "»" : "") + ")") + ".");
@@ -6344,7 +6545,7 @@
         $("newSeries").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); $("addSeries").click(); } });
 
         /* ---- library / episode files ---- */
-        function profilesNoKey() { syncProfFromUi(); return state.profiles.map(function (p) { return { id: p.id, name: p.name, base: p.base, stt: p.stt, tr: p.tr, cap: p.cap || 0, capAct: p.capAct || "", nat: !!p.nat }; }); }
+        function profilesNoKey() { syncProfFromUi(); return state.profiles.map(function (p) { return { id: p.id, name: p.name, base: p.base, stt: p.stt, tr: p.tr, cap: p.cap || 0, capAct: p.capAct || "", nat: !!p.nat, api: p.api || "" }; }); }
         function jsonDownload(obj, name) { download(new Blob([JSON.stringify(obj, null, 1)], { type: "application/json" }), name, $("libNote"), "اگر دانلود شروع نشد، مرورگر این صفحه اجازهٔ دانلود نمی‌دهد."); }
         $("libSave").addEventListener("click", function () {
           saveCurrent();
@@ -6365,8 +6566,12 @@
             if (!p || !p.base) return;
             if (state.profiles.some(function (x) { return String(x.base || "").replace(/\/+$/, "") === String(p.base).replace(/\/+$/, ""); })) return;
             var first = state.profiles.length === 1 && !state.profiles[0].base && !apiKey();
-            if (first) { var c = state.profiles[0]; c.name = p.name || hostOf(p.base); c.base = p.base; c.stt = p.stt || ""; c.tr = p.tr || ""; loadProfToUi(c); }
-            else state.profiles.push({ id: uid("p"), name: p.name || hostOf(p.base), base: p.base, stt: p.stt || "", tr: p.tr || "" });
+            var t;
+            if (first) { t = state.profiles[0]; t.name = p.name || hostOf(p.base); t.base = p.base; t.stt = p.stt || ""; t.tr = p.tr || ""; }
+            else { t = { id: uid("p"), name: p.name || hostOf(p.base), base: p.base, stt: p.stt || "", tr: p.tr || "" }; state.profiles.push(t); }
+            /* per-profile settings travel with it (daily cap, direct-from-phone, chat API) */
+            if (p.cap > 0) t.cap = +p.cap; if (p.capAct) t.capAct = String(p.capAct); if (p.nat) t.nat = true; if (p.api) t.api = String(p.api);
+            if (first) loadProfToUi(t);
           });
           renderProfiles();
         }
@@ -8110,10 +8315,10 @@
           return await withRetry(async function () {
             var res;
             try {
-              res = await fetch(baseUrl() + "/audio/speech", { method: "POST", headers: authHeaders(true), body: JSON.stringify({ model: model, voice: voice, input: text, response_format: "mp3" }), signal: progSignal() });
+              res = await provFetch(baseUrl() + "/audio/speech", { method: "POST", headers: authHeaders(true), body: JSON.stringify({ model: model, voice: voice, input: text, response_format: "mp3" }), signal: progSignal(), binary: true }, curProf());
             } catch (e) {
               if (e && e.name === "AbortError") throw cancelErr();
-              throw new ApiError(NET_FA, "Network error: " + String((e && e.message) || e), 0);
+              throw new ApiError(netFa(curProf(), e), "Network error: " + String((e && e.message) || e), 0);
             }
             if (!res.ok) {
               var txt = await res.text().catch(function () { return ""; }), data = null;
@@ -8558,7 +8763,7 @@
         }
         function devPayload() {
           var m = keyMap();
-          var profs = state.profiles.filter(function (p) { return p.base; }).map(function (p) { return { id: p.id, name: p.name, base: p.base, stt: p.stt || "", tr: p.tr || "", cap: p.cap || 0, capAct: p.capAct || "", nat: !!p.nat }; });
+          var profs = state.profiles.filter(function (p) { return p.base; }).map(function (p) { return { id: p.id, name: p.name, base: p.base, stt: p.stt || "", tr: p.tr || "", cap: p.cap || 0, capAct: p.capAct || "", nat: !!p.nat, api: p.api || "" }; });
           var cp = curProf(), bp = state.profiles.filter(function (p) { return p.id === state.backupId; })[0], sp = state.profiles.filter(function (p) { return p.id === state.sttProfId; })[0];
           return { v: 1, profiles: profs, keys: m, cur: cp ? normBase(cp.base) : "", backup: bp ? normBase(bp.base) : "", stt: sp ? normBase(sp.base) : "" };
         }
@@ -8602,7 +8807,7 @@
               if (state.profId === p.id) state.profId = sp.id;
               p.id = sp.id;
             }
-            if (sp.cap > 0) p.cap = +sp.cap; if (sp.capAct) p.capAct = sp.capAct; if (sp.nat) p.nat = true;
+            if (sp.cap > 0) p.cap = +sp.cap; if (sp.capAct) p.capAct = sp.capAct; if (sp.nat) p.nat = true; if (sp.api && !p.api) p.api = String(sp.api);
           });
           var n = 0, m = o.keys || {};
           state.profiles.forEach(function (p) { var k = m[normBase(p.base)]; if (k && !profKeys[p.id]) { profKeys[p.id] = k; n++; } });
@@ -12475,8 +12680,6 @@
           document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") pjBgProgress(null); });
           ["bdAudio", "imFile"].forEach(function (id) { $(id).addEventListener("click", askNotify); });
         }
-        /* test hook, only with ?pjtest in the address */
-        if (/[?&]pjtest\b/.test(location.search)) window.__pj = { pjPrep: pjPrep, ocrRun: ocrRun, ocrClean: ocrClean, Cea608: Cea608, ccDecode: ccDecode, ccFromAnnexB: ccFromAnnexB, detectTextLang: detectTextLang, pjSim: pjSim, mksBuild: mksBuild, fcScan: fcScan, fcFixAll: fcFixAll, fcFixEnc: fcFixEnc, state: state, hs: hs, ov: function () { return ov; }, pjTracks: function () { return pjTracks; }, bdSel: bdSel, idxParse: idxParse, pgsParseSup: pgsParseSup, evCanvas: evCanvas, evOcrCanvas: evOcrCanvas, importCues: importCues, hsAnalyze: hsAnalyze, hsGeom: hsGeom, hsSnap: hsSnap, hsSeekV: hsSeekV, hsThr: hsThr, hsPx: hsPx };
 
         /* ================= PASS K: bidi, manual sync, sync model, position, offline translation, subtitle search ================= */
         /* direction of one subtitle line from its first strong letter (bidi marks and ASS tags ignored); no letter → target language */
@@ -12489,7 +12692,6 @@
         function stripMarks(l) { return String(l || "").replace(/^[\u200e\u200f\u202a-\u202e\u2066-\u2069]+|[\u200e\u200f\u202a-\u202e\u2066-\u2069]+$/g, ""); }
         /* ASS: libass/VSFilter lay a line out left-to-right unless told otherwise, so RTL lines get an RLM at both ends (punctuation stays at the reading end); LTR lines get none */
         function assBidi(l) { var t = stripMarks(l); return lineDir(t) === "rtl" ? "\u200f" + t + "\u200f" : t; }
-        var PKT = /[?&]pjtest\b/.test(location.search) ? (window.__pk = { lineDir: lineDir, drawSub: drawSub, buildAss: buildAss, buildSrt: buildSrt, state: state, importCues: function (a, n) { return importCues(a, n); }, updateCap: updateCap, outText: outText }) : {};
         /* ---- manual sync (MX Player style): a live offset/speed on playback and burn-in, baked into the file on demand ---- */
         var ms = { off: 0, rate: 1, scope: "all", from: 0 };
         function msIdentity() { return Math.abs(ms.off) < 1e-6 && Math.abs(ms.rate - 1) < 1e-9; }
@@ -12613,7 +12815,6 @@
           $("msTwo").addEventListener("click", msTwoPoint);
           msUi();
         }
-        PKT.ms = ms; PKT.liveAt = liveAt; PKT.msNudge = msNudge; PKT.msApplyLive = msApplyLive; PKT.msTwoPoint = msTwoPoint; PKT.msHeard = msHeard; PKT.setCur = function (i) { setCur(i); };
         /* ---- auto-sync: which profile and model hear the audio (remembered), STT or audio-capable chat model ---- */
         var sncModels = { id: "", list: [] };
         function sncSaved() { try { return JSON.parse(localStorage.getItem("zf-snc") || "null") || {}; } catch (e) { return {}; } }
@@ -12722,7 +12923,6 @@
           /* profiles can be renamed/added in «تنظیمات»: refresh the list whenever the card is shown */
           $("sncProf").addEventListener("focus", function () { var v = this.value; sncFillProfs(); this.value = v; });
         }
-        PKT.sncCfg = sncCfg; PKT.sncFillModels = sncFillModels; PKT.sncHear = sncHear;
         /* ---- subtitle position: global (bottom/top/custom spot, alignment, margins) and per line (s.lp, % of the frame, centre) ---- */
         function subPlace(s) {
           var S = state.st;
@@ -12793,7 +12993,6 @@
           cap.addEventListener("pointerup", end); cap.addEventListener("pointercancel", end);
           posUi();
         }
-        PKT.subPlace = subPlace; PKT.posUi = posUi; PKT.buildAss = buildAss;
         /* ---- offline translation: Chrome's on-device Translator API, or transformers.js (NLLB-200 / M2M100) in a worker ---- */
         var OF_MODELS = {
           nllb: { id: "Xenova/nllb-200-distilled-600M", mb: 895, name: "NLLB-200 600M", code: function (c) { return NLLB[c] || ""; } },
@@ -13004,7 +13203,6 @@
           });
           ofPanel();
         }
-        PKT.ofTranslate = ofTranslate; PKT.ofSrcLang = ofSrcLang; PKT.generate = function (o) { return generate(o || {}); };
         /* ---- find subtitles online: OpenSubtitles.com (key), SubDL (key), OpenSubtitles legacy REST (no key) ---- */
         var FS_UA = "zirnevis v1.0";
         var FS_L3 = { fa: "per", en: "eng", ar: "ara", tr: "tur", fr: "fre", de: "ger", es: "spa", ru: "rus", it: "ita", pt: "por", ko: "kor", ja: "jpn", zh: "chi", hi: "hin" };
@@ -13336,7 +13534,6 @@
           var last = null;
           setInterval(function () { if (state.file && state.file !== last) { last = state.file; fsPrepFile(); } }, 1500);
         }
-        PKT.parseRelease = parseRelease; PKT.osHash = osHash; PKT.unzipSubs = unzipSubs; PKT.decodeSubBytes = decodeSubBytes; PKT.fsSearch = fsSearch; PKT.fs = fs; PKT.fsLoad = fsLoad;
         /* ==== PASS L settings store: every new feature keeps its options here (localStorage "zf-x6") ==== */
         var X6 = (function () { try { return JSON.parse(localStorage.getItem("zf-x6") || "null") || {}; } catch (e) { return {}; } })();
         var x6Hooks = [];
@@ -14324,7 +14521,7 @@
           for (var i = 0; i < urls.length; i++) {
             var u = urls[i][0]; if (seen[u]) continue; seen[u] = 1;
             try {
-              var r = await fetch(u, { headers: { Authorization: "Bearer " + key } }); if (!r.ok) continue;
+              var r = await (natOf(p) ? natFetch(u, { headers: { Authorization: "Bearer " + key } }) : fetch(u, { headers: { Authorization: "Bearer " + key } })); if (!r.ok) continue;
               var d = await r.json(), v = null, k = urls[i][1];
               if (k === "or" && d && d.data && d.data.total_credits != null) v = { left: +d.data.total_credits - +(d.data.total_usage || 0), total: +d.data.total_credits };
               else if (k === "orkey" && d && d.data && (d.data.limit_remaining != null || d.data.usage != null)) v = d.data.limit_remaining != null ? { left: +d.data.limit_remaining, total: +d.data.limit || null } : { used: +d.data.usage };
@@ -15980,12 +16177,10 @@
         guard("همگام‌سازی بین دستگاه‌ها", dsInit);
         guard("هزینهٔ سرویس", costInit);
         guard("حافظهٔ ترجمه", tmInit);
-        if (PKT.lineDir) window.__pl = { state: state, X6: X6, x6Save: x6Save, dualTrack: dualTrack, dualAt: dualAt, buildAss: buildAss, drawSub: drawSub, dualDraw: dualDraw, liveAt: liveAt, rsScan: rsScan, rsFixOne: rsFixOne, shotDetect: shotDetect, shotSnap: shotSnap, shotCur: shotCur, shotCache: shotCache, shotKey: shotKey, fcScan: fcScan, lib: lib, newSeries: newSeries, libChanged: libChanged, queue: function () { return queue; }, hyScore: hyScore, priceOf: priceOf, hySetOffline: function (f) { hyTestOf = f; }, hyLast: function () { return hyLast; }, ds: ds, dsPayload: dsPayload, dsApply: dsApply, shareHandle: shareHandle, CR: CR, cost: cost, costRender: costRender, costBalance: costBalance };
         guard("ذخیرهٔ خودکار", function () { store.ready = persistInit().catch(function (e) { bootLog("ذخیرهٔ خودکار راه نیفتاد: " + String((e && e.message) || e)); }); });
         guard("پروژه‌ها", function () { prjInit().catch(function (e) { bootLog("«پروژه‌ها» راه نیفتاد: " + String((e && e.message) || e)); }); });
         guard("ادامهٔ کار نیمه‌تمام", function () {
           Promise.resolve(store.ready).then(function () { return sleep(1200); }).then(runRestore).then(function () { return sleep(2500); }).then(function () { runRestore(); hsRestore(); }).catch(function () {});
-          if (window.__pk) Object.assign(window.__pk, { tm: tm, tmPut: tmPut, tmFind: tmFind, tmFuzzy: tmFuzzy, tmNorm: tmNorm, tmPack: tmPack, tmLoad: tmLoad, tmApplyNow: tmApplyNow, regOf: regOf, regScan: regScan, charPrompt: charPrompt, promptExtras: promptExtras, translateAll: translateAll, runInfo: runInfo, runRestore: runRestore, libPayload: libPayload, applyLib: applyLib, dsPayload: dsPayload, dsApply: dsApply, lib: lib, runQc: runQc, fcScan: fcScan, renderLib: renderLib, openEpisode: openEpisode, newSeries: newSeries, addEp: addEp, hs: hs, hsRestore: hsRestore });
         });
         guard("نصب برنامه (PWA)", pwaInit);
         guard("فایل اشتراکی", function () { shareInit(); shareTargetRead().catch(function (e) { logRun("خواندن فایل اشتراک‌گذاشته‌شده ممکن نشد: " + String((e && e.message) || e).slice(0, 160)); }); });
