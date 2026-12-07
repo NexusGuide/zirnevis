@@ -1765,6 +1765,7 @@
               </div>
             </details>
             <label class="x-check"><input id="qNoThink" type="checkbox" checked /> ترجمه بدون «فکر کردن» مدل (برای GPT-6/5، o، DeepSeek V4، Gemini 2.5؛ چند برابر ارزان‌تر و سریع‌تر)</label>
+            <div class="x-note" id="dsTip" hidden><span>ترجمهٔ <span dir="ltr" style="unicode-bidi:isolate;white-space:nowrap">deepseek-flash</span> بدون «فکر کردن» در اصطلاح‌ها، طعنه‌ها و لحن گفتاری ضعیف و لفظی است. <span dir="ltr" style="unicode-bidi:isolate;white-space:nowrap">deepseek-v4-pro</span> (بدون فکر) در آزمایش‌ها خیلی روان‌تر و درست‌تر بود؛ حدود ۴ برابر هزینه، ولی هنوز ارزان‌تر و سریع‌تر از flash با «فکر کردن».</span> <button class="btn x-btn" id="dsTipBtn" type="button">ترجمه با deepseek-v4-pro</button></div>
             <button class="btn x-btn" id="estBtn" type="button">برآورد هزینه و زمان</button>
             <div class="x-note" id="estNote" aria-live="polite" hidden></div>
             <div class="x-error" id="genError" role="alert" hidden></div>
@@ -3239,7 +3240,7 @@
             }
             $("filterBox").hidden = false;
             fillPickers();
-            st.textContent = toFa(ids.length) + " مدل پیدا شد." + (/deepseek\.com/i.test(baseUrl()) ? " DeepSeek در API فقط همین‌ها را دارد: deepseek-flash (ارزان، برای ترجمه بهتر) و deepseek-v4-pro (قوی‌تر و حدود ۴ برابر گران‌تر). نام‌های قدیمی مثل deepseek-chat دیگر فهرست نمی‌شوند." : "");
+            st.textContent = toFa(ids.length) + " مدل پیدا شد." + (/deepseek\.com/i.test(baseUrl()) ? " DeepSeek در API فقط همین‌ها را دارد: deepseek-v4-pro (برای ترجمه خیلی بهتر: اصطلاح‌ها، طعنه و لحن گفتاری؛ حدود ۴ برابر گران‌تر ولی هنوز ارزان) و deepseek-flash (ارزان‌ترین، ولی بدون «فکر کردن» ترجمه‌اش لفظی‌تر است). نام‌های قدیمی مثل deepseek-chat دیگر فهرست نمی‌شوند." : "");
           } catch (e) {
             var err = e instanceof ApiError ? e : new ApiError("خطای غیرمنتظره.", String((e && e.message) || e), 0);
             var hint = err.status === 0 ? "" : " اگر مشکل ادامه داشت، شاید سرویس‌دهنده درخواست‌های مرورگر را مسدود کند (CORS). نام مدل‌ها را دستی هم می‌توانید بنویسید.";
@@ -3306,16 +3307,23 @@
           return null;
         }
         function noThinkOn() { var c = $("qNoThink"); return !c || c.checked; }
+        /* thinking left on: DeepSeek V4 defaults to "high" effort, which spends ~10x the answer on reasoning; "low" gave the same translation quality in tests */
+        function thinkOnParams(model) {
+          var m = String(model || "").toLowerCase().replace(/^.*\//, "");
+          if (!m || thinkBad[m]) return null;
+          if (/^deepseek-(flash|v4)/.test(m)) return { thinking: { type: "enabled" }, reasoning_effort: "low" };
+          return null;
+        }
         async function chatCall(body, onRetry) {
           var r = await viaProviders("tr", function (prof, m) {
             var b = m ? Object.assign({}, body, { model: m }) : body;
-            var tp = noThinkOn() ? thinkParams(b.model) : null;
+            var tp = noThinkOn() ? thinkParams(b.model) : thinkOnParams(b.model);
             var go = function (x) { return apiCall("/chat/completions", { method: "POST", headers: authHeaders(true, prof), body: JSON.stringify(x) }, prof); };
             if (!tp) return go(b);
             return go(Object.assign({}, b, tp)).catch(function (e) {
               if (!(e instanceof ApiError) || e.status !== 400) throw e;
               thinkBad[String(b.model || "").toLowerCase().replace(/^.*\//, "")] = 1;
-              logRun("«بدون فکر» را «" + b.model + "» نپذیرفت؛ عادی فرستاده شد.");
+              logRun((noThinkOn() ? "«بدون فکر»" : "«فکر کم»") + " را «" + b.model + "» نپذیرفت؛ عادی فرستاده شد.");
               return go(b);
             });
           }, onRetry);
@@ -3410,8 +3418,18 @@
           anime: { h: "مثل زیرنویس‌های فن‌ساب انیمه و دونگهوا: گفتاری و خودمونی، با احترام به بزرگ‌ترها، اصطلاح‌های فارسی به‌جای لفظی و اسم‌های ثابت.", p: "the casual spoken Persian of good Iranian anime/donghua fansubs. Rules: (1) always spoken Tehrani forms, never written ones: می‌شه، نمی‌دونم، اون، اینو، اونجا، مهمون، خونه، بفرمایین، بشینین (not می‌شود، آن، مهمان، خانه، بفرمایید); (2) short lively lines with natural interjections and address words (داداش، آبجی، ارشد، استاد، قربان، هی، وای، بیچاره شدیم، کارمون تمومه); (3) register by relationship: servants, staff, hosts and juniors speak to guests, masters, elders, nobles and ladies with the polite plural (دعوتتون کردن، شمایین، کلِ شهر رو به هم ریختین، بانوی حراج‌سرا گفتن) and the honorific plural verb for a respected third person; «تو» only between friends, rivals, siblings, enemies, or a superior talking down; keep each pair of characters consistent once chosen; (4) Chinese idioms, proverbs and set phrases (chengyu) become the Persian expression a Persian speaker would use, never word for word (e.g. a turtle in a jar → مثلِ موشِ توی تله، courting death → داری با دمِ شیر بازی می‌کنی، a frog in a well → قورباغه‌ی توی چاه / از دنیا بی‌خبر); (5) objects and titles by their everyday Persian word (烟斗 pipe of an elder → چپق، magic treasure/artifact → ابزارِ جادویی / گنجینه، cultivation → تهذیب، sect → فرقه، elder sister disciple → خواهر ارشد، young master → ارباب‌زاده، city lord → اربابِ شهر); (6) every name, sect, place, technique and item keeps one Persian rendering for the whole episode, the first one you used; (7) jokes, flirting, boasting and insults must land like real Persian banter; never stiff or bookish, and no vulgar slang unless the source is vulgar; (8) do not end a line with a period; keep ? ! and … where the speech needs them" },
           dub: { h: "مثل دوبلهٔ فارسی: کوتاه، گفتنی و هم‌اندازهٔ گفتار اصلی.", p: "the style of Persian film dubbing (دوبله): natural spoken lines an actor can say aloud, each about as long as the original speech (similar syllable count) so it fits mouth movements and timing; prefer short words, drop filler, keep the emotional beat in the same place in the line" }
         };
+        /* how a good Persian subtitler works: tests showed the old one-line prompt gave literal calques, wrong idioms and written verb forms in dialogue */
+        var FA_CRAFT = " Work like a professional Persian film subtitler:"
+          + " (1) Translate what the speaker means, not the words. Before writing a line, ask how an Iranian would say it in the same situation; if it sounds like translated English (calques such as «از نظر فنی» for technically, «بدون فشار» for no pressure, «هیچ تصوری نداری» for you have no idea, «به حساب ... می‌ذارم» for I'll take that as), rewrite it in genuine Persian."
+          + " (2) Idioms, slang, set phrases, insults and sarcasm get the Persian expression with the same force and attitude, never a literal rendering (e.g. it's not rocket science → کار سختی نیست که، you're pulling my leg → سر کارم گذاشتی، over my dead body → مگه از رو جنازهٔ من رد شی، break a leg → بترکونی). Sarcasm must still sound sarcastic in Persian."
+          + " (3) Unless the tone below says otherwise, people talking to each other speak spoken Persian (گفتاری: می‌گم، نمی‌دونم، اینو، اونجا، خونه), while announcements, narration, recaps, signs, letters read aloud and formal speeches use written Persian. Choose «تو» or «شما» from the relationship and keep it consistent for the same pair."
+          + " (4) Names: their usual Persian spelling, the same every time (Mike → مایک). Leave no English words except brand names normally written in Latin."
+          + " (5) Persian punctuation and spelling: ؟ ، ؛ and «» instead of ? , ; and quotes; the half-space (ZWNJ) where standard (می‌رم، نمی‌دونم، خونه‌ها، بی‌خیال)."
+          + " (6) Return only the translations: no notes, explanations or source text.";
+        /* cue-by-cue alignment, for every target language */
+        var TR_CUES = " Each item is a separate timed cue: a sentence running across several items stays split across those same items, each piece in natural word order for the target language; never merge, drop or move words between items.";
         function promptExtras(spk) {
-          var x = tgt() === "fa" ? " Tone: write " + (TONES[$("tone").value] || TONES.natural).p + "." : "";
+          var x = tgt() === "fa" ? FA_CRAFT + " Tone: write " + (TONES[$("tone").value] || TONES.natural).p + "." : "";
           var ss = tgt() === "fa" ? ssEff() : "";
           if (ss) x += ssRules();
           if (ss) x += " Style reference: below are lines from a Persian subtitle whose voice the user wants. Match its register, verb forms, word choices, forms of address and overall feel (this overrides the tone above where they differ), but translate the actual source; never copy these lines:\n<<<\n" + ss + "\n>>>\n";
@@ -3428,9 +3446,11 @@
           for (var m = Math.max(0, k - 3); m < k; m++) p.push({ source: texts[m], persian: out[m] || "" });
           return p;
         }
+        /* a lowercase Latin word of 3+ letters inside a right-to-left translation is almost always an untranslated word (names and brands are capitalised; sound tags and URLs are skipped) */
+        function leakLatin(t) { t = String(t || "").replace(/https?:\/\/\S+|\S+@\S+|\[[^\]]*\]/g, ""); return /[\u0600-\u06FF]/.test(t) && /(^|[^A-Za-z])[a-z]{3,}(?![A-Za-z])/.test(t); }
         async function translateBatch(texts, model, onRetry, prev, spk) {
           var hasSpk = !!(spk && spk.length === texts.length && spk.some(Boolean));
-          var sys = trSystem() + " The user message is JSON {previous, lines" + (hasSpk ? ", speakers" : "") + "}: translate only \"lines\"; \"previous\" holds the cues just before them, for context only, never return them." + (hasSpk ? " \"speakers\" gives the speaker label of each item of \"lines\" (same order, empty = unknown); use it to choose the right register and never put it in the output." : "") + promptExtras(hasSpk ? spk : null);
+          var sys = trSystem() + " The user message is JSON {previous, lines" + (hasSpk ? ", speakers" : "") + "}: translate only \"lines\"; \"previous\" holds the cues just before them, for context only, never return them." + TR_CUES + (hasSpk ? " \"speakers\" gives the speaker label of each item of \"lines\" (same order, empty = unknown); use it to choose the right register and never put it in the output." : "") + promptExtras(hasSpk ? spk : null);
           var pl = { previous: prev || [], lines: texts }; if (hasSpk) pl.speakers = spk;
           var c = await chatCall({ model: model, temperature: 0.2, messages: [{ role: "system", content: sys }, { role: "user", content: JSON.stringify(pl) }] }, onRetry);
           var arr = parseArr(c);
@@ -3458,6 +3478,12 @@
                 var one = await translateBatch([batch[j]], model, onRetry, prevFor(texts, out.slice(0, i).concat(res), i + j), bs ? [bs[j]] : null);
                 res.push(one.arr ? one.arr[0] : one.raw.replace(/```(?:json)?/gi, "").trim().replace(/^\[\s*"?|"?\s*\]$/g, ""));
               }
+            }
+            /* English left in a Persian line (a cheap model sometimes keeps a word like "secret"): ask again for that line alone, keep the better one */
+            if (/^(fa|ar|ku|ps)$/.test(tgt())) for (var q = 0; q < res.length; q++) {
+              if (!leakLatin(res[q])) continue;
+              if (state.cancel) throw cancelErr();
+              try { var re1 = await translateBatch([batch[q]], model, onRetry, prevFor(texts, out.slice(0, i).concat(res.slice(0, q)), i + q), bs ? [bs[q]] : null); if (re1.arr && re1.arr[0] && !leakLatin(re1.arr[0])) res[q] = re1.arr[0]; } catch (e) { if (state.cancel || state.pausing || (e instanceof ApiError && e.status < 0)) throw e; }
             }
             cache[i] = res;
             doneN += batch.length;
@@ -5554,7 +5580,7 @@
 
         /* ---- ready-made providers ---- */
         var PRESETS = {
-          deepseek: { name: "DeepSeek", base: "https://api.deepseek.com", stt: "deepseek-asr", tr: "deepseek-flash", help: "کلید از platform.deepseek.com. گفتار به متن با «deepseek-asr» (حدود ۰٫۱۲ دلار برای هر ساعت صدا؛ زمان هر خط از مکث‌ها ساخته می‌شود چون DeepSeek زمان‌بندی نمی‌دهد) و ترجمه با deepseek-flash." },
+          deepseek: { name: "DeepSeek", base: "https://api.deepseek.com", stt: "deepseek-asr", tr: "deepseek-v4-pro", help: "کلید از platform.deepseek.com. گفتار به متن با «deepseek-asr» (حدود ۰٫۱۲ دلار برای هر ساعت صدا؛ زمان هر خط از مکث‌ها ساخته می‌شود چون DeepSeek زمان‌بندی نمی‌دهد) و ترجمه با deepseek-v4-pro (ترجمهٔ روان‌تر و درست‌تر؛ برای ارزان‌ترین حالت deepseek-flash را بنویسید)." },
           groq: { name: "Groq", base: "https://api.groq.com/openai/v1", stt: "whisper-large-v3-turbo", tr: "llama-3.3-70b-versatile", help: "کلید از console.groq.com. Whisper سریع و ارزان؛ برای گفتار به متن عالی است." },
           openai: { name: "OpenAI", base: "https://api.openai.com/v1", stt: "whisper-1", tr: "gpt-4o-mini", help: "کلید از platform.openai.com. هم گفتار به متن دارد هم ترجمه." },
           openrouter: { name: "OpenRouter", base: "https://openrouter.ai/api/v1", stt: "", tr: "google/gemini-2.5-flash", help: "کلید از openrouter.ai. گفتار به متن (Whisper) ندارد؛ برای ترجمه یا روش «مدل صوتی» با Gemini." },
@@ -5747,10 +5773,16 @@
           var m = String(model || "");
           if (!m) return;
           if (!priceOf(m)) lines.push("قیمت «" + m + "» را نمی‌دانم؛ در «مصرف و هزینه» قیمتش را وارد کنید تا دلار هم برآورد شود.");
-          if (thinkParams(m)) lines.push(noThinkOn() ? "«فکر کردن» مدل خاموش است؛ اگر سرویس نپذیرد، هزینه تا ۲ تا ۴ برابر بیشتر می‌شود." : "«فکر کردن» مدل روشن است؛ هزینهٔ خروجی معمولاً ۲ تا ۴ برابر رقم بالا می‌شود.");
+          if (!noThinkOn() && thinkOnParams(m)) lines.push("«فکر کردن» DeepSeek با شدت کم روشن است؛ در آزمایش‌ها خروجی حدود ۱۰ برابر و کندتر شد. deepseek-v4-pro بدون فکر هم بهتر ترجمه کرد و هم ارزان‌تر بود.");
+          else if (thinkParams(m)) lines.push(noThinkOn() ? "«فکر کردن» مدل خاموش است؛ اگر سرویس نپذیرد، هزینه تا ۲ تا ۴ برابر بیشتر می‌شود." : "«فکر کردن» مدل روشن است؛ هزینهٔ خروجی معمولاً ۲ تا ۴ برابر رقم بالا می‌شود.");
           if (/deepseek-(flash|v4)/i.test(m)) lines.push(dsPeak() ? "الان ساعت گران DeepSeek است (دو برابر)؛ ارزان: ۱۳:۳۰ تا ۰۴:۳۰ و ۰۷:۳۰ تا ۰۹:۳۰ به وقت تهران و آخر هفته." : "الان ساعت ارزان DeepSeek است (نصف قیمت).");
         }
         function approx(n) { n = n < 1000 ? Math.round(n / 10) * 10 : Math.round(n / 1000) * 1000; return toFa(n.toLocaleString("en-US")).replace(/,/g, "٬"); }
+        /* DeepSeek: flash without thinking translates literally; point to v4-pro (better and cheaper than flash with thinking) */
+        function dsTipSync() { var t = $("dsTip"); if (t) t.hidden = !(/^deepseek-(v4-|v4\.\d-)?flash/i.test(String(trM() || "").replace(/^.*\//, "")) && noThinkOn()); }
+        $("dsTipBtn").addEventListener("click", function () { var i = $("trModel"); i.value = "deepseek-v4-pro"; i.dispatchEvent(new Event("change")); dsTipSync(); logRun("مدل ترجمه: deepseek-v4-pro"); });
+        ["trModel", "trSelect", "qNoThink", "profSel"].forEach(function (id) { var e = $(id); if (e) { e.addEventListener("change", function () { setTimeout(dsTipSync, 0); }); e.addEventListener("input", dsTipSync); } });
+        setTimeout(dsTipSync, 0);
         (function () { var c = $("qNoThink"); try { var v = localStorage.getItem("zf-nothink"); if (v != null) c.checked = v === "1"; } catch (e) {} c.addEventListener("change", function () { try { localStorage.setItem("zf-nothink", c.checked ? "1" : "0"); } catch (e) {} }); })();
         $("estBtn").addEventListener("click", async function () {
           var note = $("estNote"), btn = this, mode = $("mode").value, conc = concurrency(), lines = [];
