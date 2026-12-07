@@ -52,8 +52,8 @@
   ];
   /* needs: the page is about the current subtitles; an empty state replaces it until there are some */
   var PAGES = [
-    { id: "projects", group: "lib", title: "پروژه‌ها", desc: "کارهای اخیر روی همین دستگاه؛ با یک لمس همان‌جا که رها کرده‌اید باز می‌شوند." },
-    { id: "library", group: "lib", title: "مجموعه‌ها و قسمت‌ها", desc: "سریال‌ها و فیلم‌ها، فصل‌ها و قسمت‌ها با برچسب، جلد و جستجو." },
+    { id: "library", group: "lib", title: "مجموعه‌ها", desc: "" },
+    { id: "projects", group: "lib", title: "همهٔ پروژه‌ها", desc: "هر کاری که روی همین دستگاه ذخیره شده، دسته‌بندی‌شده با مجموعه‌ها.", nav: false },
     { id: "subs", group: "lib", title: "زیرنویس‌ها", desc: "زیرنویس‌های واردشده، استخراج‌شده، ساخته‌شده و ترجمه‌شده؛ با یک لمس باز، دانلود یا ترجمه." },
     { id: "queue", group: "lib", title: "صف پردازش", desc: "تا ۲۰ ویدیو را پشت سر هم به قسمت‌های یک مجموعه تبدیل کنید.", pro: true },
     { id: "create", group: "make", title: "ساخت زیرنویس", desc: "ویدیو یا فایل زیرنویس را بدهید؛ گفتار رونویسی و به فارسی ترجمه می‌شود." },
@@ -87,9 +87,9 @@
     { id: "display", group: "set", title: "نمایش و راهنما", desc: "حالت ساده یا حرفه‌ای و راهنمای شروع؛ تم از پایین منو عوض می‌شود.", icon: "eye", sec: "برنامه" },
     { id: "log", group: "set", title: "گزارش اجرا", desc: "رویدادها و خطاهای این جلسه برای عیب‌یابی.", icon: "list", sec: "برنامه" }
   ];
-  var DEFAULT_PAGE = { lib: "projects", make: "create", edit: "editor", look: "style", out: "export", ai: "assist", set: "settings" };
+  var DEFAULT_PAGE = { lib: "library", make: "create", edit: "editor", look: "style", out: "export", ai: "assist", set: "settings" };
   var byId = {}, byGroup = {};
-  PAGES.forEach(function (p) { byId[p.id] = p; (byGroup[p.group] = byGroup[p.group] || []).push(p); });
+  PAGES.forEach(function (p) { byId[p.id] = p; if (p.nav !== false) (byGroup[p.group] = byGroup[p.group] || []).push(p); });
   var gById = {}; GROUPS.forEach(function (g) { gById[g.id] = g; });
 
   var cur = null, hooks = {}, ready = false;
