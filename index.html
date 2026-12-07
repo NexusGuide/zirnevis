@@ -2461,7 +2461,7 @@
                       <label class="x-field">
                         <span>مدل گفتار</span>
                         <input class="x-input x-mono" id="ttsModel" list="ttsList" autocomplete="off" spellcheck="false" placeholder="gpt-4o-mini-tts" />
-                        <datalist id="ttsList"><option value="gpt-4o-mini-tts"></option><option value="tts-1"></option><option value="tts-1-hd"></option><option value="gemini-2.5-flash-preview-tts"></option><option value="gemini-2.5-pro-preview-tts"></option></datalist>
+                        <datalist id="ttsList"><option value="gpt-4o-mini-tts"></option><option value="tts-1"></option><option value="tts-1-hd"></option><option value="gemini-3.1-flash-tts-preview"></option><option value="gemini-2.5-flash-preview-tts"></option><option value="gemini-2.5-pro-preview-tts"></option></datalist>
                       </label>
                       <label class="x-field">
                         <span>صدا</span>
@@ -8652,9 +8652,9 @@
           ttsVoiceList();
           var e = ttsEng(), m = $("ttsModel"), h = $("ttsEngHelp"), br = e === "browser";
           m.disabled = br; $("ttsProf").disabled = br;
-          if (e === "gemini" && !/^gemini.*tts/i.test(m.value.trim())) m.value = "gemini-2.5-flash-preview-tts";
+          if (e === "gemini" && !/^gemini.*tts/i.test(m.value.trim())) m.value = "gemini-3.1-flash-tts-preview";
           if (e === "api" && (!m.value.trim() || /^gemini/i.test(m.value.trim()))) m.value = "gpt-4o-mini-tts";
-          m.placeholder = e === "gemini" ? "gemini-2.5-flash-preview-tts" : "gpt-4o-mini-tts";
+          m.placeholder = e === "gemini" ? "gemini-3.1-flash-tts-preview" : "gpt-4o-mini-tts";
           h.textContent = br ? (faVoices().length ? "صدای فارسی دستگاه: " + faVoices()[0].name + ". رایگان است ولی مرورگر اجازهٔ ضبطش را نمی‌دهد؛ فقط «پخش با صدای مرورگر» روی همین ویدیو کار می‌کند، نه ساخت فایل." : "روی این دستگاه صدای فارسی (fa-IR) نصب نیست؛ مرورگر با صدای پیش‌فرض می‌خواند. فقط برای پیش‌نمایش است، نه ساخت فایل.")
             : e === "gemini" ? "با کلید Gemini (aistudio.google.com) از راه API اصلی Gemini؛ صدای فارسی طبیعی. پروفایل صدا باید کلید Gemini داشته باشد."
             : "مسیر /audio/speech پروفایل صدا (مثلاً OpenAI: gpt-4o-mini-tts یا tts-1). سرویسی که این مسیر را ندارد خطای ۴۰۴ می‌دهد؛ برای آن موتور Gemini یا پروفایل دیگری را انتخاب کنید.";
@@ -8714,7 +8714,7 @@
           if (!res.ok) {
             var txt = await res.text().catch(function () { return ""; }), data = null;
             try { data = JSON.parse(txt); } catch (e) {}
-            var he = new ApiError(res.status === 404 ? "این سرویس‌دهنده مسیر تبدیل متن به گفتار را ندارد یا مدل گفتار «" + ($("ttsModel").value.trim() || "?") + "» پیدا نشد. موتور یا پروفایل صدا را عوض کنید." : faForStatus(res.status), "HTTP " + res.status + ": " + errMsg(data, txt, res.statusText), res.status, (parseFloat(res.headers.get("retry-after") || "") || 0) * 1000);
+            var he = new ApiError(res.status === 404 ? "این سرویس‌دهنده مسیر تبدیل متن به گفتار را ندارد یا مدل گفتار «" + ($("ttsModel").value.trim() || "?") + "» پیدا نشد (یا برای کلیدهای تازه بسته شده). مدل دیگری از فهرست، یا موتور و پروفایل صدای دیگری را امتحان کنید." : faForStatus(res.status), "HTTP " + res.status + ": " + errMsg(data, txt, res.statusText), res.status, (parseFloat(res.headers.get("retry-after") || "") || 0) * 1000);
             if (quotaHit(res.status, txt)) he.quota = true;
             throw he;
           }
@@ -8751,7 +8751,7 @@
           if (ttsEng() === "browser") return "صدای مرورگر ضبط نمی‌شود و فایل نمی‌سازد؛ برای پیش‌نمایش «پخش با صدای مرورگر» را بزنید، یا موتور دیگری انتخاب کنید.";
           var p = ttsProfile();
           if (!/^https?:\/\//i.test(ttsBase(p)) || !activeKey(p)) return "پروفایل صدا Base URL یا کلید API ندارد.";
-          if (!$("ttsModel").value.trim()) return "نام مدل گفتار را بنویسید، مثلاً gpt-4o-mini-tts یا gemini-2.5-flash-preview-tts.";
+          if (!$("ttsModel").value.trim()) return "نام مدل گفتار را بنویسید، مثلاً gpt-4o-mini-tts یا gemini-3.1-flash-tts-preview.";
           return "";
         }
         function clipKey(text) { return ttsEng() + "|" + $("ttsModel").value.trim() + "|" + $("ttsVoice").value + "|" + text; }
