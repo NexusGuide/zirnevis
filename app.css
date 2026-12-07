@@ -959,3 +959,13 @@ body:not(.x-nosubs) .x-onlynosubs { display: none !important; }
 .x-prj__asgrow { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .x-prj__asgrow .x-input { padding: 0 8px; text-align: center; min-width: 0; }
 .x-prj__asg > .x-btn { min-height: 34px; font-size: var(--fs-xs); }
+
+/* provider health */
+.x-health { display: grid; gap: 6px; }
+.x-health__row { display: grid; grid-template-columns: auto auto 1fr; gap: 8px; align-items: center; }
+.x-health__dot { width: 10px; height: 10px; border-radius: 50%; background: var(--text-3); }
+.x-health__dot.is-ok { background: var(--success); }
+.x-health__dot.is-slow { background: #d9a400; }
+.x-health__dot.is-bad { background: var(--danger, #d33); }
+.x-health__dot.is-wait { opacity: .4; }
+#sttBox.is-dim { opacity: .55; }

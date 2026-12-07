@@ -1307,11 +1307,27 @@
                 <button class="btn x-btn" id="profAdd" type="button">+ پروفایل</button>
               </div>
             </div>
+            <label class="x-field"><span>قالب آماده</span>
+              <select class="x-select" id="profPreset">
+                <option value="">انتخاب سرویس تا آدرس و مدل‌ها خودکار پر شود…</option>
+                <option value="deepseek">DeepSeek · فقط ترجمه (ارزان)</option>
+                <option value="groq">Groq · Whisper سریع و ارزان (گفتار)</option>
+                <option value="openai">OpenAI · گفتار و ترجمه</option>
+                <option value="openrouter">OpenRouter · صدها مدل با یک کلید</option>
+                <option value="gemini">Google Gemini · ترجمه و مدل صوتی</option>
+              </select>
+              <span class="x-help" id="profPresetHelp">اگر پروفایل فعلی آدرس دارد، یک پروفایل تازه ساخته می‌شود.</span>
+            </label>
             <div class="x-row">
               <label class="x-field"><span>نام پروفایل</span><input class="x-input" id="profName" type="text" autocomplete="off" /></label>
               <label class="x-field"><span>سرویس پشتیبان</span><select class="x-select" id="profBackup"></select></label>
             </div>
             <span class="x-help">اگر درخواستی بعد از تلاش‌های دوباره شکست بخورد، همان بخش با سرویس پشتیبان فرستاده می‌شود. <span id="keyWhere">کلید هر پروفایل فقط در حافظهٔ صفحه می‌ماند.</span></span>
+            <div class="x-row">
+              <label class="x-field"><span>سقف هزینهٔ روزانهٔ این پروفایل (دلار)</span><input class="x-input" id="profCap" type="number" min="0" step="0.1" inputmode="decimal" placeholder="بدون سقف" /></label>
+              <label class="x-field"><span>وقتی به سقف رسید</span><select class="x-select" id="profCapAct"><option value="backup">برو سراغ سرویس پشتیبان</option><option value="stop">کار را متوقف کن</option></select></label>
+            </div>
+            <span class="x-help" id="profCapNote"></span>
             <button class="btn x-btn x-danger" id="profDel" type="button">حذف این پروفایل</button>
             <label class="x-field">
               <span>Base URL</span>
@@ -1320,6 +1336,7 @@
             <label class="x-field">
               <span>کلید API</span>
               <input class="x-input x-mono" id="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…" />
+              <span class="x-help">چند کلید؟ با ویرگول جدا کنید (sk-a, sk-b)؛ وقتی یکی به محدودیت (۴۲۹) یا ته اعتبار بخورد، خودکار سراغ بعدی می‌رود.</span>
             </label>
             <label class="x-check" id="keyRemBox" hidden><input id="keyRemember" type="checkbox" checked /> سرویس‌دهنده‌ها و کلیدها روی همین دستگاه به خاطر سپرده شوند (بدون نیاز به رمز)</label>
             <span class="x-help" id="keyRemNote" hidden></span>
@@ -1332,10 +1349,30 @@
               <span class="x-help" id="keyStoreNote">کلید همهٔ پروفایل‌ها با رمز شما (PBKDF2 + AES-GCM) رمزگذاری می‌شود؛ رمز جایی ذخیره نمی‌شود و بدون آن کلید باز نمی‌شود.</span>
               <button class="btn x-btn x-danger" id="keyForget" type="button" hidden>حذف کلید ذخیره‌شده</button>
             </div>
+            <details class="x-fold" id="provXfer">
+              <summary>انتقال سرویس‌دهنده‌ها به گوشی دیگر</summary>
+              <div class="x-fold__body">
+                <span class="x-help">همهٔ پروفایل‌ها و کلیدها با رمز شما رمزگذاری می‌شوند. کد یا فایل را روی دستگاه دیگر در همین بخش وارد کنید.</span>
+                <input class="x-input" id="xferPass" type="password" autocomplete="new-password" placeholder="رمز انتقال (دست‌کم ۶ نویسه)" aria-label="رمز انتقال" />
+                <div class="x-btns">
+                  <button class="btn x-btn" id="xferMake" type="button">ساخت کد انتقال</button>
+                  <button class="btn x-btn" id="xferFile" type="button">دانلود فایل</button>
+                  <label class="btn x-btn x-file">وارد کردن فایل<input id="xferIn" type="file" accept=".zfp,.txt,text/plain,application/octet-stream" /></label>
+                </div>
+                <textarea class="x-textarea x-mono" id="xferCode" rows="3" dir="ltr" spellcheck="false" placeholder="کد انتقال را اینجا بچسبانید و «وارد کردن کد» را بزنید" aria-label="کد انتقال"></textarea>
+                <div class="x-btns">
+                  <button class="btn x-btn" id="xferCopy" type="button">کپی کد</button>
+                  <button class="btn x-btn" id="xferLoad" type="button">وارد کردن کد</button>
+                </div>
+                <p class="x-note" id="xferNote" aria-live="polite" hidden></p>
+              </div>
+            </details>
             <div class="x-actions">
               <button class="btn x-btn" id="loadModels" type="button">دریافت لیست مدل‌ها</button>
               <button class="btn x-btn" id="testConn" type="button">تست اتصال</button>
+              <button class="btn x-btn" id="provHealth" type="button">وضعیت همهٔ سرویس‌ها و اعتبار</button>
             </div>
+            <div class="x-health" id="provHealthOut" aria-live="polite" hidden></div>
             <p class="x-note" id="testNote" aria-live="polite" hidden></p>
             <p class="x-count" id="modelsStatus" aria-live="polite" hidden></p>
             <div class="x-error" id="modelsError" role="alert" hidden></div>
@@ -1350,6 +1387,10 @@
                 <option value="chat">ارسال مستقیم صدا به مدل چت</option>
               </select>
               <span class="x-help" id="modeHelp"></span>
+            </label>
+            <label class="x-field" id="sttProfBox"><span>سرویس گفتار به متن</span>
+              <select class="x-select" id="sttProf"></select>
+              <span class="x-help" id="sttProfHelp">مثلاً گفتار با Groq (Whisper) و ترجمه با DeepSeek. مدل گفتارِ همان پروفایل به کار می‌رود.</span>
             </label>
             <div class="x-field" id="sttBox">
               <span id="sttLab">مدل تبدیل گفتار به متن</span>
@@ -2747,13 +2788,24 @@
         async function apiCall(path, init, prof) {
           var url = /^https?:\/\//i.test(path) ? path : (prof ? String(prof.base || "").trim().replace(/\/+$/, "") : baseUrl()) + path, res;
           if (init && !init.signal && progSignal()) init.signal = progSignal();
-          if (/\/(audio\/transcriptions|chat\/completions)$/.test(path)) costCheckBudget(true);
-          try { res = await fetch(url, init); }
-          catch (e) { if (e && e.name === "AbortError") throw cancelErr(); throw new ApiError(NET_FA, "Network error: " + String((e && e.message) || e) + " · " + url, 0); }
-          var txt, data = null;
-          /* the connection can drop while a slow model's answer is still arriving (VPN, mobile data): that is a network error too, so it is retried */
-          try { txt = await res.text(); } catch (e) { if (e && e.name === "AbortError") throw cancelErr(); throw new ApiError(NET_FA, "Network error while reading the answer: " + String((e && e.message) || e) + " · " + url, 0); }
-          try { data = JSON.parse(txt); } catch (e) {}
+          if (/\/(audio\/transcriptions|chat\/completions)$/.test(path)) { costCheckBudget(true); capCheck(prof); }
+          var rp = prof || curProf(), rid = rp ? rp.id : "", nk = keysOf(rawKeyOf(prof)).length, turns = 0, txt, data;
+          while (true) {
+            try { res = await fetch(url, init); }
+            catch (e) { if (e && e.name === "AbortError") throw cancelErr(); throw new ApiError(NET_FA, "Network error: " + String((e && e.message) || e) + " · " + url, 0); }
+            data = null;
+            /* the connection can drop while a slow model's answer is still arriving (VPN, mobile data): that is a network error too, so it is retried */
+            try { txt = await res.text(); } catch (e) { if (e && e.name === "AbortError") throw cancelErr(); throw new ApiError(NET_FA, "Network error while reading the answer: " + String((e && e.message) || e) + " · " + url, 0); }
+            try { data = JSON.parse(txt); } catch (e) {}
+            /* another key of the same profile: on a rate limit, a dead key or no credit */
+            if (!res.ok && nk > 1 && turns < nk - 1 && init && init.headers && init.headers.Authorization && (res.status === 429 || res.status === 401 || res.status === 402 || res.status === 403 || CREDIT_RE.test(String(txt || "").slice(0, 600)))) {
+              turns++; keyIx[rid] = ((keyIx[rid] || 0) + 1) % nk;
+              init.headers.Authorization = "Bearer " + activeKey(prof);
+              logRun("کلید " + toFa(((keyIx[rid] + nk - 1) % nk) + 1) + " پروفایل «" + ((rp && rp.name) || "") + "» خطای " + toFa(res.status) + " داد؛ کلید " + toFa(keyIx[rid] + 1) + " از " + toFa(nk) + " امتحان می‌شود.");
+              continue;
+            }
+            break;
+          }
           if (!res.ok) {
             var msg = errMsg(data, txt, res.statusText);
             var ra = parseFloat(res.headers.get("retry-after") || "") || 0;
@@ -2811,8 +2863,17 @@
             }
           }
         }
+        /* several keys in one field ("sk-a, sk-b"): the active one is used until it hits a limit or runs dry */
+        var keyIx = {};
+        function keysOf(raw) { return String(raw || "").split(/[\s,،;]+/).map(function (k) { return k.trim(); }).filter(Boolean); }
+        function rawKeyOf(prof) { return prof ? profKeys[prof.id] || (prof.id === state.profId ? apiKey() : "") : apiKey(); }
+        function activeKey(prof) {
+          var ks = keysOf(rawKeyOf(prof)), id = prof ? prof.id : state.profId;
+          if (!ks.length) return "";
+          return ks[(keyIx[id] || 0) % ks.length];
+        }
         function authHeaders(json, prof) {
-          var h = { Authorization: "Bearer " + (prof ? profKeys[prof.id] || "" : apiKey()) };
+          var h = { Authorization: "Bearer " + activeKey(prof) };
           if (json) h["Content-Type"] = "application/json";
           return h;
         }
@@ -2829,13 +2890,35 @@
           return out.sort(function (a, b) { return a.toLowerCase().localeCompare(b.toLowerCase()); });
         }
         var pickers = [{ sel: "sttSelect", inp: "sttModel" }, { sel: "trSelect", inp: "trModel" }];
+        /* what a model is good for, from its name and price: «گفتار»، «صوتی»، «ارزان»، «گران»، «مناسب نیست» */
+        var NOT_CHAT_RE = /whisper|transcri|tts|embed|image|dall|moderation|realtime|rerank|search|guard|vision-preview|-audio-preview-tts/i;
+        function audioChatModel(m) { return /gemini|gpt-4o(-mini)?-audio|gpt-audio|voxtral|qwen.*omni|phi-4-multimodal/i.test(m) && !isSpeechModel(m); }
+        function modelTags(id) {
+          var t = [];
+          if (isSpeechModel(id)) t.push("گفتار");
+          else if (audioChatModel(id)) t.push("صدا می‌فهمد");
+          var P = priceOf(id);
+          if (P && !isSpeechModel(id)) { var c = (P[0] || 0) + (P[1] || 0); if (c <= 1.5) t.push("ارزان"); else if (c >= 10) t.push("گران"); }
+          else if (P && P[2]) t.push(P[2] <= 0.002 ? "ارزان" : "");
+          return t.filter(Boolean);
+        }
         function fillPicker(p) {
           var sel = $(p.sel), cur = $(p.inp).value.trim();
           var q = $("modelFilter").value.trim().toLowerCase();
           var list = models.filter(function (id) { return !q || id.toLowerCase().indexOf(q) >= 0; });
           sel.textContent = "";
           sel.appendChild(new Option(!models.length ? "اول لیست مدل‌ها را بگیرید" : list.length ? "انتخاب از لیست (" + toFa(list.length) + " مدل)" : "مدلی با این جستجو پیدا نشد", ""));
-          list.forEach(function (id) { sel.appendChild(new Option(id, id)); });
+          var isStt = p.sel === "sttSelect", chatMode = $("mode").value === "chat";
+          var good = list.filter(function (id) { return isStt ? isSpeechModel(id) : chatMode ? audioChatModel(id) : !NOT_CHAT_RE.test(id); });
+          var rest = list.filter(function (id) { return good.indexOf(id) < 0; });
+          var opt = function (id) { var tg = modelTags(id); return new Option(id + (tg.length ? "  · " + tg.join("، ") : ""), id); };
+          if (good.length && rest.length) {
+            var g1 = document.createElement("optgroup"), g2 = document.createElement("optgroup");
+            g1.label = isStt ? "گفتار به متن" : chatMode ? "مدل‌هایی که صدا می‌فهمند" : "مناسب ترجمه";
+            g2.label = isStt ? "مدل‌های دیگر (احتمالاً گفتار به متن ندارند)" : chatMode ? "مدل‌های دیگر (شاید صدا نپذیرند)" : "مناسب ترجمه نیست";
+            good.forEach(function (id) { g1.appendChild(opt(id)); }); rest.forEach(function (id) { g2.appendChild(opt(id)); });
+            sel.appendChild(g1); sel.appendChild(g2);
+          } else list.forEach(function (id) { sel.appendChild(opt(id)); });
           sel.value = list.indexOf(cur) >= 0 ? cur : "";
           sel.disabled = !models.length;
         }
@@ -2892,7 +2975,7 @@
             ? "صدای هر بخش مستقیم به مدل چت فرستاده می‌شود؛ مدل باید ورودی صوتی بپذیرد (مثل Gemini یا GPT-4o-audio)."
             : "اول گفتار با مدل Whisper به متن تبدیل می‌شود، بعد مدل چت آن را به فارسی ترجمه می‌کند.";
         }
-        $("mode").addEventListener("change", updateMode);
+        $("mode").addEventListener("change", function () { updateMode(); fillPickers(); });
         updateMode();
         function syncSpkOpts() { $("spkOpts").hidden = !$("optSpk").checked; }
         ["optSpk", "optDash", "optSpkColor"].forEach(function (id) {
@@ -3111,7 +3194,7 @@
           var errBox = $("genError");
           errBox.hidden = true;
           var mode = $("mode").value, lang = $("lang").value, modeNote = "", sttOk = false;
-          var sttModel = sttM(), trModel = trM(), offT = !!offEng() && mode !== "chat", offOnly = offT && state.imported;
+          var sttModel = sttEff(), trModel = trM(), offT = !!offEng() && mode !== "chat", offOnly = offT && state.imported;
           if (!offOnly && !/^https?:\/\//i.test(baseUrl())) { showError(errBox, "اول Base URL سرویس‌دهنده را در «تنظیمات» وارد کنید."); $("baseUrl").focus(); return false; }
           if (!offOnly && !apiKey()) { showError(errBox, "اول کلید API را در «تنظیمات» وارد کنید."); $("apiKey").focus(); return false; }
           if (!trModel && sttModel && !isSpeechModel(sttModel)) { trModel = sttModel; $("trModel").value = sttModel; }
@@ -4990,6 +5073,14 @@
           if (state.backupId === state.profId || !state.profiles.some(function (p) { return p.id === state.backupId; })) state.backupId = "";
           b.value = state.backupId;
           $("profDel").disabled = state.profiles.length < 2;
+          var sv = $("sttProf"); sv.textContent = "";
+          sv.appendChild(new Option("همین پروفایل", ""));
+          state.profiles.forEach(function (p) { if (p.id !== state.profId) sv.appendChild(new Option(p.name || "بی‌نام", p.id)); });
+          if (!state.profiles.some(function (p) { return p.id === state.sttProfId && p.id !== state.profId; })) state.sttProfId = "";
+          sv.value = state.sttProfId;
+          provSttHelp();
+          var cp = curProf(); $("profCap").value = cp && cp.cap > 0 ? cp.cap : ""; $("profCapAct").value = (cp && cp.capAct) || "backup";
+          capNote();
         }
         function switchProf(id) {
           syncProfFromUi(); state.profId = id; loadProfToUi(curProf()); renderProfiles();
@@ -5030,10 +5121,19 @@
           if (!profKeys[b.id]) { logRun("سرویس پشتیبان «" + b.name + "» کلید ندارد؛ آن پروفایل را باز کنید و کلیدش را وارد کنید."); return null; }
           return b;
         }
+        /* «سرویس گفتار به متن»: another profile serves /audio/transcriptions (e.g. Groq Whisper) while this one translates */
+        state.sttProfId = "";
+        function sttProfile() {
+          var p = state.sttProfId && state.sttProfId !== state.profId ? state.profiles.filter(function (x) { return x.id === state.sttProfId; })[0] : null;
+          if (!p || !/^https?:\/\//i.test(p.base || "") || !profKeys[p.id]) return null;
+          return p;
+        }
+        function sttEff() { var sp = sttProfile(); return sp ? sp.stt || sttM() : sttM(); }
         async function viaProviders(kind, make, onRetry) {
-          try { return await withRetry(function () { return make(null, null); }, onRetry); }
+          var sp = kind === "stt" ? sttProfile() : null;
+          try { return await withRetry(function () { return sp ? make(sp, sp.stt || null) : make(null, null); }, onRetry); }
           catch (e) {
-            if (state.cancel || !(e instanceof ApiError) || e.status === -1) throw e;
+            if (state.cancel || !(e instanceof ApiError) || e.status === -1 || e.noBackup) throw e;
             var bk = backupProfile();
             if (!bk) throw e;
             var m = kind === "stt" ? bk.stt : bk.tr;
@@ -5042,6 +5142,159 @@
             catch (e2) { if (e2 instanceof ApiError) e2.fa = "سرویس اصلی و پشتیبان هر دو خطا دادند. " + e2.fa; throw e2; }
           }
         }
+
+        function provSttHelp() {
+          var h = $("sttProfHelp"), sp = sttProfile(), sel = state.profiles.filter(function (p) { return p.id === state.sttProfId; })[0];
+          if (!sel) h.textContent = "مثلاً گفتار با Groq (Whisper) و ترجمه با DeepSeek. مدل گفتارِ همان پروفایل به کار می‌رود.";
+          else if (!sp) h.textContent = "پروفایل «" + sel.name + "» هنوز Base URL یا کلید ندارد؛ آن را باز کنید و کامل کنید.";
+          else h.textContent = "گفتار با «" + sp.name + "»" + (sp.stt ? " · مدل " + sp.stt : " · مدل گفتار آن پروفایل خالی است؛ مدل همین صفحه به کار می‌رود") + ". ترجمه با همین پروفایل.";
+          $("sttBox").classList.toggle("is-dim", !!sp);
+        }
+        $("sttProf").addEventListener("change", function () {
+          state.sttProfId = this.value; provSttHelp(); syncQuick(); markDirty();
+          var sp = sttProfile();
+          if (sp && $("mode").value === "chat" && isSpeechModel(sp.stt || "")) { $("mode").value = "whisper"; updateMode(); }
+          if (typeof devSaveSoon === "function") devSaveSoon();
+          logRun(sp ? "گفتار به متن با پروفایل «" + sp.name + "»." : "گفتار به متن با همین پروفایل.");
+        });
+
+        /* ---- per-profile daily spending cap ---- */
+        function capSpent(id) { if (typeof CR === "undefined" || !CR || !CR.days) return 0; var t = dayKey(); return costSum(function (d, pid) { return d === t && pid === id; }).cost; }
+        function capCheck(prof) {
+          var p = prof || curProf(); if (!p || !(p.cap > 0) || !cost || !cost.on) return;
+          var sp = capSpent(p.id); if (sp < p.cap) return;
+          var stop = p.capAct === "stop";
+          var e = new ApiError("سقف هزینهٔ روزانهٔ «" + p.name + "» (" + fmtUsd(p.cap) + ") پر شده است (" + fmtUsd(sp) + " امروز)." + (stop ? " برای ادامه سقف را در «تنظیمات › سرویس‌دهنده» بیشتر کنید." : " کار با سرویس پشتیبان ادامه پیدا می‌کند اگر تعیین شده باشد."), "daily cap reached", 402);
+          if (stop) e.noBackup = true;
+          if (capCheck.warned !== p.id + dayKey()) { capCheck.warned = p.id + dayKey(); costAlert(e.fa, true); }
+          throw e;
+        }
+        function capNote() {
+          var p = curProf(), n = $("profCapNote");
+          if (!p || !(p.cap > 0)) { n.textContent = "خالی بگذارید تا سقفی نداشته باشد. هزینهٔ امروز این پروفایل: " + fmtUsd(p ? capSpent(p.id) : 0) + "."; return; }
+          n.textContent = "امروز " + fmtUsd(capSpent(p.id)) + " از " + fmtUsd(p.cap) + " مصرف شده (برآورد از روی توکن‌ها).";
+        }
+        $("profCap").addEventListener("change", function () {
+          var p = curProf(), v = parseFloat(faNum(this.value)); if (!p) return;
+          p.cap = v > 0 ? v : 0; capNote(); markDirty(); if (typeof devSaveSoon === "function") devSaveSoon();
+        });
+        $("profCapAct").addEventListener("change", function () { var p = curProf(); if (!p) return; p.capAct = this.value; markDirty(); if (typeof devSaveSoon === "function") devSaveSoon(); });
+
+        /* ---- ready-made providers ---- */
+        var PRESETS = {
+          deepseek: { name: "DeepSeek", base: "https://api.deepseek.com", stt: "", tr: "deepseek-chat", help: "کلید از platform.deepseek.com. DeepSeek صدا نمی‌شنود؛ برای گفتار یک پروفایل Groq یا OpenAI بسازید و در «سرویس گفتار به متن» انتخابش کنید." },
+          groq: { name: "Groq", base: "https://api.groq.com/openai/v1", stt: "whisper-large-v3-turbo", tr: "llama-3.3-70b-versatile", help: "کلید از console.groq.com. Whisper سریع و ارزان؛ برای گفتار به متن عالی است." },
+          openai: { name: "OpenAI", base: "https://api.openai.com/v1", stt: "whisper-1", tr: "gpt-4o-mini", help: "کلید از platform.openai.com. هم گفتار به متن دارد هم ترجمه." },
+          openrouter: { name: "OpenRouter", base: "https://openrouter.ai/api/v1", stt: "", tr: "google/gemini-2.5-flash", help: "کلید از openrouter.ai. گفتار به متن (Whisper) ندارد؛ برای ترجمه یا روش «مدل صوتی» با Gemini." },
+          gemini: { name: "Gemini", base: "https://generativelanguage.googleapis.com/v1beta/openai", stt: "", tr: "gemini-2.5-flash", help: "کلید از aistudio.google.com. برای ترجمه و روش «مدل صوتی» (صدا مستقیم به مدل)." }
+        };
+        $("profPreset").addEventListener("change", function () {
+          var k = this.value, P = PRESETS[k]; this.value = ""; if (!P) return;
+          syncProfFromUi();
+          var p = curProf();
+          var same = state.profiles.filter(function (x) { return normBase(x.base) === normBase(P.base); })[0];
+          if (same) { if (same.id !== state.profId) switchProf(same.id); $("profPresetHelp").textContent = "«" + same.name + "» از قبل هست و باز شد. " + P.help; return; }
+          if (p && p.base) { $("profAdd").click(); p = curProf(); }
+          p.name = P.name; p.base = P.base; p.stt = P.stt; p.tr = P.tr;
+          loadProfToUi(p); renderProfiles(); syncQuick(); markDirty();
+          $("profPresetHelp").textContent = P.help;
+          syncProfFromUi();
+          logRun("قالب آماده «" + P.name + "» روی پروفایل اعمال شد.");
+          if (apiKey()) $("loadModels").click(); else $("apiKey").focus();
+        });
+
+        /* ---- health of every provider + credit ---- */
+        function tmo(pr, ms) { return Promise.race([pr, new Promise(function (_, rj) { setTimeout(function () { rj(new ApiError("پاسخ نداد (بیش از " + toFa(Math.round(ms / 1000)) + " ثانیه).", "timeout", 0)); }, ms); })]); }
+        $("provHealth").addEventListener("click", async function () {
+          var b = this, out = $("provHealthOut");
+          syncProfFromUi();
+          var list = state.profiles.filter(function (p) { return /^https?:\/\//i.test(p.base || "") && rawKeyOf(p); });
+          out.hidden = false; out.textContent = "";
+          if (!list.length) { out.appendChild(el("p", "x-help", "هیچ پروفایلی با Base URL و کلید نیست.")); return; }
+          b.disabled = true;
+          var rows = list.map(function (p) {
+            var r = el("div", "x-health__row"), dot = el("span", "x-health__dot is-wait"), nm = el("strong", null, p.name), info = el("span", "x-count", "در حال بررسی…");
+            r.appendChild(dot); r.appendChild(nm); r.appendChild(info); out.appendChild(r);
+            return { p: p, dot: dot, info: info };
+          });
+          await Promise.all(rows.map(async function (x) {
+            var t0 = performance.now(), parts = [];
+            try {
+              var r = await tmo(fetchModels(x.p), 15000), ms = performance.now() - t0, n = parseModels(r.data).length;
+              x.dot.className = "x-health__dot " + (ms < 2500 ? "is-ok" : "is-slow");
+              parts.push((ms < 2500 ? "سالم" : "کند") + " · " + toFa((ms / 1000).toFixed(1)) + " ثانیه" + (n ? " · " + toFa(n) + " مدل" : ""));
+            } catch (e) {
+              x.dot.className = "x-health__dot is-bad";
+              var er = errOf(e, "خطا");
+              parts.push(er.status === 0 ? "وصل نشد (اینترنت، VPN یا CORS)" : er.status === 401 || er.status === 403 ? "کلید پذیرفته نشد" : er.fa);
+            }
+            var nk = keysOf(rawKeyOf(x.p)).length; if (nk > 1) parts.push(toFa(nk) + " کلید");
+            if (x.p.cap > 0) parts.push("سقف امروز: " + fmtUsd(capSpent(x.p.id)) + " از " + fmtUsd(x.p.cap));
+            x.info.textContent = parts.join(" · ");
+            try {
+              var v = await tmo(costBalance(x.p), 12000);
+              if (v) {
+                CR.bal[x.p.id] = Object.assign({}, CR.bal[x.p.id] || {}, v); crSave();
+                var cur = v.cur && v.cur !== "USD" ? " " + v.cur : "";
+                parts.push(isFinite(v.left) ? "اعتبار: " + (cur ? toFa(v.left.toFixed(2)) + cur : fmtUsd(v.left)) : "مصرف: " + fmtUsd(v.used));
+                if (isFinite(v.left) && v.left <= 0) x.dot.className = "x-health__dot is-bad";
+              } else parts.push("اعتبار: نامعلوم");
+            } catch (e) { parts.push("اعتبار: نامعلوم"); }
+            x.info.textContent = parts.join(" · ");
+          }));
+          b.disabled = false;
+          logRun("وضعیت سرویس‌ها بررسی شد (" + toFa(list.length) + " پروفایل).");
+        });
+
+        /* ---- transfer profiles + keys to another device (password-encrypted code or file) ---- */
+        function b64e(u8) { var s2 = ""; for (var i = 0; i < u8.length; i++) s2 += String.fromCharCode(u8[i]); return btoa(s2); }
+        function b64d(t) { var s2 = atob(t), u = new Uint8Array(s2.length); for (var i = 0; i < s2.length; i++) u[i] = s2.charCodeAt(i); return u; }
+        async function xferMake() {
+          var pass = $("xferPass").value, note = $("xferNote");
+          if (!vaultOk()) { showNote(note, "این مرورگر رمزگذاری ندارد."); return null; }
+          if (pass.length < 6) { showNote(note, "رمز انتقال باید دست‌کم ۶ نویسه باشد."); $("xferPass").focus(); return null; }
+          syncProfFromUi.busy = true; var o; try { o = devPayload(); } finally { syncProfFromUi.busy = false; }
+          if (!o.profiles.length) { showNote(note, "هنوز پروفایلی با Base URL نیست."); return null; }
+          var salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), key = await vaultKey(pass, salt);
+          var ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, key, new TextEncoder().encode(JSON.stringify(o))));
+          var all = new Uint8Array(28 + ct.length); all.set(salt, 0); all.set(iv, 16); all.set(ct, 28);
+          var code = "ZFP1:" + b64e(all);
+          $("xferCode").value = code;
+          showNote(note, "کد انتقال " + toFa(o.profiles.length) + " پروفایل" + (Object.keys(o.keys).length ? " و " + toFa(Object.keys(o.keys).length) + " کلید" : "") + " ساخته شد. بدون رمز باز نمی‌شود.");
+          return code;
+        }
+        async function xferLoad(code) {
+          var pass = $("xferPass").value, note = $("xferNote");
+          code = String(code || "").trim().replace(/\s+/g, "");
+          if (!/^ZFP1:/.test(code)) { showNote(note, "این کد انتقال زیرنویس فارسی نیست."); return; }
+          if (!pass) { showNote(note, "رمز انتقال را وارد کنید."); $("xferPass").focus(); return; }
+          try {
+            var all = b64d(code.slice(5)), key = await vaultKey(pass, all.slice(0, 16)), pt;
+            try { pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: all.slice(16, 28) }, key, all.slice(28)); }
+            catch (e) { showNote(note, "رمز درست نیست یا کد ناقص است."); return; }
+            var o = JSON.parse(new TextDecoder().decode(pt)), before = state.profiles.length;
+            (o.profiles || []).forEach(function (sp) { var ex = state.profiles.filter(function (x) { return normBase(x.base) === normBase(sp.base); })[0]; if (ex && o.keys && o.keys[normBase(sp.base)] && !profKeys[ex.id]) profKeys[ex.id] = o.keys[normBase(sp.base)]; });
+            var n = provApply(o);
+            $("xferPass").value = "";
+            showNote(note, "وارد شد: " + toFa(Math.max(0, state.profiles.length - before)) + " پروفایل تازه، " + toFa(n) + " کلید.");
+            if (typeof devSaveSoon === "function") { dev.last = ""; devSaveSoon(); }
+            logRun("سرویس‌دهنده‌ها از کد انتقال وارد شدند.");
+          } catch (e) { showNote(note, "وارد کردن ممکن نشد: " + String((e && e.message) || e).slice(0, 120)); }
+        }
+        $("xferMake").addEventListener("click", function () { xferMake().catch(function (e) { showNote($("xferNote"), String((e && e.message) || e)); }); });
+        $("xferCopy").addEventListener("click", async function () {
+          var c = $("xferCode").value.trim() || await xferMake(); if (!c) return;
+          try { await navigator.clipboard.writeText(c); toast("کد انتقال کپی شد."); } catch (e) { $("xferCode").select(); toast("کد را انتخاب کردم؛ کپی کنید."); }
+        });
+        $("xferFile").addEventListener("click", async function () {
+          var c = $("xferCode").value.trim(); if (!/^ZFP1:/.test(c)) c = await xferMake(); if (!c) return;
+          download(new Blob([c], { type: "text/plain" }), "zirnevis-providers.zfp", $("xferNote"), "اگر دانلود شروع نشد، کد را کپی کنید.");
+        });
+        $("xferLoad").addEventListener("click", function () { xferLoad($("xferCode").value); });
+        $("xferIn").addEventListener("change", function () {
+          var f = this.files && this.files[0]; this.value = ""; if (!f) return;
+          f.text().then(function (t) { $("xferCode").value = t.trim(); xferLoad(t); });
+        });
 
         /* ---- connection test ---- */
         $("testConn").addEventListener("click", async function () {
@@ -5584,7 +5837,7 @@
         $("newSeries").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); $("addSeries").click(); } });
 
         /* ---- library / episode files ---- */
-        function profilesNoKey() { syncProfFromUi(); return state.profiles.map(function (p) { return { id: p.id, name: p.name, base: p.base, stt: p.stt, tr: p.tr }; }); }
+        function profilesNoKey() { syncProfFromUi(); return state.profiles.map(function (p) { return { id: p.id, name: p.name, base: p.base, stt: p.stt, tr: p.tr, cap: p.cap || 0, capAct: p.capAct || "" }; }); }
         function jsonDownload(obj, name) { download(new Blob([JSON.stringify(obj, null, 1)], { type: "application/json" }), name, $("libNote"), "اگر دانلود شروع نشد، مرورگر این صفحه اجازهٔ دانلود نمی‌دهد."); }
         $("libSave").addEventListener("click", function () {
           saveCurrent();
@@ -7796,9 +8049,9 @@
         }
         function devPayload() {
           var m = keyMap();
-          var profs = state.profiles.filter(function (p) { return p.base; }).map(function (p) { return { name: p.name, base: p.base, stt: p.stt || "", tr: p.tr || "" }; });
-          var cp = curProf(), bp = state.profiles.filter(function (p) { return p.id === state.backupId; })[0];
-          return { v: 1, profiles: profs, keys: m, cur: cp ? normBase(cp.base) : "", backup: bp ? normBase(bp.base) : "" };
+          var profs = state.profiles.filter(function (p) { return p.base; }).map(function (p) { return { id: p.id, name: p.name, base: p.base, stt: p.stt || "", tr: p.tr || "", cap: p.cap || 0, capAct: p.capAct || "" }; });
+          var cp = curProf(), bp = state.profiles.filter(function (p) { return p.id === state.backupId; })[0], sp = state.profiles.filter(function (p) { return p.id === state.sttProfId; })[0];
+          return { v: 1, profiles: profs, keys: m, cur: cp ? normBase(cp.base) : "", backup: bp ? normBase(bp.base) : "", stt: sp ? normBase(sp.base) : "" };
         }
         function devNote() {
           var n = Object.keys(keyMap()).length, on = devOn();
@@ -7826,16 +8079,32 @@
           var rec = await idbGet("kv", "devvault"); if (!rec) return 0;
           var key = await devCryptoKey(false); if (!key) return 0;
           var o = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: rec.iv }, key, rec.ct)));
+          provApply(o);
+          dev.last = JSON.stringify(o);
+          return Object.keys(o.keys || {}).length;
+        }
+        /* profiles + keys (+ caps, ids, backup, speech profile) from a remembered or transferred payload */
+        function provApply(o) {
           importProfiles(o.profiles || []);
+          (o.profiles || []).forEach(function (sp) {
+            var p = state.profiles.filter(function (x) { return normBase(x.base) === normBase(sp.base); })[0]; if (!p) return;
+            if (sp.id && p.id !== sp.id && !state.profiles.some(function (x) { return x.id === sp.id; })) {
+              if (profKeys[p.id] != null) { profKeys[sp.id] = profKeys[p.id]; delete profKeys[p.id]; }
+              if (state.profId === p.id) state.profId = sp.id;
+              p.id = sp.id;
+            }
+            if (sp.cap > 0) p.cap = +sp.cap; if (sp.capAct) p.capAct = sp.capAct;
+          });
           var n = 0, m = o.keys || {};
           state.profiles.forEach(function (p) { var k = m[normBase(p.base)]; if (k && !profKeys[p.id]) { profKeys[p.id] = k; n++; } });
           var want = state.profiles.filter(function (p) { return o.cur && normBase(p.base) === o.cur; })[0];
           var bk = state.profiles.filter(function (p) { return o.backup && normBase(p.base) === o.backup; })[0];
           if (want && want.id !== state.profId && !apiKey()) { state.profId = want.id; loadProfToUi(want); }
           if (bk && bk.id !== state.profId) state.backupId = bk.id;
+          var sk = state.profiles.filter(function (p) { return o.stt && normBase(p.base) === o.stt; })[0];
+          if (sk && sk.id !== state.profId) state.sttProfId = sk.id;
           var cp = curProf(); if (cp && profKeys[cp.id] && !apiKey()) $("apiKey").value = profKeys[cp.id];
           renderProfiles(); syncQuick();
-          dev.last = JSON.stringify(o);
           return n;
         }
         async function devBoot() {
@@ -9196,7 +9465,7 @@
           $("qTarget").addEventListener("change", function () { mlSyncChecks(); mlRenderSwitch(); });
           /* a transcription model that is not a speech model: recommend direct audio-to-chat */
           function sttCheck() {
-            var m = sttM();
+            var m = sttEff();
             if (m && !isSpeechModel(m) && $("mode").value === "whisper") {
               $("mode").value = "chat"; updateMode(); markDirty();
               $("modeHelp").textContent = "«" + m + "» مدل گفتار به متن (Whisper) نیست، پس روش «مدل صوتی» انتخاب شد: صدا مستقیم به مدل چت فرستاده می‌شود. اگر سرویس‌دهنده Whisper دارد، نامش را در «مدل گفتار» بنویسید و روش را برگردانید.";
@@ -9263,6 +9532,7 @@
           var stt = sttM(), tr = trM(), miss = [];
           if (!$("baseUrl").value.trim()) miss.push("Base URL");
           if (!$("apiKey").value.trim()) miss.push("کلید API");
+          var sp = sttProfile(); if (sp) stt = (sp.stt || stt || "—") + " (" + sp.name + ")";
           $("quickProfInfo").textContent = (miss.length ? miss.join(" و ") + " هنوز وارد نشده · " : "") + "گفتار: " + (stt || "—") + " · ترجمه: " + (tr || "—");
         }
         function hasFiles(e) { var t = e.dataTransfer && e.dataTransfer.types; return !!t && Array.prototype.indexOf.call(t, "Files") >= 0; }
@@ -13058,7 +13328,7 @@
           return best ? PRICE_DEF[best] : null;
         }
         function estTok(t) { t = String(t || ""); var fa = (t.match(/[\u0600-\u06FF]/g) || []).length; return Math.ceil((t.length - fa) / 4 + fa / 2); }
-        function fmtUsd(x) { x = +x || 0; return "$" + (x >= 1 ? x.toFixed(2) : x >= 0.01 ? x.toFixed(3) : x > 0 ? x.toPrecision(2) : "0"); }
+        function fmtUsd(x) { x = +x || 0; if (x > 0 && x < 0.0001) return "<$0.0001"; return "$" + (x >= 1 ? x.toFixed(2) : x >= 0.01 ? x.toFixed(3) : x > 0 ? x.toPrecision(2) : "0"); }
 
         /* ==== 4. hybrid translation: offline engine first, re-translate weak lines online ==== */
         var HY_DEF = { on: false, pick: "thr", thr: 0.6, pct: 20, maxShare: 30, model: "" };
@@ -14295,6 +14565,23 @@
           if (SB.run) return;
           if (state.busy || queueRunning) { showNote(note, "تا پایان کار فعلی (ساخت یا صف پردازش) صبر کنید."); return; }
           if (!SB.items.some(function (x) { return x.st === "wait"; })) return;
+          /* not enough credit for the estimate: warn once, a second press goes ahead */
+          if (!SB.credOk && !offEng()) {
+            var chars = 0, nb; SB.items.forEach(function (it) { if (it.st === "wait" && !it.fa) chars += it.chars || 0; });
+            nb = Math.ceil(chars / 1500) || 1;
+            var need = estUsd(trM(), chars / 3.5 + nb * 500, chars / 3.5 * 1.8);
+            if (need > 0) {
+              showNote(note, "در حال بررسی اعتبار…");
+              var bal = null; try { bal = await tmo(costBalance(), 8000); } catch (e) {}
+              note.hidden = true;
+              if (bal && isFinite(bal.left) && (!bal.cur || bal.cur === "USD") && bal.left < need * 1.1) {
+                SB.credOk = true; setTimeout(function () { SB.credOk = false; }, 60000);
+                showNote(note, "اعتبار حساب " + fmtUsd(bal.left) + " است ولی هزینهٔ تخمینی این ترجمه حدود " + fmtUsd(need) + " است؛ ممکن است وسط کار تمام شود. اگر پروفایل پشتیبان دارید از آن استفاده می‌شود. برای شروع دوباره «شروع ترجمه» را بزنید.");
+                return;
+              }
+            }
+          }
+          SB.credOk = false;
           while (prj.saving) await sbSleep(50);
           try { await prjSave(false); } catch (e) {}
           SB.run = true; SB.stop = false; queueRunning = true; state.queueCancel = false; state.queuePause = false;
