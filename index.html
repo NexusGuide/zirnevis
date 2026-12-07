@@ -3302,6 +3302,7 @@
           if (/^deepseek-(flash|v4)/.test(m)) return { thinking: { type: "disabled" } };
           if (/^gemini-2\.5-flash/.test(m)) return { reasoning_effort: "none" };
           if (/^gemini-2\.5-pro/.test(m)) return { reasoning_effort: "low" };
+          if (/^gemini-[3-9]/.test(m) && !/transcribe|tts|live|image/.test(m)) return { reasoning_effort: "minimal" };
           return null;
         }
         function noThinkOn() { var c = $("qNoThink"); return !c || c.checked; }
@@ -5557,7 +5558,7 @@
           groq: { name: "Groq", base: "https://api.groq.com/openai/v1", stt: "whisper-large-v3-turbo", tr: "llama-3.3-70b-versatile", help: "کلید از console.groq.com. Whisper سریع و ارزان؛ برای گفتار به متن عالی است." },
           openai: { name: "OpenAI", base: "https://api.openai.com/v1", stt: "whisper-1", tr: "gpt-4o-mini", help: "کلید از platform.openai.com. هم گفتار به متن دارد هم ترجمه." },
           openrouter: { name: "OpenRouter", base: "https://openrouter.ai/api/v1", stt: "", tr: "google/gemini-2.5-flash", help: "کلید از openrouter.ai. گفتار به متن (Whisper) ندارد؛ برای ترجمه یا روش «مدل صوتی» با Gemini." },
-          gemini: { name: "Gemini", base: "https://generativelanguage.googleapis.com/v1beta/openai", stt: "", tr: "gemini-2.5-flash", help: "کلید از aistudio.google.com. برای ترجمه و روش «مدل صوتی» (صدا مستقیم به مدل)." }
+          gemini: { name: "Gemini", base: "https://generativelanguage.googleapis.com/v1beta/openai", stt: "", tr: "gemini-3.5-flash", help: "کلید از aistudio.google.com. برای ترجمه و روش «مدل صوتی» (صدا مستقیم به مدل). Whisper ندارد؛ برای گفتار به متن مدل gemini-3.5-transcribe یا gemini-3.5-flash را با روش «مدل صوتی» بزنید. مدل‌های 2.5 برای کلیدهای تازه بسته شده‌اند." }
         };
         $("profPreset").addEventListener("change", function () {
           var k = this.value, P = PRESETS[k]; this.value = ""; if (!P) return;
