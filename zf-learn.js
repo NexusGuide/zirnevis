@@ -616,7 +616,7 @@
       "تأخیر: هر تکه بعد از تمام شدنش فرستاده می‌شود؛ متن حدود " + "۲ تا ۵ ثانیه بعد از گفته شدن (بسته به سرویس) می‌رسد.",
       isNative ? "در اپ اندروید فقط میکروفون کار می‌کند. گرفتن مستقیم صدای اپ‌های دیگر (MediaProjection) در این نسخه نیست؛ صدای گوشی را با بلندگو پخش کنید تا میکروفون بشنود. وقتی برنامه به پس‌زمینه برود یا صفحه خاموش شود ضبط می‌ایستد." : "روی گوشی فقط میکروفون در دسترس است. در کروم و اج کامپیوتر می‌توانید «صدای یک زبانه یا صفحه» را انتخاب کنید و هنگام اشتراک گذاشتن، تیک «اشتراک صدا» را بزنید.",
       "برای Gemini و مدل‌های صوتی دیگر (روش «مدل صوتی») متن اصلی برنمی‌گردد و فقط ترجمه نشان داده می‌شود.",
-      "اگر Whisper آفلاین یا سرویس گفتار دیگری در «تنظیمات» انتخاب شده باشد، همان به کار می‌رود."
+      "اگر «گفتار به متن آفلاین (روی گوشی)» یا سرویس گفتار دیگری در «تنظیمات» انتخاب شده باشد، همان به کار می‌رود (آفلاین روی گوشی کندتر است؛ تکهٔ ۸ ثانیه‌ای بهتر است)."
     ].forEach(function (t) { lb.appendChild(el("p", "x-help", t)); });
     lim.appendChild(lb); card.appendChild(lim);
 
@@ -664,6 +664,9 @@
   }
   function liveReady() {
     var stt = H.sttEff(), tr = H.trM(), m = H.mode();
+    /* «گفتار به متن آفلاین (روی گوشی)» (zf-bg.js): no key needed for speech; translation only when the profile is ready */
+    var dev = false; try { dev = !!(stt && window.zfBg && window.zfBg.isDevModel && window.zfBg.isDevModel(stt)); } catch (e) {}
+    if (dev) return { kind: "stt", stt: stt, tr: tr && !H.apiReady(tr) ? tr : "", dev: true };
     if (stt && H.isSpeechModel(stt) && m !== "chat") { var w = H.apiReady(stt); return w ? { err: w } : { kind: "stt", stt: stt, tr: tr }; }
     if (tr && !/deepseek/i.test(tr)) { var w2 = H.apiReady(tr); return w2 ? { err: w2 } : { kind: "chat", tr: tr }; }
     if (stt && H.isSpeechModel(stt)) { var w3 = H.apiReady(stt); return w3 ? { err: w3 } : { kind: "stt", stt: stt, tr: tr }; }
@@ -713,7 +716,7 @@
     $("liveGo").textContent = "توقف";
     $("liveStage").classList.add("is-on");
     $("liveFaTxt").textContent = "در حال شنیدن…"; $("liveSrcTxt").textContent = "";
-    lstat("در حال شنیدن · " + (rd.kind === "stt" ? "گفتار: " + rd.stt + (lcfg.tr ? " · ترجمه: " + (rd.tr || "—") : "") : "مدل صوتی: " + rd.tr));
+    lstat("در حال شنیدن · " + (rd.kind === "stt" ? "گفتار: " + (rd.dev ? "آفلاین روی گوشی (" + rd.stt + ")" : rd.stt) + (lcfg.tr ? " · ترجمه: " + (rd.tr || "بدون ترجمه (کلید یا مدل ترجمه تنظیم نیست)") : "") : "مدل صوتی: " + rd.tr));
     H.logRun("زیرنویس زنده شروع شد (" + (lcfg.src === "tab" ? "صدای زبانه" : "میکروفون") + ").");
   }
   function liveStop() {
@@ -812,8 +815,9 @@
     if (L.hist.length > 2000) L.hist.splice(0, L.hist.length - 2000);
     lsSet(LIVE_LAST, L.hist);
     var a = $("liveSrcTxt"), b = $("liveFaTxt");
-    if (a) a.textContent = srcT; if (b) b.textContent = faT || (lcfg.tr ? "" : srcT);
-    if (!lcfg.tr && b && srcT) { b.textContent = srcT; a.textContent = ""; }
+    /* the big line is the translation; without one (translation off or not set up) the heard text itself */
+    if (a) a.textContent = faT ? srcT : "";
+    if (b) b.textContent = faT || srcT;
     renderHist();
     if (L.on) lstat("در حال شنیدن · آخرین تکه در " + fa(((Date.now() - t0) / 1000).toFixed(1)).replace(".", "٫") + " ثانیه · " + fa(L.nReq) + " درخواست");
   }
