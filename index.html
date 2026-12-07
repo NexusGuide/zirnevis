@@ -645,25 +645,55 @@
               <div class="x-page__body">
                 <section class="x-card x-needsubs" aria-labelledby="h-ofile">
                   <h2 class="x-card__title" id="h-ofile">فایل زیرنویس</h2>
-                  <p class="x-help">SRT، VTT، ASS یا TXT با کدگذاری و ارقام دلخواه.</p>
-                  <div class="x-slot" data-move="fmtField ptOutBox dlActs srtNote srtField"></div>
+                  <div class="x-slot" data-move="fmtField dlActs srtNote"></div>
+                  <button class="x-dirline" id="dirLine" type="button" aria-controls="dirFold"><span class="x-dirline__k">ذخیره در</span><b id="dirLineName">دانلودها</b><span class="x-dirline__go">تغییر</span></button>
+                  <details class="x-fold" id="outMore">
+                    <summary>ارقام، کدگذاری و RLM</summary>
+                    <div class="x-fold__body"><div class="x-slot" data-move="ptOutBox"></div></div>
+                  </details>
+                  <details class="x-fold">
+                    <summary>پیش‌نمایش متن خروجی</summary>
+                    <div class="x-fold__body"><div class="x-slot" data-move="srtField"></div></div>
+                  </details>
+                  <details class="x-fold" id="dirFold">
+                    <summary>پوشهٔ ذخیره</summary>
+                    <div class="x-fold__body">
+                      <p class="x-help" id="bdDirInfo">پوشه‌ای انتخاب نشده؛ فایل‌ها دانلود می‌شوند.</p>
+                      <div class="x-actions x-grid2">
+                        <button class="btn x-btn" id="bdDirPick" type="button">انتخاب پوشه</button>
+                        <button class="btn x-btn x-danger" id="bdDirForget" type="button" disabled>فراموش کردن</button>
+                      </div>
+                      <label class="x-check"><input id="bdDirOn" type="checkbox" checked /> همهٔ خروجی‌ها در این پوشه ذخیره شوند (نام تکراری شماره می‌گیرد)</label>
+                      <p class="x-note" id="dirNote" aria-live="polite" hidden></p>
+                    </div>
+                  </details>
                 </section>
                 <section class="x-card x-needsubs" aria-labelledby="h-oart">
-                  <h2 class="x-card__title" id="h-oart">متن و صدا</h2>
-                  <p class="x-help">متن پیوسته به شکل مقاله، رونوشت زبان اصلی و صدای WAV ویدیو.</p>
-                  <div class="x-slot" data-move="artActs"></div>
+                  <h2 class="x-card__title" id="h-oart">خروجی‌های دیگر</h2>
+                  <details class="x-fold">
+                    <summary>متن مقاله، رونوشت اصلی و صدا</summary>
+                    <div class="x-fold__body"><div class="x-slot" data-move="artActs"></div></div>
+                  </details>
+                  <details class="x-fold" id="mlOutCard">
+                    <summary>چندزبانه</summary>
+                    <div class="x-fold__body">
+                      <p class="x-help">هر زبان یک فایل جدا (‎.fa.srt‎، ‎.en.srt‎) یا یک ASS ترکیبی با سبک جدا برای هر زبان.</p>
+                      <p class="x-count" id="mlOutInfo"></p>
+                      <div class="x-btns" id="mlOutOne"></div>
+                      <div class="x-actions x-grid2">
+                        <button class="btn x-btn" id="mlDlEach" type="button">همهٔ زبان‌ها</button>
+                        <button class="btn x-btn" id="mlDlAss" type="button">ASS ترکیبی</button>
+                      </div>
+                      <p class="x-note" id="mlOutNote" hidden></p>
+                    </div>
+                  </details>
                 </section>
-                <section class="x-card x-needsubs" id="mlOutCard" aria-labelledby="h-mlout">
-                  <h2 class="x-card__title" id="h-mlout">خروجی چندزبانه</h2>
-                  <p class="x-help">هر زبان یک فایل جدا با پسوند زبان (مثل ‎.fa.srt‎ و ‎.en.srt‎) در قالب بالا، یا یک ASS ترکیبی با یک سبک برای هر زبان: زبان اول پایین، دومی بالا، بعدی‌ها روی هم.</p>
-                  <p class="x-count" id="mlOutInfo"></p>
-                  <div class="x-btns" id="mlOutOne"></div>
-                  <div class="x-actions">
-                    <button class="btn x-btn" id="mlDlEach" type="button">دانلود همهٔ زبان‌ها</button>
-                    <button class="btn x-btn" id="mlDlAss" type="button">ASS ترکیبی همهٔ زبان‌ها</button>
-                  </div>
-                  <p class="x-note" id="mlOutNote" hidden></p>
-                </section>
+              </div>
+            </div>
+          </section>
+          <section class="x-screen" id="scr-tgsend" data-screen="tgsend" data-group="out" hidden>
+            <div class="x-page">
+              <div class="x-page__body">
                 <section class="x-card" id="tgCard" aria-labelledby="h-tgout">
                   <div class="x-headrow"><h2 class="x-card__title" id="h-tgout">ارسال به تلگرام</h2><span class="pill" id="tgPill">تنظیم نشده</span></div>
                   <p class="x-help" id="tgDest">زیرنویس یا ویدیوی همین پروژه را با ربات خودتان به کانال بفرستید.</p>
@@ -757,24 +787,15 @@
             <div class="x-page">
               <div class="x-page__body">
                 <section class="x-card x-solo x-needsubs" id="bdCard" aria-labelledby="h-bd" data-pro>
-                  <h2 class="x-card__title" id="h-bd">بستهٔ ترک‌ها، نام‌گذاری و پوشهٔ ذخیره</h2>
+                  <h2 class="x-card__title" id="h-bd">بستهٔ ترک‌ها و نام‌گذاری</h2>
                   <p class="x-help">ترک‌ها را انتخاب کنید، زبان و پرچم هر کدام را بگذارید و همه را یک‌جا در یک فایل ‎.mks‎ بگیرید یا با نام‌گذاری Plex و Jellyfin (مثل ‎Name.fa.srt‎، ‎Name.fa.forced.srt‎، ‎Name.fa.sdh.srt‎).</p>
                   <label class="x-field"><span>نام پایه</span><input class="x-input" id="bdName" type="text" dir="auto" autocomplete="off" spellcheck="false" placeholder="نام ویدیو بدون پسوند" /></label>
                   <div class="x-stack" id="bdTracks"></div>
-                  <div class="x-actions">
-                    <button class="btn x-btn" id="bdMks" type="button">‎.mks‎ همهٔ ترک‌های انتخاب‌شده</button>
-                    <button class="btn x-btn" id="bdPlex" type="button">فایل‌های جدا با نام Plex/Jellyfin</button>
-                    <button class="btn x-btn" id="bdTxt" type="button">TXT ساده (فقط متن، هر خط یک زیرنویس)</button>
-                    <button class="btn x-btn" id="bdAudio" type="button">صدای ویدیو (بدون تبدیل در صورت امکان)</button>
-                  </div>
-                  <div class="x-group">
-                    <h3>پوشهٔ پیش‌فرض ذخیره</h3>
-                    <p class="x-help" id="bdDirInfo">پوشه‌ای انتخاب نشده؛ فایل‌ها دانلود می‌شوند.</p>
-                    <div class="x-actions">
-                      <button class="btn x-btn" id="bdDirPick" type="button">انتخاب پوشه</button>
-                      <button class="btn x-btn x-danger" id="bdDirForget" type="button" disabled>فراموش کردن پوشه</button>
-                    </div>
-                    <label class="x-check"><input id="bdDirOn" type="checkbox" checked /> همهٔ خروجی‌ها در این پوشه ذخیره شوند (نام تکراری با شماره، بدون بازنویسی)</label>
+                  <div class="x-actions x-grid2">
+                    <button class="btn x-btn" id="bdMks" type="button">یک فایل ‎.mks‎</button>
+                    <button class="btn x-btn" id="bdPlex" type="button">فایل‌های Plex</button>
+                    <button class="btn x-btn" id="bdTxt" type="button">TXT ساده</button>
+                    <button class="btn x-btn" id="bdAudio" type="button">صدای ویدیو</button>
                   </div>
                   <p class="x-note" id="bdNote" hidden></p>
                 </section>
@@ -2133,14 +2154,14 @@
                 <option value="txt">TXT (فقط متن)</option>
               </select>
             </label>
-            <div class="x-actions" id="dlActs">
-              <button class="btn x-btn" id="dlSrt" type="button">دانلود فایل</button>
+            <div class="x-actions x-grid2" id="dlActs">
+              <button class="x-primary" id="dlSrt" type="button">دانلود فایل</button>
               <button class="btn x-btn" id="cpSrt" type="button">کپی متن</button>
               <button class="btn x-btn" id="shSrt" type="button" hidden>اشتراک</button>
             </div>
-            <div class="x-actions" id="artActs">
-              <button class="btn x-btn" id="dlArtTxt" type="button">متن مقاله TXT</button>
-              <button class="btn x-btn" id="dlArtMd" type="button">متن مقاله MD</button>
+            <div class="x-actions x-grid2" id="artActs">
+              <button class="btn x-btn" id="dlArtTxt" type="button">مقاله TXT</button>
+              <button class="btn x-btn" id="dlArtMd" type="button">مقاله MD</button>
               <button class="btn x-btn" id="dlOrig" type="button">رونوشت اصلی</button>
               <button class="btn x-btn" id="dlWav" type="button">صدای WAV</button>
             </div>
@@ -11944,12 +11965,15 @@
         }
         function dirKv(mode, fn) { return dirDb().then(function (db) { return new Promise(function (res, rej) { var tx = db.transaction("kv", mode), q = fn(tx.objectStore("kv")); tx.oncomplete = function () { res(q && q.result); }; tx.onerror = function () { rej(tx.error); }; }); }); }
         function dirOn() { return !!(outDir.handle && $("bdDirOn").checked); }
+        function natDir() { return window.zfNative && window.zfNative.dir ? window.zfNative.dir : null; }
         function dirUi() {
-          var ok = !!window.showDirectoryPicker;
+          var ok = !!(natDir() || window.showDirectoryPicker);
           $("bdDirPick").disabled = !ok; $("bdDirForget").disabled = !outDir.handle;
-          $("bdDirInfo").textContent = !ok ? "این مرورگر انتخاب پوشه را پشتیبانی نمی‌کند (Chrome یا Edge روی کامپیوتر لازم است)؛ فایل‌ها دانلود می‌شوند." : outDir.handle ? "پوشهٔ پیش‌فرض: «" + outDir.handle.name + "». فایل هم‌نام بازنویسی نمی‌شود؛ شماره می‌گیرد." : "پوشه‌ای انتخاب نشده؛ فایل‌ها دانلود می‌شوند.";
+          var ln = $("dirLineName"); if (ln) ln.textContent = dirOn() ? outDir.handle.name : natDir() ? "Download/Zirnevis" : "دانلودها";
+          $("bdDirInfo").textContent = !ok ? "این مرورگر انتخاب پوشه را پشتیبانی نمی‌کند (Chrome یا Edge روی کامپیوتر لازم است)؛ فایل‌ها دانلود می‌شوند." : outDir.handle ? "پوشهٔ پیش‌فرض: «" + outDir.handle.name + "». فایل هم‌نام بازنویسی نمی‌شود؛ شماره می‌گیرد." : natDir() ? "پوشه‌ای انتخاب نشده؛ فایل‌ها در Download/Zirnevis ذخیره می‌شوند." : "پوشه‌ای انتخاب نشده؛ فایل‌ها دانلود می‌شوند.";
         }
         async function dirSave(blob, name) {
+          if (outDir.handle && outDir.handle.native) { var r = await natDir().save(blob, name); return r.name; }
           var h = outDir.handle, p = await h.queryPermission({ mode: "readwrite" });
           if (p !== "granted") p = await h.requestPermission({ mode: "readwrite" });
           if (p !== "granted") throw new Error("permission " + p);
@@ -12255,17 +12279,29 @@
           });
           $("bdAudio").addEventListener("click", function () { piRun("جداسازی صدای ویدیو", $("bdNote"), $("bdNote"), pjAudio, { needSubs: false, api: false }); });
           $("bdDirPick").addEventListener("click", async function () {
+            if (natDir()) {
+              try {
+                var r = await natDir().pick();
+                if (!r) return;
+                outDir.handle = { native: true, name: r.name }; $("bdDirOn").checked = true;
+                try { localStorage.setItem("zf-diron", "1"); } catch (e) {}
+                dirUi(); showNote($("dirNote"), "از این به بعد خروجی‌ها در «" + r.name + "» ذخیره می‌شوند.");
+              } catch (e) { showNote($("dirNote"), "انتخاب پوشه ممکن نشد: " + String((e && (e.message || e.errorMessage)) || e).slice(0, 120)); }
+              return;
+            }
             try {
               var h = await window.showDirectoryPicker({ id: "zirnevis-out", mode: "readwrite" });
               outDir.handle = h; $("bdDirOn").checked = true;
               await dirKv("readwrite", function (s) { return s.put(h, "dir"); });
-              dirUi(); showNote($("bdNote"), "از این به بعد خروجی‌ها در «" + h.name + "» ذخیره می‌شوند.");
-            } catch (e) { if (!(e && e.name === "AbortError")) showNote($("bdNote"), "انتخاب پوشه ممکن نشد: " + String((e && e.message) || e).slice(0, 120)); }
+              dirUi(); showNote($("dirNote"), "از این به بعد خروجی‌ها در «" + h.name + "» ذخیره می‌شوند.");
+            } catch (e) { if (!(e && e.name === "AbortError")) showNote($("dirNote"), "انتخاب پوشه ممکن نشد: " + String((e && e.message) || e).slice(0, 120)); }
           });
-          $("bdDirForget").addEventListener("click", function () { outDir.handle = null; dirKv("readwrite", function (s) { return s.delete("dir"); }).catch(function () {}); dirUi(); });
-          $("bdDirOn").addEventListener("change", function () { try { localStorage.setItem("zf-diron", this.checked ? "1" : "0"); } catch (e) {} });
+          $("bdDirForget").addEventListener("click", function () { if (outDir.handle && outDir.handle.native && natDir()) natDir().forget().catch(function () {}); outDir.handle = null; dirKv("readwrite", function (s) { return s.delete("dir"); }).catch(function () {}); dirUi(); });
+          $("dirLine").addEventListener("click", function () { var f = $("dirFold"); f.open = true; f.scrollIntoView({ block: "center", behavior: "smooth" }); });
+          $("bdDirOn").addEventListener("change", function () { dirUi(); try { localStorage.setItem("zf-diron", this.checked ? "1" : "0"); } catch (e) {} });
           try { if (localStorage.getItem("zf-diron") === "0") $("bdDirOn").checked = false; } catch (e) {}
-          if (window.showDirectoryPicker && window.indexedDB) dirKv("readonly", function (s) { return s.get("dir"); }).then(function (h) { if (h) outDir.handle = h; dirUi(); }).catch(function () { dirUi(); }); else dirUi();
+          if (natDir()) natDir().info().then(function (r) { if (r) outDir.handle = { native: true, name: r.name }; dirUi(); });
+          else if (window.showDirectoryPicker && window.indexedDB) dirKv("readonly", function (s) { return s.get("dir"); }).then(function (h) { if (h) outDir.handle = h; dirUi(); }).catch(function () { dirUi(); }); else dirUi();
           document.addEventListener("click", function (e) { var g = e.target && e.target.closest ? e.target.closest('[data-tab="out"], [data-go="out"]') : null; if (g) setTimeout(bdRender, 30); });
           document.addEventListener("zf:page", function (e) { if (e.detail && e.detail.group === "out" && e.detail.changed) setTimeout(bdRender, 30); });
           /* image OCR */

@@ -628,7 +628,7 @@
   function init() {
     if (!$("tgCard") || !$("tgSetCard")) return;
     setInit(); cardInit();
-    doc.addEventListener("zf:page", function (e) { var p = e.detail && e.detail.page; if (p === "export") cardUi(); if (p === "telegram") limitUi(); });
+    doc.addEventListener("zf:page", function (e) { var p = e.detail && e.detail.page; if (p === "export" || p === "tgsend") cardUi(); if (p === "telegram") limitUi(); });
     cardUi();
   }
   try { init(); } catch (e) { try { H.logRun("«ارسال به تلگرام» راه نیفتاد: " + String((e && e.message) || e)); } catch (x) {} }

@@ -67,10 +67,11 @@
     { id: "style", group: "look", title: "سبک زیرنویس", desc: "سبک روی پیش‌نمایش، ویدیوی نهایی و خروجی ASS اعمال می‌شود.", split: true },
     { id: "dual", group: "look", title: "زیرنویس دوگانه", desc: "", split: true },
     { id: "devices", group: "look", title: "پیش‌نمایش دستگاه", desc: "" },
-    { id: "export", group: "out", title: "فایل زیرنویس", desc: "SRT، VTT، ASS یا TXT، متن پیوسته، صدا و خروجی چندزبانه.", needs: true },
-    { id: "check", group: "out", title: "بررسی نهایی", desc: "پیش از دانلود، مشکل‌های رایج پیدا و با یک لمس رفع می‌شوند.", needs: true },
-    { id: "burn", group: "out", title: "ویدیو با زیرنویس", desc: "", needs: true },
-    { id: "bundle", group: "out", title: "بسته و پوشهٔ ذخیره", desc: "چند ترک در یک ‎.mks‎، نام‌گذاری Plex و پوشهٔ پیش‌فرض.", needs: true, pro: true },
+    { id: "export", group: "out", title: "فایل زیرنویس", tab: "فایل", desc: "", needs: true },
+    { id: "check", group: "out", title: "بررسی نهایی", tab: "بررسی", desc: "پیش از دانلود، مشکل‌های رایج پیدا و با یک لمس رفع می‌شوند.", needs: true },
+    { id: "burn", group: "out", title: "ویدیو با زیرنویس", tab: "ویدیو", desc: "", needs: true },
+    { id: "tgsend", group: "out", title: "ارسال به تلگرام", tab: "تلگرام", desc: "" },
+    { id: "bundle", group: "out", title: "بستهٔ ترک‌ها", tab: "بسته", desc: "", needs: true, pro: true },
     { id: "assist", group: "ai", title: "خلاصه و محتوا", desc: "خلاصه، فصل‌ها، عنوان، واژه‌نامهٔ زبان‌آموز و دوبله با مدل پروفایل فعلی.", needs: true },
     { id: "ocr", group: "ai", title: "متن روی تصویر", desc: "ترجمهٔ نوشته‌های روی ویدیو و خواندن متن از تصویر." },
     { id: "quality", group: "ai", title: "کیفیت ترجمه", desc: "زبان و سبک ترجمه، اسامی و اصطلاحات، مقایسهٔ دو مدل و بازبینی." },
@@ -146,7 +147,7 @@
       var tabs = "";
       if (!g.index && sib.length > 1) {
         tabs = '<nav class="x-subnav" aria-label="صفحه‌های ' + esc(g.title) + '">';
-        sib.forEach(function (q) { tabs += '<a href="' + href(q.id) + '" data-page="' + q.id + '" data-tab="' + g.id + '"' + proAttr(q) + (q.id === p.id ? ' aria-current="page"' : "") + ">" + esc(q.title) + "</a>"; });
+        sib.forEach(function (q) { tabs += '<a href="' + href(q.id) + '" data-page="' + q.id + '" data-tab="' + g.id + '"' + proAttr(q) + (q.id === p.id ? ' aria-current="page"' : "") + ">" + esc(q.tab || q.title) + "</a>"; });
         tabs += "</nav>";
       }
       head.innerHTML = crumbs + '<h1 class="x-page__title" id="' + esc(hid) + '" tabindex="-1">' + esc(p.title) + "</h1>" + (p.desc && !scr.querySelector(".x-solo > p.x-help, .x-solo .x-bare > .x-fold__body > p.x-help") ? '<p class="x-page__desc">' + esc(p.desc) + "</p>" : "") + tabs;
