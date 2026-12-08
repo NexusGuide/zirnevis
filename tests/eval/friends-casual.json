@@ -1,0 +1,87 @@
+{
+ "name": "friends-casual",
+ "about": "Two friends, casual talk: spoken Persian, idioms, «تو».",
+ "lang": "en",
+ "cues": [
+  {
+   "id": 0,
+   "start": 0.0,
+   "end": 2.8,
+   "src": "Hey, you made it! I thought you'd bail on me again.",
+   "ref": "هی، اومدی! فکر کردم باز می‌پیچونی.",
+   "spk": "A"
+  },
+  {
+   "id": 1,
+   "start": 3.2,
+   "end": 5.4,
+   "src": "Me? Never. Okay, maybe once.",
+   "ref": "من؟ عمراً. باشه، شاید یه بار.",
+   "spk": "B"
+  },
+  {
+   "id": 2,
+   "start": 5.8,
+   "end": 7.8,
+   "src": "Twice. But who's counting?",
+   "ref": "دو بار. ولی کی حساب می‌کنه؟",
+   "spk": "A"
+  },
+  {
+   "id": 3,
+   "start": 8.2,
+   "end": 10.3,
+   "src": "Come on, it's not rocket science.",
+   "ref": "بی‌خیال، کار سختی که نیست.",
+   "spk": "B"
+  },
+  {
+   "id": 4,
+   "start": 10.7,
+   "end": 13.0,
+   "src": "You just pick a place and show up.",
+   "ref": "فقط یه جا انتخاب می‌کنی و می‌ری.",
+   "spk": "B"
+  },
+  {
+   "id": 5,
+   "start": 13.4,
+   "end": 15.4,
+   "src": "Are you pulling my leg right now?",
+   "ref": "الان داری سر کارم می‌ذاری؟",
+   "spk": "A"
+  },
+  {
+   "id": 6,
+   "start": 15.8,
+   "end": 17.6,
+   "src": "I was going to say that, if you'd",
+   "ref": "می‌خواستم همینو بگم، اگه",
+   "spk": "B"
+  },
+  {
+   "id": 7,
+   "start": 18.0,
+   "end": 20.2,
+   "src": "let me finish my sentence for once.",
+   "ref": "یه بار می‌ذاشتی حرفمو تموم کنم.",
+   "spk": "B"
+  },
+  {
+   "id": 8,
+   "start": 20.6,
+   "end": 22.5,
+   "src": "Fine. Break a leg tonight.",
+   "ref": "باشه. امشب بترکونی.",
+   "spk": "A"
+  },
+  {
+   "id": 9,
+   "start": 22.9,
+   "end": 25.3,
+   "src": "Over my dead body am I singing.",
+   "ref": "مگه از رو جنازه‌ی من رد شی که بخونم.",
+   "spk": "B"
+  }
+ ]
+}

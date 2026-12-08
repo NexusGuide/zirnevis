@@ -1,0 +1,85 @@
+{
+ "name": "names-split",
+ "about": "A thriller scene: glossary names, a sentence over three cues, short cues.",
+ "lang": "en",
+ "cues": [
+  {
+   "id": 0,
+   "start": 0.0,
+   "end": 1.6,
+   "src": "Walter, where's the money?",
+   "ref": "والتر، پول کجاست؟",
+   "spk": "A"
+  },
+  {
+   "id": 1,
+   "start": 2.0,
+   "end": 3.3,
+   "src": "I told you, Jesse.",
+   "ref": "بهت گفتم، جسی.",
+   "spk": "B"
+  },
+  {
+   "id": 2,
+   "start": 3.7,
+   "end": 4.9,
+   "src": "It's in the car.",
+   "ref": "توی ماشینه.",
+   "spk": "B"
+  },
+  {
+   "id": 3,
+   "start": 5.3,
+   "end": 6.6,
+   "src": "The car that Hank",
+   "ref": "ماشینی که هنک",
+   "spk": "A"
+  },
+  {
+   "id": 4,
+   "start": 7.0,
+   "end": 8.6,
+   "src": "towed away this morning",
+   "ref": "امروز صبح با جرثقیل برد",
+   "spk": "A"
+  },
+  {
+   "id": 5,
+   "start": 9.0,
+   "end": 12.4,
+   "src": "because you parked it in front of the DEA?",
+   "ref": "چون جلوی اداره‌ی مبارزه با مواد مخدر پارکش کردی؟",
+   "spk": "A"
+  },
+  {
+   "id": 6,
+   "start": 12.8,
+   "end": 14.2,
+   "src": "That's not my fault.",
+   "ref": "تقصیر من نیست.",
+   "spk": "B"
+  },
+  {
+   "id": 7,
+   "start": 14.6,
+   "end": 16.5,
+   "src": "Everything is your fault, Walter!",
+   "ref": "همه‌چی تقصیر توئه، والتر!",
+   "spk": "A"
+  },
+  {
+   "id": 8,
+   "start": 16.9,
+   "end": 18.3,
+   "src": "Keep your voice down.",
+   "ref": "صداتو بیار پایین.",
+   "spk": "B"
+  }
+ ],
+ "glossary": [
+  "Walter = والتر",
+  "Jesse = جسی",
+  "Hank = هنک",
+  "DEA = اداره‌ی مبارزه با مواد مخدر"
+ ]
+}

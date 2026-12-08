@@ -172,3 +172,9 @@ test("chrF: identical = 100, unrelated is low, closer is higher", () => {
   assert.ok(T.chrF("سلام", "خداحافظ") < 10);
   assert.ok(T.chrF("من به خانه رفتم", "من به خونه رفتم") > T.chrF("او آمد", "من به خونه رفتم"));
 });
+
+test("eval samples are well-formed (scripts/eval.mjs without a key only checks them)", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const out = execFileSync(process.execPath, [join(root, "scripts", "eval.mjs")], { cwd: root, stdio: ["ignore", "pipe", "ignore"] }).toString();
+  assert.match(out, /all valid/);
+});
