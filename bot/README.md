@@ -11,7 +11,7 @@
 روی یک سرور لینوکس (Ubuntu/Debian، ۱ گیگ رم کافی است):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/<شما>/zirnevis-install/main/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/NexusGuide/zirnevis-install/main/install.sh | sudo bash
 ```
 
 اسکریپت:

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # نصب یک‌خطی ربات «زیرنویس فارسی» روی یک سرور لینوکس (Ubuntu/Debian/…):
 #
-#   curl -fsSL https://raw.githubusercontent.com/<you>/zirnevis-install/main/install.sh | sudo bash
+#   curl -fsSL https://raw.githubusercontent.com/NexusGuide/zirnevis-install/main/install.sh | sudo bash
 #
 # این فایل چیزی از مخزن اصلی (که ممکن است خصوصی باشد) دانلود نمی‌کند: docker-compose.yml و Caddyfile و دستیار zbot
 # همین‌جا هستند و ربات از ایمیج عمومی ghcr.io/nexusguide/zirnevis-bot می‌آید.
