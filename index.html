@@ -9667,8 +9667,48 @@
           if (!("serviceWorker" in navigator)) return;
           fetch("sw.js", { method: "HEAD", cache: "no-store" }).then(function (r) {
             if (!r.ok) return;
-            try { return navigator.serviceWorker.register("sw.js").then(function () { logRun("Service worker ثبت شد."); }); } catch (e) { zfQuiet(e); }
+            try { return navigator.serviceWorker.register("sw.js").then(function (reg) { logRun("Service worker ثبت شد."); swWatch(reg); }); } catch (e) { zfQuiet(e); }
           }).catch(function () {});
+        }
+        /* «نسخهٔ جدید»: sw.js installs a new version in the background and waits (version lock); the page offers a reload,
+           saves first, then tells the waiting worker to take over and reloads once it has. Never reloads on its own. */
+        var swAsked = false;
+        function swWatch(reg) {
+          if (!reg) return;
+          var ctl = function () { return !!navigator.serviceWorker.controller; };
+          if (reg.waiting && ctl()) swPrompt(reg.waiting);
+          reg.addEventListener("updatefound", function () {
+            var w = reg.installing; if (!w) return;
+            w.addEventListener("statechange", function () { if (w.state === "installed" && ctl()) swPrompt(w); });
+          });
+          navigator.serviceWorker.addEventListener("controllerchange", function () { if (swAsked) { swAsked = false; location.reload(); } });
+          /* a long-open app still hears about new versions */
+          var lastCheck = Date.now();
+          document.addEventListener("visibilitychange", function () {
+            if (document.visibilityState === "visible" && Date.now() - lastCheck > 30 * 60000) { lastCheck = Date.now(); try { reg.update().catch(function () {}); } catch (e) { zfQuiet(e); } }
+          });
+        }
+        function swPrompt(w) {
+          var bar = document.getElementById("zfSwBar");
+          if (!bar) {
+            bar = el("div", "x-topbar"); bar.id = "zfSwBar"; bar.setAttribute("role", "status");
+            bar.appendChild(el("p", null, "نسخهٔ جدید «زیرنویس» آماده است. برای استفاده از آن صفحه دوباره بارگذاری می‌شود؛ کار فعلی اول ذخیره می‌شود."));
+            var bb = el("div", "x-btns");
+            var go = btn("بارگذاری نسخهٔ جدید", function () {
+              if (state.busy || state.burn) { toast("اول کار در حال اجرا تمام شود، بعد بارگذاری کنید."); return; }
+              go.disabled = true;
+              Promise.resolve(autosave(true)).catch(zfQuiet).then(function () {
+                swAsked = true;
+                try { (bar.zfWorker || w).postMessage({ type: "SKIP_WAITING" }); } catch (e) { zfQuiet(e); location.reload(); }
+                setTimeout(function () { if (swAsked) location.reload(); }, 4000);
+              });
+            });
+            bb.appendChild(go);
+            bb.appendChild(btn("بعداً", function () { bar.hidden = true; }));
+            bar.appendChild(bb); document.body.appendChild(bar);
+          }
+          bar.zfWorker = w; bar.hidden = false;
+          logRun("نسخهٔ جدید برنامه آماده است (منتظر تأیید شما برای بارگذاری دوباره).");
         }
         /* ---- Web Share Target: ?shared=1 → files the service worker put in the 'share-target' cache ---- */
         /* ---- speakers: rename / merge, and model-based unification across chunks ---- */
