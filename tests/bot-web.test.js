@@ -333,8 +333,9 @@ test("bot menus: buttons instead of commands — balance, payment support as a m
   await app.handleUpdate(cb(ADMIN, "a:rvk"));
   await app.handleUpdate(msg(ADMIN, "https://t.me/ZfTestBot?start=" + code));
   assert.match(tg.last("sendMessage").params.text, /باطل شد/);
-  /* commands shown in Telegram's menu: few */
+  /* no command list in Telegram's menu: every scope an older version set is cleared, nothing is set */
   await app.setCommands();
-  const cmds = tg.of("setMyCommands")[0].params.commands.map((c) => c.command);
-  assert.deepEqual(cmds, ["start", "buy", "help", "terms", "paysupport"]);
+  assert.equal(tg.of("setMyCommands").length, 0);
+  const scopes = tg.of("deleteMyCommands").map((c) => JSON.stringify(c.params.scope || null));
+  assert.deepEqual(scopes, ["null", JSON.stringify({ type: "all_private_chats" }), JSON.stringify({ type: "chat", chat_id: ADMIN })]);
 });
