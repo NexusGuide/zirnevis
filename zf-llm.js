@@ -106,13 +106,16 @@
     return routerThink(model, /^deepseek-(flash|v4)/.test(m) ? { thinking: { type: "enabled" }, reasoning_effort: "low" } : null);
   }
   function thinkingOn(model, noThink) { var m = bareModel(model); return !noThink || !!thinkOnParams(model) || /^o\d|^gpt-5|reason|-r1|thinking|^qwq/.test(m); }
-  /* memo of what each model refused (shared across calls): think, rf (response_format), mt (max_tokens), mct (wants max_completion_tokens) */
+  /* memo of what each model refused (shared across calls): think, rf (response_format), mt (max_tokens), mct (wants max_completion_tokens),
+     nt (temperature) */
   function Prefs() { this.think = {}; this.m = {}; }
   Prefs.prototype.of = function (model) { var k = bareModel(model); return this.m[k] = this.m[k] || {}; };
   /* prof: { base, key, headers? } · body: chat body · o: { json, maxTok, noThink (default true), prefs } → { url, init } */
   function chatRequest(prof, body, o) {
     o = o || {};
     var prefs = o.prefs || new Prefs(), P = prefs.of(body.model), b = Object.assign({}, body);
+    /* reasoning models take only the default temperature (ZTR.noTemp); a model that refused one is remembered (P.nt) */
+    if (b.temperature != null && (P.nt || ZTR.noTemp(b.model))) delete b.temperature;
     if (o.json && !P.rf) b.response_format = { type: "json_object" };
     if (o.maxTok && !P.mt) { if (P.mct) b.max_completion_tokens = o.maxTok; else b.max_tokens = o.maxTok; }
     var tp = o.noThink === false ? thinkOnParams(b.model, prefs.think) : thinkParams(b.model, prefs.think);
@@ -157,7 +160,7 @@
 
   /* ---------- one chat request ----------
      prof: { base, key (one or several keys), headers?, fb: [models to try when the model is busy] }
-     body: { model, messages, temperature? }
+     body: { model, messages, temperature? } (temperature left out for reasoning models, and dropped once a model refuses it)
      o: { fetch, json, maxTok, noThink, prefs, onRetry, sleep, signal, dead (keys that ran out: {key: time}) }
      → { text, finish, usage: {in, out}, model, raw } */
   async function chat(prof, body, o) {
@@ -185,7 +188,7 @@
       while (true) {
         var key = alive[tried % alive.length], plain = false;
         var res, txt, req;
-        for (var degrade = 0; degrade < 4; degrade++) {
+        for (var degrade = 0; degrade < 6; degrade++) {
           req = chatRequest(prof, b, { json: o.json, maxTok: o.maxTok, noThink: o.noThink, prefs: prefs, key: key, plain: plain });
           try { res = await F(req.url, Object.assign({}, req.init, o.signal ? { signal: o.signal } : {})); }
           catch (e) {
@@ -196,6 +199,8 @@
           if (res.ok || (res.status !== 400 && res.status !== 422)) break;
           /* 400 fallbacks, remembered per model (the page's chatCallFull + trAsk) */
           var raw = String(txt || ""), P = prefs.of(b.model);
+          /* a refused temperature first: the thinking fallback below would otherwise take the blame for it */
+          if (b.temperature != null && !P.nt && ZTR.tempRefused(res.status, raw)) { P.nt = 1; continue; }
           if (req.thinking && !(/response_format|json_object|json mode|max_(completion_)?tokens|max_output_tokens/i.test(raw) && !/reason|think|effort/i.test(raw))) { prefs.think[bareModel(b.model)] = 1; plain = true; continue; }
           if (o.maxTok && !P.mt && !P.mct && /max_completion_tokens/i.test(raw)) { P.mct = 1; continue; }
           if (o.maxTok && !P.mt && /max_(completion_|output_)?tokens/i.test(raw)) { P.mt = 1; continue; }
@@ -252,8 +257,10 @@
     o = o || {};
     var R = o.rules || ZTR.rules(null, {});
     var x = "You translate subtitles into natural, fluent Persian (Farsi)." + ZTR.ID_PROMPT + TR_CUES;
-    x += FA_CRAFT + " Tone: write " + (TONES[o.tone] || TONES.natural).p + ".";
-    var g = o.glossary || [];
+    var tk = TONES[o.tone] ? o.tone : "natural";
+    /* the craft rules' examples follow the tone's register (zf-prompt.js faCraft) */
+    x += ZPR.faCraft(tk) + " Tone: write " + TONES[tk].p + ".";
+    var g = ZTR.glossUsable(o.glossary || []);
     if (o.texts) g = ZTR.glossFor(g, o.texts);
     if (g.length) x += " Always use this glossary (source = Persian): " + g.join("; ") + ".";
     if (o.context) x += " Context about the video: " + String(o.context).slice(0, 1500);
@@ -265,8 +272,8 @@
   }
   var HAS_FA = /[\u0600-\u06FF]/;
   function flat(t) { return String(t == null ? "" : t).replace(/\s+/g, " ").trim(); }
-  /* a lowercase Latin word of 3+ letters inside a Persian translation is almost always an untranslated word */
-  function leakLatin(t) { t = String(t || "").replace(/https?:\/\/\S+|\S+@\S+|\[[^\]]*\]/g, ""); return /[\u0600-\u06FF]/.test(t) && /(^|[^A-Za-z])[a-z]{3,}(?![A-Za-z])/.test(t); }
+  /* English left in a Persian translation (ZTR.leakLatin; tone «آموزشی» may keep a Latin term in parentheses) */
+  function leakLatin(t, tone) { return ZTR.leakLatin(t, tone); }
   var TR_SIZE = 40, TR_PREV = 6, TR_NEXT = 3;
 
   /* texts: source lines; segs: [{start, end, spk?}] in the same order (times give dur/max); o: {
@@ -302,7 +309,8 @@
         if (r.usage) { usage.in += r.usage.in || 0; usage.out += r.usage.out || 0; }
       }
       var m = ZTR.matchIds(ZTR.parseIdOut(text), ids);
-      items.forEach(function (x) { var t = m.got[x.id]; if (t && !HAS_FA.test(t) && flat(t) === flat(x.text) && /[A-Za-z]{3}/.test(t)) { delete m.got[x.id]; m.missing.push(x.id); } });
+      /* an echo of the source is not a translation, unless the line is only names/brands (Netflix, NASA!), which stay as they are */
+      items.forEach(function (x) { var t = m.got[x.id]; if (t && !HAS_FA.test(t) && ZTR.echoOf(t, x.text) && /[A-Za-z]{3}/.test(t) && !ZTR.keepAsIs(x.text)) { delete m.got[x.id]; m.missing.push(x.id); } });
       if (!m.missing.length && !ZTR.finishLen(finish)) cache[key] = text;
       return { got: m.got, missing: m.missing, finish: finish };
     }
@@ -334,8 +342,8 @@
       var ids = rest.slice(k, k + size);
       var got = await trIds(ids, known);
       for (var q = 0; q < ids.length; q++) {
-        var j = ids[q]; if (!got[j] || !leakLatin(got[j])) continue;
-        try { var re1 = await trIds([j], function (x) { return x === j ? undefined : got[x] || out[x]; }); if (re1[j] && !leakLatin(re1[j])) got[j] = re1[j]; }
+        var j = ids[q]; if (!got[j] || !leakLatin(got[j], o.tone)) continue;
+        try { var re1 = await trIds([j], function (x) { return x === j ? undefined : got[x] || out[x]; }); if (re1[j] && !leakLatin(re1[j], o.tone)) got[j] = re1[j]; }
         catch (e) { if (e instanceof ApiError && (e.status < 0 || e.quota)) throw e; }
       }
       ids.forEach(function (j) { out[j] = got[j] || ""; });

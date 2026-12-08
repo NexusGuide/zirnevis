@@ -85,7 +85,8 @@ function promptParts(series) {
   const chars = (Array.isArray(series.chars) ? series.chars : []).map((c, i) => Object.assign({ id: "c" + i, al: [] }, c));
   const byName = {}; chars.forEach((c) => { byName[c.name] = c.id; });
   const pairs = (Array.isArray(series.pairs) ? series.pairs : []).map((r) => ({ a: byName[r.a] || r.a, b: byName[r.b] || r.b, reg: r.reg, both: r.both }));
-  return { glossary: glossLines(series.glossary).filter((l) => l.indexOf("=") > 0), chars, pairs };
+  /* a term with no translation (an import with an empty column) would reach the prompt as «term = »: left out */
+  return { glossary: glossLines(series.glossary).filter((l) => { const o = glossParse(l); return o.term && o.tr; }), chars, pairs };
 }
 
 module.exports = { readPack, merge, promptParts, glossLines, glossParse, glossFmt, csvParse, fromJson, fromCsv };
