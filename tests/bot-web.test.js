@@ -218,7 +218,7 @@ test("e2e: no token → setup link → wizard sets the token (checked with getMe
     assert.ok(!/\/balance|\/glossary|\/invite/.test(menu.params.text));
 
     /* step 2: «make admin» from the users who wrote to the bot */
-    r = await c.get("/admin/bot");
+    r = await c.get("/admin/bot/admins");
     assert.match(r.text, /ادمین کن/); assert.match(r.text, /777/);
     r = await c.post("/admin/bot/admin-add", { csrf, id: "777" });
     assert.equal(r.status, 303); assert.deepEqual(cfg.admins, [777]);
@@ -254,7 +254,7 @@ test("e2e: no token → setup link → wizard sets the token (checked with getMe
     assert.equal(r.status, 303);
     assert.equal(app.settings.get("stt_enabled"), false); assert.equal(app.settings.get("stt_proofread"), false);
     assert.deepEqual(app.settings.get("stt_chain"), [{ svc: "groq", model: "whisper-large-v3-turbo" }, { svc: "local", model: "large-v3" }]);
-    r = await c.get("/admin/settings/stt");
+    r = await c.get("/admin/stt");
     assert.match(r.text, /دانلود مدل محلی large-v3/);
 
     /* users and credits */
