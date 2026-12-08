@@ -41,6 +41,15 @@ yes_no() { # yes_no "question" default(y|n)
   case "$a" in [yY]*|بله|آره) return 0 ;; *) return 1 ;; esac
 }
 rand_secret() { head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n'; }
+# ZBOT_MASTER_KEY (base64 of 32 bytes) encrypts the provider API keys in bot.db: keep the one in .env or the environment;
+# else adopt data/master.key that a bot without it generated; else a new one
+master_key_value() {
+  local k="${ZBOT_MASTER_KEY:-}"
+  [ -n "$k" ] || k="$(env_get ZBOT_MASTER_KEY)"
+  if [ -z "$k" ] && [ -f "$ZBOT_DIR/data/master.key" ]; then k="$(tr -d '[:space:]' < "$ZBOT_DIR/data/master.key")"; fi
+  [ -n "$k" ] || k="$(head -c 32 /dev/urandom | base64 | tr -d '\n')"
+  printf '%s' "$k"
+}
 clean_domain() { printf '%s' "$1" | tr -d '[:space:]' | tr 'A-Z' 'a-z' | sed -E 's#^https?://##; s#/.*$##; s#:.*$##'; }
 valid_domain() { [[ "$1" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]]; }
 env_get() { [ -f "$ZBOT_DIR/.env" ] && sed -nE "s/^$1=(.*)$/\1/p" "$ZBOT_DIR/.env" | tail -n1 || true; }
@@ -356,6 +365,10 @@ if [ -f "$ZBOT_DIR/.env" ] && [ -z "${ZBOT_RECONFIGURE:-}" ]; then
         check_dns "$DOMAIN"
       fi
     fi
+    if [ -z "$(env_get ZBOT_MASTER_KEY)" ]; then
+      env_set ZBOT_MASTER_KEY "$(master_key_value)"
+      say "🔐 کلید اصلی رمزگذاری (ZBOT_MASTER_KEY) به ‎.env‎ اضافه شد؛ کلیدهای سرویس‌ها با آن رمز می‌شوند. از ‎.env‎ نسخهٔ امن نگه دارید (zbot backup)."
+    fi
     write_files; write_zbot; write_updater; start_bot; wait_ready "$DOMAIN"
     [ -n "$DOMAIN" ] && print_link "$DOMAIN" --if-none
     say "✅ به‌روز شد. گزارش: zbot logs"
@@ -386,6 +399,7 @@ if [ "$LOCAL_API" = "1" ]; then
 fi
 
 # ---------- .env ----------
+MASTER_KEY="$(master_key_value)"
 profiles="https"
 [ "$LOCAL_API" = "1" ] && profiles="https,localapi"
 umask 077
@@ -396,6 +410,8 @@ umask 077
   echo "COMPOSE_PROFILES=$profiles"
   echo "BOT_TAG=${BOT_TAG:-latest}"
   echo "LINK_SECRET=$LINK_SECRET"
+  echo "# کلید اصلی رمزگذاری کلیدهای سرویس‌ها در bot.db؛ عوضش نکنید و نسخهٔ امنش را نگه دارید (بدون آن، کلیدها در پشتیبان باز نمی‌شوند)"
+  echo "ZBOT_MASTER_KEY=$MASTER_KEY"
   [ -n "$BOT_TOKEN" ] && echo "BOT_TOKEN=$BOT_TOKEN"
   [ -n "$ADMIN_IDS" ] && echo "ADMIN_IDS=$ADMIN_IDS"
   [ -n "$STORAGE_CHANNEL" ] && echo "STORAGE_CHANNELS=$STORAGE_CHANNEL"
@@ -430,4 +446,5 @@ say ""
 say "✅ نصب شد."
 say "   پنل وب:      https://$DOMAIN/admin"
 say "   گزارش‌ها:    zbot logs        راهنما: zbot help"
+say "   🔐 ZBOT_MASTER_KEY در $ZBOT_DIR/.env کلیدهای سرویس‌ها را رمز می‌کند؛ از ‎.env‎ نسخهٔ امن نگه دارید (zbot backup)."
 exit 0

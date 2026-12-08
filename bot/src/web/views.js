@@ -124,7 +124,7 @@ function layout(o) {
   const tabs = o.tabs && o.tabs.length ? '<nav class="tabs" aria-label="زیربخش‌ها">' + o.tabs.map(([h, t, ic]) => '<a class="tab' + (h === path ? " on" : "") + '" href="' + h + '">' + (ic ? icon(ic, "ic-sm") : "") + esc(t) + "</a>").join("") + "</nav>" : "";
   const bottom = '<nav class="bottom-nav" aria-label="بخش‌های اصلی">' + BOTTOM.map(([h, t, ic, ex]) => '<a href="' + h + '"' + ((ex ? path === h : path === h || path.startsWith(h + "/")) ? ' class="on"' : "") + ">" + icon(ic) + "<span>" + esc(t) + "</span></a>").join("") +
     '<label for="nav-toggle">' + icon("menu") + "<span>منو</span></label></nav>";
-  return head(title, theme) + "<body>" + SPRITE + '<input type="checkbox" id="nav-toggle" class="nav-toggle" aria-label="منو">' +
+  return head(title, theme, '<meta name="zb-csrf" content="' + esc(sess.csrf) + '">') + "<body>" + SPRITE + '<input type="checkbox" id="nav-toggle" class="nav-toggle" aria-label="منو">' +
     '<div class="app"><aside class="sidebar" aria-label="منوی پنل">' + brand() + '<nav class="side-nav">' + nav + "</nav>" +
     '<div class="side-foot"><div class="me"><span class="avatar">' + initial(who) + '</span><span class="me-name">' + esc(who) + '<span class="me-role">' + (sess.user ? "مدیر پنل" : "ادمین ربات") + "</span></span></div>" +
     '<button type="button" class="btn btn-ghost btn-icon btn-sm" data-theme-toggle title="تغییر پوسته" aria-label="تغییر پوسته">' + icon("moon") + "</button>" +

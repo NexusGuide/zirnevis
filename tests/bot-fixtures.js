@@ -4,6 +4,8 @@ const os = require("node:os");
 const path = require("node:path");
 
 const SECRET = "unit-test-secret-0123456789";
+/* provider keys are encrypted with this master key in tests (no DATA_DIR/master.key per temp dir, no warning each time) */
+if (!process.env.ZBOT_MASTER_KEY) process.env.ZBOT_MASTER_KEY = Buffer.alloc(32, 7).toString("base64");
 const ADMIN = 1000, USER = 2000;
 
 class FakeTg {

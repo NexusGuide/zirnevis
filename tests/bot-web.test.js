@@ -233,9 +233,10 @@ test("e2e: no token → setup link → wizard sets the token (checked with getMe
     /* step 3: keys (an empty field keeps the key; delete works) */
     r = await c.post("/admin/keys", { csrf, key_deepseek: "sk-one, sk-two", key_groq: "gsk-1" });
     assert.equal(r.status, 303);
-    assert.equal(app.settings.get("providers").deepseek.key, "sk-one,sk-two"); assert.ok(app.engine.ready()); assert.ok(app.stt.ready());
+    assert.equal(app.settings.providers().deepseek.key, "sk-one,sk-two"); assert.ok(app.engine.ready()); assert.ok(app.stt.ready());
+    assert.match(app.settings.get("providers").deepseek.key, /^enc:v1:/, "stored encrypted");
     await c.post("/admin/keys", { csrf, key_deepseek: "" });
-    assert.equal(app.settings.get("providers").deepseek.key, "sk-one,sk-two");
+    assert.equal(app.settings.providers().deepseek.key, "sk-one,sk-two");
     r = await c.get("/admin/keys");
     assert.ok(!r.text.includes("sk-one,sk-two") && !r.text.includes("gsk-1"), "keys are shown masked only");
     r = await c.get("/admin");
@@ -262,8 +263,10 @@ test("e2e: no token → setup link → wizard sets the token (checked with getMe
     assert.equal(r.status, 303); assert.equal(store.user(777).credits, 250);
 
     /* app connection key: shown once, stored hashed */
-    r = await c.post("/admin/apikeys/new", { csrf, label: "گوشی" });
+    assert.equal((await c.post("/admin/apikeys/new", { csrf, label: "بی‌صاحب" })).status, 400, "an owner must be chosen");
+    r = await c.post("/admin/apikeys/new", { csrf, label: "گوشی", owner: "777" });
     const key = (/zfk_[A-Za-z0-9_-]+/.exec(r.text) || [])[0];
+    assert.equal(store.get("SELECT owner_id FROM api_keys WHERE label='گوشی'").owner_id, 777, "bound to the chosen user");
     assert.ok(key && /zfb1\./.test(r.text));
     assert.ok(!JSON.stringify(store.all("SELECT * FROM api_keys")).includes(key));
 

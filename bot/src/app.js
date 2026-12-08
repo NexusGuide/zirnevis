@@ -324,6 +324,7 @@ class App {
     if (!arg) { this.state.set(uid, { kind: "paysupport" }); return this.send(uid, fmt(T.supAsk, { text: this.settings.get("support") }), { reply_markup: { inline_keyboard: [[{ text: "✖️ انصراف", callback_data: "u:menu" }]] } }); }
     const pays = this.store.all("SELECT * FROM payments WHERE user_id=? ORDER BY id DESC LIMIT 5", uid);
     const who = (m.from.username ? "@" + m.from.username + " " : "") + m.from.id;
+    this.store.supportAdd(uid, "in", arg, { tgMessageId: m.message_id });
     const txt = "🧾 پشتیبانی پرداخت از " + who + ":\n" + arg + "\n\nپرداخت‌ها:\n" + (pays.map((p) => "• " + fa(p.stars) + "⭐ " + p.status + " " + p.charge_id).join("\n") || "—");
     for (const a of this.cfg.admins) { try { await this.send(a, txt, { reply_markup: { inline_keyboard: [[{ text: "💬 پاسخ", callback_data: "a:rp:" + m.from.id }, { text: "👤 کاربر", callback_data: "a:ui:" + m.from.id }]] } }); } catch { /* ok */ } }
     return this.send(uid, T.paySupportSent, { reply_markup: this.backKb() });
