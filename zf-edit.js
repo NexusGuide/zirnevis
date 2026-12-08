@@ -37,6 +37,35 @@
     }
     return [a, b];
   }
+  /* «شکستن» of one cue: what is cut, where, and the two halves of text and original. The translation is cut when the cue has
+     one; a cue not translated yet (empty text) has its source (original) cut instead and both halves keep an empty text.
+     o: { pos: caret in the text field (-1 = none), t: playhead (seconds), splitText(t, ratioHint) → [a, b] | null,
+          splitOrig(t, ratio) → [a, b] } → { mid, by: "playhead" | "chars", field: "text" | "original", text: [a, b], original: [a, b] }
+     or { err: "empty" | "oneword" | "short" } */
+  function splitPlan(c, o) {
+    o = o || {};
+    var fl = function (x) { return String(x == null ? "" : x).replace(/\s+/g, " ").trim(); };
+    var txt = String((c && c.text) || ""), org = String((c && c.original) || "");
+    var field = fl(txt) ? "text" : fl(org) ? "original" : "";
+    if (!field) return { err: "empty" };
+    var start = +c.start || 0, end = +c.end || 0, dur = end - start;
+    if (!(dur >= 0.2)) return { err: "short" };
+    var base = field === "text" ? txt : org, pos = field === "text" && o.pos != null ? o.pos : -1, a = "", b = "";
+    var t = +o.t, inside = isFinite(t) && t > start + 0.1 && t < end - 0.1;
+    if (pos > 0 && pos < base.length) { a = base.slice(0, pos).trim(); b = base.slice(pos).trim(); }
+    if (!a || !b) {
+      var sp = o.splitText ? o.splitText(base, inside ? (t - start) / dur : 0.5) : null;
+      if (!sp || !fl(sp[0]) || !fl(sp[1])) return { err: "oneword" };
+      a = sp[0]; b = sp[1];
+    }
+    var mid, by;
+    if (inside) { mid = t; by = "playhead"; }
+    else { var la = fl(a).length, lb = fl(b).length; mid = start + dur * (la / Math.max(1, la + lb)); by = "chars"; }
+    mid = Math.min(end - 0.05, Math.max(start + 0.05, mid));
+    var ratio = (mid - start) / Math.max(0.001, dur);
+    if (field === "text") return { mid: mid, by: by, field: field, ratio: ratio, text: [a, b], original: fl(org) ? (o.splitOrig ? o.splitOrig(org, ratio) : [org, ""]) : ["", ""] };
+    return { mid: mid, by: by, field: field, ratio: ratio, text: ["", ""], original: [a, b] };
+  }
   function joinText(a, b) { a = String(a || "").replace(/\s+/g, " ").trim(); b = String(b || "").replace(/\s+/g, " ").trim(); return a && b ? a + " " + b : a || b; }
   /* a and b → one cue: a's fields win, text / original / every tr language joined, spk / top / lp taken from b when a has none */
   function mergeCueData(a, b, fit) {
@@ -189,7 +218,7 @@
   }
 
   var ZFE = {
-    cloneCue: cloneCue, splitCueData: splitCueData, mergeCueData: mergeCueData, joinText: joinText, CUE_TRANSIENT: CUE_TRANSIENT,
+    cloneCue: cloneCue, splitCueData: splitCueData, splitPlan: splitPlan, mergeCueData: mergeCueData, joinText: joinText, CUE_TRANSIENT: CUE_TRANSIENT,
     overlapMap: overlapMap, rippleShift: rippleShift, debounce: debounce,
     assText: assText, assFont: assFont, assField: assField,
     isQuota: isQuota, serial: serial, tabRole: tabRole,
