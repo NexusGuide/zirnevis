@@ -645,6 +645,87 @@
     return { items: items, scale: scale, fixed: fixed };
   }
 
+  /* the model's lines (chunk time, already through fixChatTimes) → edges moved onto the speech actually heard in the
+     chunk. Chat models hear the words well but place them loosely (a second or two early or late, drifting through a
+     long clip), so each edge is checked against the chunk's own utterances (fine VAD: 0.25 s pauses split them):
+     a start inside an utterance that belongs to this line moves to that utterance's onset (≤ 2 s back); a start in
+     silence, or in the previous line's speech, moves to the next onset (≤ 1.5 s on); an end inside an utterance moves to
+     its offset (≤ 3 s on, not past the next line); an end in silence moves back to the last offset (≤ 1.5 s). A line
+     split inside one utterance keeps its times. No overlaps; at least 0.5 s or a reading time. */
+  function speechUnits(samples, rate) { return (samples && samples.length ? vadRegions(samples, rate, { pad: 0.1, mergeGap: 0.25, minLen: 0.12 }) : null) || []; }
+  function alignChatTimes(items, samples, rate, dur, units) {
+    var U = units || speechUnits(samples, rate);
+    if (!U.length || !items || !items.length) return { items: items || [], moved: 0 };
+    dur = dur || (samples ? samples.length / rate : 0) || Infinity;
+    var inU = function (t) { for (var k = 0; k < U.length; k++) if (t >= U[k][0] && t < U[k][1]) return U[k]; return null; };
+    var nextOn = function (t) { for (var k = 0; k < U.length; k++) if (U[k][0] >= t) return U[k]; return null; };
+    var prevOff = function (t) { var p = null; for (var k = 0; k < U.length && U[k][1] <= t; k++) p = U[k]; return p; };
+    var orig = items.map(function (c) { return { s: c.start, e: c.end }; }), prevEnd = 0, moved = 0;
+    items.forEach(function (c, i) {
+      var s = c.start, e = c.end, nS = i + 1 < items.length ? orig[i + 1].s : dur, u = inU(s), n;
+      /* the first line of a chunk can start inside the tail of speech cut off from the previous chunk (it began at 0) */
+      var tail = u && i === 0 && u[0] <= 0.05 && s - u[0] > 0.3;
+      if (u && !tail && u[0] >= prevEnd - 0.05) { if (s - u[0] <= 2) c.start = u[0]; }
+      else if (u && (i > 0 || tail)) { n = nextOn(u[1]); if (n && n[0] - s <= 1.5) c.start = n[0]; }
+      else if (!u) { n = nextOn(s); if (n && n[0] - s <= 1.5) c.start = n[0]; }
+      /* a long line that lands on a short burst (< 1 s) just after the previous line, with more speech ≤ 1.5 s on, is
+         sitting on the previous line's last word: it starts at that next speech, and the burst goes to the line before */
+      var cu = inU(c.start), need = String(c.src || c.text || "").length / 15;
+      if (cu && cu[1] - cu[0] < 1 && need > 2 * (cu[1] - cu[0]) && i > 0 && cu[0] - prevEnd < 0.5) {
+        n = nextOn(cu[1]);
+        if (n && n[0] - cu[1] >= 0.3 && n[0] - s <= 1.5 && n[0] < e) {
+          c.start = n[0];
+          var pv = items[i - 1];
+          if (cu[1] <= c.start) { pv.end = cu[1]; prevEnd = cu[1]; }
+        }
+      }
+      c.start = Math.max(c.start, prevEnd);
+      if (e < c.start + 0.3) e = c.start + Math.max(0.3, e - s);
+      c.end = e;
+      u = inU(e);
+      if (u) { if (u[1] - e <= 3 && u[1] <= nS + 0.4) c.end = u[1]; }
+      else { var p = prevOff(e); if (p && e - p[1] <= 1.5 && p[1] > c.start + 0.3) c.end = p[1]; }
+      if (c.end < c.start + 0.5) c.end = Math.min(dur, c.start + Math.max(0.5, String(c.text || "").length / 18));
+      if (Math.abs(c.start - orig[i].s) > 0.05 || Math.abs(c.end - orig[i].e) > 0.05) moved++;
+      prevEnd = c.end;
+    });
+    for (var i = 0; i < items.length - 1; i++) if (items[i].end > items[i + 1].start) items[i].end = Math.max(items[i].start + 0.3, items[i + 1].start - 0.04);
+    return { items: items, moved: moved };
+  }
+  /* lines said back to back (≤ gap s apart, usually two halves of one breath or a quick reply) become one cue showing
+     both, when together they still read as one subtitle: ≤ maxDur s and ≤ maxChars characters (about two lines).
+     Text and original are joined on a new line, so each half keeps its own line on screen. */
+  function mergeRunOn(items, opts) {
+    opts = opts || {};
+    var gap = opts.gap != null ? opts.gap : 0.3, maxDur = opts.maxDur || 7, maxChars = opts.maxChars || 84, out = [], n = 0;
+    (items || []).forEach(function (c) {
+      var p = out[out.length - 1], t = String(c.text || "").trim();
+      if (p && t && c.start - p.end <= gap && c.end - p.start <= maxDur && String(p.text).length + t.length + 1 <= maxChars &&
+          String(p.text).indexOf("\n") < 0 && (p.speaker == null || c.speaker == null || String(p.speaker) === String(c.speaker) || opts.anySpeaker)) {
+        p.text = String(p.text).trim() + "\n" + t;
+        if (p.src != null || c.src != null) p.src = [p.src, c.src].filter(Boolean).join("\n");
+        p.end = Math.max(p.end, c.end); n++;
+        return;
+      }
+      out.push(c);
+    });
+    return { items: out, merged: n };
+  }
+  /* how much of the speech heard in a chunk the model's lines cover: {speech, missed (seconds), gaps [[a, b]…] of ≥ 1.5 s
+     of speech with no line on it}. A model that summarises or stops halfway through a clip leaves big gaps. */
+  function chatCover(items, units) {
+    var U = units || [], speech = 0, missed = 0, gaps = [];
+    U.forEach(function (u) {
+      speech += u[1] - u[0];
+      var hit = 0;
+      (items || []).forEach(function (c) { hit += Math.max(0, Math.min(u[1], c.end + 0.3) - Math.max(u[0], c.start - 0.3)); });
+      var m = Math.max(0, u[1] - u[0] - hit);
+      missed += m;
+      if (m >= 1.5 && hit < 0.25 * (u[1] - u[0])) gaps.push([u[0], u[1]]);
+    });
+    return { speech: speech, missed: missed, gaps: gaps };
+  }
+
   /* ---------- language, prompt carry, resume ---------- */
   var LANG_ISO = { english: "en", persian: "fa", farsi: "fa", arabic: "ar", turkish: "tr", french: "fr", german: "de", spanish: "es", russian: "ru", korean: "ko", japanese: "ja", chinese: "zh", hindi: "hi", italian: "it", portuguese: "pt", urdu: "ur", dutch: "nl", polish: "pl", swedish: "sv", indonesian: "id", hebrew: "he", ukrainian: "uk", kurdish: "ku", pashto: "ps", azerbaijani: "az", greek: "el", czech: "cs", romanian: "ro", hungarian: "hu", vietnamese: "vi", thai: "th", malay: "ms", tagalog: "tl", danish: "da", norwegian: "no", finnish: "fi", bengali: "bn", tamil: "ta", serbian: "sr", croatian: "hr", bulgarian: "bg", catalan: "ca" };
   function langIso(x) { var s = String(x || "").trim().toLowerCase(); if (!s || s === "auto") return ""; if (/^[a-z]{2,3}$/.test(s)) return s; return LANG_ISO[s] || ""; }
@@ -800,7 +881,7 @@
     mapTime: mapTime, mapSeg: mapSeg, splitByFrac: splitByFrac, mergeSeams: mergeSeams, textSim: textSim,
     collapseLoops: collapseLoops, outroKind: outroKind, halluFilter: halluFilter, wordsOutside: wordsOutside, speechIn: speechIn,
     sentences: sentences, distributeText: distributeText, alignTokens: alignTokens, segmentWords: segmentWords, extendEnds: extendEnds,
-    fixChatTimes: fixChatTimes, langIso: langIso, langConfident: langConfident, promptTail: promptTail, remapDone: remapDone,
+    fixChatTimes: fixChatTimes, speechUnits: speechUnits, alignChatTimes: alignChatTimes, chatCover: chatCover, mergeRunOn: mergeRunOn, langIso: langIso, langConfident: langConfident, promptTail: promptTail, remapDone: remapDone,
     lsq: lsq, robustFit: robustFit, piecewiseFit: piecewiseFit, sectionAt: sectionAt, preferPiecewise: preferPiecewise
   };
   root.ZFC = ZFC;
