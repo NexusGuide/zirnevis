@@ -9,7 +9,8 @@
 #
 # بدون پرسش (مثلاً در cloud-init):  BOT_TOKEN=… ADMIN_IDS=… DOMAIN=… ZBOT_NONINTERACTIVE=1 bash install.sh
 # متغیرهای اختیاری: ZBOT_DIR (پیش‌فرض /opt/zirnevis-bot)، BOT_TAG (پیش‌فرض latest)، STORAGE_CHANNEL، LINK_SECRET،
-#   LOCAL_API=1 + TELEGRAM_API_ID + TELEGRAM_API_HASH، DEEPSEEK_API_KEY
+#   LOCAL_API=1 + TELEGRAM_API_ID + TELEGRAM_API_HASH (فایل تا ۲۰۰۰ MB؛ بدون آن ویدیو/صدا برای زیرنویس فقط تا ۲۰ MB)،
+#   DEEPSEEK_API_KEY (ترجمه)، GROQ_API_KEY (گفتار به متن با Whisper large-v3)
 set -euo pipefail
 
 ZBOT_DIR="${ZBOT_DIR:-/opt/zirnevis-bot}"
@@ -88,6 +89,16 @@ services:
       TELEGRAM_API_ID: ${TELEGRAM_API_ID:-}
       TELEGRAM_API_HASH: ${TELEGRAM_API_HASH:-}
       TELEGRAM_LOCAL: "1"
+    # با کاربر uid 1000 (همان کاربر ربات) اجرا می‌شود: پوشه‌هایی که telegram-bot-api می‌سازد فقط برای صاحبشان خواناست و
+    # ربات ویدیوهای تا ۲۰۰۰ MB را مستقیم از همین volume می‌خواند (گفتار به متن)
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        (grep -q '^zbot:' /etc/passwd || adduser -D -H -u 1000 zbot) &&
+        chown -R zbot /var/lib/telegram-bot-api /tmp/telegram-bot-api &&
+        exec telegram-bot-api --local --http-port=8081 --dir=/var/lib/telegram-bot-api --temp-dir=/tmp/telegram-bot-api
+        --api-id="$$TELEGRAM_API_ID" --api-hash="$$TELEGRAM_API_HASH" --username=zbot --groupname="$$(id -gn zbot)"
     volumes:
       - bot-api-data:/var/lib/telegram-bot-api
     expose:
@@ -240,13 +251,14 @@ if [ -z "$LINK_SECRET" ]; then LINK_SECRET="$(rand_secret)"; say "🔑 کلید 
 [ "${#LINK_SECRET}" -ge 16 ] || die "LINK_SECRET دست‌کم ۱۶ نویسه باشد."
 
 LOCAL_API="${LOCAL_API:-}"
-if [ -z "$LOCAL_API" ] && yes_no "سرور Bot API شخصی برای فایل‌های تا ۲۰۰۰ مگابایت هم نصب شود؟ (api_id و api_hash از my.telegram.org لازم است) [y/N] " n; then LOCAL_API=1; fi
+if [ -z "$LOCAL_API" ] && yes_no "سرور Bot API شخصی برای فایل‌های تا ۲۰۰۰ مگابایت هم نصب شود؟ بدون آن ربات فقط ویدیو/صدای تا ۲۰ مگابایت را برای ساخت زیرنویس می‌گیرد. (api_id و api_hash از my.telegram.org لازم است) [y/N] " n; then LOCAL_API=1; fi
 if [ "$LOCAL_API" = "1" ]; then
   ask TELEGRAM_API_ID "api_id: "
   ask TELEGRAM_API_HASH "api_hash: "
   [[ "${TELEGRAM_API_ID:-}" =~ ^[0-9]+$ ]] && [ -n "${TELEGRAM_API_HASH:-}" ] || die "api_id و api_hash لازم‌اند."
 fi
 ask DEEPSEEK_API_KEY "کلید DeepSeek برای ترجمه (اختیاری؛ بعداً هم از /panel می‌شود): "
+ask GROQ_API_KEY "کلید Groq برای ساخت زیرنویس از ویدیو و صدا با Whisper large-v3 (اختیاری؛ بعداً هم از /panel می‌شود): "
 
 # ---------- the token works? (a warning only: some networks cannot reach api.telegram.org from here) ----------
 if [ -z "$DRY" ] && command -v curl >/dev/null 2>&1; then
@@ -281,6 +293,7 @@ umask 077
     echo "BOT_API=https://api.telegram.org"
   fi
   [ -n "${DEEPSEEK_API_KEY:-}" ] && echo "DEEPSEEK_API_KEY=$DEEPSEEK_API_KEY"
+  [ -n "${GROQ_API_KEY:-}" ] && echo "GROQ_API_KEY=$GROQ_API_KEY"
   echo "# اختیاری: FORCE_JOIN=@channel  AUTO_DELETE=600  PROTECT_CONTENT=1  ALLOWED_CHATS=-100…  WEBHOOK=1  WEBHOOK_SECRET=…"
 } > "$ZBOT_DIR/.env"
 umask 022
@@ -304,6 +317,8 @@ say ""
 say "قدم‌های بعدی در تلگرام:"
 say " ۱. ربات را باز کنید و /panel بزنید (فقط ادمین‌ها)."
 say " ۲. «🤖 مدل‌ها و کلیدها» ← کلید سرویس ترجمه را بگذارید (اگر بالا نگذاشتید)."
-[ -n "$STORAGE_CHANNEL" ] && say " ۳. ربات را ادمین کانال ذخیره ($STORAGE_CHANNEL) کنید."
-[ -n "$DOMAIN" ] && say " ۴. «🔗 اتصال برنامه» ← «کلید تازه» و کد اتصال را در برنامه بچسبانید (API: https://$DOMAIN)."
+say " ۳. «🎙 گفتار به متن» ← موتورها (پیش‌فرض Groq whisper-large-v3) و کلید Groq/OpenAI برای ساخت زیرنویس از ویدیو."
+[ "$LOCAL_API" = "1" ] || say "    (بدون سرور Bot API شخصی، ویدیو/صدا فقط تا ۲۰ مگابایت؛ برای تا ۲۰۰۰ مگابایت: LOCAL_API=1 و اجرای دوبارهٔ نصب.)"
+[ -n "$STORAGE_CHANNEL" ] && say " ۴. ربات را ادمین کانال ذخیره ($STORAGE_CHANNEL) کنید."
+[ -n "$DOMAIN" ] && say " ۵. «🔗 اتصال برنامه» ← «کلید تازه» و کد اتصال را در برنامه بچسبانید (API: https://$DOMAIN)."
 exit 0

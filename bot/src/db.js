@@ -59,7 +59,14 @@ CREATE TABLE IF NOT EXISTS link_users (user_id INTEGER PRIMARY KEY, first_at INT
 CREATE TABLE IF NOT EXISTS revoked (sig TEXT PRIMARY KEY, at INTEGER NOT NULL, by INTEGER);
 CREATE TABLE IF NOT EXISTS deletes (id INTEGER PRIMARY KEY AUTOINCREMENT, due INTEGER NOT NULL, chat_id INTEGER NOT NULL, mids TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS media (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, chat_id INTEGER NOT NULL, msg_id INTEGER, file_id TEXT NOT NULL,
+  size INTEGER NOT NULL DEFAULT 0, name TEXT NOT NULL, kind TEXT, duration REAL NOT NULL DEFAULT 0, path TEXT, opts TEXT NOT NULL DEFAULT '{}',
+  status TEXT NOT NULL DEFAULT 'open', cost INTEGER NOT NULL DEFAULT 0, job_id TEXT, created_at INTEGER NOT NULL
+);
 `;
+/* columns added after the first release (CREATE TABLE IF NOT EXISTS does not add them to an existing file) */
+const MIGRATE = [["jobs", "result_src", "TEXT"], ["jobs", "secs", "REAL NOT NULL DEFAULT 0"], ["jobs", "result_src_file_id", "TEXT"]];
 
 function now() { return Math.floor(Date.now() / 1000); }
 
@@ -69,6 +76,7 @@ class Store {
     this.db = new DatabaseSync(file);
     this.db.exec("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;");
     this.db.exec(SCHEMA);
+    for (const [t, c, d] of MIGRATE) if (!this.db.prepare("PRAGMA table_info(" + t + ")").all().some((r) => r.name === c)) this.db.exec("ALTER TABLE " + t + " ADD COLUMN " + c + " " + d);
     this.st = new Map();
   }
   q(sql) { let s = this.st.get(sql); if (!s) { s = this.db.prepare(sql); this.st.set(sql, s); } return s; }

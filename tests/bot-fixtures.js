@@ -38,6 +38,14 @@ class FakeTg {
     return m;
   }
   async download(fileId) { if (!(fileId in this.files)) throw new Error("no file " + fileId); return Buffer.from(this.files[fileId]); }
+  async downloadTo(fileId, dest, maxBytes) {
+    this.calls.push({ method: "getFile", params: { file_id: fileId } });
+    if (!(fileId in this.files)) throw new Error("no file " + fileId);
+    const buf = Buffer.from(this.files[fileId]);
+    if (maxBytes && buf.length > maxBytes) { const { TgError } = require("../bot/src/tg"); throw new TgError(413, "file too large"); }
+    fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.writeFileSync(dest, buf);
+    return { path: dest, size: buf.length, local: false };
+  }
 }
 
 /* an OpenAI-compatible service that translates every line as "فا <id>" (or what `fn` returns) */

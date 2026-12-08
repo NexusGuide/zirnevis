@@ -33,6 +33,8 @@ function loadConfig(env = process.env) {
     webhook: bool(env.WEBHOOK),
     webhookSecret: String(env.WEBHOOK_SECRET || "").trim(),
     maxUploadMb: int(env.MAX_UPLOAD_MB, local ? 2000 : 50),
+    /* what the bot can fetch with getFile: 20 MB on Telegram's public Bot API, 2000 MB with the local server (--local) */
+    maxDownloadMb: int(env.MAX_DOWNLOAD_MB, local ? 2000 : 20),
     chunkMb: int(env.CHUNK_MB, 8),
     corsOrigins: list(env.CORS_ORIGINS),
     apiRatePerMin: int(env.API_RATE_PER_MIN, 600),
@@ -76,7 +78,26 @@ const DEFAULTS = {
   protect: null,
   api_translate: false,
   link_ttl_days: 0,
-  broadcast_rate: 20             // messages per second
+  broadcast_rate: 20,            // messages per second
+  /* speech to text (video/audio → subtitle). Defaults chosen for the best subtitle, not the cheapest: Whisper large-v3
+     (not turbo) with word timestamps; an engine without a key is skipped */
+  stt_enabled: true,
+  stt_chain: [
+    { svc: "groq", model: "whisper-large-v3" },
+    { svc: "openai", model: "whisper-1" }
+  ],
+  stt_custom: {},                // { base, key } — an OpenAI-compatible server just for speech (service «sttcustom»)
+  stt_lang: "auto",              // "auto" or an ISO code: the language spoken in most files
+  stt_words: true,               // word timestamps → cues by the line rules (the app's «زمان‌بندی دقیق کلمه‌به‌کلمه»)
+  stt_vad: true,                 // cut silences out before sending (the app's «حذف بخش‌های بی‌صدا»)
+  stt_chunk_sec: 600,            // seconds of audio per request (≤ 720 keeps a WAV under the 25 MB API limit)
+  stt_proofread: "auto",         // LLM proofread of the transcript before translation: "auto" (on when a text model is ready), true, false
+  stt_price_min: 5,              // credits per started minute: source-language subtitle only
+  stt_tr_price_min: 15,          // credits per started minute: speech to text + Persian translation (× the model's multiplier)
+  stt_max_min: 240,              // longest file, minutes
+  stt_parallel: 1,               // files transcribing at once on the whole bot
+  stt_queue_max: 10,             // files waiting or running; more → «busy, try later»
+  stt_local_threads: 0           // whisper.cpp threads (0 = every CPU core)
 };
 
 /* setting k: the admin's value, else the env value for the uploader options, else the default */

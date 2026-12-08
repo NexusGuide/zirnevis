@@ -26,6 +26,16 @@ services:
       TELEGRAM_API_ID: ${TELEGRAM_API_ID:-}
       TELEGRAM_API_HASH: ${TELEGRAM_API_HASH:-}
       TELEGRAM_LOCAL: "1"
+    # با کاربر uid 1000 (همان کاربر ربات) اجرا می‌شود: پوشه‌هایی که telegram-bot-api می‌سازد فقط برای صاحبشان خواناست و
+    # ربات ویدیوهای تا ۲۰۰۰ MB را مستقیم از همین volume می‌خواند (گفتار به متن)
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        (grep -q '^zbot:' /etc/passwd || adduser -D -H -u 1000 zbot) &&
+        chown -R zbot /var/lib/telegram-bot-api /tmp/telegram-bot-api &&
+        exec telegram-bot-api --local --http-port=8081 --dir=/var/lib/telegram-bot-api --temp-dir=/tmp/telegram-bot-api
+        --api-id="$$TELEGRAM_API_ID" --api-hash="$$TELEGRAM_API_HASH" --username=zbot --groupname="$$(id -gn zbot)"
     volumes:
       - bot-api-data:/var/lib/telegram-bot-api
     expose:

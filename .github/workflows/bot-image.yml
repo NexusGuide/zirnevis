@@ -36,7 +36,8 @@ env:
 jobs:
   image:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # whisper.cpp is compiled for arm64 under QEMU on a cold cache (later builds reuse the GitHub Actions cache)
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
@@ -79,3 +80,8 @@ jobs:
         run: |
           docker buildx build --load -f bot/Dockerfile -t zbot-test .
           docker run --rm --entrypoint node zbot-test --disable-warning=ExperimentalWarning -e "require('/app/bot/src/app'); require('/app/bot/src/api'); console.log('modules ok')"
+          docker run --rm --entrypoint ffmpeg zbot-test -hide_banner -version | head -1
+          docker run --rm --entrypoint sh zbot-test -c "whisper-cli -h 2>&1 | grep -qi usage && echo 'whisper-cli ok'"
+          docker image ls zbot-test --format 'image size: {{.Size}}'
+          # the bot turns a short tone into PCM with the image's ffmpeg (the STT path up to the API call)
+          docker run --rm --entrypoint node zbot-test --disable-warning=ExperimentalWarning -e "const t=require('/app/bot/src/transcribe');const {execFileSync}=require('child_process');execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','sine=f=440:d=3','/tmp/a.wav']);t.extractPcm('/tmp/a.wav','/tmp/a.pcm').then(r=>{if(Math.abs(r.secs-3)>0.1)throw new Error('secs '+r.secs);console.log('ffmpeg pcm ok',r.secs,r.env.length)})"
