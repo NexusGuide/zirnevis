@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -22,9 +23,12 @@ import ir.nexusguide.zirnevis.R
 
 /**
  * Foreground service that keeps the app process (and its WebView, where the jobs run) alive while a long job runs:
- * transcription, translation, batch queue, OCR, burn-in export, model download. It holds a partial wake lock,
- * shows the ongoing progress notification (stage + percent + ETA + «لغو») and pings the WebView every few seconds.
- * Started by ZfBgPlugin.start() when a job begins (the app is in the foreground then) and stopped shortly after it ends.
+ * transcription, translation, batch queue, OCR, burn-in export, Telegram uploads. It holds a partial wake lock (and a
+ * Wi-Fi lock, so an upload is not throttled with the screen off), shows the ongoing progress notification
+ * (stage + percent + ETA + «لغو») and pings the WebView every few seconds.
+ * Started by ZfBgPlugin.start() when the first holder takes it (the app is in the foreground then) and stopped shortly
+ * after the last holder lets go; a batch queue holds it from its first item to its last, because Android 12+ does not
+ * let an app start a foreground service again from the background.
  */
 class BgJobService : Service() {
 
@@ -77,7 +81,7 @@ class BgJobService : Service() {
         fun start(ctx: Context): Boolean {
             ensureChannels(ctx)
             val inst = instance
-            if (running && inst != null) { inst.cancelStop(); inst.refresh(); return true }
+            if (running && inst != null) { inst.cancelStop(); inst.renewLocks(); inst.refresh(true); return true }
             return try {
                 ContextCompat.startForegroundService(ctx, Intent(ctx, BgJobService::class.java).setAction(ACTION_START))
                 true
@@ -116,6 +120,7 @@ class BgJobService : Service() {
 
     private val main = Handler(Looper.getMainLooper())
     private var wake: PowerManager.WakeLock? = null
+    private var wifi: WifiManager.WifiLock? = null
     private var lastPaint = 0L
     private val stopRun = Runnable { stopNow() }
     private val tick = object : Runnable {
@@ -142,12 +147,7 @@ class BgJobService : Service() {
         if (!goForeground()) { stopSelf(); return START_NOT_STICKY }
         running = true
         cancelStop()
-        if (wake == null) {
-            try {
-                val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-                wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "zirnevis:job").apply { setReferenceCounted(false); acquire(6 * 60 * 60 * 1000L) }
-            } catch (e: Exception) {}
-        }
+        renewLocks()
         main.removeCallbacks(tick); main.postDelayed(tick, 3000)
         /* the job may already have ended before the service came up (stop() found no instance) */
         if (!ir.nexusguide.zirnevis.ZfBgPlugin.isJobActive()) scheduleStop(2500)
@@ -200,6 +200,32 @@ class BgJobService : Service() {
         try { NotificationManagerCompat.from(this).notify(ID_PROG, build()) } catch (e: SecurityException) {} catch (e: Exception) {}
     }
 
+    /** (re)takes the wake lock for another 6 hours and the Wi-Fi lock; called on every new holder, so a long queue never runs out */
+    fun renewLocks() {
+        try {
+            if (wake == null) {
+                val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+                wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "zirnevis:job").apply { setReferenceCounted(false) }
+            }
+            wake?.acquire(6 * 60 * 60 * 1000L)
+        } catch (e: Exception) {}
+        try {
+            if (wifi == null) {
+                val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+                @Suppress("DEPRECATION")
+                wifi = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "zirnevis:upload").apply { setReferenceCounted(false) }
+            }
+            if (wifi?.isHeld != true) wifi?.acquire()
+        } catch (e: Exception) {}
+    }
+
+    private fun releaseLocks() {
+        try { wake?.let { if (it.isHeld) it.release() } } catch (e: Exception) {}
+        wake = null
+        try { wifi?.let { if (it.isHeld) it.release() } } catch (e: Exception) {}
+        wifi = null
+    }
+
     fun cancelStop() { main.removeCallbacks(stopRun) }
     fun scheduleStop(ms: Long) { main.removeCallbacks(stopRun); main.postDelayed(stopRun, ms) }
 
@@ -207,8 +233,7 @@ class BgJobService : Service() {
         running = false
         main.removeCallbacks(tick)
         main.removeCallbacks(stopRun)
-        try { wake?.let { if (it.isHeld) it.release() } } catch (e: Exception) {}
-        wake = null
+        releaseLocks()
         try { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) } catch (e: Exception) {}
         stopSelf()
     }
@@ -233,7 +258,7 @@ class BgJobService : Service() {
         running = false
         if (instance === this) instance = null
         main.removeCallbacks(tick)
-        try { wake?.let { if (it.isHeld) it.release() } } catch (e: Exception) {}
+        releaseLocks()
         super.onDestroy()
     }
 }

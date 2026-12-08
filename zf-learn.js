@@ -25,7 +25,7 @@
   function video() { return H.video(); }
   function parseObj(text) {
     var s = String(text || "").replace(/```(?:json)?/gi, "").trim();
-    try { var o = JSON.parse(s); if (o && typeof o === "object") return o; } catch (e) {}
+    try { var o = JSON.parse(s); if (o && typeof o === "object") return o; } catch (e) { zfQuiet(e); }
     var a = s.indexOf("{"), b = s.lastIndexOf("}");
     if (a < 0 || b <= a) return null;
     try { return JSON.parse(s.slice(a, b + 1)); } catch (e) { return null; }
@@ -48,14 +48,14 @@
   function speak(text, code, rate) {
     if (!ttsOk) { H.toast("این مرورگر خواندن با صدا (speechSynthesis) ندارد."); return; }
     var bcp = (LANGS[code] || LANGS.en)[1];
-    try { speechSynthesis.cancel(); } catch (e) {}
+    try { speechSynthesis.cancel(); } catch (e) { zfQuiet(e); }
     var u = new SpeechSynthesisUtterance(String(text || ""));
     u.lang = bcp; u.rate = rate || 0.95;
     var v = pickVoice(bcp); if (v) u.voice = v;
     else if (!speak.warned) { speak.warned = 1; H.toast("صدای «" + (LANGS[code] || LANGS.en)[0] + "» روی این دستگاه نصب نیست؛ صدای پیش‌فرض خوانده می‌شود."); }
-    try { speechSynthesis.speak(u); } catch (e) {}
+    try { speechSynthesis.speak(u); } catch (e) { zfQuiet(e); }
   }
-  if (ttsOk) { try { speechSynthesis.getVoices(); speechSynthesis.addEventListener("voiceschanged", function () {}); } catch (e) {} }
+  if (ttsOk) { try { speechSynthesis.getVoices(); speechSynthesis.addEventListener("voiceschanged", function () {}); } catch (e) { zfQuiet(e); } }
 
   /* ======================================================================
      1. «یادگیری زبان»
@@ -225,7 +225,7 @@
   }
   function seekTo(t, play) {
     var v = video(); if (!v) return;
-    try { v.currentTime = Math.max(0, t); } catch (e) {}
+    try { v.currentTime = Math.max(0, t); } catch (e) { zfQuiet(e); }
     LV.playIdx = -1; LV.pausedFor = -1;
     if (play) { var p = v.play(); if (p && p.catch) p.catch(function () {}); }
   }
@@ -255,7 +255,7 @@
     var v = video();
     if (v) {
       var t = v.currentTime || 0, i = curI();
-      if (LV.a != null && LV.b != null && !v.paused && t >= LV.b) { try { v.currentTime = LV.a; } catch (e) {} }
+      if (LV.a != null && LV.b != null && !v.paused && t >= LV.b) { try { v.currentTime = LV.a; } catch (e) { zfQuiet(e); } }
       if (cfg.autoPause && !v.paused && LV.a == null) {
         if (LV.playIdx >= 0 && i !== LV.playIdx && LV.pausedFor !== LV.playIdx) { LV.pausedFor = LV.playIdx; v.pause(); }
       }
@@ -313,7 +313,7 @@
     sayS.addEventListener("click", function () { speak(sent, code, 0.9); });
     x.addEventListener("click", function () { closeSheet(); });
     d.addEventListener("keydown", function (e) { if (e.key === "Escape") closeSheet(); });
-    setTimeout(function () { try { add.focus({ preventScroll: true }); } catch (e) {} }, 30);
+    setTimeout(function () { try { add.focus({ preventScroll: true }); } catch (e) { zfQuiet(e); } }, 30);
     var entry = null;
     function show(r) {
       if (LV.pop !== d) return;
@@ -554,7 +554,7 @@
     hard.addEventListener("click", function () { grade(1); });
     yes.addEventListener("click", function () { grade(2); });
     stop.addEventListener("click", endReview);
-    setTimeout(function () { try { show.focus({ preventScroll: true }); } catch (e) {} }, 30);
+    setTimeout(function () { try { show.focus({ preventScroll: true }); } catch (e) { zfQuiet(e); } }, 30);
   }
   function endReview() { NB.review = null; $("nbRev").hidden = true; $("nbList").hidden = false; nbRender(); }
 
@@ -665,7 +665,7 @@
   function liveReady() {
     var stt = H.sttEff(), tr = H.trM(), m = H.mode();
     /* «گفتار به متن آفلاین (روی گوشی)» (zf-bg.js): no key needed for speech; translation only when the profile is ready */
-    var dev = false; try { dev = !!(stt && window.zfBg && window.zfBg.isDevModel && window.zfBg.isDevModel(stt)); } catch (e) {}
+    var dev = false; try { dev = !!(stt && window.zfBg && window.zfBg.isDevModel && window.zfBg.isDevModel(stt)); } catch (e) { zfQuiet(e); }
     if (dev) return { kind: "stt", stt: stt, tr: tr && !H.apiReady(tr) ? tr : "", dev: true };
     if (stt && H.isSpeechModel(stt) && m !== "chat") { var w = H.apiReady(stt); return w ? { err: w } : { kind: "stt", stt: stt, tr: tr }; }
     if (tr && !/deepseek/i.test(tr)) { var w2 = H.apiReady(tr); return w2 ? { err: w2 } : { kind: "chat", tr: tr }; }
@@ -692,7 +692,7 @@
     }
     var AC = window.AudioContext || window.webkitAudioContext;
     var ac = new AC();
-    try { if (ac.state === "suspended") await ac.resume(); } catch (e) {}
+    try { if (ac.state === "suspended") await ac.resume(); } catch (e) { zfQuiet(e); }
     var src = ac.createMediaStreamSource(stream), node = ac.createScriptProcessor(4096, 1, 1), sink = ac.createGain();
     sink.gain.value = 0;
     var ratio = ac.sampleRate / SR;
@@ -711,7 +711,7 @@
     L.off = L.hist.length ? L.hist[L.hist.length - 1].end + 1 : 0;
     if (!L.hist.length) L.day = Date.now();
     stream.getTracks().forEach(function (t) { t.addEventListener("ended", function () { if (L.on) { liveStop(); lstat("منبع صدا بسته شد."); } }); });
-    try { if (navigator.wakeLock && navigator.wakeLock.request) L.wake = await navigator.wakeLock.request("screen"); } catch (e) {}
+    try { if (navigator.wakeLock && navigator.wakeLock.request) L.wake = await navigator.wakeLock.request("screen"); } catch (e) { zfQuiet(e); }
     L.timer = setInterval(liveCut, 250);
     $("liveGo").textContent = "توقف";
     $("liveStage").classList.add("is-on");
@@ -724,10 +724,10 @@
     L.on = false;
     clearInterval(L.timer); L.timer = null;
     if (L.len > SR * 1.2) liveCut(true);
-    try { L.node.disconnect(); L.srcNode.disconnect(); L.sink.disconnect(); } catch (e) {}
-    try { L.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
-    try { L.ac.close(); } catch (e) {}
-    try { if (L.wake) L.wake.release(); } catch (e) {}
+    try { L.node.disconnect(); L.srcNode.disconnect(); L.sink.disconnect(); } catch (e) { zfQuiet(e); }
+    try { L.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) { zfQuiet(e); }
+    try { L.ac.close(); } catch (e) { zfQuiet(e); }
+    try { if (L.wake) L.wake.release(); } catch (e) { zfQuiet(e); }
     L.stream = null; L.ac = null; L.wake = null;
     var g = $("liveGo"); if (g) g.textContent = "شروع";
     var st = $("liveStage"); if (st) st.classList.remove("is-on");
@@ -794,7 +794,7 @@
           freeCancel();
           var prev = L.ctx.slice(-3).map(function (c) { return { source: c.src, persian: c.fa }; });
           var tr = await H.translateBatch([srcT], rd.tr, null, prev);
-          faT = flat(tr.arr ? tr.arr[0] : String(tr.raw || "").replace(/```(?:json)?/gi, "").replace(/^\s*\[\s*"?|"?\s*\]\s*$/g, ""));
+          faT = tr.arr ? flat(tr.arr[0]) : ""; /* never the model's raw text */
         }
       } else {
         var arr = await H.audioChatSplit(x, rd.tr, lang, null, null, SR);
@@ -846,6 +846,6 @@
   /* the subtitles can change under the page (open a project, translate): refresh the line list when it does */
   setInterval(function () { if (LV.page) renderList(); }, 1500);
   var cur0 = (/^#\/([a-z0-9-]+)/.exec(location.hash || "") || [])[1];
-  if (cur0) { try { onPage(cur0); } catch (e) {} }
+  if (cur0) { try { onPage(cur0); } catch (e) { zfQuiet(e); } }
   window.ZLV = { lookup: lookup, nbAdd: nbAdd, nb: function () { return nb; }, nbCsv: nbCsv, nbAnki: nbAnki, liveSrt: liveSrt, live: L, lv: LV, speak: speak, srcOf: srcOf, liveOne: liveOne, liveStart: liveStart, liveStop: liveStop };
 })();

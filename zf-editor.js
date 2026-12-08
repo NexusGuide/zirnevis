@@ -1173,10 +1173,18 @@
     mid = clamp(mid, s.start + 0.1, s.end - 0.1);
     if (s.end - s.start < 0.3) { note("این زیرنویس برای شکستن خیلی کوتاه است.", true); return; }
     var ratio = (mid - s.start) / (s.end - s.start), o = s.original ? H.splitOrig(s.original, ratio) : ["", ""];
-    var n = { start: Math.round(mid * 1000) / 1000, end: s.end, text: B, original: o[1], spk: s.spk || "", top: !!s.top };
-    if (s.lp) n.lp = { x: s.lp.x, y: s.lp.y };
-    if (s.tr) { n.tr = {}; Object.keys(s.tr).forEach(function (k) { var q = H.splitOrig(s.tr[k] || "", ratio); s.tr[k] = q[0]; n.tr[k] = q[1]; }); }
-    s.end = n.start; s.text = A; s.original = o[0];
+    var n, at = Math.round(mid * 1000) / 1000;
+    if (window.ZFE && window.ZFE.splitCueData) {
+      /* the app's own split (zf-edit.js): every cue field survives on both halves, the same object stays at index i */
+      var trp = {}; if (s.tr) Object.keys(s.tr).forEach(function (k) { trp[k] = H.splitOrig(s.tr[k] || "", ratio); });
+      var two = window.ZFE.splitCueData(s, at, { text: [A, B], original: o, tr: trp });
+      Object.keys(s).forEach(function (k) { if (!(k in two[0])) delete s[k]; }); Object.assign(s, two[0]); n = two[1];
+    } else {
+      n = { start: at, end: s.end, text: B, original: o[1], spk: s.spk || "", top: !!s.top };
+      if (s.lp) n.lp = { x: s.lp.x, y: s.lp.y };
+      if (s.tr) { n.tr = {}; Object.keys(s.tr).forEach(function (k) { var q = H.splitOrig(s.tr[k] || "", ratio); s.tr[k] = q[0]; n.tr[k] = q[1]; }); }
+      s.end = n.start; s.text = A; s.original = o[0];
+    }
     a.splice(i + 1, 0, n);
     commit(true);
     select(i + 1);
@@ -1187,12 +1195,18 @@
     if (!s || !n) { note("زیرنویس بعدی برای ادغام وجود ندارد."); return; }
     flushText(true);
     function j(x, y) { x = flat(x); y = flat(y); return x && y ? x + " " + y : x || y; }
-    s.end = Math.max(s.end, n.end);
-    var t = j(s.text, n.text);
-    s.text = t ? H.rebreak(t) : "";
-    s.original = j(s.original, n.original);
-    if (!s.spk && n.spk) s.spk = n.spk;
-    if (n.tr) { s.tr = s.tr || {}; Object.keys(n.tr).forEach(function (k) { s.tr[k] = H.rebreak(j(s.tr[k], n.tr[k])); }); }
+    if (window.ZFE && window.ZFE.mergeCueData) {
+      /* the app's own merge (zf-edit.js): every field kept, every language joined */
+      var m = window.ZFE.mergeCueData(s, n, H.rebreak);
+      Object.keys(s).forEach(function (k) { if (!(k in m)) delete s[k]; }); Object.assign(s, m);
+    } else {
+      s.end = Math.max(s.end, n.end);
+      var t = j(s.text, n.text);
+      s.text = t ? H.rebreak(t) : "";
+      s.original = j(s.original, n.original);
+      if (!s.spk && n.spk) s.spk = n.spk;
+      if (n.tr) { s.tr = s.tr || {}; Object.keys(n.tr).forEach(function (k) { s.tr[k] = H.rebreak(j(s.tr[k], n.tr[k])); }); }
+    }
     a.splice(i + 1, 1);
     commit(true);
     select(i);

@@ -6,7 +6,7 @@
   var doc = document, root = doc.documentElement;
 
   /* early theme: applied before first paint so there is no flash (same key the app writes) */
-  try { var t0 = localStorage.getItem("hark-theme"); if (t0 === "light" || t0 === "dark") root.setAttribute("data-theme", t0); } catch (e) {}
+  try { var t0 = localStorage.getItem("hark-theme"); if (t0 === "light" || t0 === "dark") root.setAttribute("data-theme", t0); } catch (e) { zfQuiet(e); }
 
   var I = {
     lib: '<path d="M4 4h4v16H4zM10 4h4v16h-4z"/><path d="M16.2 5.2l3.6-.9 3 15.4-3.6.9z"/>',
@@ -73,6 +73,7 @@
     { id: "check", group: "out", title: "بررسی نهایی", tab: "بررسی", desc: "پیش از دانلود، مشکل‌های رایج پیدا و با یک لمس رفع می‌شوند.", needs: true },
     { id: "burn", group: "out", title: "ویدیو با زیرنویس", tab: "ویدیو", desc: "", needs: true },
     { id: "tgsend", group: "out", title: "ارسال به تلگرام", tab: "تلگرام", desc: "" },
+    { id: "cast", group: "out", title: "پخش روی تلویزیون", tab: "تلویزیون", desc: "پخش ویدیوی لینک‌دار با زیرنویس روی Chromecast، و راه‌های پخش فایل روی گوشی در تلویزیون." },
     { id: "bundle", group: "out", title: "بستهٔ ترک‌ها", tab: "بسته", desc: "", needs: true, pro: true },
     { id: "assist", group: "ai", title: "خلاصه و محتوا", desc: "خلاصه، فصل‌ها، عنوان و واژه‌نامهٔ زبان‌آموز با مدل پروفایل فعلی.", needs: true },
     { id: "learn", group: "ai", title: "یادگیری زبان", desc: "روی هر واژهٔ زیرنویس اصلی بزنید: معنی فارسی، تلفظ و افزودن به دفترچه؛ تکرار A-B و توقف بعد از هر جمله.", needs: true },
@@ -224,9 +225,9 @@
     var title = p.index ? "تنظیمات" : p.title;
     doc.title = title + " · زیرنویس فارسی";
     if (changed && !opts.keepScroll) { try { window.scrollTo({ top: 0, behavior: "instant" }); } catch (e) { window.scrollTo(0, 0); } }
-    if (changed && opts.focus) { var h1 = doc.querySelector('.x-screen[data-screen="' + id + '"] .x-page__title'); if (h1) try { h1.focus({ preventScroll: true }); } catch (e) {} }
+    if (changed && opts.focus) { var h1 = doc.querySelector('.x-screen[data-screen="' + id + '"] .x-page__title'); if (h1) try { h1.focus({ preventScroll: true }); } catch (e) { zfQuiet(e); } }
     if (hooks.onPage) hooks.onPage(id, p.group, changed, prev);
-    try { doc.dispatchEvent(new CustomEvent("zf:page", { detail: { page: id, group: p.group, changed: changed } })); } catch (e) {}
+    try { doc.dispatchEvent(new CustomEvent("zf:page", { detail: { page: id, group: p.group, changed: changed } })); } catch (e) { zfQuiet(e); }
     return id;
   }
   function go(t, opts) {
@@ -246,7 +247,7 @@
     if (scrim) { scrim.hidden = false; requestAnimationFrame(function () { scrim.classList.add("is-open"); }); }
     if (btn) btn.setAttribute("aria-expanded", "true");
     var f = side.querySelector('[aria-current="page"]') || side.querySelector("a, button");
-    if (f) setTimeout(function () { try { f.focus({ preventScroll: false }); } catch (e) {} }, 60);
+    if (f) setTimeout(function () { try { f.focus({ preventScroll: false }); } catch (e) { zfQuiet(e); } }, 60);
   }
   function closeDrawer(silent) {
     var side = doc.getElementById("sideNav"), scrim = doc.getElementById("navScrim"), btn = doc.getElementById("navOpen");
@@ -254,7 +255,7 @@
     side.classList.remove("is-open"); side.removeAttribute("aria-modal"); side.removeAttribute("role");
     if (scrim) { scrim.classList.remove("is-open"); setTimeout(function () { if (!scrim.classList.contains("is-open")) scrim.hidden = true; }, 220); }
     if (btn) btn.setAttribute("aria-expanded", "false");
-    if (!silent && lastFocus && lastFocus.focus) try { lastFocus.focus(); } catch (e) {}
+    if (!silent && lastFocus && lastFocus.focus) try { lastFocus.focus(); } catch (e) { zfQuiet(e); }
   }
 
   /* ---------- confirmation dialog (replaces window.confirm) ---------- */
@@ -269,7 +270,7 @@
       d.querySelector('[data-v="0"]').textContent = o.cancel || "انصراف";
       d.querySelector('[data-v="1"]').textContent = o.ok || "تأیید";
       var done = false;
-      function fin(v) { if (done) return; done = true; try { d.close(); } catch (e) {} d.remove(); resolve(v); }
+      function fin(v) { if (done) return; done = true; try { d.close(); } catch (e) { zfQuiet(e); } d.remove(); resolve(v); }
       d.addEventListener("click", function (e) {
         var b = e.target.closest ? e.target.closest("[data-v]") : null;
         if (b) fin(b.getAttribute("data-v") === "1");
@@ -345,7 +346,7 @@
           var pid = scr.getAttribute("data-screen"), p = byId[pid];
           if (p && p.group === byId[cur].group) apply(pid, { keepScroll: true });
         }
-      } catch (e) {}
+      } catch (e) { zfQuiet(e); }
       return sIV.apply(this, arguments);
     };
     ready = true;

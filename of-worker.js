@@ -14,7 +14,7 @@ async function lib() {
 }
 
 async function load(m) {
-  const k = m.model + '|' + m.device;
+  const k = m.model + '|' + m.device + '|' + (m.dtype || 'q8');
   if (pipe && key === k) return;
   const { pipeline } = await lib();
   if (pipe && pipe.dispose) { try { await pipe.dispose(); } catch (e) {} }
@@ -27,8 +27,11 @@ async function load(m) {
   key = k;
 }
 
-self.onmessage = async (e) => {
-  const m = e.data || {};
+/* one message at a time: a «load» of another model must never dispose the pipeline a running «translate» is using */
+let queue = Promise.resolve();
+self.onmessage = (e) => { const m = e.data || {}; queue = queue.then(() => run(m)); };
+
+async function run(m) {
   try {
     if (m.type === 'load') {
       await load(m);
@@ -51,4 +54,4 @@ self.onmessage = async (e) => {
   } catch (err) {
     self.postMessage({ type: 'error', id: m.id, message: String((err && err.message) || err) });
   }
-};
+}

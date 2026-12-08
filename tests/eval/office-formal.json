@@ -1,0 +1,87 @@
+{
+ "name": "office-formal",
+ "about": "A job interview: polite «شما», written-leaning register.",
+ "lang": "en",
+ "cues": [
+  {
+   "id": 0,
+   "start": 0.0,
+   "end": 2.4,
+   "src": "Good morning. Please, have a seat.",
+   "ref": "صبح بخیر. بفرمایید بنشینید.",
+   "spk": "A"
+  },
+  {
+   "id": 1,
+   "start": 2.8,
+   "end": 4.6,
+   "src": "Thank you for having me.",
+   "ref": "ممنون که وقت گذاشتید.",
+   "spk": "B"
+  },
+  {
+   "id": 2,
+   "start": 5.0,
+   "end": 7.0,
+   "src": "Tell me a little about yourself.",
+   "ref": "کمی از خودتان بگویید.",
+   "spk": "A"
+  },
+  {
+   "id": 3,
+   "start": 7.4,
+   "end": 10.0,
+   "src": "I've worked in logistics for six years,",
+   "ref": "شش سال در لجستیک کار کرده‌ام،",
+   "spk": "B"
+  },
+  {
+   "id": 4,
+   "start": 10.4,
+   "end": 13.0,
+   "src": "mostly managing international shipments.",
+   "ref": "بیشتر در مدیریت محموله‌های بین‌المللی.",
+   "spk": "B"
+  },
+  {
+   "id": 5,
+   "start": 13.4,
+   "end": 15.8,
+   "src": "Why do you want to leave your current job?",
+   "ref": "چرا می‌خواهید از کار فعلی‌تان بروید؟",
+   "spk": "A"
+  },
+  {
+   "id": 6,
+   "start": 16.2,
+   "end": 18.5,
+   "src": "Honestly, I'm looking for a new challenge.",
+   "ref": "راستش دنبال یک چالش تازه هستم.",
+   "spk": "B"
+  },
+  {
+   "id": 7,
+   "start": 18.9,
+   "end": 21.0,
+   "src": "We expect a lot from our team.",
+   "ref": "ما از تیممان انتظار زیادی داریم.",
+   "spk": "A"
+  },
+  {
+   "id": 8,
+   "start": 21.4,
+   "end": 23.6,
+   "src": "I understand, and that's what I want.",
+   "ref": "متوجهم، و دقیقاً همین را می‌خواهم.",
+   "spk": "B"
+  },
+  {
+   "id": 9,
+   "start": 24.0,
+   "end": 26.4,
+   "src": "Great. We'll be in touch by Friday.",
+   "ref": "عالی است. تا جمعه با شما تماس می‌گیریم.",
+   "spk": "A"
+  }
+ ]
+}
