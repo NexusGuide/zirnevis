@@ -2820,6 +2820,11 @@
 
         /* ---------- Audio extraction ---------- */
         var RATE = 16000, CHUNK_SEC = 300;
+        /* audio sent straight to a chat model goes in ~30 s parts: on 5-minute parts the model's times drift by seconds and
+           it often stops translating partway through (tests: 50 % of lines on a 150 s clip, 100 % in 30 s parts). Whisper keeps
+           5-minute chunks. */
+        var CHAT_SEC = 30;
+        function chunkSecFor(mode) { return mode === "chat" ? CHAT_SEC : CHUNK_SEC; }
         /* PASS H: never holds two full-length float buffers: channels are mixed down in place, the file bytes are dropped
            right after decoding, and a resample (rare) runs in 10-minute ranges into one output array. Cancel is checked
            before and after the decode and between ranges. */
@@ -2872,9 +2877,9 @@
         function quietCut(mono) { return function (a, b) { return ZFC.quietIndex(mono, RATE, a, b, 0.2); }; }
         /* speech regions → ≤ CHUNK_SEC buffers: a region is only cut when it is longer than a chunk, and then in its
            quietest moment; joined regions keep ≈0.4 s of their real surrounding quiet between them (zf-core packRegions) */
-        function vadChunks(mono, regions) {
+        function vadChunks(mono, regions, max) {
           var total = mono.length / RATE;
-          return ZFC.packRegions(regions, { max: CHUNK_SEC, gap: 0.4, win: 20, total: total, cutAt: quietCut(mono) }).map(function (c) {
+          return ZFC.packRegions(regions, { max: max || CHUNK_SEC, gap: 0.4, win: 20, total: total, cutAt: quietCut(mono) }).map(function (c) {
             var n = 0, segs = c.parts.map(function (p) { var s0 = Math.round(p.o * RATE), s1 = Math.min(mono.length, Math.round((p.o + p.len) * RATE)); n += s1 - s0; return [s0, s1]; });
             var buf = new Float32Array(n), w = 0;
             segs.forEach(function (s) { buf.set(mono.subarray(s[0], s[1]), w); w += s[1] - s[0]; });
@@ -3899,7 +3904,7 @@
 
         /* mode B: audio straight to a chat model */
         var LANG_NAMES = { en: "English", ar: "Arabic", tr: "Turkish", fr: "French", de: "German", es: "Spanish", ru: "Russian", ko: "Korean", ja: "Japanese", zh: "Chinese", hi: "Hindi" };
-        var PROMPT = "Transcribe the speech in this audio and translate it into natural, fluent Persian (Farsi). Return ONLY a JSON array of subtitle segments like [{\"start\":0.0,\"end\":2.5,\"text\":\"...\"}], where start and end are seconds relative to the start of this audio and text is the Persian translation only (no original-language text). Keep each segment to about 2 lines / 7 seconds, split at natural sentence boundaries. If there is no speech, return []. No extra text.";
+        var PROMPT = "Transcribe every word spoken in this audio and translate it into natural, fluent Persian (Farsi). Return ONLY a JSON array of subtitle segments like [{\"start\":0.0,\"end\":2.5,\"src\":\"...\",\"text\":\"...\"}], one segment per spoken sentence or short phrase, in the order they are spoken. start and end are seconds relative to the start of THIS audio clip: start is the moment the first word of that line is heard, end the moment its last word ends; listen for the exact moment, do not estimate from the text length. src is the exact transcription in the original language; text is the Persian translation of that src only. Keep each segment to about 2 lines / 7 seconds. Include every line that is spoken, including short replies, interjections and overlapping speech: never summarise, merge distant lines, or skip a line, and never invent speech that is not there. If there is no speech, return []. No extra text.";
         /* PASS H: speakers heard in the previous chunk (id, voice description, name), carried into the next chunk's prompt */
         function spkCarry(part) {
           if (!part || !part.length) return null;
@@ -4161,12 +4166,12 @@
               var regs = vadOn ? silRegs : null; /* nothing to remove (steady sound throughout): fixed chunks with overlap */
               if (regs) {
                 var kept = regs.reduce(function (a, r) { return a + r[1] - r[0]; }, 0);
-                chunks = vadChunks(mono, regs);
+                chunks = vadChunks(mono, regs, chunkSecFor(mode));
                 notes.push(toFa(Math.max(0, Math.round(100 * (1 - kept / total)))) + "٪ صدا حذف شد");
               } else {
                 /* fixed ~5-minute chunks, each cut moved into the quietest moment of the last 40 s and overlapping its
                    neighbours by 3 s; the overlap is resolved by ZFC.mergeSeams below */
-                ZFC.fixedChunks(total, { max: CHUNK_SEC, overlap: 3, win: 20, cutAt: quietCut(mono) }).forEach(function (c) {
+                ZFC.fixedChunks(total, { max: chunkSecFor(mode), overlap: mode === "chat" ? 1.5 : 3, win: mode === "chat" ? 6 : 20, cutAt: quietCut(mono) }).forEach(function (c) {
                   var s0 = Math.round(c.a * RATE), s1 = Math.min(mono.length, Math.round(c.b * RATE));
                   chunks.push({ offset: s0 / RATE, start: s0, end: s1, dur: (s1 - s0) / RATE, own: c.own });
                 });
@@ -4250,12 +4255,18 @@
                   segs = wc; segs.mapped = true;
                 } else if (wantWords && segs.length) wordsMissing = true;
               } else {
-                setStatus(st, "در حال رونویسی و ترجمهٔ " + label + "…", "مدل: " + trModel + " · هر بخش تا ۵ دقیقه صداست.");
+                setStatus(st, "در حال رونویسی و ترجمهٔ " + label + "…", "مدل: " + trModel + " · هر بخش تا " + (CHAT_SEC >= 60 ? toFa(Math.round(CHAT_SEC / 60)) + " دقیقه" : toFa(CHAT_SEC) + " ثانیه") + " صداست.");
                 var rawC = await audioChatSplit(ch.samples || mono.subarray(ch.start, ch.end), trModel, lang, retryFor(label), wantSpk ? spkCarry(run.chunks[i - 1]) : null);
                 /* the model's times: numbers, in order, inside this chunk (ms or an overrunning clock are rescaled) */
                 var fx = ZFC.fixChatTimes(rawC, ch.dur);
                 if (fx.scale !== 1 || fx.fixed) logRun(label + ": زمان‌های مدل صوتی اصلاح شد" + (fx.scale !== 1 ? " (ضریب " + toFa(fx.scale.toFixed(3)) + ")" : "") + (fx.fixed ? " · " + toFa(fx.fixed) + " زمان نامرتب یا ناقص" : "") + ".");
-                var hfC = ZFC.halluFilter(fx.items, { regions: cregs });
+                /* the model places lines loosely: each edge is moved onto the speech actually heard in this chunk */
+                var chS = ch.samples || mono.subarray(ch.start, ch.end), chU = ZFC.speechUnits(chS, RATE);
+                var al = ZFC.alignChatTimes(fx.items, chS, RATE, ch.dur, chU);
+                if (al.moved) logRun(label + ": " + toFa(al.moved) + " زمان روی لبهٔ گفتار نشانده شد.");
+                var cov = ZFC.chatCover(al.items, chU);
+                if (cov.gaps.length) logRun(label + ": هشدار — " + toFa(Math.round(cov.missed)) + " ثانیه گفتار بی‌زیرنویس ماند (" + cov.gaps.map(function (g) { return fmtDur(g[0]) + "–" + fmtDur(g[1]); }).join("، ") + ").");
+                var hfC = ZFC.halluFilter(al.items, { regions: cregs });
                 if (hfC.n) logRun(label + ": " + toFa(hfC.n) + " زیرنویس خیالی یا در سکوت حذف شد.");
                 segs = hfC.segs;
               }
@@ -4269,7 +4280,7 @@
                 /* a segment that crosses a joint between spliced speech regions becomes one cue per region */
                 var pcs = done ? [{ start: a, end: b, text: t }] : ZFC.mapSeg(ch.map, ch.offset, a, Math.max(a, b), t);
                 pcs.forEach(function (pc) {
-                  var cue = { start: pc.start, end: pc.end, text: pc.text, original: mode === "whisper" ? pc.text : "", spk: spk, ck: i };
+                  var cue = { start: pc.start, end: pc.end, text: pc.text, original: mode === "whisper" ? pc.text : pcs.length === 1 && s.src ? String(s.src).trim() : "", spk: spk, ck: i };
                   if (spk && s.voice) cue.voice = String(s.voice).trim().slice(0, 80);
                   if (spk && s.speaker_name) cue.who = String(s.speaker_name).trim().slice(0, 40);
                   part.push(cue);
@@ -6631,10 +6642,10 @@
             var total = mono ? mono.length / RATE : state.duration || 0, speech = total;
             var regs = mono && $("optVad").checked ? speechRegions(mono) : null;
             if (regs) speech = regs.reduce(function (a, r) { return a + r[1] - r[0]; }, 0);
-            var chunks = Math.max(1, Math.ceil(speech / CHUNK_SEC)), min = speech / 60;
+            var chunks = Math.max(1, Math.ceil(speech / chunkSecFor(mode))), min = speech / 60;
             var words = min * 140, cues = Math.ceil(min * 14), batches = Math.max(1, Math.ceil(cues / 40)), time;
             lines.push("صدای کل: " + fmtDur(total) + (regs ? " · بعد از حذف سکوت: " + fmtDur(speech) : "") + " (" + toFa(min.toFixed(1)) + " دقیقه ارسالی)");
-            lines.push("بخش‌های صدا: " + toFa(chunks) + " (هر بخش تا ۵ دقیقه)");
+            lines.push("بخش‌های صدا: " + toFa(chunks) + " (هر بخش تا " + (mode === "chat" ? toFa(CHAT_SEC) + " ثانیه" : "۵ دقیقه") + ")");
             if (mode === "whisper") {
               lines.push("رونویسی Whisper: " + toFa(min.toFixed(1)) + " دقیقه");
               lines.push("ترجمه: حدود " + toFa(cues) + " زیرنویس در " + toFa(batches) + " دسته · توکن ورودی ≈ " + approx(words * 1.4 + batches * 500) + " · خروجی ≈ " + approx(words * 1.4 * 1.8));
@@ -6644,7 +6655,7 @@
               estNotes(trM(), lines);
             } else {
               lines.push("ورودی صوتی به مدل چت: " + toFa(min.toFixed(1)) + " دقیقه (هر سرویس توکن صدا را جدا حساب می‌کند) · توکن خروجی ≈ " + approx(words * 1.4 * 2.4));
-              time = chunks * 45 / conc;
+              time = chunks * 10 / conc; /* ~30 s parts, about 10 s each */
               var uA = estUsd(trM(), min * 600, words * 1.4 * 2.4);
               if (uA != null) lines.push("هزینهٔ تقریبی: حدود " + fmtUsd(uA) + " (صدا حدود ۶۰۰ توکن در دقیقه فرض شده؛ هر سرویس فرق دارد)");
               estNotes(trM(), lines);

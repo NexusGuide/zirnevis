@@ -210,6 +210,40 @@ test("fixChatTimes: strings, milliseconds, overrun, going back in time", () => {
   near(over.items[1].end, 300, 1e-9); near(over.items[1].start, 150, 1e-9);
 });
 
+test("alignChatTimes: edges move onto the speech heard, never across lines", () => {
+  const U = [[1.0, 3.0], [4.0, 6.5], [8.0, 9.0]];
+  const items = [
+    { start: 1.6, end: 2.4, text: "a" }, /* inside its utterance: start back to 1.0, end on to 3.0 */
+    { start: 3.3, end: 6.0, text: "b" }, /* start in silence: on to 4.0; end inside: on to 6.5 */
+    { start: 7.2, end: 9.8, text: "c" }, /* start in silence 0.8 s before speech; end in silence 0.8 s after: back to 9.0 */
+  ];
+  const r = Z.alignChatTimes(items, null, RATE, 12, U);
+  assert.deepEqual(r.items.map((x) => [x.start, x.end]), [[1, 3], [4, 6.5], [8, 9]]);
+  assert.equal(r.moved, 3);
+  /* two lines in one utterance: the second keeps its start, the first is not stretched over it */
+  const two = Z.alignChatTimes([{ start: 0.2, end: 2, text: "x" }, { start: 2.1, end: 4.5, text: "y" }], null, RATE, 10, [[0, 5]]);
+  assert.equal(two.items[0].start, 0);
+  assert.equal(two.items[1].start, 2.1);
+  assert.ok(two.items[0].end <= two.items[1].start);
+  near(two.items[1].end, 5, 1e-9);
+  /* far from any speech: nothing moves */
+  const far = Z.alignChatTimes([{ start: 20, end: 22, text: "z" }], null, RATE, 30, [[1, 2]]);
+  assert.deepEqual([far.items[0].start, far.items[0].end], [20, 22]);
+  assert.equal(far.moved, 0);
+});
+
+test("alignChatTimes on a real signal / chatCover finds speech with no line", () => {
+  const x = signal(10, [[1, 3], [5, 7]]);
+  const U = Z.speechUnits(x, RATE);
+  assert.equal(U.length, 2);
+  const r = Z.alignChatTimes([{ start: 1.5, end: 2.5, text: "a" }], x, RATE, 10);
+  assert.ok(Math.abs(r.items[0].start - 1) < 0.2 && Math.abs(r.items[0].end - 3) < 0.2);
+  const cov = Z.chatCover(r.items, U);
+  assert.equal(cov.gaps.length, 1);
+  assert.ok(cov.gaps[0][0] > 4.5 && cov.gaps[0][1] < 7.5);
+  assert.equal(Z.chatCover([{ start: 1, end: 3 }, { start: 5, end: 7 }], U).gaps.length, 0);
+});
+
 test("langIso / langConfident / promptTail", () => {
   assert.equal(Z.langIso("english"), "en");
   assert.equal(Z.langIso("FA"), "fa");
