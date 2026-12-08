@@ -11,21 +11,32 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.security.MessageDigest
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
 /** On-device Whisper: model files (downloaded on demand into app storage, never bundled) + one loaded context at a time. */
 object WhisperEngine {
-    class Model(val id: String, val file: String, val bytes: Long)
+    class Model(val id: String, val file: String, val bytes: Long, val sha256: String)
 
-    /* quantized ggml models from huggingface.co/ggerganov/whisper.cpp (multilingual) */
+    /** the downloaded file is not the model it claims to be (corrupted, or changed on the way) */
+    class BadHashException(msg: String) : Exception(msg)
+
+    /* quantized ggml models from huggingface.co/ggerganov/whisper.cpp (multilingual); size and SHA-256 are the
+       Git LFS object of each file there (https://huggingface.co/api/models/ggerganov/whisper.cpp/tree/main) */
     val MODELS = listOf(
-        Model("tiny", "ggml-tiny-q5_1.bin", 32152673L),
-        Model("base", "ggml-base-q5_1.bin", 59707625L),
-        Model("small", "ggml-small-q5_1.bin", 190085487L),
-        Model("turbo", "ggml-large-v3-turbo-q5_0.bin", 574041195L)
+        Model("tiny", "ggml-tiny-q5_1.bin", 32152673L, "818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7"),
+        Model("base", "ggml-base-q5_1.bin", 59707625L, "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898"),
+        Model("small", "ggml-small-q5_1.bin", 190085487L, "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb"),
+        Model("turbo", "ggml-large-v3-turbo-q5_0.bin", 574041195L, "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2")
     )
+
+    fun sha256(f: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        FileInputStream(f).use { s -> val buf = ByteArray(1 shl 20); while (true) { val n = s.read(buf); if (n < 0) break; md.update(buf, 0, n) } }
+        return md.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    }
     private val HOSTS = listOf("https://huggingface.co", "https://hf-mirror.com")
 
     fun model(id: String): Model? = MODELS.firstOrNull { it.id == id }
@@ -75,6 +86,13 @@ object WhisperEngine {
             }
             if (lastErr != null) throw lastErr
             if (part.length() != m.bytes || !magicOk(part)) { part.delete(); throw IllegalStateException("فایل مدل ناقص یا خراب دانلود شد") }
+            /* the whole file against the published SHA-256 before it is ever loaded into the native library */
+            val got = sha256(part)
+            if (!got.equals(m.sha256, ignoreCase = true)) {
+                part.delete()
+                android.util.Log.w("zfwhisper", "model " + m.id + " sha256 " + got + " != " + m.sha256)
+                throw BadHashException("امضای SHA-256 فایل مدل درست نیست (فایل خراب یا دست‌کاری‌شده بود و پاک شد)")
+            }
             out.delete()
             if (!part.renameTo(out)) throw IllegalStateException("ذخیرهٔ فایل مدل ممکن نشد")
         } finally { downloading = null }
@@ -162,7 +180,8 @@ object WhisperEngine {
         return out
     }
 
-    fun transcribe(ctx: Context, m: Model, wav: File, lang: String, threads: Int, onProgress: (Int) -> Unit, done: (JSONObject?, String?) -> Unit) {
+    /** prompt: the end of the previous chunk's text (whisper initial_prompt), or null */
+    fun transcribe(ctx: Context, m: Model, wav: File, lang: String, threads: Int, prompt: String?, onProgress: (Int) -> Unit, done: (JSONObject?, String?) -> Unit) {
         exec.execute {
             try {
                 releaseTask?.cancel(false)
@@ -183,7 +202,7 @@ object WhisperEngine {
                 try { wav.delete() } catch (e: Exception) {}
                 activeHandle = handle
                 val t0 = System.currentTimeMillis()
-                val bytes = WhisperLib.nFull(handle, samples, lang.ifEmpty { "auto" }, if (threads > 0) threads else autoThreads(), false, null,
+                val bytes = WhisperLib.nFull(handle, samples, lang.ifEmpty { "auto" }, if (threads > 0) threads else autoThreads(), false, prompt?.takeLast(400)?.ifBlank { null },
                     WhisperLib.Progress { p -> onProgress(p) })
                 activeHandle = 0L
                 if (bytes == null) { done(null, "cancelled"); return@execute }

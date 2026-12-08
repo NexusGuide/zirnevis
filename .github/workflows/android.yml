@@ -61,8 +61,24 @@ jobs:
           rm -rf android/app/src/main/cpp/whisper.cpp && mv "android/app/src/main/cpp/whisper.cpp-$V" android/app/src/main/cpp/whisper.cpp
           ls android/app/src/main/cpp/whisper.cpp/include
 
+      - name: Release signing key (GitHub secrets; without them the release uses the public test key)
+        env:
+          ZF_KEYSTORE_B64: ${{ secrets.ZF_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$ZF_KEYSTORE_B64" ]; then
+            echo "$ZF_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/zirnevis-release.keystore"
+            echo "ZF_KEYSTORE_FILE=$RUNNER_TEMP/zirnevis-release.keystore" >> "$GITHUB_ENV"
+            echo "release: signed with the key from secrets"
+          else
+            echo "::warning::ZF_KEYSTORE_B64 is not set: the release APK is signed with the public test key (see docs/android.md)"
+          fi
+
       - name: Build debug + release APKs
         working-directory: android
+        env:
+          ZF_KEYSTORE_PASSWORD: ${{ secrets.ZF_KEYSTORE_PASSWORD }}
+          ZF_KEY_ALIAS: ${{ secrets.ZF_KEY_ALIAS }}
+          ZF_KEY_PASSWORD: ${{ secrets.ZF_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon --stacktrace assembleDebug assembleRelease -PversionCode=${{ github.run_number }}
@@ -81,6 +97,8 @@ jobs:
           path: dist/*
 
       - name: Pre-release (rolling "android-latest" for the branch, or the pushed tag)
+        # a manual run on another branch only builds (artifact above); it never replaces the published APK
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/android-app' || startsWith(github.ref, 'refs/tags/'))
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

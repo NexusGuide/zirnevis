@@ -1,6 +1,6 @@
-// node tests/zf-sync.test.js — synthetic speech with known timing errors; auto-sync must land within 100 ms
+// node tests/zf-avsync.test.js — synthetic speech with known timing errors; auto-sync must land within 100 ms
 global.window = {};
-require('../zf-sync.js');
+require('../zf-avsync.js');
 const Z = window.ZSYNC, { makeCues, makeAudio } = require('./synth');
 const DUR = 600;
 function run(name, cues, truthMap, opts, audioOpts, seed) {

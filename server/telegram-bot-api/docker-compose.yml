@@ -14,15 +14,40 @@ services:
       TELEGRAM_LOCAL: "1"
     volumes:
       - bot-api-data:/var/lib/telegram-bot-api
+      # آپلودهای تکه‌تکهٔ upload-relay؛ Bot API فایل را با همین مسیر (file:///uploads/…) برمی‌دارد
+      - uploads:/uploads
     # پورت 8081 فقط داخل شبکهٔ docker است؛ از بیرون فقط از راه Caddy (HTTPS) در دسترس است
     expose:
       - "8081"
+
+  # آپلود قابل ادامه (تکه‌تکه) برای برنامه + پاک‌سازی خودکار فایل‌های قدیمی Bot API. راهنما: ../upload-relay/README.md
+  upload-relay:
+    image: python:3.12-alpine
+    restart: unless-stopped
+    depends_on:
+      - bot-api
+    command: ["python3", "-u", "/app/relay.py"]
+    volumes:
+      - ../upload-relay/relay.py:/app/relay.py:ro
+      - uploads:/uploads
+      # برای پاک کردن فایل‌های دانلودشدهٔ Bot API (فقط پوشه‌های فایل؛ پایگاه دادهٔ tdlib دست نمی‌خورد)
+      - bot-api-data:/var/lib/telegram-bot-api
+    environment:
+      BOT_API: http://bot-api:8081
+      UPLOAD_DIR: /uploads
+      MAX_SIZE_MB: ${MAX_SIZE_MB:-2000}
+      ALLOWED_BOT_IDS: ${ALLOWED_BOT_IDS:-}
+      FILE_RETENTION_HOURS: ${FILE_RETENTION_HOURS:-24}
+      UPLOAD_TTL_HOURS: ${UPLOAD_TTL_HOURS:-48}
+    expose:
+      - "8090"
 
   caddy:
     image: caddy:2
     restart: unless-stopped
     depends_on:
       - bot-api
+      - upload-relay
     ports:
       - "80:80"
       - "443:443"
@@ -71,6 +96,7 @@ services:
       ADMIN_IDS: ${ADMIN_IDS:-}
 
 volumes:
+  uploads:
   uploader-data:
   bot-api-data:
   caddy-data:
