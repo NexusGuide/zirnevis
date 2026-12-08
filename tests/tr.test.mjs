@@ -107,21 +107,23 @@ test("rebreak (faBreak): short lines stay whole, the model's valid \\n stays, Pe
   assert.ok(!/ the\n/.test(en), en);
 });
 
-test("faNormalize: letters, ZWNJ rules, ه‌ای/ه‌اند/ه‌ی, بی‌ and هم‌, …, direction marks, ٪, punctuation", () => {
+test("faNormalize: the shared normalizer (as «یکدست‌سازی»): letters, ZWNJ, ه‌ای/ه‌اند, …, direction marks, ٪, punctuation, times", () => {
   const n = (t, o) => T.faNormalize(t, o);
   assert.equal(n("علي كجاست?"), "علی کجاست؟");
   assert.equal(n("من مي خواهم مي روم"), "من می\u200cخواهم می\u200cروم");
   assert.equal(n("کتاب ها و بزرگ ترین"), "کتاب\u200cها و بزرگ\u200cترین");
-  assert.equal(n("خسته ای؟ رفته اند. خونه ی ما"), "خسته\u200cای؟ رفته\u200cاند. خونه\u200cی ما");
+  assert.equal(n("خسته ای؟ رفته اند."), "خسته\u200cای؟ رفته\u200cاند.");
   assert.equal(n("که ای کاش"), "که ای کاش");
-  assert.equal(n("بی خیال، هم کلاسی من"), "بی\u200cخیال، هم\u200cکلاسی من");
-  assert.equal(n("هم دیگه رو دیدیم"), "همدیگه رو دیدیم");
+  // no «بی»/«هم» joining rule any more (it lived only in the old translation-side copy)
+  assert.equal(n("بی خیال، هم کلاسی من"), "بی خیال، هم کلاسی من");
   assert.equal(n("صبر کن..."), "صبر کن…");
   assert.equal(n("\u200fسلام\u202b"), "سلام");
   assert.equal(n("۵۰ % تخفیف"), "۵۰٪ تخفیف");
   assert.equal(n("خانۀ ما"), "خانهٔ ما");
   assert.equal(n("گفت \"نه\""), "گفت «نه»");
   assert.equal(n("سلام ،خوبی"), "سلام، خوبی");
+  assert.equal(n("ساعت ۱۰:۳۰ بیا"), "ساعت ۱۰:۳۰ بیا");
+  assert.equal(n("سلام:خوبی"), "سلام: خوبی");
   assert.equal(n("مدينة", { lang: "fa", taMarbuta: true }), "مدینه");
   assert.equal(n("كتاب", { lang: "ar" }), "كتاب");
   assert.equal(n(""), "");

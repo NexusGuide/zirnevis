@@ -2646,6 +2646,7 @@
     </div>
     <script src="zf-core.js"></script>
     <script src="zf-tr.js"></script>
+    <script src="zf-prompt.js"></script>
     <script src="zf-edit.js"></script>
     <script src="zf-jobs.js"></script>
     <script src="zf-sync.js"></script>
@@ -3717,32 +3718,8 @@
         }
         var TR_SYSTEM = "You translate subtitles into natural, fluent Persian (Farsi). Return ONLY a JSON array of strings, same length and order as the input array, no extra text.";
         function asText(x) { return typeof x === "string" ? x : x && typeof x === "object" ? String(x.text || x.translation || "") : String(x == null ? "" : x); }
-        /* لحن ترجمه: h = the help line under the selector, p = the instruction sent to the model (old stored values natural/formal/colloquial keep working) */
-        var TONES = {
-          natural: { h: "روان و روزمره؛ نه خشک، نه عامیانه.", p: "a natural, everyday Persian register: fluent and idiomatic, neither stiff nor slangy" },
-          formal: { h: "فارسی نوشتاری با فعل‌های کامل (می‌روم، نمی‌دانم)، بدون شکسته‌نویسی.", p: "a formal, written (کتابی) Persian register: standard written grammar and full verb forms (می‌روم، نمی‌دانم), no colloquial contractions, polite «شما» unless the relationship clearly calls for «تو»" },
-          colloquial: { h: "فارسی گفتاری تهرانی و تمیز (می‌رم، نمی‌دونم).", p: "a colloquial, spoken Tehrani (محاوره‌ای) Persian register: spoken verb forms (می‌رم، نمی‌دونم، اینو) as people actually talk, but clean and clear" },
-          tehrani: { h: "خیلی خودمانی، مثل حرف زدن دوستان و خانواده؛ «تو» به‌طور پیش‌فرض.", p: "a very casual, intimate spoken Tehrani register as between close friends and family: contractions and everyday idioms (چطوری؟، ولش کن، دمت گرم، بی‌خیال), informal «تو» by default, short punchy sentences; no crude slang unless the source itself is crude" },
-          teen: { h: "زبان امروزی نوجوان‌ها و جوان‌ها، با اصطلاحات رایج اما نه بی‌ادبانه.", p: "the current youth/teen Persian street register young Iranians use today: trendy everyday slang where it fits (e.g. خفن، باحال، ضایع، اوکی، پایه‌ای؟), playful and quick; keep it understandable and not vulgar, and do not overload every line with slang" },
-          cinematic: { h: "دیالوگ پرحس و پرتنش مثل یک فیلم خوب ترجمه‌شده.", p: "dramatic, cinematic Persian: emotionally charged, vivid, expressive dialogue that carries tension, pauses and intensity like a well-translated feature film; strong verbs and memorable phrasing, spoken register in dialogue and a more elevated one in speeches" },
-          humor: { h: "شوخی‌ها، جناس‌ها و طعنه‌ها با معادل خندهٔ فارسی، نه ترجمهٔ لفظی.", p: "witty, humorous Persian: keep and sharpen the comedy; render jokes, puns and sarcasm with natural Persian equivalents and comic timing so a Persian viewer laughs where the original audience laughs, never a flat literal translation; lively spoken register" },
-          kids: { h: "جمله‌های کوتاه، ساده و مهربان با واژه‌های آشنا برای کودک؛ بدون عامیانهٔ بد.", p: "Persian for children's content: very simple, short, warm and gentle sentences with everyday words a young child knows, friendly spoken tone (e.g. «بیا با هم بازی کنیم!»); soften anything scary or violent and never use slang, insults or innuendo" },
-          literary: { h: "واژه‌های سنجیده و جمله‌های آهنگین؛ ادبی اما قابل فهم.", p: "literary, elegant Persian: rich vocabulary, well-crafted rhythmic phrasing, written verb forms, an occasional poetic or classical turn where the source is lyrical; never so archaic that it is hard to follow" },
-          news: { h: "روایت خبری یا مستند: دقیق، بی‌طرف و رسمی.", p: "a neutral news/documentary narration register (news anchor or documentary narrator): precise, objective, formal written grammar, standard terminology and the usual Persian spelling of names and places; no slang and no emotional colouring" },
-          edu: { h: "اصطلاح علمی درست و جمله‌های روشن برای یادگیری.", p: "clear educational/scientific Persian: accurate standard technical terms (the common English term in parentheses on first use when it helps), simple explanatory sentences for learners, written register and consistent terminology throughout" },
-          anime: { h: "مثل زیرنویس‌های فن‌ساب انیمه و دونگهوا: گفتاری و خودمونی، با احترام به بزرگ‌ترها، اصطلاح‌های فارسی به‌جای لفظی و اسم‌های ثابت.", p: "the casual spoken Persian of good Iranian anime/donghua fansubs. Rules: (1) always spoken Tehrani forms, never written ones: می‌شه، نمی‌دونم، اون، اینو، اونجا، مهمون، خونه، بفرمایین، بشینین (not می‌شود، آن، مهمان، خانه، بفرمایید); (2) short lively lines with natural interjections and address words (داداش، آبجی، ارشد، استاد، قربان، هی، وای، بیچاره شدیم، کارمون تمومه); (3) register by relationship: servants, staff, hosts and juniors speak to guests, masters, elders, nobles and ladies with the polite plural (دعوتتون کردن، شمایین، کلِ شهر رو به هم ریختین، بانوی حراج‌سرا گفتن) and the honorific plural verb for a respected third person; «تو» only between friends, rivals, siblings, enemies, or a superior talking down; keep each pair of characters consistent once chosen; (4) Chinese idioms, proverbs and set phrases (chengyu) become the Persian expression a Persian speaker would use, never word for word (e.g. a turtle in a jar → مثلِ موشِ توی تله، courting death → داری با دمِ شیر بازی می‌کنی، a frog in a well → قورباغه‌ی توی چاه / از دنیا بی‌خبر); (5) objects and titles by their everyday Persian word (烟斗 pipe of an elder → چپق، magic treasure/artifact → ابزارِ جادویی / گنجینه، cultivation → تهذیب، sect → فرقه، elder sister disciple → خواهر ارشد، young master → ارباب‌زاده، city lord → اربابِ شهر); (6) every name, sect, place, technique and item keeps one Persian rendering for the whole episode, the first one you used; (7) jokes, flirting, boasting and insults must land like real Persian banter; never stiff or bookish, and no vulgar slang unless the source is vulgar; (8) do not end a line with a period; keep ? ! and … where the speech needs them" },
-          dub: { h: "مثل دوبلهٔ فارسی: کوتاه، گفتنی و هم‌اندازهٔ گفتار اصلی.", p: "the style of Persian film dubbing (دوبله): natural spoken lines an actor can say aloud, each about as long as the original speech (similar syllable count) so it fits mouth movements and timing; prefer short words, drop filler, keep the emotional beat in the same place in the line" }
-        };
-        /* how a good Persian subtitler works: tests showed the old one-line prompt gave literal calques, wrong idioms and written verb forms in dialogue */
-        var FA_CRAFT = " Work like a professional Persian film subtitler:"
-          + " (1) Translate what the speaker means, not the words. Before writing a line, ask how an Iranian would say it in the same situation; if it sounds like translated English (calques such as «از نظر فنی» for technically, «بدون فشار» for no pressure, «هیچ تصوری نداری» for you have no idea, «به حساب ... می‌ذارم» for I'll take that as), rewrite it in genuine Persian."
-          + " (2) Idioms, slang, set phrases, insults and sarcasm get the Persian expression with the same force and attitude, never a literal rendering (e.g. it's not rocket science → کار سختی نیست که، you're pulling my leg → سر کارم گذاشتی، over my dead body → مگه از رو جنازهٔ من رد شی، break a leg → بترکونی). Sarcasm must still sound sarcastic in Persian."
-          + " (3) Unless the tone below says otherwise, people talking to each other speak spoken Persian (گفتاری: می‌گم، نمی‌دونم، اینو، اونجا، خونه), while announcements, narration, recaps, signs, letters read aloud and formal speeches use written Persian. Choose «تو» or «شما» from the relationship and keep it consistent for the same pair."
-          + " (4) Names: their usual Persian spelling, the same every time (Mike → مایک). Leave no English words except brand names normally written in Latin."
-          + " (5) Persian punctuation and spelling: ؟ ، ؛ and «» instead of ? , ; and quotes; the half-space (ZWNJ) where standard (می‌رم، نمی‌دونم، خونه‌ها، بی‌خیال)."
-          + " (6) Return only the translations: no notes, explanations or source text.";
-        /* cue-by-cue alignment, for every target language */
-        var TR_CUES = " Each item is a separate timed cue: a sentence running across several items stays split across those same items, each piece in natural word order for the target language; never merge, drop or move words between items.";
+        /* لحن ترجمه (TONES), FA_CRAFT and TR_CUES: one copy in zf-prompt.js, shared with the Telegram bot (zf-llm.js) */
+        var TONES = ZPR.TONES, FA_CRAFT = ZPR.FA_CRAFT, TR_CUES = ZPR.TR_CUES;
         /* `texts` (the batch's source lines) narrows the glossary, the characters and the style sample to what this batch needs;
            without it (audio mode, one-off tools) everything goes, as before */
         function promptExtras(spk, texts) {
@@ -3757,7 +3734,8 @@
           var c = effContext();
           if (c) x += " Context about the video: " + c;
           var R = rsR();
-          x += " Each subtitle must fit in at most " + R.lines + " line(s) of at most " + R.cpl + " characters each (reading speed at most " + ZTR.cpsOf(R, isRtlTgt()) + " characters per second; half-spaces and diacritics do not count); where an item gives \"max\", its translation must not be longer than that: condense wording if needed. Break lines with \\n only at word boundaries, never before «را» or right after a preposition, a conjunction or an ezafe.";
+          /* the «را» / ezafe line-break rule only for a Persian target; other languages get a neutral phrase-boundary rule */
+          x += ZPR.fitRule(R, ZTR.cpsOf(R, isRtlTgt()), tgt());
           return x + qExtras() + charPrompt(spk, texts) + spkMetaPrompt(spk);
         }
         /* a lowercase Latin word of 3+ letters inside a right-to-left translation is almost always an untranslated word (names and brands are capitalised; sound tags and URLs are skipped) */
@@ -17273,7 +17251,7 @@
           return tmIdx;
         }
         function tmVerified(x) { return !!x && (x.u || x.v !== 0); }
-        /* machine output in memory becomes usable once the judge gives it 4+ (or the user edits it, which tmEdited does) */
+        /* machine output in memory becomes usable once the judge gives it 5, matched by id (or the user edits it, which tmEdited does) */
         function tmPromote(src, out, scope) {
           var n = tmNorm(src); if (!n) return false;
           var t = String(out == null ? "" : out).trim(), ks = tmIndex()[tmLang() + "\u0001" + n] || [], hit = false;
@@ -17370,7 +17348,7 @@
           Object.keys(plan.fill).forEach(function (i) { out[+i] = plan.fill[i]; });
           if (plan.rest.length) {
             var res = await translateAllRaw(texts, model, function (d) { onProgress(Math.min(total, filled + d), total); }, onRetry, plan.sub, plan.fill, plan.rest, segs);
-            /* machine output goes into memory unverified: it fills nothing until the judge scores it 4+ or the user edits it */
+            /* machine output goes into memory unverified: it fills nothing until the judge scores it 5 (by id) or the user edits it */
             var keep = !offEng();
             inJobCtx(cx, function () { plan.rest.forEach(function (i) { out[i] = res[i]; if (keep && res[i]) tmPut(texts[i], res[i], false, null, true); }); });
             tmChanged();
@@ -17479,7 +17457,7 @@
           var user = all.filter(function (r) { return r.x.u; }).length;
           $("tmPill").textContent = toFa(all.length) + " مدخل";
           var unv = all.filter(function (r) { return !tmVerified(r.x); }).length;
-          $("tmStats").textContent = toFa(all.length) + " مدخل (" + toFa(user) + " ویرایش یا تأیید شما" + (unv ? "، " + toFa(unv) + " ماشینیِ تأییدنشده که تا نمرهٔ ۴+ داور یا ویرایش شما خودکار به کار نمی‌روند" : "") + ") · تا امروز " + toFa(tm.st.lines) + " خط از حافظه پر شده" + (tm.st.req ? " · حدود " + toFa(tm.st.req) + " درخواست کمتر" : "") + (tm.st.cost > 0 ? " · صرفه‌جویی " + tmMoney(tm.st.cost) : "");
+          $("tmStats").textContent = toFa(all.length) + " مدخل (" + toFa(user) + " ویرایش یا تأیید شما" + (unv ? "، " + toFa(unv) + " ماشینیِ تأییدنشده که تا نمرهٔ ۵ داور یا ویرایش شما خودکار به کار نمی‌روند" : "") + ") · تا امروز " + toFa(tm.st.lines) + " خط از حافظه پر شده" + (tm.st.req ? " · حدود " + toFa(tm.st.req) + " درخواست کمتر" : "") + (tm.st.cost > 0 ? " · صرفه‌جویی " + tmMoney(tm.st.cost) : "");
           var sc = $("tmScope"), sv = sc.value || "*";
           sc.textContent = "";
           sc.appendChild(new Option("همه", "*")); sc.appendChild(new Option("سراسری", ""));
@@ -17977,25 +17955,33 @@
           var jm = qjModelName() || model, batches = [];
           for (var k = 0; k < items.length; k += QJ_N) batches.push(items.slice(k, k + QJ_N));
           var gl = []; try { gl = effGlossary().slice(0, 60); } catch (e) { zfQuiet(e); }
-          var sys = "You are a strict, experienced reviewer of " + tgtName() + " subtitle translations. The user message is JSON {glossary, previous, cues}; each cue has id, source (the original, may be null), text (the translation), sec (seconds on screen) and maybe speaker. Score every cue from 1 to 5: 5 = accurate and natural, 4 = minor nit, 3 = noticeable problem, 2 = wrong or clumsy, 1 = mistranslated or untranslated. Look for: meaning errors or omissions; English or source words left in the translation; idioms, sarcasm or slang translated word for word (calques) instead of with a natural equivalent; unnatural, bookish or translated-sounding wording in dialogue; names or terms rendered differently from the glossary or from other cues; a speaker's register or form of address changing for no reason; text too long to read in its time. Return ONLY a JSON array with one object per cue, same order: {\"id\": <id>, \"score\": 1-5, \"issue\": the main problem in Persian, at most 12 words, empty when score >= 4}. No extra text.";
-          var done = 0, scored = 0, failed = 0, next = 0, lastErr = null, promoted = 0, pool = Math.max(1, Math.min(3, concurrency()));
+          var sys = "You are a strict, experienced reviewer of " + tgtName() + " subtitle translations. The user message is JSON {glossary, previous, cues}; each cue has id, source (the original, may be null), text (the translation), sec (seconds on screen) and maybe speaker. Score every cue from 1 to 5: 5 = accurate and natural, 4 = minor nit, 3 = noticeable problem, 2 = wrong or clumsy, 1 = mistranslated or untranslated. Look for: meaning errors or omissions; English or source words left in the translation; idioms, sarcasm or slang translated word for word (calques) instead of with a natural equivalent; unnatural, bookish or translated-sounding wording in dialogue; names or terms rendered differently from the glossary or from other cues; a speaker's register or form of address changing for no reason; text too long to read in its time. Return ONLY a JSON array with exactly one object per cue, same order: {\"id\": <the cue's id, copied exactly>, \"score\": 1-5, \"issue\": the main problem in Persian, at most 12 words, empty when score >= 4}. Every object MUST carry the id of its cue; never skip a cue, never merge cues, never invent ids. No extra text.";
+          var done = 0, scored = 0, failed = 0, unmatched = 0, next = 0, lastErr = null, promoted = 0, pool = Math.max(1, Math.min(3, concurrency()));
           setStatus(st, "بازبینی کیفیت… " + toFa(batches.length) + " دسته", "مدل داور: " + jm);
           async function one(b) {
             var texts = {};
             var cs = b.map(function (i) { var s = segs[i]; texts[i] = s.text; var o = { id: i, source: (s.original || "").trim() || null, text: flat(s.text), sec: +Math.max(0, s.end - s.start).toFixed(1) }; if (s.spk) o.speaker = s.spk; return o; });
             var prev = segs.slice(Math.max(0, b[0] - 3), b[0]).map(function (s) { return flat(s.text); });
-            var c = await chatCall({ model: jm, temperature: 0, messages: [{ role: "system", content: sys }, { role: "user", content: JSON.stringify({ glossary: gl, previous: prev, cues: cs }) }] }, retryNote(st));
-            var arr = parseArr(c);
-            if (!arr) { var o = parseObj(c); arr = o && (o.items || o.scores || o.cues || o.results); }
-            if (!Array.isArray(arr)) throw new ApiError("پاسخ داور قابل خواندن نبود (باید JSON باشد).", String(c || "").slice(0, 400), 200);
-            arr.forEach(function (x, j) {
-              if (x == null) return;
-              if (typeof x !== "object") x = { score: x };
-              var id = parseInt(x.id, 10); if (b.indexOf(id) < 0) id = b[j];
-              var s = segs[id], sc = Math.round(+x.score || +x.s || 0);
-              if (!s || !(sc >= 1)) return;
-              s.qj = { sc: Math.min(5, sc), why: flat(asText(x.issue || x.why || x.reason || "")).slice(0, 140), t: texts[id] };
-              if (s.qj.sc >= 4 && s.original && tmPromote(s.original, texts[id])) promoted++;
+            var body = { model: jm, temperature: 0, messages: [{ role: "system", content: sys }, { role: "user", content: JSON.stringify({ glossary: gl, previous: prev, cues: cs }) }] };
+            /* scores go to cues strictly by id (ZTR.judgeMatch): an answer that skips a cue or drops the ids is never mapped by
+               position (that put scores on the wrong lines); it is asked again once, then only the cues it named by id count */
+            var m = null, c = "";
+            for (var att = 0; att < 2; att++) {
+              c = await chatCall(att ? Object.assign({}, body, { messages: body.messages.concat([{ role: "assistant", content: String(c || "").slice(0, 6000) }, { role: "user", content: "Your answer did not give exactly one object with the right \"id\" for every cue. Return the full JSON array again: one {\"id\", \"score\", \"issue\"} per cue, every id copied exactly from the input." }]) }) : body, retryNote(st));
+              var arr = parseArr(c);
+              if (!arr) { var o = parseObj(c); arr = o && (o.items || o.scores || o.cues || o.results); }
+              var mm = ZTR.judgeMatch(arr, b);
+              if (!m || Object.keys(mm.got).length > Object.keys(m.got).length) m = mm;
+              if (mm.ok) break;
+            }
+            if (!m || !Object.keys(m.got).length) throw new ApiError("پاسخ داور قابل خواندن نبود یا شمارهٔ خط‌ها را نداشت (باید JSON با id باشد).", String(c || "").slice(0, 400), 200);
+            if (!m.ok) { unmatched += m.missing.length; logRun("بازبینی کیفیت: داور برای " + toFa(m.missing.length) + " خط نمرهٔ قابل‌اتکا (با id درست) نداد؛ آن خط‌ها بی‌نمره ماندند."); }
+            b.forEach(function (id) {
+              var g = m.got[id], s = segs[id];
+              if (!g || !s) return;
+              s.qj = { sc: g.sc, why: g.why.slice(0, 140), t: texts[id] };
+              /* translation memory: only a cue matched by its id and scored 5 confirms the machine translation (user edits still count through tmEdited) */
+              if (g.sc === 5 && s.original && s.text === texts[id] && tmPromote(s.original, texts[id])) promoted++;
               scored++;
             });
           }
@@ -18010,11 +17996,11 @@
             }
           }
           var ws = []; for (var w = 0; w < pool; w++) ws.push(worker());
-          try { await Promise.all(ws); } finally { qjSave(); runQc(); applyFilter(); if (promoted) { tmChanged(); logRun("حافظهٔ ترجمه: " + toFa(promoted) + " ترجمهٔ ماشینی با نمرهٔ ۴ یا بیشتر تأیید شد."); } }
+          try { await Promise.all(ws); } finally { qjSave(); runQc(); applyFilter(); if (promoted) { tmChanged(); logRun("حافظهٔ ترجمه: " + toFa(promoted) + " ترجمهٔ ماشینی با نمرهٔ ۵ تأیید شد."); } }
           if (failed === batches.length && lastErr) throw lastErr;
           var bad = state.segments.filter(qjBad).length;
           logRun("بازبینی کیفیت: " + scored + " خط نمره گرفت، " + bad + " خط ضعیف");
-          return "بازبینی تمام شد: " + toFa(scored) + " خط نمره گرفت، " + toFa(bad) + " خط ضعیف (۳ یا کمتر)" + (failed ? "؛ " + toFa(failed) + " دسته خوانده نشد" : "") + ". «فقط پرچم‌دارها» را بزنید.";
+          return "بازبینی تمام شد: " + toFa(scored) + " خط نمره گرفت، " + toFa(bad) + " خط ضعیف (۳ یا کمتر)" + (failed ? "؛ " + toFa(failed) + " دسته خوانده نشد" : "") + (unmatched ? "؛ " + toFa(unmatched) + " خط بی‌نمره ماند" : "") + ". «فقط پرچم‌دارها» را بزنید.";
         }
         function qjStart() { $("qcFold").open = true; return aiRun("بازبینی کیفیت", $("qjStatus"), $("qjError"), qjJudge); }
         async function qjAutoRun() {

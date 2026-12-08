@@ -2,6 +2,7 @@
 *
 !zf-core.js
 !zf-tr.js
+!zf-prompt.js
 !zf-jobs.js
 !zf-fa.js
 !zf-llm.js

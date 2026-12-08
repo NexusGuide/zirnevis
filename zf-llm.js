@@ -8,13 +8,14 @@
    - answers: contentOf(), usageOf(), mapError() (ApiError with .quota / .ovl / .noAudio, using ZFC.quotaHit / ZFC.ovlHit)
    - chat(): one request with key rotation (several keys), retries (429 / 5xx / dropped connection), busy-model fallbacks and
      the 400 fallbacks (a refused thinking switch, response_format or max_tokens is remembered per model and sent without it)
-   - the subtitle prompt (TONES, FA_CRAFT, TR_CUES, ZTR.ID_PROMPT) and translateTexts(): the ID protocol in batches of 40 with
+   - the subtitle prompt (TONES, FA_CRAFT, TR_CUES from zf-prompt.js, ZTR.ID_PROMPT) and translateTexts(): the ID protocol in batches of 40 with
      previous / fixed / next context, halves on a cut answer, missing ids asked again alone, English leaks asked again
    - PRICES + usd(): a rough cost of a request from its token usage (list prices, USD per million tokens) */
 (function (root) {
   "use strict";
   var ZFC = root.ZFC || (typeof require === "function" ? require("./zf-core.js") : null);
   var ZTR = root.ZTR || (typeof require === "function" ? require("./zf-tr.js") : null);
+  var ZPR = root.ZPR || (typeof require === "function" ? require("./zf-prompt.js") : null);
 
   var PRESETS = {
     deepseek: { name: "DeepSeek", base: "https://api.deepseek.com", tr: "deepseek-v4-pro" },
@@ -220,30 +221,8 @@
     }
   }
 
-  /* ---------- the subtitle prompt (as in index.html) ---------- */
-  var TONES = {
-    natural: { fa: "روان", h: "روان و روزمره؛ نه خشک، نه عامیانه.", p: "a natural, everyday Persian register: fluent and idiomatic, neither stiff nor slangy" },
-    formal: { fa: "رسمی", h: "فارسی نوشتاری با فعل‌های کامل (می‌روم، نمی‌دانم)، بدون شکسته‌نویسی.", p: "a formal, written (کتابی) Persian register: standard written grammar and full verb forms (می‌روم، نمی‌دانم), no colloquial contractions, polite «شما» unless the relationship clearly calls for «تو»" },
-    colloquial: { fa: "محاوره‌ای", h: "فارسی گفتاری تهرانی و تمیز (می‌رم، نمی‌دونم).", p: "a colloquial, spoken Tehrani (محاوره‌ای) Persian register: spoken verb forms (می‌رم، نمی‌دونم، اینو) as people actually talk, but clean and clear" },
-    tehrani: { fa: "خودمانی", h: "خیلی خودمانی، مثل حرف زدن دوستان و خانواده؛ «تو» به‌طور پیش‌فرض.", p: "a very casual, intimate spoken Tehrani register as between close friends and family: contractions and everyday idioms (چطوری؟، ولش کن، دمت گرم، بی‌خیال), informal «تو» by default, short punchy sentences; no crude slang unless the source itself is crude" },
-    teen: { fa: "جوان‌پسند", h: "زبان امروزی نوجوان‌ها و جوان‌ها، با اصطلاحات رایج اما نه بی‌ادبانه.", p: "the current youth/teen Persian street register young Iranians use today: trendy everyday slang where it fits (e.g. خفن، باحال، ضایع، اوکی، پایه‌ای؟), playful and quick; keep it understandable and not vulgar, and do not overload every line with slang" },
-    cinematic: { fa: "سینمایی", h: "دیالوگ پرحس و پرتنش مثل یک فیلم خوب ترجمه‌شده.", p: "dramatic, cinematic Persian: emotionally charged, vivid, expressive dialogue that carries tension, pauses and intensity like a well-translated feature film; strong verbs and memorable phrasing, spoken register in dialogue and a more elevated one in speeches" },
-    humor: { fa: "طنز", h: "شوخی‌ها، جناس‌ها و طعنه‌ها با معادل خندهٔ فارسی، نه ترجمهٔ لفظی.", p: "witty, humorous Persian: keep and sharpen the comedy; render jokes, puns and sarcasm with natural Persian equivalents and comic timing so a Persian viewer laughs where the original audience laughs, never a flat literal translation; lively spoken register" },
-    kids: { fa: "کودک", h: "جمله‌های کوتاه، ساده و مهربان با واژه‌های آشنا برای کودک؛ بدون عامیانهٔ بد.", p: "Persian for children's content: very simple, short, warm and gentle sentences with everyday words a young child knows, friendly spoken tone (e.g. «بیا با هم بازی کنیم!»); soften anything scary or violent and never use slang, insults or innuendo" },
-    literary: { fa: "ادبی", h: "واژه‌های سنجیده و جمله‌های آهنگین؛ ادبی اما قابل فهم.", p: "literary, elegant Persian: rich vocabulary, well-crafted rhythmic phrasing, written verb forms, an occasional poetic or classical turn where the source is lyrical; never so archaic that it is hard to follow" },
-    news: { fa: "خبری/مستند", h: "روایت خبری یا مستند: دقیق، بی‌طرف و رسمی.", p: "a neutral news/documentary narration register (news anchor or documentary narrator): precise, objective, formal written grammar, standard terminology and the usual Persian spelling of names and places; no slang and no emotional colouring" },
-    edu: { fa: "آموزشی", h: "اصطلاح علمی درست و جمله‌های روشن برای یادگیری.", p: "clear educational/scientific Persian: accurate standard technical terms (the common English term in parentheses on first use when it helps), simple explanatory sentences for learners, written register and consistent terminology throughout" },
-    anime: { fa: "انیمه", h: "مثل زیرنویس‌های فن‌ساب انیمه: گفتاری و خودمونی، با احترام به بزرگ‌ترها.", p: "the casual spoken Persian of good Iranian anime/donghua fansubs: always spoken Tehrani forms (می‌شه، نمی‌دونم، اون، اینو، خونه), short lively lines with natural interjections and address words (داداش، آبجی، ارشد، استاد، قربان، هی، وای), register by relationship (juniors and servants speak politely to elders, masters and guests), Persian idioms instead of literal renderings, and names spelled the same way every time" },
-    dub: { fa: "دوبله", h: "مثل دوبلهٔ فارسی: کوتاه، گفتنی و هم‌اندازهٔ گفتار اصلی.", p: "the style of Persian film dubbing (دوبله): natural spoken lines an actor can say aloud, each about as long as the original speech (similar syllable count) so it fits mouth movements and timing; prefer short words, drop filler, keep the emotional beat in the same place in the line" }
-  };
-  var FA_CRAFT = " Work like a professional Persian film subtitler:"
-    + " (1) Translate what the speaker means, not the words. Before writing a line, ask how an Iranian would say it in the same situation; if it sounds like translated English (calques such as «از نظر فنی» for technically, «بدون فشار» for no pressure, «هیچ تصوری نداری» for you have no idea, «به حساب ... می‌ذارم» for I'll take that as), rewrite it in genuine Persian."
-    + " (2) Idioms, slang, set phrases, insults and sarcasm get the Persian expression with the same force and attitude, never a literal rendering (e.g. it's not rocket science → کار سختی نیست که، you're pulling my leg → سر کارم گذاشتی، over my dead body → مگه از رو جنازهٔ من رد شی، break a leg → بترکونی). Sarcasm must still sound sarcastic in Persian."
-    + " (3) Unless the tone below says otherwise, people talking to each other speak spoken Persian (گفتاری: می‌گم، نمی‌دونم، اینو، اونجا، خونه), while announcements, narration, recaps, signs, letters read aloud and formal speeches use written Persian. Choose «تو» or «شما» from the relationship and keep it consistent for the same pair."
-    + " (4) Names: their usual Persian spelling, the same every time (Mike → مایک). Leave no English words except brand names normally written in Latin."
-    + " (5) Persian punctuation and spelling: ؟ ، ؛ and «» instead of ? , ; and quotes; the half-space (ZWNJ) where standard (می‌رم، نمی‌دونم، خونه‌ها، بی‌خیال)."
-    + " (6) Return only the translations: no notes, explanations or source text.";
-  var TR_CUES = " Each item is a separate timed cue: a sentence running across several items stays split across those same items, each piece in natural word order for the target language; never merge, drop or move words between items.";
+  /* ---------- the subtitle prompt: TONES, FA_CRAFT, TR_CUES and the line rule come from zf-prompt.js (one copy for page and bot) ---------- */
+  var TONES = ZPR.TONES, FA_CRAFT = ZPR.FA_CRAFT, TR_CUES = ZPR.TR_CUES;
   var STYLES = {
     faithful: " Translation style: FAITHFUL. Stay close to the source wording and structure; keep idioms literal where still understandable; never add or drop meaning.",
     balanced: " Translation style: BALANCED. Accurate meaning in natural phrasing; adapt idioms only when a literal rendering would confuse.",
@@ -278,7 +257,8 @@
     if (o.texts) g = ZTR.glossFor(g, o.texts);
     if (g.length) x += " Always use this glossary (source = Persian): " + g.join("; ") + ".";
     if (o.context) x += " Context about the video: " + String(o.context).slice(0, 1500);
-    x += " Each subtitle must fit in at most " + R.lines + " line(s) of at most " + R.cpl + " characters each (reading speed at most " + ZTR.cpsOf(R, true) + " characters per second; half-spaces and diacritics do not count); where an item gives \"max\", its translation must not be longer than that: condense wording if needed. Break lines with \\n only at word boundaries, never before «را» or right after a preposition, a conjunction or an ezafe.";
+    /* the bot translates into Persian only, so this is the Persian line rule (zf-prompt.js picks it by language) */
+    x += ZPR.fitRule(R, ZTR.cpsOf(R, true), "fa");
     x += STYLES[o.style] || STYLES.balanced;
     if (o.profanity === "soften") x += " Profanity: soften swear words and vulgar language into milder, broadcast-safe equivalents while keeping the tone.";
     return x + charPrompt(o.chars, o.pairs, o.texts, o.spk);
@@ -364,7 +344,8 @@
     }
     return { out: out, usage: usage, requests: requests };
   }
-  /* the page's finishing touch for one translated line: line breaks by the rules, then the Persian spelling clean-up */
+  /* the page's finishing touch for one translated line: line breaks by the rules, then the Persian spelling clean-up
+     (ZTR.faNormalize: the same normalizer as «یکدست‌سازی», zf-tr.js normalize) */
   function fit(text, rules) { return ZTR.faNormalize(ZTR.faBreak(text, rules || ZTR.rules(null, {}))); }
 
   /* ---------- cost ---------- */

@@ -6,7 +6,8 @@
    - one rule source: rules(), visLen(), cueMax() — the prompt, the line breaker, the shortener and the checks all count the same way
    - faBreak: the Persian line breaker (keeps the model's \n when it is valid; never starts a line with «را», never ends one on a
      preposition, a conjunction or an ezafe; never longer than the line limit when the words allow it)
-   - faNormalize: Persian spelling clean-up
+   - normalize / faNormalize: the Persian spelling clean-up (one implementation for «یکدست‌سازی» and translation)
+   - judgeMatch: the quality judge's scores matched to cues strictly by id
    - glossFor / charsFor / sampleTrim: only what a batch needs goes into its prompt
    - normCharSugs: characters suggested by the terms extractor
    - offline engine helpers: sentGroups, splitByWeights, lockNames, unlockNames
@@ -248,43 +249,82 @@
     return manyLines(words, cpl).join("\n");
   }
 
-  /* ---------- Persian normalisation ---------- */
-  var FA_SUFFIX = /([\u0600-\u06FF]) (هایشان|هایتان|هایمان|هایی|هایم|هایت|هایش|های|ها|ترین|تری|تر)(?=$|[\s.,!?؟،؛:»)\]…])/g;
-  var END = "(?=$|[\\s.,!?؟،؛:»)\\]…])";
-  /* «خسته ای» → «خسته‌ای»، «خونه ی» → «خونه‌ی»; only words of 3+ letters, so «که ای»، «چه ای» stay */
-  var HEH_VERB = new RegExp("(^|[\\s«(])([\\u0600-\\u06FF\\u200c]*[\\u0600-\\u06FF]{2}ه) (ای|ایم|اید|اند|ام|ی)" + END, "g");
-  var HAM = new RegExp("(^|[\\s«(])هم (اتاقی|کلاسی|سن|زمان|سفر|تیمی|خونه|خانه|صحبت|رزم|دست|وطن|بازی|نوع|مسیر|سلولی|اندازه|شکل|رنگ|قسم|نشین|فکر|جنس)(?=$|[\\s\\u200c.,!?؟،؛:»)\\]…])", "g");
-  /* opt: { lang: "fa" (default) | "ku" | "ar" | "ps", taMarbuta: bool } */
+  /* ---------- Persian normalisation ----------
+     normalize(): the one normalizer of the app, used by «یکدست‌سازی» (zf-fa.js, ZFA.normalize) and by the translation path
+     of the page and the bot (faNormalize below). ":" gets a space only before a Persian letter («سلام: خوبی») so times
+     («۱۰:۳۰») and ratios stay as they are. It has no «بی»/«هم» joining rule (that was only in the old translation-side copy). */
+  var ZW = "\u200c", L = "[\\u0621-\\u063A\\u0641-\\u064A\\u0671-\\u06D3]", FA_D = "۰۱۲۳۴۵۶۷۸۹";
+  var hasFa = new RegExp(L);
+  var RE = {
+    mi: new RegExp("(^|[\\s«(\\[\"'])(ن?می) +(?=" + L + "{2})", "g"),
+    suf: new RegExp("(" + L + ") +(هایشان|هایتان|هایمان|هایی|هایم|هایت|هایش|های|ها|ترین|تری|تر)(?=$|[^\\u0621-\\u06D3\\u200c])", "g"),
+    /* «خسته ام» → «خسته‌ام»; only words of 3+ letters, so «که ای کاش»، «چه ای» stay */
+    heh: new RegExp("(^|[^\\u0621-\\u06D3\\u200c])((?:" + L + "|\\u200c)*" + L + L + "ه) +(ایی|ای|ام|ات|اش|اید|ایم|اند)(?=$|[^\\u0621-\\u06D3\\u200c])", "g"),
+    commaFa: new RegExp("(" + L + "[\\s\\u200c]*|[«»)!]\\s*),", "g")
+  };
+
+  /* o: { arabic, zwnj, punct, digits: "keep"|"fa"|"en" } — tags (<i>, {\an8}) are left alone */
+  function normalize(text, o) {
+    o = o || { arabic: true, zwnj: true, punct: true, digits: "keep" };
+    return String(text == null ? "" : text).split("\n").map(function (line) {
+      var parts = line.split(/(<[^>]*>|\{\\[^}]*\})/);
+      for (var i = 0; i < parts.length; i += 2) parts[i] = normPlain(parts[i], o, line);
+      var out = parts.join("");
+      return out.replace(/ {2,}/g, " ").trim();
+    }).join("\n");
+  }
+  function normPlain(l, o, whole) {
+    if (!l) return l;
+    var fa = hasFa.test(whole);
+    if (o.arabic) {
+      l = l.replace(/[يى]/g, "ی").replace(/ك/g, "ک").replace(/ـ/g, "").replace(/[٠-٩]/g, function (d) { return FA_D[d.charCodeAt(0) - 0x660]; });
+      l = l.replace(/[\u064B-\u065F](?=[\u064B-\u065F])/g, "");
+    }
+    if (o.digits === "fa") l = l.replace(/[0-9]+/g, function (m, at, str) { return /[A-Za-z_]/.test(str.charAt(at - 1) || "") || /[A-Za-z_]/.test(str.charAt(at + m.length) || "") ? m : m.replace(/\d/g, function (d) { return FA_D[d]; }); });
+    else if (o.digits === "en") l = l.replace(/[۰-۹٠-٩]/g, function (c) { var n = c.charCodeAt(0); return String(n >= 0x6F0 ? n - 0x6F0 : n - 0x660); });
+    /* spaces and stray half-spaces: always */
+    l = l.replace(/[\t\u00a0\u2000-\u200a\u202f]/g, " ").replace(/\u200c{2,}/g, ZW).replace(/ *\u200c +| +\u200c */g, " ");
+    l = l.replace(/(^|[\s«(\[])\u200c+/g, "$1").replace(/\u200c+($|[\s»)\].,!?؟،؛:…])/g, "$1");
+    if (!fa) return l.replace(/ {2,}/g, " ");
+    if (o.zwnj) {
+      l = l.replace(RE.mi, "$1$2" + ZW);
+      l = l.replace(RE.suf, "$1" + ZW + "$2");
+      l = l.replace(RE.heh, "$1$2" + ZW + "$3");
+    }
+    if (o.punct) {
+      l = l.replace(/(\d),(?=\d)/g, "$1\u0001");
+      l = l.replace(/,/g, "،").replace(/;/g, "؛").replace(/\?/g, "؟").replace(/\u0001/g, ",");
+      l = l.replace(/\.{3,}|…+/g, "…");
+      l = l.replace(/[“”„]/g, "\"").replace(/"([^"\n]+)"/g, "«$1»");
+      l = l.replace(/«\s+/g, "«").replace(/\s+»/g, "»").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")");
+      /* no space before a mark, one after it (not inside numbers, not before another mark) */
+      l = l.replace(/\s+([،؛؟!:»)\]])/g, "$1").replace(/(\S)\s+\.(?=\s|$)/g, "$1.");
+      l = l.replace(new RegExp("(" + L + ")\\s+…", "g"), "$1…");
+      l = l.replace(/([،؛؟!])(?=[^\s\d،؛؟!.»)\]…"'])/g, "$1 ");
+      l = l.replace(new RegExp(":(?=" + L + ")", "g"), ": ");
+      l = l.replace(new RegExp("\\.(?=" + L + ")", "g"), ". ");
+      l = l.replace(new RegExp("(" + L + ")…(?=" + L + ")", "g"), "$1… ");
+      l = l.replace(new RegExp("(" + L + "|[0-9۰-۹])([«(])", "g"), "$1 $2");
+      l = l.replace(new RegExp("([»)])(?=" + L + ")", "g"), "$1 ");
+    }
+    return l.replace(/ {2,}/g, " ");
+  }
+
+  /* the translation path's finishing clean-up: direction marks out, then normalize() with the target's options.
+     opt: { lang: "fa" (default) | "ku" | "ar" | "ps" | …, taMarbuta: bool } */
   function faNormalize(t, opt) {
     if (!t) return t;
     opt = opt || {};
-    var lang = opt.lang || "fa", pers = lang === "fa" || lang === "ku";
-    return String(t).split("\n").map(function (l) {
-      l = l.replace(/[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "");       /* direction marks go; «خروجی» adds RLM back when asked */
-      if (pers) {
-        l = l.replace(/ي/g, "ی").replace(/ك/g, "ک");
-        if (lang === "fa") l = l.replace(/ى/g, "ی");
-        if (opt.taMarbuta) l = l.replace(/ة/g, "ه");
-      }
-      if (lang === "fa") l = l.replace(/ۀ/g, "هٔ");
-      l = l.replace(/[ \t\u00a0]+/g, " ").replace(/\u200c{2,}/g, "\u200c").replace(/ \u200c|\u200c /g, " ").trim().replace(/^\u200c+|\u200c+$/g, "");
-      l = l.replace(/\.{3,}|\. \. \./g, "…").replace(/…{2,}/g, "…");
-      if (lang === "fa") {
-        l = l.replace(/(^|[\s«(])(ن?می) (?=[\u0600-\u06FF]{2})/g, "$1$2\u200c");
-        l = l.replace(/(^|[\s«(])بی (?!بی)(?=[\u0600-\u06FF]{2})/g, "$1بی\u200c");
-        l = l.replace(/(^|[\s«(])هم دی(گه|گر)/g, "$1همدی$2");
-        l = l.replace(HAM, "$1هم\u200c$2");
-        l = l.replace(FA_SUFFIX, "$1\u200c$2");
-        l = l.replace(HEH_VERB, "$1$2\u200c$3");
-        l = l.replace(/([0-9۰-۹٠-٩]) ?%/g, "$1٪");
-      }
-      l = l.replace(/([\u0600-\u06FF]) *,/g, "$1،").replace(/([\u0600-\u06FF]) *;/g, "$1؛").replace(/([\u0600-\u06FF]) *\?/g, "$1؟");
-      l = l.replace(/ +([،؛؟!.:,;?»)\]…])/g, "$1");
-      l = l.replace(/([،؛؟!:])(?=[^\s\d!؟.»)\]…:])/g, "$1 ").replace(/\.(?=[\u0600-\u06FF])/g, ". ").replace(/…(?=[\u0600-\u06FF])/g, "… ");
-      l = l.replace(/[“”]/g, "\"").replace(/"([^"]+)"/g, "«$1»").replace(/«\s+/g, "«").replace(/\s+»/g, "»");
-      l = l.replace(/([^\s(\[«])«/g, "$1 «").replace(/»(?=[\u0600-\u06FF])/g, "» ");
-      return l.replace(/ {2,}/g, " ").trim();
-    }).join("\n");
+    var lang = opt.lang || "fa", fa = lang === "fa";
+    var x = String(t).replace(/[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "");   /* direction marks go; «خروجی» adds RLM back when asked */
+    if (opt.taMarbuta && (fa || lang === "ku")) x = x.replace(/ة/g, "ه");
+    if (fa) {
+      x = x.replace(/ۀ/g, "هٔ").replace(/([0-9۰-۹٠-٩]) ?%/g, "$1٪");
+      return normalize(x, { arabic: true, zwnj: true, punct: true, digits: "keep" });
+    }
+    /* other right-to-left targets: their own letters and digits stay; Kurdish takes the Persian ی and ک */
+    if (lang === "ku") x = x.replace(/ي/g, "ی").replace(/ك/g, "ک");
+    return normalize(x, { arabic: false, zwnj: false, punct: true, digits: "keep" });
   }
 
   /* ---------- only what a batch needs ---------- */
@@ -430,11 +470,36 @@
     return 100 * (1 + b2) * P * R / (b2 * P + R);
   }
 
+  /* ---------- the quality judge («بازبینی کیفیت»): scores matched to cues strictly by id ----------
+     arr: the judge's parsed JSON array; ids: the batch's cue ids. An entry counts only with an id of this batch and a
+     whole score 1-5; an entry without an id is never mapped by its position (a skipped line would shift every score to
+     the wrong cue), and an id given twice is dropped. ok: every cue scored exactly once and nothing else in the answer.
+     → { ok, got: {id: {sc, why}}, missing: [ids], bad: entries without a usable id or score, dup: [ids] } */
+  function judgeMatch(arr, ids) {
+    var want = {}, got = {}, seen = {}, dup = [], bad = 0;
+    (ids || []).forEach(function (i) { want[String(i)] = i; });
+    if (!Array.isArray(arr)) return { ok: false, got: {}, missing: (ids || []).slice(), bad: 0, dup: [] };
+    arr.forEach(function (x) {
+      if (!x || typeof x !== "object" || x.id == null || String(x.id).trim() === "") { bad++; return; }
+      var k = normId(x.id);
+      if (!(k in want)) { bad++; return; }
+      var raw = x.score != null ? x.score : x.s, sc = Number(raw);
+      if (raw == null || raw === "" || !isFinite(sc) || Math.round(sc) !== sc || sc < 1 || sc > 5) { bad++; return; }
+      if (seen[k]) { if (dup.indexOf(want[k]) < 0) dup.push(want[k]); delete got[k]; return; }
+      seen[k] = 1;
+      var why = x.issue != null ? x.issue : x.why != null ? x.why : x.reason;
+      got[k] = { sc: sc, why: flat(typeof why === "string" ? why : why == null ? "" : String(why)) };
+    });
+    var out = {}, missing = [];
+    (ids || []).forEach(function (i) { var k = String(i); if (got[k]) out[i] = got[k]; else missing.push(i); });
+    return { ok: !bad && !dup.length && !missing.length && arr.length === (ids || []).length, got: out, missing: missing, bad: bad, dup: dup };
+  }
+
   var ZTR = {
     ID_PROMPT: ID_PROMPT, flat: flat, parseArr: parseArr, parseIdOut: parseIdOut, matchIds: matchIds, ctxIds: ctxIds, halves: halves, outBudget: outBudget, finishLen: finishLen,
     stable: stable, cacheKey: cacheKey,
     rules: rules, visLen: visLen, cpsOf: cpsOf, cueMax: cueMax,
-    breakCost: breakCost, faBreak: faBreak, faNormalize: faNormalize,
+    breakCost: breakCost, faBreak: faBreak, normalize: normalize, faNormalize: faNormalize, judgeMatch: judgeMatch,
     mentions: mentions, glossFor: glossFor, charsFor: charsFor, sampleTrim: sampleTrim, normCharSugs: normCharSugs,
     sentGroups: sentGroups, splitByWeights: splitByWeights, lockNames: lockNames, unlockNames: unlockNames,
     chrF: chrF
