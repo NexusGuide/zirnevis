@@ -24,11 +24,19 @@ if(NOT EXISTS "${WSRC}/include/whisper.h")
 endif()
 
 find_library(LOG_LIB log)
+set(ZF_PREV "")
 
 function(zf_variant NAME ARCH)
   set(BIN "${CMAKE_CURRENT_BINARY_DIR}/w-${NAME}")
   set(LIBS "${BIN}/lib/libwhisper.a" "${BIN}/lib/libggml.a" "${BIN}/lib/libggml-cpu.a" "${BIN}/lib/libggml-base.a")
+  # the variants share one whisper.cpp source tree; configuring them at the same time races (CMakeLists configure_file
+  # "No such file or directory" seen in CI), so each one waits for the one before it
+  set(DEPS "")
+  if(ZF_PREV)
+    set(DEPS DEPENDS ${ZF_PREV})
+  endif()
   ExternalProject_Add(wb_${NAME}
+    ${DEPS}
     SOURCE_DIR "${WSRC}"
     BINARY_DIR "${BIN}"
     CMAKE_ARGS
@@ -59,6 +67,7 @@ function(zf_variant NAME ARCH)
   target_compile_options(${NAME} PRIVATE -O2 -fvisibility=hidden)
   target_link_libraries(${NAME} -Wl,--start-group ${LIBS} -Wl,--end-group ${LOG_LIB} android dl m)
   target_link_options(${NAME} PRIVATE -Wl,--gc-sections -Wl,--exclude-libs,ALL -Wl,-z,max-page-size=16384)
+  set(ZF_PREV wb_${NAME} PARENT_SCOPE)
 endfunction()
 
 if(ANDROID_ABI STREQUAL "arm64-v8a")
