@@ -26,8 +26,8 @@
 	handle @preflight {
 		header {
 			Access-Control-Allow-Origin "{http.request.header.Origin}"
-			Access-Control-Allow-Methods "GET, POST, OPTIONS"
-			Access-Control-Allow-Headers "Content-Type, Authorization, X-Requested-With"
+			Access-Control-Allow-Methods "GET, POST, PUT, DELETE, OPTIONS"
+			Access-Control-Allow-Headers "Content-Type, Authorization, X-Requested-With, X-Bot-Token, X-Offset"
 			Access-Control-Max-Age "86400"
 			Vary "Origin"
 		}
@@ -38,6 +38,20 @@
 		Access-Control-Allow-Origin "{http.request.header.Origin}"
 		Access-Control-Expose-Headers "Content-Length, Content-Type"
 		Vary "Origin"
+	}
+
+	# آپلود تکه‌تکهٔ قابل ادامه (upload-relay)
+	handle /zfup/* {
+		reverse_proxy upload-relay:8090 {
+			header_down -Access-Control-Allow-Origin
+			flush_interval -1
+			transport http {
+				dial_timeout 30s
+				response_header_timeout 1h
+				read_timeout 1h
+				write_timeout 1h
+			}
+		}
 	}
 
 	handle {

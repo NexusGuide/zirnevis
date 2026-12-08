@@ -28,7 +28,7 @@ jobs:
         run: |
           for f in *.js proxy/*.js scripts/*.mjs tests/*.mjs; do node --check "$f"; done
           node scripts/check-inline.mjs index.html --keep .inline
-          python -m py_compile server/uploader-bot/bot.py
+          python -m py_compile server/uploader-bot/bot.py server/upload-relay/relay.py
 
       - name: Lint (errors only)
         run: npx --yes eslint@9 --no-config-lookup -c eslint.config.mjs . .inline
@@ -36,7 +36,7 @@ jobs:
       - name: Service worker version is in step with the precached files
         run: node scripts/sw-version.mjs --check
 
-      - name: Unit tests (subtitle parsing and export, provider error rules, bot links JS ↔ Python)
+      - name: Unit tests (subtitle parsing and export, provider error rules, network helpers, bot links JS ↔ Python, upload relay)
         run: |
           node --test tests/*.test.mjs
           python -m unittest discover -s tests -v

@@ -48,7 +48,17 @@ class NativeOcrPlugin : Plugin() {
     override fun load() {
         instance = this
         synchronized(pending) { for (o in pending) emit("shared", o, true); pending.clear() }
+        /* xfer/ used to grow for ever (shares, downloads, whisper audio, imports): old copies go when the app starts */
+        Thread { try { pruneXfer() } catch (e: Exception) {} }.start()
     }
+
+    /* temp copies made for one use: 6 hours; reusable source copies (src-…, the video for OCR / burn-in): 3 days */
+    private fun pruneXfer(busy: Set<String> = emptySet()) {
+        SafePath.prune(xferDir(), System.currentTimeMillis(), 6 * 3600_000L, 3 * 24 * 3600_000L, "src-", busy)
+    }
+
+    /** a path from the page, accepted only inside the app's cache (after resolving `..` and symlinks) */
+    private fun cachePath(path: String?, mustExist: Boolean = true): File? = SafePath.under(context.cacheDir, path, mustExist)
 
     fun emit(name: String, data: JSObject, retain: Boolean = false) {
         notifyListeners(name, data, retain)
@@ -90,6 +100,7 @@ class NativeOcrPlugin : Plugin() {
         val r = JSObject()
         if (key.isNotEmpty() && size > 0 && f.exists() && f.length() == size) { r.put("path", f.absolutePath); r.put("exists", true); call.resolve(r); return }
         if (key.isNotEmpty()) (xferDir().listFiles() ?: arrayOf()).filter { it.name.startsWith("src-") }.sortedByDescending { it.lastModified() }.drop(2).forEach { it.delete() }
+        else try { pruneXfer(setOf(f.path)) } catch (e: Exception) {}
         f.delete(); f.createNewFile()
         r.put("path", f.absolutePath); r.put("exists", false)
         call.resolve(r)
@@ -100,21 +111,27 @@ class NativeOcrPlugin : Plugin() {
         val path = call.getString("path") ?: return call.reject("path")
         val data = call.getString("data") ?: ""
         try {
-            val f = File(path)
-            if (!f.absolutePath.startsWith(context.cacheDir.absolutePath)) return call.reject("bad path")
+            val f = cachePath(path) ?: return call.reject("bad path")
             FileOutputStream(f, true).use { it.write(Base64.decode(data, Base64.DEFAULT)) }
             call.resolve(JSObject().apply { put("size", f.length()) })
         } catch (e: Exception) { call.reject(e.message ?: "write failed") }
+    }
+
+    /** a temp file the page is done with */
+    @PluginMethod
+    fun tempDel(call: PluginCall) {
+        val f = SafePath.under(xferDir(), call.getString("path"))
+        call.resolve(JSObject().apply { put("deleted", f != null && f.delete()) })
     }
 
     /** a finished temp file → Downloads/Zirnevis (MediaStore), like a browser download */
     @PluginMethod
     fun saveDownload(call: PluginCall) {
         val path = call.getString("path") ?: return call.reject("path")
-        val name = call.getString("name") ?: File(path).name
+        val name = (call.getString("name") ?: File(path).name).replace(Regex("[\\\\/:*?\"<>|\\u0000]"), "_").take(150)
         val mime = call.getString("mime") ?: "application/octet-stream"
         try {
-            val src = File(path)
+            val src = cachePath(path) ?: return call.reject("bad path")
             val r = JSObject()
             if (Build.VERSION.SDK_INT >= 29) {
                 val v = ContentValues()
@@ -199,6 +216,7 @@ class NativeOcrPlugin : Plugin() {
         val s = prefs().getString("outdir", null) ?: return call.reject("no folder")
         val t = Uri.parse(s)
         if (!treeOk(t)) return call.reject("folder permission lost")
+        val src = cachePath(path) ?: return call.reject("bad path")
         try {
             val res = context.contentResolver
             val docId = DocumentsContract.getTreeDocumentId(t)
@@ -213,8 +231,8 @@ class NativeOcrPlugin : Plugin() {
             var nm = name; var n = 2
             while (taken.contains(nm.lowercase()) && n < 1000) { nm = "$base ($n)$ext"; n++ }
             val doc = DocumentsContract.createDocument(res, parent, "application/octet-stream", nm) ?: throw IllegalStateException("create failed")
-            res.openOutputStream(doc, "w")!!.use { out -> FileInputStream(File(path)).use { it.copyTo(out, 1 shl 16) } }
-            File(path).delete()
+            res.openOutputStream(doc, "w")!!.use { out -> FileInputStream(src).use { it.copyTo(out, 1 shl 16) } }
+            src.delete()
             var real = nm
             res.query(doc, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0)?.let { real = it } }
             call.resolve(JSObject().apply { put("name", real); put("uri", doc.toString()); put("folder", treeName(t)) })
@@ -230,7 +248,8 @@ class NativeOcrPlugin : Plugin() {
             val text = call.getString("text") ?: ""
             val title = call.getString("title") ?: ""
             val auth = context.packageName + ".fileprovider"
-            val uris = ArrayList<Uri>(paths.map { FileProvider.getUriForFile(context, auth, File(it)) })
+            val files = paths.map { cachePath(it) ?: return call.reject("bad path") }
+            val uris = ArrayList<Uri>(files.map { FileProvider.getUriForFile(context, auth, it) })
             val i: Intent
             if (uris.size > 1) {
                 i = Intent(Intent.ACTION_SEND_MULTIPLE); i.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
@@ -258,7 +277,8 @@ class NativeOcrPlugin : Plugin() {
     @PluginMethod
     fun start(call: PluginCall) {
         val src = call.getString("uri") ?: return call.reject("uri")
-        val uri = if (src.startsWith("/")) Uri.fromFile(File(src)) else Uri.parse(src)
+        val uri = if (src.startsWith("/")) Uri.fromFile(cachePath(src) ?: return call.reject("bad path")) else Uri.parse(src)
+        if (uri.scheme == "file" && cachePath(uri.path) == null) return call.reject("bad path")
         val reg = call.getObject("region") ?: JSObject()
         val ranges = ArrayList<DoubleArray>()
         call.getArray("ranges")?.let { arr ->

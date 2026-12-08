@@ -17,17 +17,23 @@ import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.getcapacitor.annotation.Permission
 import com.getcapacitor.annotation.PermissionCallback
+import androidx.work.WorkInfo
 import ir.nexusguide.zirnevis.bg.BgJobService
+import ir.nexusguide.zirnevis.whisper.ModelDownloadWorker
 import ir.nexusguide.zirnevis.whisper.WhisperEngine
-import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * «ZfBg»: background work + notifications + on-device Whisper for the web app (zf-bg.js).
- *  - start/update/stop: the foreground service around a long job (the WebView keeps running while the screen is off)
+ *  - start/update/stop {tag}: the foreground service around long work (the WebView keeps running while the screen is off).
+ *    It is held by tags ("op", "queue", "tg", …) and stops only when the last one is released, so a batch queue keeps it
+ *    between items: Android 12+ refuses to start a foreground service again while the app is in the background.
+ *  - reset: a fresh page drops the tags of the page before it (reload, renderer crash)
  *  - notify: completion / error notifications (tap opens the app on a page)
  *  - notifState/requestNotif (POST_NOTIFICATIONS on Android 13+), battery/requestBattery (battery-optimization exemption)
  *  - w*: on-device speech to text with whisper.cpp
- * Events: "cancel" (notification «لغو»), "open" {page}, "tick", "wdl" {id, got, total}, "wprog" {id, pct}
+ * Events: "cancel" (notification «لغو»), "open" {page}, "tick", "wdl" {id, got, total, waiting}, "wprog" {id, pct},
+ *         "renderGone" {crashed, job} (retained: the page was reloaded after its renderer died)
  */
 @CapacitorPlugin(
     name = "ZfBg",
@@ -37,10 +43,21 @@ class ZfBgPlugin : Plugin() {
 
     companion object {
         @Volatile private var instance: ZfBgPlugin? = null
-        @Volatile private var jobActive = false
+        /* the job counter: who holds the foreground service (tag → count) */
+        private val holds = ConcurrentHashMap<String, Int>()
         private val pendingOpen = ArrayList<String>()
+        @Volatile private var pendingGone: JSObject? = null
 
-        @JvmStatic fun isJobActive(): Boolean = jobActive
+        @JvmStatic fun isJobActive(): Boolean = holds.isNotEmpty()
+
+        /** the renderer died: forget the holds of the dead page, tell the next page once it is up */
+        @JvmStatic
+        fun rendererGone(crashed: Boolean) {
+            val job = BgJobService.title
+            val active = holds.isNotEmpty()
+            holds.clear()
+            pendingGone = JSObject().put("crashed", crashed).put("job", if (active) job else "")
+        }
 
         /** a notification was tapped: tell the page (now, or when the plugin loads) */
         @JvmStatic
@@ -64,6 +81,7 @@ class ZfBgPlugin : Plugin() {
             } catch (e: Exception) {}
         }
         synchronized(pendingOpen) { for (p in pendingOpen) notifyListeners("open", JSObject().put("page", p), true); pendingOpen.clear() }
+        pendingGone?.let { notifyListeners("renderGone", it, true); pendingGone = null }
     }
 
     /* the page needs to know when the app is really in the background (the WebView can stay "visible" during a job) */
@@ -93,10 +111,12 @@ class ZfBgPlugin : Plugin() {
     @PluginMethod
     fun start(call: PluginCall) {
         setFields(call)
-        jobActive = true
+        val tag = call.getString("tag") ?: "op"
+        holds.merge(tag, 1) { a, b -> a + b }
         keepRenderer(true)
+        /* already up (another tag holds it): only repainted, never started again from the background */
         val ok = BgJobService.start(context)
-        call.resolve(JSObject().put("ok", ok))
+        call.resolve(JSObject().put("ok", ok).put("holds", holds.size))
     }
 
     @PluginMethod
@@ -108,9 +128,23 @@ class ZfBgPlugin : Plugin() {
 
     @PluginMethod
     fun stop(call: PluginCall) {
-        jobActive = false
-        keepRenderer(false)
-        BgJobService.stop(context, (call.getInt("grace") ?: 2500).toLong())
+        val tag = call.getString("tag") ?: "op"
+        holds.computeIfPresent(tag) { _, n -> if (n <= 1) null else n - 1 }
+        if (holds.isEmpty()) {
+            keepRenderer(false)
+            BgJobService.stop(context, (call.getInt("grace") ?: 2500).toLong())
+        } else BgJobService.update(context)
+        call.resolve(JSObject().put("holds", holds.size))
+    }
+
+    /** a fresh page: nothing of the page before it is running any more */
+    @PluginMethod
+    fun reset(call: PluginCall) {
+        if (holds.isNotEmpty()) {
+            holds.clear()
+            keepRenderer(false)
+            BgJobService.stop(context, 500)
+        }
         call.resolve()
     }
 
@@ -177,26 +211,57 @@ class ZfBgPlugin : Plugin() {
     @PluginMethod
     fun wInfo(call: PluginCall) {
         Thread {
-            try { call.resolve(JSObject.fromJSONObject(WhisperEngine.info(context))) } catch (e: Exception) { call.reject(e.message ?: "info failed") }
+            try {
+                val o = JSObject.fromJSONObject(WhisperEngine.info(context))
+                ModelDownloadWorker.active(context)?.let { o.put("downloading", it) }
+                call.resolve(o)
+            } catch (e: Exception) { call.reject(e.message ?: "info failed") }
         }.start()
     }
 
+    /** queues the model download in WorkManager (or re-attaches to the one already running) and resolves when it ends */
     @PluginMethod
     fun wDownload(call: PluginCall) {
         val m = WhisperEngine.model(call.getString("id") ?: "") ?: return call.reject("unknown model")
-        Thread {
-            try {
-                WhisperEngine.download(context, m) { got, total ->
-                    notifyListeners("wdl", JSObject().put("id", m.id).put("got", got).put("total", total))
+        try { ModelDownloadWorker.enqueue(context, m.id) } catch (e: Exception) { return call.reject("WorkManager: " + (e.message ?: e.toString())) }
+        Thread({
+            var lastGot = -1L; var lastWait: Boolean? = null; var seen = false; val t0 = System.currentTimeMillis()
+            while (true) {
+                val wi = ModelDownloadWorker.info(context, m.id)
+                if (wi == null) {
+                    if (!seen && System.currentTimeMillis() - t0 < 10_000) { Thread.sleep(500); continue }
+                    if (WhisperEngine.ready(context, m)) call.resolve(JSObject().put("ok", true)) else call.reject("download disappeared")
+                    return@Thread
                 }
-                call.resolve(JSObject().put("ok", true))
-            } catch (e: InterruptedException) { call.reject("cancelled", "CANCELLED")
-            } catch (e: Exception) { call.reject(e.message ?: "download failed") }
-        }.start()
+                seen = true
+                when (wi.state) {
+                    WorkInfo.State.SUCCEEDED -> {
+                        notifyListeners("wdl", JSObject().put("id", m.id).put("got", m.bytes).put("total", m.bytes))
+                        call.resolve(JSObject().put("ok", true)); return@Thread
+                    }
+                    WorkInfo.State.FAILED, WorkInfo.State.CANCELLED -> {
+                        val code = wi.outputData.getString(ModelDownloadWorker.KEY_CODE) ?: if (wi.state == WorkInfo.State.CANCELLED) "CANCELLED" else "FAILED"
+                        val err = wi.outputData.getString(ModelDownloadWorker.KEY_ERR) ?: if (code == "CANCELLED") "cancelled" else "download failed"
+                        call.reject(err, code); return@Thread
+                    }
+                    else -> {
+                        val got = wi.progress.getLong(ModelDownloadWorker.KEY_GOT, -1L)
+                        val waiting = wi.state != WorkInfo.State.RUNNING
+                        if ((got >= 0 && got != lastGot) || waiting != lastWait) {
+                            lastGot = got; lastWait = waiting
+                            val part = java.io.File(WhisperEngine.fileOf(context, m).path + ".part")
+                            val g = if (got >= 0) got else if (part.exists()) part.length() else 0L
+                            notifyListeners("wdl", JSObject().put("id", m.id).put("got", g).put("total", m.bytes).put("waiting", waiting))
+                        }
+                    }
+                }
+                try { Thread.sleep(700) } catch (e: InterruptedException) { return@Thread }
+            }
+        }, "wdl-watch-" + m.id).start()
     }
 
     @PluginMethod
-    fun wCancelDownload(call: PluginCall) { WhisperEngine.cancelDownload(); call.resolve() }
+    fun wCancelDownload(call: PluginCall) { ModelDownloadWorker.cancel(context, call.getString("id")); call.resolve() }
 
     @PluginMethod
     fun wDelete(call: PluginCall) {
@@ -208,8 +273,7 @@ class ZfBgPlugin : Plugin() {
     @PluginMethod
     fun wImport(call: PluginCall) {
         val m = WhisperEngine.model(call.getString("id") ?: "") ?: return call.reject("unknown model")
-        val f = File(call.getString("path") ?: "")
-        if (!f.absolutePath.startsWith(context.cacheDir.absolutePath) || !f.exists()) return call.reject("bad path")
+        val f = SafePath.under(context.cacheDir, call.getString("path")) ?: return call.reject("bad path")
         Thread {
             try { WhisperEngine.importFile(context, m, f); call.resolve() } catch (e: Exception) { f.delete(); call.reject(e.message ?: "import failed") }
         }.start()
@@ -218,8 +282,7 @@ class ZfBgPlugin : Plugin() {
     @PluginMethod
     fun wTranscribe(call: PluginCall) {
         val m = WhisperEngine.model(call.getString("model") ?: "") ?: return call.reject("unknown model")
-        val f = File(call.getString("path") ?: "")
-        if (!f.absolutePath.startsWith(context.cacheDir.absolutePath) || !f.exists()) return call.reject("bad path")
+        val f = SafePath.under(context.cacheDir, call.getString("path")) ?: return call.reject("bad path")
         val id = call.getString("id") ?: ""
         WhisperEngine.transcribe(context, m, f, call.getString("lang") ?: "auto", call.getInt("threads") ?: 0, call.getString("prompt"),
             { p -> notifyListeners("wprog", JSObject().put("id", id).put("pct", p)) },

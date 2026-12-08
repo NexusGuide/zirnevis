@@ -55,5 +55,24 @@ class StoreRevoke(unittest.TestCase):
         self.assertFalse(bot.Store(p).is_revoked("abc"))
 
 
+class StoreOffset(unittest.TestCase):
+    def test_offset_survives_a_restart(self):
+        import tempfile
+        p = os.path.join(tempfile.mkdtemp(), "state.json")
+        st = bot.Store(p)
+        self.assertEqual(st.get_offset(), 0)
+        st.set_offset(1234)
+        self.assertEqual(bot.Store(p).get_offset(), 1234, "written at once, read back after a restart")
+        st.set_revoked("x", True)
+        self.assertEqual(bot.Store(p).get_offset(), 1234, "other saves keep it")
+
+    def test_bad_offset_reads_as_zero(self):
+        import tempfile
+        p = os.path.join(tempfile.mkdtemp(), "state.json")
+        with open(p, "w") as f:
+            f.write('{"offset": "junk"}')
+        self.assertEqual(bot.Store(p).get_offset(), 0)
+
+
 if __name__ == "__main__":
     unittest.main()
