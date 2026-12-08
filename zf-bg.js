@@ -226,7 +226,9 @@
   }
   function wRec(id) { var i = W.info; return i && i.models ? i.models.filter(function (m) { return m.id === id; })[0] : null; }
 
-  async function transcribe(blob, filename, model, lang, chunkDur) {
+  /* prompt: the end of the previous chunk's text (whisper.cpp initial_prompt); the answer keeps each segment's no-speech
+     probability ("ns", newer app builds) for the page's hallucination filter, and the detected language as out.lang */
+  async function transcribe(blob, filename, model, lang, chunkDur, prompt) {
     var A = app(), id = String(model).slice(DEV_PREFIX.length);
     if (!/\.wav$/i.test(filename || "")) throw A.apiError("گفتار به متن روی گوشی فقط صدای استخراج‌شده را می‌گیرد و صدای این فایل در برنامه خوانده نشد. فایل دیگری (مثل MP4) را امتحان کنید.", "on-device whisper needs decoded audio", 0);
     var info = await wInfo(false), rec = wRec(id);
@@ -241,7 +243,9 @@
     var sent = false, poll = setInterval(function () { if (!sent && A.stopAsked()) { sent = true; P.wCancel().catch(function () {}); } }, 300);
     var t0 = Date.now(), res;
     try {
-      res = await P.wTranscribe({ path: path, model: id, lang: lang || "auto", threads: 0, id: jid });
+      var args = { path: path, model: id, lang: lang || "auto", threads: 0, id: jid };
+      if (prompt) args.prompt = String(prompt).slice(-400);
+      res = await P.wTranscribe(args);
     } catch (e) {
       if (A.stopAsked() || (e && e.code === "CANCELLED")) throw A.cancelErr();
       throw A.apiError("گفتار به متن روی گوشی ممکن نشد: " + errMsg(e), errMsg(e), 0);
@@ -254,8 +258,12 @@
     ((res && res.segments) || []).forEach(function (s) {
       var t = String(s.t || "").trim();
       if (!t || /^[\[(](BLANK_AUDIO|blank_audio|silence|سکوت)[\])]$/.test(t)) return;
-      out.push({ start: Number(s.s) || 0, end: Number(s.e) || (Number(s.s) || 0) + 2, text: t });
+      var seg = { start: Number(s.s) || 0, end: Number(s.e) || (Number(s.s) || 0) + 2, text: t };
+      if (s.ns != null && isFinite(Number(s.ns))) seg.no_speech_prob = Number(s.ns);
+      out.push(seg);
     });
+    out.lang = res && res.lang ? String(res.lang).toLowerCase() : "";
+    if (res && res.vad) A.log("گفتار به متن روی گوشی: VAD داخلی whisper.cpp (Silero) فعال بود.");
     return out;
   }
 
