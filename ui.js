@@ -72,6 +72,7 @@
     { id: "check", group: "out", title: "بررسی نهایی", tab: "بررسی", desc: "پیش از دانلود، مشکل‌های رایج پیدا و با یک لمس رفع می‌شوند.", needs: true },
     { id: "burn", group: "out", title: "ویدیو با زیرنویس", tab: "ویدیو", desc: "", needs: true },
     { id: "tgsend", group: "out", title: "ارسال به تلگرام", tab: "تلگرام", desc: "" },
+    { id: "cast", group: "out", title: "پخش روی تلویزیون", tab: "تلویزیون", desc: "پخش ویدیوی لینک‌دار با زیرنویس روی Chromecast، و راه‌های پخش فایل روی گوشی در تلویزیون." },
     { id: "bundle", group: "out", title: "بستهٔ ترک‌ها", tab: "بسته", desc: "", needs: true, pro: true },
     { id: "assist", group: "ai", title: "خلاصه و محتوا", desc: "خلاصه، فصل‌ها، عنوان و واژه‌نامهٔ زبان‌آموز با مدل پروفایل فعلی.", needs: true },
     { id: "learn", group: "ai", title: "یادگیری زبان", desc: "روی هر واژهٔ زیرنویس اصلی بزنید: معنی فارسی، تلفظ و افزودن به دفترچه؛ تکرار A-B و توقف بعد از هر جمله.", needs: true },

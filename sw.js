@@ -1,12 +1,12 @@
-const CACHE = 'zirnevis-v44';
-/* core-hash: 9cd80182 (scripts/sw-version.mjs keeps this in step with the CORE files; CI fails when it is stale) */
+const CACHE = 'zirnevis-v45';
+/* core-hash: f3345f62 (scripts/sw-version.mjs keeps this in step with the CORE files; CI fails when it is stale) */
 const TESS_CACHE = 'zf-tess';
 const TESS = /^https:\/\/cdn\.jsdelivr\.net\/npm\/(tesseract\.js@|tesseract\.js-core@|@tesseract\.js-data\/)/;
 /* transformers.js + ONNX Runtime wasm for offline translation (model files themselves live in transformers.js's own 'transformers-cache') */
 const TFJS_CACHE = 'zf-tfjs';
 const TFJS = /^https:\/\/cdn\.jsdelivr\.net\/npm\/(@huggingface\/transformers@|onnxruntime-web@)/;
 const KEEP = ['share-target', TESS_CACHE, TFJS_CACHE, 'transformers-cache'];
-const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './of-worker.js', './app.css', './zf-core.js', './zf-tr.js', './zf-edit.js', './zf-sync.js', './zf-media.js', './zf-net.js', './ui.js', './zf-native.js', './zf-bg.js', './zf-telegram.js', './zf-learn.js', './zf-learn.css'];
+const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './of-worker.js', './app.css', './zf-core.js', './zf-tr.js', './zf-edit.js', './zf-sync.js', './zf-media.js', './zf-net.js', './ui.js', './zf-native.js', './zf-bg.js', './zf-telegram.js', './zf-learn.js', './zf-learn.css', './zf-opensubs.js', './zf-backup.js', './zf-cast.js'];
 /* Version lock: the files of one version (CORE) are served together from that version's cache, so a page never runs
    index.html of one version with zf-core.js of another. A new version installs in the background (fresh copies, not
    the HTTP cache) and waits; the page shows «نسخهٔ جدید» and only on the user's tap sends SKIP_WAITING, then reloads. */
