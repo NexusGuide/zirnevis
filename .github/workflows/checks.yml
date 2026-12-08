@@ -26,7 +26,7 @@ jobs:
 
       - name: Syntax (every .js file and the scripts inside index.html)
         run: |
-          for f in *.js proxy/*.js scripts/*.mjs tests/*.mjs; do node --check "$f"; done
+          for f in *.js proxy/*.js scripts/*.mjs tests/*.mjs tests/*.js; do node --check "$f"; done
           node scripts/check-inline.mjs index.html --keep .inline
           python -m py_compile server/uploader-bot/bot.py server/upload-relay/relay.py
 
@@ -36,9 +36,10 @@ jobs:
       - name: Service worker version is in step with the precached files
         run: node scripts/sw-version.mjs --check
 
-      - name: Unit tests (subtitle parsing and export, provider error rules, network helpers, bot links JS ↔ Python, upload relay)
+      - name: Unit tests (subtitle parsing and export, sync merge and Drive compare-and-swap, audio auto-sync, Persian normalizer and spell check, provider error rules, network helpers, bot links JS ↔ Python, upload relay)
         run: |
-          node --test tests/*.test.mjs
+          # every tests/*.test.mjs (ES modules) and tests/*.test.js (CommonJS); a new test file is picked up without editing this line
+          node --test tests/*.test.mjs tests/*.test.js
           python -m unittest discover -s tests -v
 
       - name: Browser smoke test (headless Chromium, no network)

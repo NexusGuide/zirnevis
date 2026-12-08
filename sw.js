@@ -1,5 +1,5 @@
-const CACHE = 'zirnevis-v48';
-/* core-hash: a4b4000e (scripts/sw-version.mjs keeps this in step with the CORE files; CI fails when it is stale) */
+const CACHE = 'zirnevis-v49';
+/* core-hash: 22a8a84c (scripts/sw-version.mjs keeps this in step with the CORE files; CI fails when it is stale) */
 const TESS_CACHE = 'zf-tess';
 const TESS = /^https:\/\/cdn\.jsdelivr\.net\/npm\/(tesseract\.js@|tesseract\.js-core@|@tesseract\.js-data\/)/;
 /* transformers.js + ONNX Runtime wasm for offline translation (model files themselves live in transformers.js's own 'transformers-cache') */

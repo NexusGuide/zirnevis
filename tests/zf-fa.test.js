@@ -1,4 +1,6 @@
-// node tests/zf-fa.test.js — normalizer cases + spell check on a few lines
+// node --test tests/zf-fa.test.js — normalizer cases + spell check on a few lines
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
 global.window = {}; global.localStorage = { getItem() { return null; }, setItem() {} };
 require('../zf-fa.js');
 const Z = window.ZFA, fs = require('fs');
@@ -19,16 +21,23 @@ const cases = [
   ['قیمت 1,000 دلار', 'قیمت 1,000 دلار'],
   ['\u200cسلام \u200c خوبی\u200c', 'سلام خوبی'],
 ];
-let ok = true;
-cases.forEach(([a, b]) => { const r = Z.normalize(a); const pass = r === b; ok = ok && pass; console.log((pass ? 'ok  ' : 'FAIL') + ' | ' + a + ' → ' + r + (pass ? '' : '   (want ' + b + ')')); });
-console.log(Z.normalize('ساعت 12 و MP3', { digits: 'fa' }), '|', Z.normalize('ساعت ۱۲', { digits: 'en' }));
-Z.parseDict(fs.readFileSync(require('path').join(__dirname, '../data/fa-words.txt'), 'utf8'));
-const text = ['من نمی‌دونم چی میشه', 'بچه‌ها کجان؟ رفتن خونه', 'کتابهایشان را آوردند', 'این خیلی قشنگه، مرسی', 'دیروز رفته‌بودم دانشگاه', 'اون دختره خیلی مهربونه', 'بهش بگو زود بیاد', 'من میخوام برم', 'ميدونستي؟ گفتم که نمیام',
- 'این کتاپ خیلی خوبه', 'دانشگا تعطیله', 'متاسفانه نمیتونم', 'ازدواج کردن', 'خواهش میکنم', 'زندگیم عوض شد', 'تونی استارک اومد'];
-let t = Date.now();
-const bad = Z.check(text.map(x => Z.normalize(x)), ['Tony Stark = تونی استارک']);
-console.log('check ms', Date.now() - t, 'unknown:', bad.map(b => b.w).join(', '));
-t = Date.now();
-bad.forEach(b => console.log(' ', b.w, '→', Z.suggest(b.w).join(' | ')));
-console.log('suggest ms', Date.now() - t);
-process.exit(ok ? 0 : 1);
+test('normalize: Persian letters, half-spaces, punctuation, quotes, digits', () => {
+  cases.forEach(([a, b]) => { const r = Z.normalize(a); console.log((r === b ? 'ok  ' : 'FAIL') + ' | ' + a + ' → ' + r); assert.equal(r, b, a); });
+  console.log(Z.normalize('ساعت 12 و MP3', { digits: 'fa' }), '|', Z.normalize('ساعت ۱۲', { digits: 'en' }));
+});
+test('spell check: dictionary words pass, typos are flagged with suggestions', () => {
+  Z.parseDict(fs.readFileSync(require('path').join(__dirname, '../data/fa-words.txt'), 'utf8'));
+  const text = ['من نمی‌دونم چی میشه', 'بچه‌ها کجان؟ رفتن خونه', 'کتابهایشان را آوردند', 'این خیلی قشنگه، مرسی', 'دیروز رفته‌بودم دانشگاه', 'اون دختره خیلی مهربونه', 'بهش بگو زود بیاد', 'من میخوام برم', 'ميدونستي؟ گفتم که نمیام',
+   'این کتاپ خیلی خوبه', 'دانشگا تعطیله', 'متاسفانه نمیتونم', 'ازدواج کردن', 'خواهش میکنم', 'زندگیم عوض شد', 'تونی استارک اومد'];
+  let t = Date.now();
+  const bad = Z.check(text.map(x => Z.normalize(x)), ['Tony Stark = تونی استارک']);
+  console.log('check ms', Date.now() - t, 'unknown:', bad.map(b => b.w).join(', '));
+  t = Date.now();
+  bad.forEach(b => console.log(' ', b.w, '→', Z.suggest(b.w).join(' | ')));
+  console.log('suggest ms', Date.now() - t);
+  const words = bad.map(b => b.w);
+  ['کتاپ', 'دانشگا'].forEach(w => assert.ok(words.includes(w), w + ' should be flagged'));
+  ['تونی', 'استارک', 'نمی‌دونم', 'مهربونه'].forEach(w => assert.ok(!words.includes(w), w + ' should pass (dictionary / glossary)'));
+  assert.equal(Z.suggest('کتاپ')[0], 'کتاب');
+  assert.equal(Z.suggest('دانشگا')[0], 'دانشگاه');
+});
