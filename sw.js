@@ -1,12 +1,12 @@
-const CACHE = 'zirnevis-v41';
-/* core-hash: 0d3a6b06 (scripts/sw-version.mjs keeps this in step with the CORE files; CI fails when it is stale) */
+const CACHE = 'zirnevis-v42';
+/* core-hash: 4ec5423a (scripts/sw-version.mjs keeps this in step with the CORE files; CI fails when it is stale) */
 const TESS_CACHE = 'zf-tess';
 const TESS = /^https:\/\/cdn\.jsdelivr\.net\/npm\/(tesseract\.js@|tesseract\.js-core@|@tesseract\.js-data\/)/;
 /* transformers.js + ONNX Runtime wasm for offline translation (model files themselves live in transformers.js's own 'transformers-cache') */
 const TFJS_CACHE = 'zf-tfjs';
 const TFJS = /^https:\/\/cdn\.jsdelivr\.net\/npm\/(@huggingface\/transformers@|onnxruntime-web@)/;
 const KEEP = ['share-target', TESS_CACHE, TFJS_CACHE, 'transformers-cache'];
-const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './of-worker.js', './app.css', './zf-core.js', './ui.js', './zf-native.js', './zf-bg.js', './zf-telegram.js', './zf-learn.js', './zf-learn.css'];
+const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './of-worker.js', './app.css', './zf-core.js', './zf-tr.js', './ui.js', './zf-native.js', './zf-bg.js', './zf-telegram.js', './zf-learn.js', './zf-learn.css'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && KEEP.indexOf(k) < 0).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
