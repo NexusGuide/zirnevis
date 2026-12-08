@@ -663,9 +663,22 @@
     var orig = items.map(function (c) { return { s: c.start, e: c.end }; }), prevEnd = 0, moved = 0;
     items.forEach(function (c, i) {
       var s = c.start, e = c.end, nS = i + 1 < items.length ? orig[i + 1].s : dur, u = inU(s), n;
-      if (u && u[0] >= prevEnd - 0.05) { if (s - u[0] <= 2) c.start = u[0]; }
-      else if (u && i > 0) { n = nextOn(u[1]); if (n && n[0] - s <= 1.5) c.start = n[0]; }
+      /* the first line of a chunk can start inside the tail of speech cut off from the previous chunk (it began at 0) */
+      var tail = u && i === 0 && u[0] <= 0.05 && s - u[0] > 0.3;
+      if (u && !tail && u[0] >= prevEnd - 0.05) { if (s - u[0] <= 2) c.start = u[0]; }
+      else if (u && (i > 0 || tail)) { n = nextOn(u[1]); if (n && n[0] - s <= 1.5) c.start = n[0]; }
       else if (!u) { n = nextOn(s); if (n && n[0] - s <= 1.5) c.start = n[0]; }
+      /* a long line that lands on a short burst (< 1 s) just after the previous line, with more speech ≤ 1.5 s on, is
+         sitting on the previous line's last word: it starts at that next speech, and the burst goes to the line before */
+      var cu = inU(c.start), need = String(c.src || c.text || "").length / 15;
+      if (cu && cu[1] - cu[0] < 1 && need > 2 * (cu[1] - cu[0]) && i > 0 && cu[0] - prevEnd < 0.5) {
+        n = nextOn(cu[1]);
+        if (n && n[0] - cu[1] >= 0.3 && n[0] - s <= 1.5 && n[0] < e) {
+          c.start = n[0];
+          var pv = items[i - 1];
+          if (cu[1] <= c.start) { pv.end = cu[1]; prevEnd = cu[1]; }
+        }
+      }
       c.start = Math.max(c.start, prevEnd);
       if (e < c.start + 0.3) e = c.start + Math.max(0.3, e - s);
       c.end = e;
@@ -678,6 +691,25 @@
     });
     for (var i = 0; i < items.length - 1; i++) if (items[i].end > items[i + 1].start) items[i].end = Math.max(items[i].start + 0.3, items[i + 1].start - 0.04);
     return { items: items, moved: moved };
+  }
+  /* lines said back to back (≤ gap s apart, usually two halves of one breath or a quick reply) become one cue showing
+     both, when together they still read as one subtitle: ≤ maxDur s and ≤ maxChars characters (about two lines).
+     Text and original are joined on a new line, so each half keeps its own line on screen. */
+  function mergeRunOn(items, opts) {
+    opts = opts || {};
+    var gap = opts.gap != null ? opts.gap : 0.3, maxDur = opts.maxDur || 7, maxChars = opts.maxChars || 84, out = [], n = 0;
+    (items || []).forEach(function (c) {
+      var p = out[out.length - 1], t = String(c.text || "").trim();
+      if (p && t && c.start - p.end <= gap && c.end - p.start <= maxDur && String(p.text).length + t.length + 1 <= maxChars &&
+          String(p.text).indexOf("\n") < 0 && (p.speaker == null || c.speaker == null || String(p.speaker) === String(c.speaker) || opts.anySpeaker)) {
+        p.text = String(p.text).trim() + "\n" + t;
+        if (p.src != null || c.src != null) p.src = [p.src, c.src].filter(Boolean).join("\n");
+        p.end = Math.max(p.end, c.end); n++;
+        return;
+      }
+      out.push(c);
+    });
+    return { items: out, merged: n };
   }
   /* how much of the speech heard in a chunk the model's lines cover: {speech, missed (seconds), gaps [[a, b]…] of ≥ 1.5 s
      of speech with no line on it}. A model that summarises or stops halfway through a clip leaves big gaps. */
@@ -849,7 +881,7 @@
     mapTime: mapTime, mapSeg: mapSeg, splitByFrac: splitByFrac, mergeSeams: mergeSeams, textSim: textSim,
     collapseLoops: collapseLoops, outroKind: outroKind, halluFilter: halluFilter, wordsOutside: wordsOutside, speechIn: speechIn,
     sentences: sentences, distributeText: distributeText, alignTokens: alignTokens, segmentWords: segmentWords, extendEnds: extendEnds,
-    fixChatTimes: fixChatTimes, speechUnits: speechUnits, alignChatTimes: alignChatTimes, chatCover: chatCover, langIso: langIso, langConfident: langConfident, promptTail: promptTail, remapDone: remapDone,
+    fixChatTimes: fixChatTimes, speechUnits: speechUnits, alignChatTimes: alignChatTimes, chatCover: chatCover, mergeRunOn: mergeRunOn, langIso: langIso, langConfident: langConfident, promptTail: promptTail, remapDone: remapDone,
     lsq: lsq, robustFit: robustFit, piecewiseFit: piecewiseFit, sectionAt: sectionAt, preferPiecewise: preferPiecewise
   };
   root.ZFC = ZFC;

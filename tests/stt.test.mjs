@@ -232,6 +232,36 @@ test("alignChatTimes: edges move onto the speech heard, never across lines", () 
   assert.equal(far.moved, 0);
 });
 
+test("alignChatTimes: a long line on the previous line's last word moves to the next speech", () => {
+  const U = [[0, 3.6], [3.9, 4.5], [5.2, 8]];
+  const r = Z.alignChatTimes([{ start: 0.1, end: 3.6, src: "We have two eggs and half a loaf." }, { start: 3.9, end: 8, src: "Then it's toast for me and eggs for you." }], null, RATE, 10, U);
+  assert.equal(r.items[1].start, 5.2);
+  assert.equal(r.items[0].end, 4.5);
+  /* a short reply on a short burst stays */
+  const k = Z.alignChatTimes([{ start: 0.1, end: 3.6, src: "Did you see it?" }, { start: 3.9, end: 4.5, src: "No." }], null, RATE, 10, U);
+  assert.equal(k.items[1].start, 3.9);
+});
+
+test("mergeRunOn: back-to-back lines become one two-line cue, within limits", () => {
+  const r = Z.mergeRunOn([
+    { start: 1, end: 2, text: "صبح بخیر.", src: "Morning." },
+    { start: 2.1, end: 4, text: "ایمیل را دیدی؟", src: "Did you see the email?" },
+    { start: 4.1, end: 5, text: "نه.", src: "No." }, /* the cue before already has two lines */
+    { start: 6, end: 7, text: "خب؟" }, /* 1 s later: not back to back */
+    { start: 7.1, end: 15, text: "خیلی طولانی" }, /* together over 7 s */
+  ]);
+  assert.equal(r.merged, 1);
+  assert.equal(r.items.length, 4);
+  assert.equal(r.items[0].text, "صبح بخیر.\nایمیل را دیدی؟");
+  assert.equal(r.items[0].src, "Morning.\nDid you see the email?");
+  assert.deepEqual([r.items[0].start, r.items[0].end], [1, 4]);
+  /* two different speakers are kept apart */
+  const sp = Z.mergeRunOn([{ start: 0, end: 1, text: "a", speaker: "A" }, { start: 1.1, end: 2, text: "b", speaker: "B" }]);
+  assert.equal(sp.items.length, 2);
+  /* too long to read as one subtitle */
+  assert.equal(Z.mergeRunOn([{ start: 0, end: 2, text: "x".repeat(50) }, { start: 2.1, end: 4, text: "y".repeat(40) }]).items.length, 2);
+});
+
 test("alignChatTimes on a real signal / chatCover finds speech with no line", () => {
   const x = signal(10, [[1, 3], [5, 7]]);
   const U = Z.speechUnits(x, RATE);

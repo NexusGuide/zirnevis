@@ -2879,7 +2879,7 @@
            quietest moment; joined regions keep ≈0.4 s of their real surrounding quiet between them (zf-core packRegions) */
         function vadChunks(mono, regions, max) {
           var total = mono.length / RATE;
-          return ZFC.packRegions(regions, { max: max || CHUNK_SEC, gap: 0.4, win: 20, total: total, cutAt: quietCut(mono) }).map(function (c) {
+          return ZFC.packRegions(regions, { max: max || CHUNK_SEC, gap: 0.4, win: Math.min(20, (max || CHUNK_SEC) / 4), total: total, cutAt: quietCut(mono) }).map(function (c) {
             var n = 0, segs = c.parts.map(function (p) { var s0 = Math.round(p.o * RATE), s1 = Math.min(mono.length, Math.round((p.o + p.len) * RATE)); n += s1 - s0; return [s0, s1]; });
             var buf = new Float32Array(n), w = 0;
             segs.forEach(function (s) { buf.set(mono.subarray(s[0], s[1]), w); w += s[1] - s[0]; });
@@ -4171,7 +4171,7 @@
               } else {
                 /* fixed ~5-minute chunks, each cut moved into the quietest moment of the last 40 s and overlapping its
                    neighbours by 3 s; the overlap is resolved by ZFC.mergeSeams below */
-                ZFC.fixedChunks(total, { max: chunkSecFor(mode), overlap: mode === "chat" ? 1.5 : 3, win: mode === "chat" ? 6 : 20, cutAt: quietCut(mono) }).forEach(function (c) {
+                ZFC.fixedChunks(total, { max: chunkSecFor(mode), overlap: 3, win: Math.min(20, chunkSecFor(mode) / 4), cutAt: quietCut(mono) }).forEach(function (c) {
                   var s0 = Math.round(c.a * RATE), s1 = Math.min(mono.length, Math.round(c.b * RATE));
                   chunks.push({ offset: s0 / RATE, start: s0, end: s1, dur: (s1 - s0) / RATE, own: c.own });
                 });
@@ -4265,6 +4265,10 @@
                 var al = ZFC.alignChatTimes(fx.items, chS, RATE, ch.dur, chU);
                 if (al.moved) logRun(label + ": " + toFa(al.moved) + " زمان روی لبهٔ گفتار نشانده شد.");
                 var cov = ZFC.chatCover(al.items, chU);
+                /* lines said back to back (one breath, a quick reply) are shown together as one two-line cue */
+                var mr = ZFC.mergeRunOn(al.items);
+                if (mr.merged) logRun(label + ": " + toFa(mr.merged) + " جملهٔ پشت‌سرهم با جملهٔ قبلی یک‌جا نشان داده شد.");
+                al.items = mr.items;
                 if (cov.gaps.length) logRun(label + ": هشدار — " + toFa(Math.round(cov.missed)) + " ثانیه گفتار بی‌زیرنویس ماند (" + cov.gaps.map(function (g) { return fmtDur(g[0]) + "–" + fmtDur(g[1]); }).join("، ") + ").");
                 var hfC = ZFC.halluFilter(al.items, { regions: cregs });
                 if (hfC.n) logRun(label + ": " + toFa(hfC.n) + " زیرنویس خیالی یا در سکوت حذف شد.");
