@@ -26,7 +26,7 @@ jobs:
 
       - name: Syntax (every .js file and the scripts inside index.html)
         run: |
-          for f in *.js proxy/*.js scripts/*.mjs tests/*.mjs tests/*.js bot/src/*.js; do node --check "$f"; done
+          for f in *.js proxy/*.js scripts/*.mjs tests/*.mjs tests/*.js bot/src/*.js bot/src/web/*.js; do node --check "$f"; done
           bash -n deploy/install.sh
           node scripts/check-inline.mjs index.html --keep .inline
           python -m py_compile server/uploader-bot/bot.py server/upload-relay/relay.py

@@ -31,7 +31,8 @@ COPY bot/package.json bot/package-lock.json bot/
 RUN cd bot && npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 COPY zf-core.js zf-tr.js zf-jobs.js zf-fa.js zf-llm.js ./
 COPY bot/src bot/src
-ENV NODE_ENV=production DATA_DIR=/data PORT=8080
+ARG BOT_VERSION=dev
+ENV NODE_ENV=production DATA_DIR=/data PORT=8080 ZBOT_VERSION=$BOT_VERSION
 RUN mkdir -p /data && chown node:node /data
 VOLUME /data
 EXPOSE 8080

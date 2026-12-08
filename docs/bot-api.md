@@ -1,7 +1,7 @@
 # Zirnevis bot ⇄ app connection API v1 (shared contract for both branches)
 
 ## Connection code (what the admin copies from the bot panel)
-- Admin in bot: /panel → «اتصال برنامه» → «کلید تازه» → bot replies with:
+- Admin: web panel https://DOMAIN/admin → «اتصال برنامه» → «ساخت کلید» (shows the same values and QR), or in the bot «🛠 مدیریت» (/panel) → «اتصال برنامه» → «کلید تازه» → bot replies with:
   - one connection code: `zfb1.` + base64url(JSON {"u": "<base url, https, no trailing slash>", "k": "<api key>", "n": "<label>"})
   - the same two values separately (Base URL + API key) and a QR image of the code
 - Keys: random 32 bytes, base64url, prefix `zfk_`. Stored hashed (sha256) in SQLite with label, created, last_used, revoked. Admin can list/revoke keys from the panel.
