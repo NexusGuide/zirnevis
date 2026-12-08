@@ -10,6 +10,7 @@ const crypto = require("node:crypto");
 const connect = require("./connect");
 const links = require("./links");
 const { cost, earned, sourceSize } = require("./billing");
+const { Panel } = require("./web/panel");
 
 const VERSION = 1;
 const ORIGINS = [/^https:\/\/nexusguide\.github\.io$/i, /^capacitor:\/\/localhost$/i, /^https?:\/\/localhost(:\d+)?$/i, /^https?:\/\/127\.0\.0\.1(:\d+)?$/i];
@@ -43,7 +44,10 @@ class Api {
     this.chats = new Map();     // channel → {id, title, username}
     this.jobs = new Map();      // api job id → live progress
     this.webhookPath = this.cfg.webhookSecret ? "/tg/" + this.cfg.webhookSecret : "/tg/webhook";
+    this.panel = new Panel(app, { secure: !/^http:\/\//i.test(this.cfg.publicUrl || "") });
   }
+  get runner() { return this.panel.runner; }
+  set runner(r) { this.panel.runner = r; }
   allowedOrigin(o) {
     if (!o) return false;
     return ORIGINS.some((re) => re.test(o)) || this.cfg.corsOrigins.some((x) => x === o || x === "*");
@@ -111,6 +115,8 @@ class Api {
     if (req.method === "OPTIONS") { res.writeHead(204); return res.end(); }
     if (p === "/healthz") return this.json(res, 200, { ok: true });
     if (p === this.webhookPath && req.method === "POST") return this.webhook(req, res);
+    if (p === "/admin" || p.startsWith("/admin/")) return this.panel.handle(req, res, url);
+    if (p === "/" && req.method === "GET") { res.writeHead(302, { Location: "/admin" }); return res.end(); }
     if (!p.startsWith("/api/v1/")) return this.fail(res, "not_found");
     try {
       const key = this.auth(req);

@@ -64,6 +64,14 @@ CREATE TABLE IF NOT EXISTS media (
   size INTEGER NOT NULL DEFAULT 0, name TEXT NOT NULL, kind TEXT, duration REAL NOT NULL DEFAULT 0, path TEXT, opts TEXT NOT NULL DEFAULT '{}',
   status TEXT NOT NULL DEFAULT 'open', cost INTEGER NOT NULL DEFAULT 0, job_id TEXT, created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS web_users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE COLLATE NOCASE, pass_hash TEXT NOT NULL, created_at INTEGER NOT NULL,
+  pass_changed_at INTEGER NOT NULL, last_login INTEGER
+);
+CREATE TABLE IF NOT EXISTS web_sessions (
+  id_hash TEXT PRIMARY KEY, user_id INTEGER, tg_id INTEGER, csrf TEXT NOT NULL, created_at INTEGER NOT NULL, seen_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL, ip TEXT, ua TEXT
+);
 `;
 /* columns added after the first release (CREATE TABLE IF NOT EXISTS does not add them to an existing file) */
 const MIGRATE = [["jobs", "result_src", "TEXT"], ["jobs", "secs", "REAL NOT NULL DEFAULT 0"], ["jobs", "result_src_file_id", "TEXT"]];

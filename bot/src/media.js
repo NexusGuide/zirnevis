@@ -102,7 +102,7 @@ class MediaFlow {
     if (faMode) lines.push("لحن: " + tone.fa + " — <i>" + esc(tone.h) + "</i>", "مدل ترجمه: " + esc(mdl ? mdl.title : "—"), "واژه‌نامه: " + esc(ser ? ser.name : "بدون واژه‌نامه"), "یکدست‌سازی املایی: " + (o.norm ? "روشن" : "خاموش"));
     lines.push("", "هزینه: <b>" + fa(total) + "</b> اعتبار (" + fa(Math.max(1, Math.ceil(row.duration / 60 - 1e-9))) + " دقیقه) · اعتبار شما: " + fa(bal));
     if (faMode && !this.translateReady(o.model)) lines.push("⚠️ مدل ترجمه آماده نیست؛ «فقط زبان اصلی» را انتخاب کنید یا بعداً امتحان کنید.");
-    if (bal < total) lines.push("⚠️ اعتبار کافی نیست؛ اول /buy");
+    if (bal < total) lines.push("⚠️ اعتبار کافی نیست؛ اول «🛒 خرید اعتبار».");
     const P = "v:" + id + ":", back = [{ text: "↩️ بازگشت", callback_data: P + "bk" }];
     let kb;
     if (sub === "lang") kb = LANGS.map(([k, t]) => ({ text: (o.lang === k ? "✓ " : "") + t, callback_data: P + "l:" + k })).reduce((rows, x, i) => { if (i % 3 === 0) rows.push([]); rows[rows.length - 1].push(x); return rows; }, []).concat([back]);
@@ -281,7 +281,7 @@ class MediaFlow {
         const done = ["✅ زیرنویس آماده شد: " + esc(row0.name), "مدت: " + fa(S.fmtDur(tr.secs)) + " · " + fa(cues.length) + " خط"];
         if (notes.length) done.push("ℹ️ " + notes.join(" · "));
         if (back > 0) done.push(fa(back) + " اعتبار برگشت داده شد.");
-        done.push("", "اعتبار فعلی: " + fa(s.user(row0.user_id).credits) + " · /my برای دانلود دوباره");
+        done.push("", "اعتبار فعلی: " + fa(s.user(row0.user_id).credits) + " · دانلود دوباره از «📚 کتابخانهٔ من»");
         try { await app.edit(chat, mid, done.join("\n")); } catch (e) { app.log("stt final edit:", e.message); }
       });
     } catch (e) {

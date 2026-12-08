@@ -63,8 +63,8 @@ class Billing {
   async preCheckout(q) {
     const P = this.parsePayload(q.invoice_payload), p = P && this.pkg(P.id), u = this.store.user(q.from.id);
     let err = "";
-    if (!P || !p || P.uid !== q.from.id) err = "این صورت‌حساب دیگر معتبر نیست؛ دوباره از /buy بسته را انتخاب کنید.";
-    else if (q.currency !== "XTR" || q.total_amount !== p.stars || P.stars !== p.stars || P.credits !== p.credits) err = "قیمت این بسته تغییر کرده؛ دوباره از /buy انتخاب کنید.";
+    if (!P || !p || P.uid !== q.from.id) err = "این صورت‌حساب دیگر معتبر نیست؛ دوباره از «🛒 خرید اعتبار» بسته را انتخاب کنید.";
+    else if (q.currency !== "XTR" || q.total_amount !== p.stars || P.stars !== p.stars || P.credits !== p.credits) err = "قیمت این بسته تغییر کرده؛ دوباره از «🛒 خرید اعتبار» انتخاب کنید.";
     else if (u && u.banned) err = "حساب شما محدود شده است.";
     await this.tg.call("answerPreCheckoutQuery", err ? { pre_checkout_query_id: q.id, ok: false, error_message: err } : { pre_checkout_query_id: q.id, ok: true });
     return !err;

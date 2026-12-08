@@ -72,6 +72,8 @@ jobs:
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            BOT_VERSION=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -79,7 +81,13 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           docker buildx build --load -f bot/Dockerfile -t zbot-test .
-          docker run --rm --entrypoint node zbot-test --disable-warning=ExperimentalWarning -e "require('/app/bot/src/app'); require('/app/bot/src/api'); console.log('modules ok')"
+          docker run --rm --entrypoint node zbot-test --disable-warning=ExperimentalWarning -e "require('/app/bot/src/app'); require('/app/bot/src/api'); require('/app/bot/src/runner'); console.log('modules ok')"
+          # with no token the bot still serves the web panel, and the setup link works
+          docker run -d --name zbot-panel -e PUBLIC_URL=https://bot.example.com zbot-test
+          for i in $(seq 1 30); do docker exec zbot-panel wget -qO- http://127.0.0.1:8080/healthz && break; sleep 1; done
+          docker exec zbot-panel wget -qS -O /dev/null http://127.0.0.1:8080/admin/login 2>&1 | grep -q "200 OK" && echo "panel ok"
+          docker exec zbot-panel node --disable-warning=ExperimentalWarning bot/src/web/setup-link.js | grep -E '^https://bot.example.com/admin/setup/[A-Za-z0-9_-]{40,}$'
+          docker rm -f zbot-panel
           docker run --rm --entrypoint ffmpeg zbot-test -hide_banner -version | head -1
           docker run --rm --entrypoint sh zbot-test -c "whisper-cli -h 2>&1 | grep -qi usage && echo 'whisper-cli ok'"
           docker image ls zbot-test --format 'image size: {{.Size}}'

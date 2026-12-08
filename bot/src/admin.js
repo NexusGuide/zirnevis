@@ -1,4 +1,5 @@
-/* /panel: the owner runs the whole service from Telegram (ADMIN_IDS only).
+/* The admin menu in Telegram (🛠 مدیریت in /start, or /panel; ADMIN_IDS only) — every action is a button; a value is asked
+   as one message. The full settings (bot token, admins, keys, backups, update) are also in the web panel (web/panel.js).
    Stats · payments and refunds · prices and packages · models and provider keys (stored in SQLite, used at once) ·
    broadcast (rate-limited copyMessage) · credits and bans · «اتصال برنامه» keys (connection code + QR) · file-link tools ·
    other settings. A setting button asks for one message with the new value. */
@@ -141,8 +142,23 @@ class Admin {
         return true;
       }
       if (st.kind === "adm_newkey") { app.state.delete(uid); await this.newKey(uid, text === "-" ? "" : text); return true; }
+      if (st.kind === "adm_reply") {
+        if (!text) throw new Error("متن پاسخ را بنویسید.");
+        app.state.delete(uid);
+        await this.send(st.to, "💬 پاسخ پشتیبانی:\n" + text);
+        await this.send(uid, "✅ پاسخ برای " + st.to + " فرستاده شد.", { reply_markup: { inline_keyboard: [[{ text: "↩️ پنل", callback_data: "a:main" }]] } });
+        return true;
+      }
+      if (st.kind === "adm_revoke") {
+        const code = links.codeFromText(text);
+        if (!code || !links.parseCode(app.cfg.linkSecret, code, 0)) throw new Error("لینک یا کد معتبر نیست.");
+        app.state.delete(uid);
+        app.uploader.setRevoked(code, st.on, uid);
+        await this.send(uid, st.on ? "⛔ این لینک باطل شد." : "✅ این لینک دوباره فعال شد.", { reply_markup: { inline_keyboard: [[{ text: "↩️ لینک‌های فایل", callback_data: "a:lnk" }]] } });
+        return true;
+      }
     } catch (e) {
-      await this.send(uid, "⚠️ " + (e.message || e) + "\nدوباره بفرستید یا /panel");
+      await this.send(uid, "⚠️ " + (e.message || e) + "\nدوباره بفرستید.", { reply_markup: { inline_keyboard: [[{ text: "✖️ انصراف", callback_data: "a:main" }]] } });
       return true;
     }
     return false;
@@ -159,7 +175,7 @@ class Admin {
     if (act === "e" && EDIT[a1]) {
       const E = EDIT[a1];
       app.state.set(uid, { kind: "adm_set", key: a1 });
-      return this.send(uid, "✏️ " + E[0] + "\nمقدار فعلی:\n" + (E[3](this.st.get(a1)) || "—") + "\n\nمقدار تازه را بفرستید" + (E[4] ? " (" + E[4] + ")" : "") + ". /cancel برای انصراف.");
+      return this.send(uid, "✏️ " + E[0] + "\nمقدار فعلی:\n" + (E[3](this.st.get(a1)) || "—") + "\n\nمقدار تازه را بفرستید" + (E[4] ? " (" + E[4] + ")" : "") + ".", { reply_markup: this.cancelKb() });
     }
     if (act === "k") {
       app.state.set(uid, { kind: "adm_key", provider: a1 });
@@ -172,12 +188,15 @@ class Admin {
     if (act === "rf") return edit("بازپرداخت این پرداخت؟ Stars به کاربر برمی‌گردد و همان مقدار اعتبار از حسابش کم می‌شود.", [[{ text: "✅ بازپرداخت", callback_data: "a:rfok:" + a1 }, { text: "✖️", callback_data: "a:pay" }]]);
     if (act === "rfok") { const p = this.s.get("SELECT charge_id FROM payments WHERE id=?", Number(a1)); if (p) await this.refund(uid, p.charge_id); return this.payments(uid); }
     if (act === "users") return edit("👤 کاربران", [[{ text: "🔎 اطلاعات کاربر", callback_data: "a:uinfo" }], [{ text: "➕➖ دادن/گرفتن اعتبار", callback_data: "a:cr" }], [{ text: "⛔ مسدود کردن", callback_data: "a:ban" }], [{ text: "↩️ پنل", callback_data: "a:main" }]]);
-    if (act === "uinfo") { app.state.set(uid, { kind: "adm_user" }); return this.send(uid, "شناسهٔ عددی یا @username کاربر را بفرستید:"); }
-    if (act === "cr") { app.state.set(uid, { kind: "adm_credit" }); return this.send(uid, "«شناسهٔ کاربر  مقدار» بفرستید؛ مقدار منفی یعنی کم کردن. مثلاً\n123456789 500"); }
-    if (act === "ban") { app.state.set(uid, { kind: "adm_ban" }); return this.send(uid, "شناسهٔ کاربری که باید مسدود شود را بفرستید (برای رفع: /unban شناسه):"); }
+    if (act === "uinfo") { app.state.set(uid, { kind: "adm_user" }); return this.send(uid, "شناسهٔ عددی یا @username کاربر را بفرستید:", { reply_markup: this.cancelKb() }); }
+    if (act === "cr") { app.state.set(uid, { kind: "adm_credit" }); return this.send(uid, "«شناسهٔ کاربر  مقدار» بفرستید؛ مقدار منفی یعنی کم کردن. مثلاً\n123456789 500", { reply_markup: this.cancelKb() }); }
+    if (act === "ban") { app.state.set(uid, { kind: "adm_ban" }); return this.send(uid, "شناسهٔ کاربری که باید مسدود شود را بفرستید (رفع مسدودیت: «🔎 اطلاعات کاربر» و دکمهٔ رفع):", { reply_markup: this.cancelKb() }); }
+    if (act === "rp" && /^\d+$/.test(a1 || "")) { app.state.set(uid, { kind: "adm_reply", to: Number(a1) }); return this.send(uid, "💬 پاسخ به " + a1 + " را بنویسید (یک پیام):", { reply_markup: this.cancelKb() }); }
+    if (act === "ui" && /^\d+$/.test(a1 || "")) return this.userInfo(uid, a1);
+    if (act === "rvk" || act === "urv") { app.state.set(uid, { kind: "adm_revoke", on: act === "rvk" }); return this.send(uid, (act === "rvk" ? "⛔ لینکی که باید باطل شود" : "♻️ لینکی که باید دوباره فعال شود") + " را بفرستید (‎t.me/…?start=…‎ یا کد آن):", { reply_markup: this.cancelKb() }); }
     if (act === "ub") { await this.ban(uid, a1, false); return; }
     if (act === "bb") { await this.ban(uid, a1, true); return; }
-    if (act === "bc") { app.state.set(uid, { kind: "adm_bc" }); return this.send(uid, "📣 پیام همگانی را بفرستید (متن، عکس، فایل… همان‌طور که هست کپی می‌شود). /cancel برای انصراف."); }
+    if (act === "bc") { app.state.set(uid, { kind: "adm_bc" }); return this.send(uid, "📣 پیام همگانی را بفرستید (متن، عکس، فایل… همان‌طور که هست کپی می‌شود).", { reply_markup: this.cancelKb() }); }
     if (act === "bcgo") {
       const st = app.state.get(uid);
       if (!st || st.kind !== "adm_bc_ok") return this.send(uid, "پیامی در انتظار نیست.");
@@ -186,11 +205,12 @@ class Admin {
       return edit("📣 ارسال شروع شد؛ گزارش پایانش می‌آید.");
     }
     if (act === "keys") return this.keys(uid, msg);
-    if (act === "nk") { app.state.set(uid, { kind: "adm_newkey" }); return this.send(uid, "یک نام برای این اتصال بفرستید (مثلاً «گوشی من»)، یا - برای نام پیش‌فرض:"); }
+    if (act === "nk") { app.state.set(uid, { kind: "adm_newkey" }); return this.send(uid, "یک نام برای این اتصال بفرستید (مثلاً «گوشی من»)، یا - برای نام پیش‌فرض:", { reply_markup: this.cancelKb() }); }
     if (act === "kr") { this.s.run("UPDATE api_keys SET revoked=1 WHERE id=?", Number(a1)); return this.keys(uid, msg); }
-    if (act === "lnk") return edit(app.uploader.statsText() + "\n\nباطل کردن یک لینک: /revoke لینک\nفعال کردن دوباره: /unrevoke لینک", [[{ text: "⚙️ تنظیمات لینک", callback_data: "a:g:links" }], [{ text: "↩️ پنل", callback_data: "a:main" }]]);
+    if (act === "lnk") return edit(app.uploader.statsText(), [[{ text: "⛔ باطل کردن یک لینک", callback_data: "a:rvk" }, { text: "♻️ فعال کردن دوباره", callback_data: "a:urv" }], [{ text: "⚙️ تنظیمات لینک", callback_data: "a:g:links" }], [{ text: "↩️ پنل", callback_data: "a:main" }]]);
   }
 
+  cancelKb() { return { inline_keyboard: [[{ text: "✖️ انصراف", callback_data: "a:main" }]] }; }
   main(uid, msg) {
     const kb = [
       [{ text: "📊 آمار", callback_data: "a:stats" }, { text: "💳 پرداخت‌ها", callback_data: "a:pay" }],
@@ -200,6 +220,9 @@ class Admin {
       [{ text: "🔗 اتصال برنامه", callback_data: "a:keys" }, { text: "📥 لینک‌های فایل", callback_data: "a:lnk" }],
       [{ text: GROUPS.other, callback_data: "a:g:other" }]
     ];
+    const pub = this.app.cfg.publicUrl;
+    if (/^https:\/\//.test(pub || "")) kb.push([{ text: "🌐 پنل وب (همهٔ تنظیمات)", url: pub + "/admin" }]);
+    kb.push([{ text: "↩️ منوی ربات", callback_data: "u:menu" }]);
     const text = "🛠 پنل مدیریت «زیرنویس»\n\n" + this.short();
     return msg ? this.app.edit(msg.chat.id, msg.message_id, text, { reply_markup: { inline_keyboard: kb } }) : this.send(uid, text, { reply_markup: { inline_keyboard: kb } });
   }
@@ -281,7 +304,7 @@ class Admin {
   }
   payments(uid, msg) {
     const rows = this.s.all("SELECT p.*, u.username FROM payments p LEFT JOIN users u ON u.id=p.user_id ORDER BY p.id DESC LIMIT 10");
-    const text = "💳 آخرین پرداخت‌ها\n\n" + (rows.map((p) => (p.status === "refunded" ? "↩️ " : "✅ ") + fa(p.stars) + "⭐ · " + fa(p.credits) + " اعتبار · " + (p.username ? "@" + p.username : p.user_id) + " · " + new Date(p.created_at * 1000).toISOString().slice(0, 10)).join("\n") || "هنوز پرداختی نیست.") + "\n\nبازپرداخت با شناسه: /refund شناسهٔ_پرداخت";
+    const text = "💳 آخرین پرداخت‌ها\n\n" + (rows.map((p) => (p.status === "refunded" ? "↩️ " : "✅ ") + fa(p.stars) + "⭐ · " + fa(p.credits) + " اعتبار · " + (p.username ? "@" + p.username : p.user_id) + " · " + new Date(p.created_at * 1000).toISOString().slice(0, 10)).join("\n") || "هنوز پرداختی نیست.") + "";
     const kb = rows.filter((p) => p.status === "paid").map((p) => [{ text: "↩️ بازپرداخت " + fa(p.stars) + "⭐ " + (p.username ? "@" + p.username : p.user_id), callback_data: "a:rf:" + p.id }]);
     kb.push([{ text: "↩️ پنل", callback_data: "a:main" }]);
     return msg ? this.app.edit(msg.chat.id, msg.message_id, text, { reply_markup: { inline_keyboard: kb } }) : this.send(uid, text, { reply_markup: { inline_keyboard: kb } });
@@ -304,7 +327,7 @@ class Admin {
   async credit(uid, arg) {
     const m = /^(@?\w+)\s+(-?[\d۰-۹]+)$/.exec(String(arg || "").trim());
     const u = m && this.findUser(m[1]);
-    if (!u) return this.send(uid, "«شناسهٔ کاربر  مقدار» بفرستید؛ کاربر باید یک بار ربات را باز کرده باشد. مثلاً /credit 123456789 500");
+    if (!u) return this.send(uid, "«شناسهٔ کاربر  مقدار» بفرستید؛ کاربر باید یک بار ربات را باز کرده باشد. مثلاً 123456789 500", { reply_markup: { inline_keyboard: [[{ text: "↩️ پنل", callback_data: "a:main" }]] } });
     const n = Math.round(num(m[2])), b = this.s.addCredits(u.id, n, "admin", uid, true);
     await this.send(uid, "✅ " + (n >= 0 ? fa(n) + " اعتبار به" : fa(-n) + " اعتبار از") + " " + (u.username ? "@" + u.username : u.id) + (n >= 0 ? " داده شد" : " کم شد") + ". اعتبار فعلی: " + fa(b));
     if (n > 0) { try { await this.send(u.id, "🎁 " + fa(n) + " اعتبار به حساب شما اضافه شد. اعتبار فعلی: " + fa(b)); } catch { /* ok */ } }
@@ -321,11 +344,14 @@ class Admin {
     if (!u) return this.send(uid, "کاربر پیدا نشد.");
     const s = this.s, j = s.get("SELECT COUNT(*) AS c, COALESCE(SUM(translated),0) AS l FROM jobs WHERE user_id=?", u.id), p = s.get("SELECT COUNT(*) AS c, COALESCE(SUM(stars),0) AS st FROM payments WHERE user_id=? AND status='paid'", u.id);
     const text = "👤 " + (u.first_name || "") + (u.username ? " @" + u.username : "") + "\nشناسه: " + u.id + "\nاعتبار: " + fa(u.credits) + "\nعضویت: " + new Date(u.created_at * 1000).toISOString().slice(0, 10) + " · آخرین بازدید: " + new Date(u.last_seen * 1000).toISOString().slice(0, 10) + "\nکارها: " + fa(j.c) + " (" + fa(j.l) + " خط) · خرید: " + fa(p.c) + " (" + fa(p.st) + "⭐)" + (u.ref_by ? "\nدعوت‌شده توسط: " + u.ref_by : "") + (u.banned ? "\n⛔ مسدود" : "") + (u.blocked ? "\n🚫 ربات را بسته" : "");
-    return this.send(uid, text, { reply_markup: { inline_keyboard: [[u.banned ? { text: "رفع مسدودیت", callback_data: "a:ub:" + u.id } : { text: "⛔ مسدود کردن", callback_data: "a:bb:" + u.id }]] } });
+    return this.send(uid, text, { reply_markup: { inline_keyboard: [[u.banned ? { text: "رفع مسدودیت", callback_data: "a:ub:" + u.id } : { text: "⛔ مسدود کردن", callback_data: "a:bb:" + u.id }, { text: "💬 پیام", callback_data: "a:rp:" + u.id }], [{ text: "↩️ پنل", callback_data: "a:main" }]] } });
   }
   /* copyMessage to every user, `broadcast_rate` a second; 429 waits retry_after; a user who blocked the bot is marked */
-  async broadcast(uid, fromChat, mid) {
-    if (this.bcRunning) return this.send(uid, "یک پیام همگانی در حال ارسال است.");
+  broadcast(uid, fromChat, mid) { return this.broadcastWith(uid, (id) => this.app.tg.call("copyMessage", { chat_id: id, from_chat_id: fromChat, message_id: mid })); }
+  /* sendOne(userId) → a Telegram call; the report goes to `uid` (an admin's chat) when there is one. Also the web panel's
+     text broadcast. → {ok, gone, fail} */
+  async broadcastWith(uid, sendOne) {
+    if (this.bcRunning) { if (uid) await this.send(uid, "یک پیام همگانی در حال ارسال است."); return null; }
     this.bcRunning = true;
     const rate = Math.max(1, Math.min(25, Number(this.st.get("broadcast_rate")) || 20)), gap = 1000 / rate;
     let ok = 0, gone = 0, fail = 0, last = 0;
@@ -335,7 +361,7 @@ class Admin {
         const wait = last + gap - Date.now(); if (wait > 0) await new Promise((r) => setTimeout(r, wait));
         last = Date.now();
         for (let tries = 0; tries < 3; tries++) {
-          try { await this.app.tg.call("copyMessage", { chat_id: id, from_chat_id: fromChat, message_id: mid }); ok++; break; }
+          try { await sendOne(id); ok++; break; }
           catch (e) {
             if (e instanceof TgError && e.code === 429 && tries < 2) { await new Promise((r) => setTimeout(r, (e.retry || 5) * 1000)); continue; }
             if (userGone(e)) { this.s.run("UPDATE users SET blocked=1 WHERE id=?", id); gone++; } else fail++;
@@ -344,7 +370,9 @@ class Admin {
         }
       }
     } finally { this.bcRunning = false; }
-    return this.send(uid, "📣 پیام همگانی تمام شد: " + fa(ok) + " رسید · " + fa(gone) + " ربات را بسته بودند · " + fa(fail) + " خطا");
+    this.lastBroadcast = { ok, gone, fail, at: nowS() };
+    if (uid) { try { await this.send(uid, "📣 پیام همگانی تمام شد: " + fa(ok) + " رسید · " + fa(gone) + " ربات را بسته بودند · " + fa(fail) + " خطا"); } catch { /* admin left */ } }
+    return this.lastBroadcast;
   }
   keys(uid, msg) {
     const rows = this.s.all("SELECT * FROM api_keys ORDER BY id DESC LIMIT 15");
@@ -357,7 +385,7 @@ class Admin {
   }
   async newKey(uid, label) {
     const pub = this.app.cfg.publicUrl;
-    if (!pub) return this.send(uid, "⚠️ آدرس عمومی API تنظیم نشده. در .env مقدار DOMAIN (یا PUBLIC_URL) را بگذارید و ربات را با zbot restart دوباره روشن کنید.");
+    if (!pub) return this.send(uid, "⚠️ آدرس عمومی API تنظیم نشده. در .env مقدار DOMAIN (یا PUBLIC_URL) را بگذارید و ربات را با zbot restart دوباره روشن کنید.", { reply_markup: { inline_keyboard: [[{ text: "↩️ پنل", callback_data: "a:main" }]] } });
     label = (label || "برنامه " + new Date().toISOString().slice(0, 10)).slice(0, 40);
     const key = connect.newKey();
     this.s.run("INSERT INTO api_keys(hash,label,owner_id,created_at) VALUES(?,?,?,?)", connect.hashKey(key), label, uid, nowS());
@@ -369,4 +397,4 @@ class Admin {
   }
 }
 
-module.exports = { Admin, EDIT };
+module.exports = { Admin, EDIT, GROUPS, mask };

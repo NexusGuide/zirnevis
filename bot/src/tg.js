@@ -26,10 +26,14 @@ class Tg {
     const body = {};
     for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null) body[k] = v;
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), opt.timeout || 60000);
+    /* opt.signal: the runner stops a long poll at once when the token changes */
+    const onAbort = () => ctl.abort();
+    if (opt.signal) { if (opt.signal.aborted) ctl.abort(); else opt.signal.addEventListener("abort", onAbort, { once: true }); }
     try {
+      if (!this.token) throw new TgError(401, "no bot token yet");
       const res = await this.fetch(this.url(method), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctl.signal });
       return await this.parse(res);
-    } finally { clearTimeout(t); }
+    } finally { clearTimeout(t); if (opt.signal) opt.signal.removeEventListener("abort", onAbort); }
   }
   /* files: { field: { path | buffer, name, type } } — the other params as in call() */
   async upload(method, params, files, opt = {}) {

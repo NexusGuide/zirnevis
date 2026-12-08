@@ -19,8 +19,8 @@ const links = require("./links");
 const { ZFJ, ZLLM } = require("./shared");
 
 const T = {
-  welcome: "سلام! 👋 من ربات «زیرنویس فارسی» هستم.\n\nفایل زیرنویس (SRT، VTT یا ASS) را بفرستید تا به فارسی روان ترجمه‌اش کنم. چند فایل (یک فصل کامل) را هم می‌شود با هم فرستاد.\n🎙 ویدیو یا فایل صوتی هم بفرستید تا از گفتارش زیرنویس (زبان اصلی و فارسی) بسازم.\n\n/my کتابخانهٔ من · /balance اعتبار · /buy خرید اعتبار · /glossary واژه‌نامهٔ مجموعه‌ها · /invite دعوت دوستان · /help راهنما",
-  help: "📘 راهنما\n\n۱. فایل زیرنویس انگلیسی (یا هر زبان دیگر) را بفرستید؛ چند فایل با هم = ترجمهٔ گروهی یک فصل.\n۲. لحن، مدل و واژه‌نامهٔ مجموعه را با دکمه‌ها انتخاب کنید و «شروع ترجمه» را بزنید.\n۳. هزینه پیش از شروع نشان داده می‌شود؛ خط‌هایی که ترجمه نشوند اعتبارشان برمی‌گردد.\n۴. 🎙 ویدیو یا صدا بفرستید (ویدیو، فایل صوتی، یادداشت صوتی یا فایل): از گفتارش زیرنویس زبان اصلی ساخته می‌شود و اگر بخواهید به فارسی ترجمه می‌شود؛ هزینه بر اساس دقیقه است.\n\n/my کارهای قبلی و دانلود دوباره\n/glossary واژه‌نامه و شخصیت‌های هر مجموعه (فایل بستهٔ مشترک برنامه را هم می‌پذیرد)\n/balance اعتبار · /buy خرید با Telegram Stars · /invite لینک دعوت\n/terms شرایط استفاده · /paysupport پشتیبانی پرداخت",
+  welcome: "سلام! 👋 من ربات «زیرنویس فارسی» هستم.\n\n📄 فایل زیرنویس (SRT، VTT یا ASS) بفرستید تا به فارسی روان ترجمه‌اش کنم؛ چند فایل (یک فصل کامل) را هم می‌شود با هم فرستاد.\n🎙 ویدیو یا صدا بفرستید تا از گفتارش زیرنویس (زبان اصلی و فارسی) بسازم.\n\nبقیهٔ کارها با دکمه‌های زیر:",
+  help: "📘 راهنما\n\n۱. فایل زیرنویس انگلیسی (یا هر زبان دیگر) را بفرستید؛ چند فایل با هم = ترجمهٔ گروهی یک فصل.\n۲. لحن، مدل و واژه‌نامهٔ مجموعه را با دکمه‌ها انتخاب کنید و «شروع ترجمه» را بزنید.\n۳. هزینه پیش از شروع نشان داده می‌شود؛ خط‌هایی که ترجمه نشوند اعتبارشان برمی‌گردد.\n۴. 🎙 ویدیو یا صدا بفرستید (ویدیو، فایل صوتی، یادداشت صوتی یا فایل): از گفتارش زیرنویس زبان اصلی ساخته می‌شود و اگر بخواهید به فارسی ترجمه می‌شود؛ هزینه بر اساس دقیقه است.\n\n📚 کتابخانه: کارهای قبلی و دانلود دوباره · 📖 واژه‌نامه: اسم‌ها و اصطلاح‌های هر مجموعه (فایل بستهٔ مشترک برنامه را هم می‌پذیرد) · 🛒 خرید با Telegram Stars · 🎁 لینک دعوت\nهمهٔ این‌ها در منوی /start هستند.",
   banned: "دسترسی شما به این ربات محدود شده است.",
   notSub: "این فایل زیرنویس نیست. فایل SRT، VTT یا ASS بفرستید.",
   tooBig: "این فایل بزرگ‌تر از حد مجاز است.",
@@ -32,7 +32,7 @@ const T = {
   cancelled: "لغو شد.",
   queued: "⏳ در صف ترجمه…",
   started: "ترجمه شروع شد؛ نتیجه همین‌جا می‌آید. می‌توانید فایل‌های دیگر هم بفرستید.",
-  balance: "💰 اعتبار شما: {b}\n\nهزینه: {price}\n/buy خرید اعتبار · /invite اعتبار هدیه با دعوت دوستان",
+  balance: "💰 اعتبار شما: {b}\n\nهزینه: {price}",
   buy: "🛒 بستهٔ اعتبار را انتخاب کنید (پرداخت با ⭐ Telegram Stars):",
   noPkg: "فعلاً بسته‌ای برای فروش تعریف نشده.",
   paid: "✅ پرداخت انجام شد: {c} اعتبار اضافه شد. اعتبار فعلی: {b}",
@@ -44,7 +44,8 @@ const T = {
   glossAskName: "نام مجموعهٔ تازه را بفرستید (مثلاً Friends):",
   glossAdd: "واژه‌ها را بفرستید، هر خط یکی: «term = ترجمه» (مثلاً Monica = مونیکا)\nیا فایل «بستهٔ مشترک مجموعه» برنامه (JSON یا CSV) را بفرستید.",
   paySupportSent: "پیام شما برای پشتیبانی فرستاده شد. پاسخ همین‌جا می‌آید.",
-  unknown: "برای ترجمه، فایل زیرنویس بفرستید؛ برای ساخت زیرنویس، ویدیو یا صدا. /help"
+  unknown: "برای ترجمه، فایل زیرنویس بفرستید؛ برای ساخت زیرنویس، ویدیو یا صدا. منو: /start",
+  supAsk: "🧾 پشتیبانی پرداخت\n\n{text}\n\nپیامتان را همین‌جا بنویسید (یک پیام)؛ با فهرست پرداخت‌هایتان برای پشتیبانی فرستاده می‌شود."
 };
 const TONE_ORDER = ["natural", "colloquial", "tehrani", "formal", "cinematic", "humor", "teen", "anime", "kids", "dub", "literary", "news", "edu"];
 function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
@@ -78,11 +79,15 @@ class App {
   async init() {
     this.me = await this.tg.call("getMe");
     this.uploader.username = this.me.username;
-    this.recover();
-    /* nothing survives a restart in DATA_DIR/tmp (jobs were failed and refunded above) */
-    const n = cleanTmp(this.cfg.dataDir);
-    if (n) this.log("temp folders removed:", n);
-    this.stt.whisperAvailable().catch(() => {});
+    /* once per process: a new token from the panel restarts the bot side, not the jobs already running */
+    if (!this.recovered) {
+      this.recovered = true;
+      this.recover();
+      /* nothing survives a restart in DATA_DIR/tmp (jobs were failed and refunded above) */
+      const n = cleanTmp(this.cfg.dataDir);
+      if (n) this.log("temp folders removed:", n);
+      this.stt.whisperAvailable().catch(() => {});
+    }
     return this.me;
   }
   /* jobs cut by a restart: marked failed and their credits returned (resuming is phase 2) */
@@ -144,14 +149,15 @@ class App {
     if (this.isAdmin(uid) && (await this.admin.onMessage(m, cmd, arg))) return;
     if (cmd === "/start") {
       if (arg && !/^ref_\d+$/.test(arg)) return this.uploader.deliver(uid, arg);
-      return this.send(uid, this.settings.get("welcome") || T.welcome);
+      return this.showMenu(uid);
     }
-    if (cmd === "/help") return this.send(uid, T.help);
-    if (cmd === "/terms") return this.send(uid, "📜 شرایط استفاده\n\n" + this.settings.get("terms"));
+    if (cmd === "/menu") return this.showMenu(uid);
+    if (cmd === "/help") return this.send(uid, T.help, { reply_markup: this.backKb() });
+    if (cmd === "/terms") return this.send(uid, "📜 شرایط استفاده\n\n" + this.settings.get("terms"), { reply_markup: this.backKb() });
     if (cmd === "/paysupport") return this.paySupport(m, arg);
-    if (cmd === "/balance") return this.send(uid, fmt(T.balance, { b: fa(this.store.user(uid).credits), price: this.priceText() }));
+    if (cmd === "/balance") return this.send(uid, this.balanceText(uid), { reply_markup: this.balanceKb() });
     if (cmd === "/buy") return this.showBuy(uid);
-    if (cmd === "/invite") return this.send(uid, fmt(T.invite, { link: "https://t.me/" + this.username + "?start=ref_" + uid, n: fa(this.settings.get("ref_bonus_new")), r: fa(this.settings.get("ref_bonus")) }));
+    if (cmd === "/invite") return this.send(uid, this.inviteText(uid), { reply_markup: this.backKb() });
     if (cmd === "/my") return this.showLibrary(uid, 0);
     if (cmd === "/glossary") return this.showGlossary(uid);
     if (cmd === "/cancel") { this.state.delete(uid); return this.send(uid, T.cancelled); }
@@ -161,6 +167,44 @@ class App {
     if (m.document) return this.onDocument(m);
     if (cmd) return this.send(uid, T.unknown);
     return this.send(uid, T.unknown);
+  }
+
+  /* ---------- the inline menu (instead of typing commands) ---------- */
+  menuKb(uid) {
+    const kb = [
+      [{ text: "📚 کتابخانهٔ من", callback_data: "u:my" }, { text: "💰 اعتبار من", callback_data: "u:bal" }],
+      [{ text: "🛒 خرید اعتبار", callback_data: "buyl" }, { text: "🎁 دعوت دوستان", callback_data: "u:inv" }],
+      [{ text: "📖 واژه‌نامه‌ها", callback_data: "u:gl" }, { text: "📘 راهنما", callback_data: "u:help" }],
+      [{ text: "📜 شرایط استفاده", callback_data: "u:terms" }, { text: "🧾 پشتیبانی پرداخت", callback_data: "u:sup" }]
+    ];
+    if (this.isAdmin(uid)) {
+      const row = [{ text: "🛠 مدیریت", callback_data: "a:main" }];
+      if (/^https:\/\//.test(this.cfg.publicUrl || "")) row.push({ text: "🌐 پنل وب", url: this.cfg.publicUrl + "/admin" });
+      kb.push(row);
+    }
+    return { inline_keyboard: kb };
+  }
+  backKb() { return { inline_keyboard: [[{ text: "↩️ منو", callback_data: "u:menu" }]] }; }
+  balanceKb() { return { inline_keyboard: [[{ text: "🛒 خرید اعتبار", callback_data: "buyl" }, { text: "🎁 دعوت دوستان", callback_data: "u:inv" }], [{ text: "↩️ منو", callback_data: "u:menu" }]] }; }
+  balanceText(uid) { return fmt(T.balance, { b: fa(this.store.user(uid).credits), price: this.priceText() }); }
+  inviteText(uid) { return fmt(T.invite, { link: "https://t.me/" + this.username + "?start=ref_" + uid, n: fa(this.settings.get("ref_bonus_new")), r: fa(this.settings.get("ref_bonus")) }); }
+  showMenu(uid, msg) {
+    const text = this.settings.get("welcome") || T.welcome, extra = { reply_markup: this.menuKb(uid) };
+    return msg ? this.edit(msg.chat.id, msg.message_id, text, extra) : this.send(uid, text, extra);
+  }
+  /* u:<act> — the menu's buttons; a screen is edited in place, a file or invoice comes as a new message */
+  async onMenuCb(q, act, ans) {
+    const uid = q.from.id, msg = q.message;
+    await ans();
+    const show = (text, kb) => (msg ? this.edit(msg.chat.id, msg.message_id, text, { reply_markup: kb }) : this.send(uid, text, { reply_markup: kb }));
+    if (act === "menu") { this.state.delete(uid); return this.showMenu(uid, msg); }
+    if (act === "bal") return show(this.balanceText(uid), this.balanceKb());
+    if (act === "inv") return show(this.inviteText(uid), this.backKb());
+    if (act === "help") return show(T.help, this.backKb());
+    if (act === "terms") return show("📜 شرایط استفاده\n\n" + this.settings.get("terms"), this.backKb());
+    if (act === "my") return this.showLibrary(uid, 0, msg);
+    if (act === "gl") return this.showGlossary(uid, msg);
+    if (act === "sup") { this.state.set(uid, { kind: "paysupport" }); return show(fmt(T.supAsk, { text: this.settings.get("support") }), { inline_keyboard: [[{ text: "✖️ انصراف", callback_data: "u:menu" }]] }); }
   }
 
   /* ---------- payments ---------- */
@@ -180,19 +224,19 @@ class App {
   }
   async paySupport(m, arg) {
     const uid = m.from.id;
-    if (!arg) return this.send(uid, "🧾 پشتیبانی پرداخت\n\n" + this.settings.get("support"));
+    if (!arg) { this.state.set(uid, { kind: "paysupport" }); return this.send(uid, fmt(T.supAsk, { text: this.settings.get("support") }), { reply_markup: { inline_keyboard: [[{ text: "✖️ انصراف", callback_data: "u:menu" }]] } }); }
     const pays = this.store.all("SELECT * FROM payments WHERE user_id=? ORDER BY id DESC LIMIT 5", uid);
     const who = (m.from.username ? "@" + m.from.username + " " : "") + m.from.id;
-    const txt = "🧾 پشتیبانی پرداخت از " + who + ":\n" + arg + "\n\nپرداخت‌ها:\n" + (pays.map((p) => "• " + fa(p.stars) + "⭐ " + p.status + " " + p.charge_id).join("\n") || "—") + "\n\nپاسخ: /reply " + m.from.id + " متن";
-    for (const a of this.cfg.admins) { try { await this.send(a, txt); } catch { /* ok */ } }
-    return this.send(uid, T.paySupportSent);
+    const txt = "🧾 پشتیبانی پرداخت از " + who + ":\n" + arg + "\n\nپرداخت‌ها:\n" + (pays.map((p) => "• " + fa(p.stars) + "⭐ " + p.status + " " + p.charge_id).join("\n") || "—");
+    for (const a of this.cfg.admins) { try { await this.send(a, txt, { reply_markup: { inline_keyboard: [[{ text: "💬 پاسخ", callback_data: "a:rp:" + m.from.id }, { text: "👤 کاربر", callback_data: "a:ui:" + m.from.id }]] } }); } catch { /* ok */ } }
+    return this.send(uid, T.paySupportSent, { reply_markup: this.backKb() });
   }
 
   /* ---------- a subtitle file → the open batch ---------- */
   openBatch(uid) { return this.store.get("SELECT * FROM batches WHERE user_id=? AND status='open' ORDER BY id DESC LIMIT 1", uid); }
   async onDocument(m) {
     const uid = m.from.id, d = m.document, name = d.file_name || "subtitle.srt";
-    if (/\.(json|csv|txt)$/i.test(name)) return this.send(uid, "برای افزودن واژه‌نامه، اول /glossary را بزنید و مجموعه را انتخاب کنید، بعد همین فایل را بفرستید.");
+    if (/\.(json|csv|txt)$/i.test(name)) return this.send(uid, "برای افزودن واژه‌نامه، اول «📖 واژه‌نامه‌ها» را در منو بزنید و مجموعه را انتخاب کنید، بعد همین فایل را بفرستید.");
     if (!subs.isSubName(name)) return this.send(uid, T.notSub);
     const maxB = Number(this.settings.get("max_file_kb")) * 1024;
     if (d.file_size && d.file_size > maxB) return this.send(uid, T.tooBig);
@@ -233,7 +277,7 @@ class App {
     drafts.slice(0, 30).forEach((d, i) => lines.push("• " + esc(d.name) + " — " + fa(d.lines) + " خط — " + fa(costs[i]) + " اعتبار"));
     lines.push("", "لحن: " + tone.fa + " — <i>" + esc(tone.h) + "</i>", "مدل: " + esc(m ? m.title : "—"), "واژه‌نامه: " + esc(ser ? ser.name : "بدون واژه‌نامه"), "یکدست‌سازی املایی: " + (o.norm ? "روشن" : "خاموش"));
     lines.push("", "هزینه: <b>" + fa(total) + "</b> اعتبار · اعتبار شما: " + fa(bal));
-    if (bal < total) lines.push("⚠️ اعتبار کافی نیست؛ اول /buy");
+    if (bal < total) lines.push("⚠️ اعتبار کافی نیست؛ اول «🛒 خرید اعتبار».");
     const P = "b:" + id + ":";
     let kb;
     if (view === "tone") kb = TONE_ORDER.map((k) => ({ text: (o.tone === k ? "✓ " : "") + ZLLM.TONES[k].fa, callback_data: P + "t:" + k })).reduce((rows, x, i) => { if (i % 3 === 0) rows.push([]); rows[rows.length - 1].push(x); return rows; }, []).concat([[{ text: "↩️ بازگشت", callback_data: P + "bk" }]]);
@@ -256,6 +300,7 @@ class App {
     if (data.startsWith("a:") && this.isAdmin(uid)) return this.admin.onCallback(q, ans);
     if (data.startsWith("buy:")) { await ans(); return this.billing.sendInvoice(uid, uid, data.slice(4)); }
     if (data === "buyl") { await ans(); return this.showBuy(uid); }
+    if (data.startsWith("u:")) return this.onMenuCb(q, data.slice(2), ans);
     if (data.startsWith("dl:")) { await ans(); return this.redownload(uid, data.slice(3)); }
     if (data.startsWith("my:")) { await ans(); return this.showLibrary(uid, Number(data.slice(3)) || 0, msg); }
     if (data.startsWith("g:")) return this.onGlossCb(q, data.slice(2), ans);
@@ -357,20 +402,21 @@ class App {
     const ok = res.filter((r) => r && r.ok).length;
     const rows = [(ok === n ? "✅ ترجمه تمام شد: " : "ترجمه تمام شد: ") + fa(ok) + " از " + fa(n) + " فایل", ""];
     v.drafts.slice(0, 25).forEach((d, i) => rows.push(st[i] + " " + d.name));
-    rows.push("", "اعتبار فعلی: " + fa(s.user(v.batch.user_id).credits) + " · /my برای دانلود دوباره");
+    rows.push("", "اعتبار فعلی: " + fa(s.user(v.batch.user_id).credits) + " · دانلود دوباره از «📚 کتابخانهٔ من»");
     try { await this.edit(chat, mid, rows.join("\n")); } catch (e) { this.log("final edit:", e.message); }
   }
 
   /* ---------- library ---------- */
   async showLibrary(uid, off, msg) {
     const rows = this.store.all("SELECT id,name,status,lines,translated,created_at FROM jobs WHERE user_id=? AND source IN ('bot','stt') ORDER BY created_at DESC, rowid DESC LIMIT 11 OFFSET ?", uid, off);
-    if (!rows.length && !off) return this.send(uid, T.libEmpty);
+    if (!rows.length && !off) return msg ? this.edit(msg.chat.id, msg.message_id, T.libEmpty, { reply_markup: this.backKb() }) : this.send(uid, T.libEmpty, { reply_markup: this.backKb() });
     const more = rows.length > 10, list = rows.slice(0, 10);
     const kb = list.map((j) => [{ text: (j.status === "done" ? "⬇️ " : j.status === "failed" ? "❌ " : "⏳ ") + j.name.slice(0, 40) + " · " + fa(j.lines) + " خط", callback_data: j.status === "done" ? "dl:" + j.id : "my:" + off }]);
     const nav = [];
     if (off > 0) nav.push({ text: "« جدیدتر", callback_data: "my:" + Math.max(0, off - 10) });
     if (more) nav.push({ text: "قدیمی‌تر »", callback_data: "my:" + (off + 10) });
     if (nav.length) kb.push(nav);
+    kb.push([{ text: "↩️ منو", callback_data: "u:menu" }]);
     const extra = { reply_markup: { inline_keyboard: kb } };
     if (msg) return this.edit(msg.chat.id, msg.message_id, T.lib, extra);
     return this.send(uid, T.lib, extra);
@@ -405,7 +451,7 @@ class App {
   async showGlossary(uid, msg) {
     const list = this.store.all("SELECT id,name,glossary,chars FROM series WHERE user_id=? ORDER BY id DESC LIMIT 30", uid);
     const kb = list.map((x) => [{ text: x.name + " (" + fa(gloss.glossLines(x.glossary).length) + " واژه، " + fa(JSON.parse(x.chars || "[]").length) + " شخصیت)", callback_data: "g:o:" + x.id }]);
-    kb.push([{ text: "➕ مجموعهٔ تازه", callback_data: "g:new" }]);
+    kb.push([{ text: "➕ مجموعهٔ تازه", callback_data: "g:new" }], [{ text: "↩️ منو", callback_data: "u:menu" }]);
     const extra = { reply_markup: { inline_keyboard: kb } };
     return msg ? this.edit(msg.chat.id, msg.message_id, T.glossMenu, extra) : this.send(uid, T.glossMenu, extra);
   }
@@ -432,6 +478,11 @@ class App {
   }
   async onState(m, st) {
     const uid = m.from.id, text = String(m.text || "").trim();
+    if (st.kind === "paysupport") {
+      if (!text) return this.send(uid, "متن پیام را بنویسید، یا «انصراف».", { reply_markup: { inline_keyboard: [[{ text: "✖️ انصراف", callback_data: "u:menu" }]] } });
+      this.state.delete(uid);
+      return this.paySupport(m, text.slice(0, 3000));
+    }
     if (st.kind === "series_name") {
       if (!text) return this.send(uid, T.glossAskName);
       const id = Number(this.store.run("INSERT INTO series(user_id,name,created_at) VALUES(?,?,?)", uid, text.slice(0, 60), nowS()).lastInsertRowid);
@@ -460,9 +511,10 @@ class App {
 
   /* ---------- commands shown in Telegram's menu ---------- */
   async setCommands() {
-    const user = [["start", "شروع"], ["my", "کتابخانهٔ من"], ["balance", "اعتبار من"], ["buy", "خرید اعتبار"], ["glossary", "واژه‌نامهٔ مجموعه‌ها"], ["invite", "دعوت دوستان"], ["help", "راهنما"], ["terms", "شرایط استفاده"], ["paysupport", "پشتیبانی پرداخت"]];
+    /* everything else is a button of the /start menu; /terms and /paysupport stay because Telegram asks bots that sell for them */
+    const user = [["start", "منوی ربات"], ["buy", "خرید اعتبار"], ["help", "راهنما"], ["terms", "شرایط استفاده"], ["paysupport", "پشتیبانی پرداخت"]];
     await this.tg.call("setMyCommands", { commands: user.map(([command, description]) => ({ command, description })) });
-    const adm = user.concat([["panel", "پنل مدیریت"], ["stats", "آمار"], ["revoke", "باطل کردن لینک"], ["unrevoke", "فعال کردن لینک"]]);
+    const adm = [["start", "منوی ربات"], ["panel", "مدیریت"]].concat(user.slice(1));
     for (const a of this.cfg.admins) {
       try { await this.tg.call("setMyCommands", { commands: adm.map(([command, description]) => ({ command, description })), scope: { type: "chat", chat_id: a } }); } catch { /* admin never started the bot */ }
     }
