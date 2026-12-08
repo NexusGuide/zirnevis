@@ -8,7 +8,8 @@
 - The app accepts either the single code OR base URL + key in two fields.
 
 ## HTTP API (JSON, `Authorization: Bearer zfk_...`, CORS allowed for the app's origins incl. capacitor://localhost, https://localhost, http://localhost, and the GitHub Pages origin; errors: {ok:false, error:"code", message:"Persian text"} with 401 bad key, 403 revoked, 413 too large, 429 rate limit)
-- GET  /api/v1/info → {ok, version, bot:{id, username}, channels:[{id, title}], default_channel, link_ttl_days, max_upload_mb, features:{upload:true, links:true, translate:bool}}
+- GET  /api/v1/info → {ok, version, bot:{id, username}, channels:[{id, title}], default_channel, link_ttl_days, max_upload_mb, models:[{id, title, description, model, mult}], features:{upload:true, links:true, translate:bool}}
+  - `models` = the enabled translation entries of the bot's model catalog that the key's owner may see (panel › کاتالوگ مدل‌ها; an entry can be for everyone or for some users only)
 - POST /api/v1/uploads {name, size, mime, kind:"video"|"subtitle"|"document", caption?, channel?, thumb?} → {ok, id, chunk_size}
 - PUT  /api/v1/uploads/{id}  headers `Upload-Offset: N`, body = raw bytes → {ok, offset}   (resumable: GET /api/v1/uploads/{id} → {ok, offset, size})
 - POST /api/v1/uploads/{id}/finish → {ok, chat_id, message_id, link: "https://t.me/<bot>?start=<signed code>", post_url?}

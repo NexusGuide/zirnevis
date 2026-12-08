@@ -64,10 +64,11 @@ test("migrations: an existing database (with or without the old ad-hoc ALTERs) i
     assert.ok(logs.some((l) => /پشتیبان/.test(l)), "the backup is logged");
     for (const c of ["result_src", "secs", "result_src_file_id"]) assert.ok(cols(s.db, "jobs").includes(c));
     assert.equal(s.user(1).credits, 10, "data kept");
-    /* keys: encrypted in the table, plaintext only through Settings */
-    const raw = s.get("SELECT value FROM settings WHERE key='providers'").value;
-    assert.ok(!raw.includes("sk-plain-deepseek-1234") && !raw.includes("ck-plain-9876")); assert.match(raw, /enc:v1:/);
-    assert.ok(!s.get("SELECT value FROM settings WHERE key='stt_custom'").value.includes("stt-plain-5555"));
+    /* keys: one encrypted row per key in provider_keys (migration 4), the old settings rows gone; plaintext only through Settings */
+    const raw = s.all("SELECT provider_id, secret, last4 FROM provider_keys ORDER BY id");
+    assert.deepEqual(raw.map((r) => [r.provider_id, r.last4]), [["deepseek", "1234"], ["custom", "9876"], ["sttcustom", "5555"]]);
+    assert.ok(raw.every((r) => /^enc:v1:/.test(r.secret)));
+    assert.equal(s.get("SELECT COUNT(*) AS n FROM settings WHERE key IN ('providers','stt_custom')").n, 0);
     const st = new Settings(s, {});
     assert.equal(st.providers().deepseek.key, "sk-plain-deepseek-1234");
     assert.equal(st.providers().custom.base, "https://x.example/v1");
@@ -142,7 +143,7 @@ test("secrets: no ZBOT_MASTER_KEY → DATA_DIR/master.key (0600) is made once, w
   const s2 = new Store(path.join(dir, "bot.db"), { env: ENV, log: quiet });
   assert.equal(new Settings(s2, {}).providers().openai.key, "sk-file-key-0001", "old values open with master.key");
   new Settings(s2, {}).set("providers", { openai: { key: "sk-env-key-0002" } });
-  const enc = s2.settingGet("providers").openai.key;
+  const enc = s2.get("SELECT secret FROM provider_keys WHERE provider_id='openai'").secret;
   assert.equal(new SEC.Vault([Buffer.from(KEY, "base64")]).decrypt(enc), "sk-env-key-0002", "new values use ZBOT_MASTER_KEY");
   s2.close();
 });
@@ -171,3 +172,64 @@ test("settings: keys stored encrypted, read decrypted, masked as …last4; backu
   assert.equal(s.vault.decrypt(v.openai.key), "sk-in-backup-4444");
   s.close();
 });
+
+/* a database as phase 0 (migrations 1–3) left it: encrypted keys in settings, models and the STT chain in settings */
+function phase0Db(dir) {
+  const file = path.join(dir, "bot.db"), db = new DatabaseSync(file), v = new SEC.Vault([Buffer.from(KEY, "base64")]);
+  db.exec(SCHEMA);
+  M.migrate(db, { list: M.MIGRATIONS.filter((m) => m.v <= 3), vault: v, fresh: true, log: quiet });
+  const set = (k, val) => db.prepare("INSERT INTO settings(key,value) VALUES(?,?)").run(k, JSON.stringify(val));
+  set("providers", { deepseek: { key: v.encrypt("sk-ds-aaaa1111,sk-ds-bbbb2222") }, openai: { key: v.encrypt("sk-oa-cccc3333"), base: "https://proxy.example/v1" }, custom: { base: "https://x.example/v1", key: v.encrypt("ck-dddd4444") } });
+  set("stt_custom", { base: "http://whisper:8000/v1", key: "" });
+  set("models", [{ id: "eco", title: "اقتصادی", provider: "deepseek", model: "deepseek-flash", mult: 1, fb: ["deepseek-v4-pro"] }, { id: "gpt", title: "GPT", provider: "openai", model: "gpt-4o-mini", mult: 2 }]);
+  set("stt_chain", [{ svc: "sttcustom", model: "whisper-1" }, { svc: "groq", model: "whisper-large-v3" }]);
+  set("default_model", "gpt");
+  db.prepare("INSERT INTO users(id,credits,created_at,last_seen) VALUES(7,10,0,0)").run();
+  db.close();
+  return file;
+}
+
+test("migration 4: a phase-0 database → providers, one encrypted row per key, the catalog; old settings rows removed after a backup", () => {
+  const dir = tmp(), file = phase0Db(dir);
+  const s = new Store(file, { env: ENV, log: quiet });
+  assert.deepEqual(s.migration.applied, [4]);
+  assert.ok(s.migration.backup && fs.existsSync(s.migration.backup), "backup before migrating");
+  assert.equal(M.current(s.db), 4);
+  const provs = s.all("SELECT id, type, builtin, base FROM providers ORDER BY sort");
+  assert.deepEqual(provs.map((p) => p.id), ["deepseek", "openai", "gemini", "groq", "openrouter", "custom", "sttcustom"]);
+  assert.equal(provs.find((p) => p.id === "gemini").type, "gemini");
+  assert.equal(provs.find((p) => p.id === "openai").base, "https://proxy.example/v1", "a base override is kept");
+  assert.equal(provs.find((p) => p.id === "custom").builtin, 0);
+  const keys = s.all("SELECT provider_id, secret, last4, priority FROM provider_keys ORDER BY id");
+  assert.deepEqual(keys.map((k) => [k.provider_id, k.last4, k.priority]), [["deepseek", "1111", 1], ["deepseek", "2222", 2], ["openai", "3333", 1], ["custom", "4444", 1]]);
+  assert.ok(keys.every((k) => /^enc:v1:/.test(k.secret)), "each key encrypted on its own");
+  const cat = s.all("SELECT id, role, provider_id, model, mult, fallbacks FROM catalog ORDER BY role, sort");
+  assert.deepEqual(cat.map((c) => [c.id, c.role, c.provider_id, c.model]), [["stt", "stt", "sttcustom", "whisper-1"], ["eco", "translate", "deepseek", "deepseek-flash"], ["gpt", "translate", "openai", "gpt-4o-mini"]]);
+  assert.deepEqual(JSON.parse(cat.find((c) => c.id === "eco").fallbacks), [{ provider: "deepseek", model: "deepseek-v4-pro" }]);
+  assert.deepEqual(JSON.parse(cat.find((c) => c.id === "stt").fallbacks), [{ provider: "groq", model: "whisper-large-v3" }]);
+  assert.equal(s.get("SELECT COUNT(*) AS n FROM settings WHERE key IN ('providers','stt_custom','models','stt_chain')").n, 0);
+  assert.equal(s.get("SELECT value FROM settings WHERE key='default_model'").value, '"gpt"', "other settings untouched");
+  /* the old shapes still read through Settings */
+  const st = new Settings(s, {});
+  assert.equal(st.providers().deepseek.key, "sk-ds-aaaa1111,sk-ds-bbbb2222");
+  assert.equal(st.providers().custom.base, "https://x.example/v1");
+  assert.deepEqual(st.sttCustom(), { base: "http://whisper:8000/v1", key: "" });
+  assert.deepEqual(st.get("models").map((m) => [m.id, m.provider, m.model, m.mult, m.fb]), [["eco", "deepseek", "deepseek-flash", 1, ["deepseek-v4-pro"]], ["gpt", "openai", "gpt-4o-mini", 2, undefined]]);
+  assert.deepEqual(st.get("stt_chain"), [{ svc: "sttcustom", model: "whisper-1" }, { svc: "groq", model: "whisper-large-v3" }]);
+  assert.equal(s.user(7).credits, 10);
+  s.close();
+  const raw = fs.readFileSync(file);
+  for (const k of ["sk-ds-aaaa1111", "sk-oa-cccc3333", "ck-dddd4444"]) assert.ok(!raw.includes(k), "no plaintext key on disk: " + k);
+  /* opened again: nothing pending */
+  const s2 = new Store(file, { env: ENV, log: quiet });
+  assert.deepEqual(s2.migration.applied, []); s2.close();
+});
+
+test("migration 4 on a fresh database: the five built-in providers and the default catalog", () => {
+  const s = new Store(":memory:", { env: ENV, log: quiet }), st = new Settings(s, {});
+  assert.deepEqual(st.pool.list().map((p) => [p.id, p.builtin]), [["deepseek", true], ["openai", true], ["gemini", true], ["groq", true], ["openrouter", true]]);
+  assert.deepEqual(st.get("models").map((m) => m.id), ["eco", "pro"]);
+  assert.deepEqual(st.get("stt_chain"), [{ svc: "groq", model: "whisper-large-v3" }, { svc: "openai", model: "whisper-1" }]);
+  s.close();
+});
+

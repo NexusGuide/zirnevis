@@ -66,7 +66,8 @@ test("keys that ran out rest for key_cooldown_min, then are tried again; the pan
     assert.ok(!page.includes("sk-dead-AAAA") && !page.includes("sk-live-BBBB"));
     /* the setting shortens the rest; after it the key is tried again */
     app.settings.set("key_cooldown_min", 5);
-    app.engine.dead["sk-dead-AAAA"] = Date.now() - 6 * 60000;
+    /* the key rested since 6 minutes ago with a 5-minute rest: its cool_until (kept in provider_keys) is past */
+    app.store.run("UPDATE provider_keys SET cool_until=? WHERE last4='AAAA'", Date.now() - 60000);
     ks = app.engine.keyStates();
     assert.equal(ks.find((k) => k.mask === "…AAAA").state, "ok");
     calls.length = 0; await app.engine.translate(cues, {});

@@ -125,7 +125,7 @@ class Api {
     try {
       const key = this.auth(req);
       const seg = p.slice("/api/v1/".length).split("/");
-      if (req.method === "GET" && p === "/api/v1/info") return this.json(res, 200, await this.info());
+      if (req.method === "GET" && p === "/api/v1/info") return this.json(res, 200, await this.info(key));
       if (seg[0] === "uploads") {
         if (req.method === "POST" && seg.length === 1) return this.json(res, 200, await this.createUpload(key, await this.body(req, 512 * 1024)));
         const up = this.store.get("SELECT * FROM uploads WHERE id=? AND key_id=?", seg[1] || "", key.id);
@@ -147,7 +147,7 @@ class Api {
       return this.fail(res, "internal");
     }
   }
-  async info() {
+  async info(key) {
     const me = this.app.me || {};
     const chans = [];
     for (const ch of this.channels()) { const i = await this.chatInfo(ch); chans.push({ id: i.id, title: i.title }); }
@@ -155,7 +155,7 @@ class Api {
       ok: true, version: VERSION, bot: { id: me.id, username: me.username },
       channels: chans, default_channel: chans.length ? chans[0].id : null,
       link_ttl_days: Number(this.app.settings.get("link_ttl_days")) || 0, max_upload_mb: this.cfg.maxUploadMb,
-      models: this.app.engine.models().map((m) => ({ id: m.id, title: m.title || m.id, model: m.model, mult: m.mult || 1 })),
+      models: this.app.engine.models(key && key.owner_id).map((m) => ({ id: m.id, title: m.title || m.id, description: m.description || "", model: m.model, mult: m.mult || 1 })),
       features: { upload: true, links: true, translate: !!this.app.settings.get("api_translate") && this.app.engine.ready() }
     };
   }
@@ -231,7 +231,7 @@ class Api {
     if (!app.settings.get("api_translate")) throw new HttpErr("translate_disabled");
     const segs = Array.isArray(b.segments) ? b.segments : null;
     if (!segs || !segs.length || segs.length > Number(app.settings.get("max_lines"))) throw new HttpErr("bad_request");
-    const st = b.settings || {}, o = this.trOptions(st);
+    const st = b.settings || {}, o = this.trOptions(st, key.owner_id);
     if (!app.engine.ready(o.model)) throw new HttpErr("not_ready");
     const cues = segs.map((x) => ({ id: x.id, start: Number(x.start) || 0, end: Number(x.end) || 0, original: String(x.text || "") }));
     const sz = sourceSize(cues), m = app.engine.model(o.model), price = cost(app.settings, sz.lines, sz.chars, m ? m.mult : 1);
@@ -275,8 +275,8 @@ class Api {
   }
   /* the app's settings → engine options. model: a catalog id, or the provider model name of a catalog entry (the app sends
      its own model name); anything else → the default model. tone and style: known ids only; context ≤ 1500 characters. */
-  trOptions(st) {
-    const app = this.app, all = app.engine.models(), want = String(st.model || "").trim();
+  trOptions(st, ownerId) {
+    const app = this.app, all = app.engine.models(ownerId), want = String(st.model || "").trim();
     const hit = want ? all.find((x) => x.id === want) || all.find((x) => x.model === want) : null;
     const o = { model: hit ? hit.id : undefined };
     if (typeof st.tone === "string" && ZLLM.TONES[st.tone]) o.tone = st.tone;

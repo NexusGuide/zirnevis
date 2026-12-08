@@ -102,10 +102,24 @@ const DEFAULTS = {
   key_cooldown_min: 60           // a provider key that ran out of quota is tried again after this many minutes
 };
 
+/* the settings that now live in their own tables (migration 4): Settings reads and writes them there, in the old shape,
+   so the Telegram admin and older code keep working */
+const TABLED = ["providers", "stt_custom", "models", "stt_chain"];
+
 /* setting k: the admin's value, else the env value for the uploader options, else the default */
 class Settings {
-  constructor(store, cfg) { this.store = store; this.cfg = cfg || {}; }
+  constructor(store, cfg) {
+    this.store = store; this.cfg = cfg || {};
+    if (store && store.db) {
+      const { Pool } = require("./pool"), { Catalog } = require("./catalog");
+      this.pool = new Pool(store, this);
+      this.catalog = new Catalog(store, this.pool);
+      this.audit = this.pool.audit;
+      try { this.pool.seedEnv(this.cfg.seedKeys); } catch { /* a store without the tables (an old test double) */ }
+    }
+  }
   get(k) {
+    if (this.pool && TABLED.includes(k)) return this.tabled(k);
     const v = this.store.settingGet(k);
     if (v !== undefined && v !== null) return v;
     if (k === "force_join") return this.cfg.forceJoin || [];
@@ -115,16 +129,38 @@ class Settings {
     const d = DEFAULTS[k];
     return d && typeof d === "object" ? JSON.parse(JSON.stringify(d)) : d;
   }
-  /* provider keys (providers, stt_custom) are encrypted on the way in (secrets.js); get() returns them encrypted */
-  set(k, v) { this.store.settingSet(k, this.store.vault && SECRET_SETTINGS.includes(k) ? this.store.vault.seal(k, v) : v); }
+  /* the tabled settings in their old shape; provider keys come back encrypted (as they were stored before) */
+  tabled(k) {
+    const v = this.store.vault, enc = (x) => (v ? v.encrypt(x) : x);
+    if (k === "providers") { const P = this.pool.legacyProviders(); for (const p of Object.values(P)) if (p.key) p.key = enc(p.key); return P; }
+    if (k === "stt_custom") { const c = this.pool.legacySttCustom(); if (c.key) c.key = enc(c.key); return c; }
+    if (k === "models") return this.catalog.legacyModels();
+    return this.catalog.legacyChain();
+  }
+  /* who (audit.js): {actor, ip} of the admin making the change — every change is written to the audit log */
+  set(k, v, who) {
+    if (this.pool && TABLED.includes(k)) {
+      if (k === "providers") return this.pool.setLegacyProviders(v, who);
+      if (k === "stt_custom") return this.pool.setLegacySttCustom(v, who);
+      if (k === "models") return this.catalog.setLegacyModels(v, who);
+      return this.catalog.setLegacyChain(v, who);
+    }
+    const before = this.store.settingGet(k);
+    this.store.settingSet(k, this.store.vault && SECRET_SETTINGS.includes(k) ? this.store.vault.seal(k, v) : v);
+    if (this.audit) this.audit.log(who, "setting.set", k, before === undefined ? null : before, v === undefined ? null : v);
+  }
   /* decrypted provider keys, for the moment a key is used (and for masking); the .env seeds fill empty ones */
   providers() {
+    if (this.pool) return this.pool.legacyProviders();
     const v = this.store.vault, raw = this.get("providers") || {};
     const p = v ? v.open("providers", raw) : Object.assign({}, raw);
     for (const [k, val] of Object.entries(this.cfg.seedKeys || {})) if (val && !(p[k] && p[k].key)) p[k] = Object.assign({}, p[k], { key: val });
     return p;
   }
-  sttCustom() { const v = this.store.vault, raw = this.get("stt_custom") || {}; return v ? v.open("stt_custom", raw) : raw; }
+  sttCustom() {
+    if (this.pool) return this.pool.legacySttCustom();
+    const v = this.store.vault, raw = this.get("stt_custom") || {}; return v ? v.open("stt_custom", raw) : raw;
+  }
 }
 
-module.exports = { loadConfig, Settings, DEFAULTS, list, bool, int };
+module.exports = { loadConfig, Settings, DEFAULTS, TABLED, list, bool, int };
