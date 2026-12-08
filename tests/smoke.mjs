@@ -29,7 +29,7 @@ for (const route of ["projects", "create", "editor", "timing", "style", "export"
   await page.evaluate((r) => { location.hash = "#/" + r; }, route);
   await page.waitForTimeout(300);
 }
-const checks = await page.evaluate(() => ({ core: !!window.ZFC, mods: !!(window.ZFE && window.ZFS && window.ZFM), days: !!document.getElementById("tgLinkDays"), net: !!(window.ZFN && window.ZFN.holdSet), warn: !!document.getElementById("baseHttpWarn"),
+const checks = await page.evaluate(() => ({ core: !!window.ZFC, mods: !!(window.ZFE && window.ZFS && window.ZFM && window.ZFM.mkvIndex), queue: !!(window.ZFQ && window.ZFQ.createStore), days: !!document.getElementById("tgLinkDays"), net: !!(window.ZFN && window.ZFN.holdSet), warn: !!document.getElementById("baseHttpWarn"),
   base2: !!document.getElementById("profBase2"), outbox: !!document.getElementById("tgOutBox") && !!(window.ZTG && window.ZTG.outbox) }));
 await page.evaluate(() => { location.hash = "#/providers"; });
 await page.waitForTimeout(300);
@@ -44,6 +44,7 @@ const fail = [];
 if (!checks.core) fail.push("window.ZFC missing");
 if (!checks.mods) fail.push("zf-edit.js / zf-sync.js / zf-media.js not loaded");
 if (!checks.net) fail.push("window.ZFN missing");
+if (!checks.queue) fail.push("zf-queue.js (window.ZFQ) not loaded");
 if (!checks.base2 || !checks.outbox) fail.push("backup Base URL field or Telegram send queue missing");
 if (!checks.days || !checks.warn) fail.push("new settings fields missing");
 if (!warnPublic) fail.push("http warning not shown for a public host");
