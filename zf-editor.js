@@ -1159,8 +1159,12 @@
     var t = vt(), mid, how;
     if (t > s.start + 0.1 && t < s.end - 0.1) { mid = t; how = "نشانگر پخش"; }
     else mid = null;
+    /* a cue not translated yet: its source (original) is cut, at the playhead or by length (ZFE.splitPlan) */
+    var pre = !flat(txt) && flat(s.original) && window.ZFE && window.ZFE.splitPlan ? window.ZFE.splitPlan(s, { t: t, splitText: H.splitText, splitOrig: H.splitOrig }) : null;
+    if (pre && pre.err) pre = null;
+    if (pre) { mid = pre.mid; how = pre.by === "playhead" ? "نشانگر پخش" : "به نسبت متن اصلی"; }
     if (pos > 0 && pos < txt.length) { A = txt.slice(0, pos).trim(); B = txt.slice(pos).trim(); }
-    if (!A || !B) {
+    if (!pre && (!A || !B)) {
       var ratio0 = mid != null ? (mid - s.start) / (s.end - s.start) : 0.5;
       var sp = H.splitText(txt, ratio0);
       if (sp) { A = sp[0]; B = sp[1]; } else { A = txt.trim(); B = ""; }
@@ -1172,7 +1176,7 @@
     }
     mid = clamp(mid, s.start + 0.1, s.end - 0.1);
     if (s.end - s.start < 0.3) { note("این زیرنویس برای شکستن خیلی کوتاه است.", true); return; }
-    var ratio = (mid - s.start) / (s.end - s.start), o = s.original ? H.splitOrig(s.original, ratio) : ["", ""];
+    var ratio = (mid - s.start) / (s.end - s.start), o = pre ? pre.original : s.original ? H.splitOrig(s.original, ratio) : ["", ""];
     var n, at = Math.round(mid * 1000) / 1000;
     if (window.ZFE && window.ZFE.splitCueData) {
       /* the app's own split (zf-edit.js): every cue field survives on both halves, the same object stays at index i */

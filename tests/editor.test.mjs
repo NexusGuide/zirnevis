@@ -173,3 +173,46 @@ test("SRT writer breaks a timing-looking text line but leaves normal arrows alon
   assert.equal(E.srtLine("a -> b"), "a -> b");
   assert.ok(!/\d\s*-->\s*\d/.test(E.srtLine("1 --> 2")));
 });
+
+/* «شکستن» (split) plan: a line not translated yet has its source cut instead of failing */
+const words = (t, r) => { const w = String(t).trim().split(/\s+/).filter(Boolean); if (w.length < 2) return null; const k = Math.min(w.length - 1, Math.max(1, Math.round(w.length * (r || 0.5)))); return [w.slice(0, k).join(" "), w.slice(k).join(" ")]; };
+const orig = (t, r) => words(t, r) || [String(t).trim(), ""];
+const H = { splitText: words, splitOrig: orig };
+
+test("splitPlan: an untranslated line (empty text) splits its original and leaves both translations empty", () => {
+  const p = E.splitPlan({ start: 10, end: 14, text: "", original: "where are you going tonight" }, { ...H, pos: -1, t: NaN });
+  assert.ok(!p.err);
+  assert.equal(p.field, "original");
+  assert.deepEqual(p.text, ["", ""]);
+  assert.equal(p.original.join(" "), "where are you going tonight");
+  assert.ok(p.original[0] && p.original[1]);
+  assert.equal(p.by, "chars");
+  assert.ok(p.mid > 10 && p.mid < 14);
+  const [a, b] = E.splitCueData({ start: 10, end: 14, text: "", original: "where are you going tonight", spk: "A" }, p.mid, { text: p.text, original: p.original });
+  assert.deepEqual([a.text, b.text, a.spk, b.spk], ["", "", "A", "A"]);
+  assert.equal(a.original + " " + b.original, "where are you going tonight");
+  assert.equal(a.end, b.start);
+});
+
+test("splitPlan: the playhead inside the cue sets the time and where the original is cut", () => {
+  const p = E.splitPlan({ start: 0, end: 10, text: "", original: "one two three four five six seven eight" }, { ...H, t: 2.5 });
+  assert.equal(p.by, "playhead"); assert.equal(p.mid, 2.5);
+  assert.equal(p.original[0], "one two");
+});
+
+test("splitPlan: a translated line is cut at the caret and its original by time; the old behaviour stays", () => {
+  const c = { start: 0, end: 4, text: "سلام دنیا خوبی", original: "hello world how are you" };
+  const p = E.splitPlan(c, { ...H, pos: 4 });
+  assert.equal(p.field, "text");
+  assert.deepEqual(p.text, ["سلام", "دنیا خوبی"]);
+  assert.ok(p.original[0] && p.original[1]);
+  const q = E.splitPlan({ start: 0, end: 4, text: "one two", original: "" }, H);
+  assert.deepEqual(q.original, ["", ""]);
+});
+
+test("splitPlan: nothing to cut, one word, or too short → an error code, never a throw", () => {
+  assert.equal(E.splitPlan({ start: 0, end: 3, text: "", original: "" }, H).err, "empty");
+  assert.equal(E.splitPlan({ start: 0, end: 3, text: "", original: "hello" }, H).err, "oneword");
+  assert.equal(E.splitPlan({ start: 0, end: 3, text: "سلام", original: "hello there" }, H).err, "oneword");
+  assert.equal(E.splitPlan({ start: 0, end: 0.1, text: "", original: "a b" }, H).err, "short");
+});

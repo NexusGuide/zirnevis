@@ -429,7 +429,7 @@
               <div class="x-page__body">
                 <section class="x-card x-solo" id="sbCard" aria-labelledby="h-sbc">
                   <div class="x-headrow"><h2 class="x-card__title" id="h-sbc">ترجمهٔ چند زیرنویس با هم</h2><span class="pill" id="sbPill">۰ فایل</span></div>
-                  <p class="x-help">چند فایل زیرنویس را با هم انتخاب کنید؛ پشت سر هم با سرویس، مدل، لحن و واژه‌نامهٔ «تنظیمات» ترجمه می‌شوند. ویدیو لازم نیست. هر کدام در «کتابخانه › زیرنویس‌ها» هم می‌ماند.</p>
+                  <p class="x-help">چند فایل زیرنویس را با هم انتخاب کنید؛ با سرویس، مدل، لحن و واژه‌نامهٔ «تنظیمات» ترجمه می‌شوند، چند فایل هم‌زمان و بیرون از ویرایشگر، پس در همین حال می‌توانید زیرنویس دیگری را ویرایش کنید. ویدیو لازم نیست. هر کدام در «کتابخانه › زیرنویس‌ها» هم می‌ماند.</p>
                   <div class="x-actions">
                     <label class="btn x-btn x-file">انتخاب فایل‌های زیرنویس<input id="sbFiles" type="file" multiple accept=".srt,.vtt,.ass,.ssa,.sbv,.ttml,.dfxp,.xml,.sub,.txt,text/vtt,application/x-subrip,text/plain,application/ttml+xml,application/octet-stream" /></label>
                     <a class="btn x-btn" href="#/subs" data-page="subs">از زیرنویس‌های ذخیره‌شده</a>
@@ -437,12 +437,16 @@
                   <label class="x-field"><span>قالب خروجی</span>
                     <select class="x-select" id="sbFmt"><option value="srt">SRT</option><option value="ass">ASS (با سبک)</option><option value="vtt">VTT</option><option value="same">مثل فایل اصلی</option></select>
                   </label>
+                  <label class="x-field"><span>چند فایل هم‌زمان</span>
+                    <select class="x-select" id="sbPar"><option value="1">۱ (یکی‌یکی، در ویرایشگر)</option><option value="2" selected>۲</option><option value="3">۳</option><option value="4">۴</option></select>
+                  </label>
+                  <p class="x-help" id="sbParHelp">با «استخراج خودکار اسامی»، «ترجمهٔ خودکار به زبان‌های بیشتر» یا «ارسال خودکار صف به تلگرام» فایل‌ها یکی‌یکی و در ویرایشگر ترجمه می‌شوند، چون این‌ها با فایل باز کار می‌کنند.</p>
                   <label class="x-check"><input id="sbSkipFa" type="checkbox" checked /> فایل‌هایی که خودشان فارسی‌اند ترجمه نشوند</label>
                   <p class="x-count" id="sbEst" aria-live="polite"></p>
                   <div class="x-queue" id="sbList"></div>
                   <div class="x-actions">
                     <button class="x-primary" id="sbStart" type="button" disabled>شروع ترجمه</button>
-                    <button class="btn x-btn x-danger" id="sbStop" type="button" hidden>توقف بعد از فایل فعلی</button>
+                    <button class="btn x-btn x-danger" id="sbStop" type="button" hidden>توقف بعد از فایل‌های در جریان</button>
                     <button class="btn x-btn" id="sbZip" type="button" disabled>دانلود همه (ZIP)</button>
                     <button class="btn x-btn" id="sbClear" type="button" disabled>پاک کردن فهرست</button>
                   </div>
@@ -2603,6 +2607,7 @@
     <script src="zf-core.js"></script>
     <script src="zf-tr.js"></script>
     <script src="zf-edit.js"></script>
+    <script src="zf-jobs.js"></script>
     <script src="zf-sync.js"></script>
     <script src="zf-media.js"></script>
     <script src="zf-net.js"></script>
@@ -3697,7 +3702,7 @@
         /* `texts` (the batch's source lines) narrows the glossary, the characters and the style sample to what this batch needs;
            without it (audio mode, one-off tools) everything goes, as before */
         function promptExtras(spk, texts) {
-          var x = tgt() === "fa" ? FA_CRAFT + " Tone: write " + (TONES[$("tone").value] || TONES.natural).p + "." : "";
+          var x = tgt() === "fa" ? FA_CRAFT + " Tone: write " + (TONES[cxVal("tone", "tone")] || TONES.natural).p + "." : "";
           var ss = tgt() === "fa" ? ssEff() : "";
           if (ss && texts) ss = ZTR.sampleTrim(ss, 1200);
           if (ss) x += ssRules();
@@ -3750,10 +3755,10 @@
           } catch (e) { zfQuiet(e); }
         }
         /* one request for `items`; → {got: {id: text}, missing: [ids], finish} */
-        async function trBatchIds(items, model, onRetry, ctx, big) {
+        async function trBatchIds(items, model, onRetry, ctx, big, segs) {
           var spk = items.map(function (x) { return x.spk || ""; }), hasSpk = spk.some(Boolean), src = items.map(function (x) { return x.text; });
           ctx.previous.concat(ctx.fixed, ctx.next).forEach(function (x) { src.push(x.src); });
-          var sys = trSysIds() + promptExtras(hasSpk ? spk : null, src);
+          var sys = inJobCtx(jobCxOf(segs), function () { return trSysIds() + promptExtras(hasSpk ? spk : null, src); });
           var user = JSON.stringify({ previous: ctx.previous, lines: items, fixed: ctx.fixed, next: ctx.next });
           var body = { model: model, temperature: 0.2, messages: [{ role: "system", content: sys }, { role: "user", content: user }] };
           var key = ZTR.cacheKey([model, body.temperature, sys, user]), ids = items.map(function (x) { return x.id; }), text = await rcGet(key), finish = "";
@@ -3777,7 +3782,7 @@
             if (state.cancel) throw cancelErr();
             if (state.pausing) throw pauseErr();
             var r;
-            try { r = await trBatchIds(todo.map(function (i) { return trItem(i, texts, segs); }), model, onRetry, trCtxOf(todo, texts, kn, round ? 2 : null), big); }
+            try { r = await trBatchIds(inJobCtx(jobCxOf(segs), function () { return todo.map(function (i) { return trItem(i, texts, segs); }); }), model, onRetry, trCtxOf(todo, texts, kn, round ? 2 : null), big, segs); }
             catch (e) { if (round === 2 || !(e instanceof ApiError) || e.status <= 0 || e.status === 401 || e.status === 402 || e.status === 403 || e.quota) throw e; r = { got: {}, missing: todo.slice(), finish: "", raw: String(e.raw || e.fa || "") }; }
             Object.keys(r.got).forEach(function (k) { got[k] = r.got[k]; });
             var miss = r.missing;
@@ -3934,13 +3939,74 @@
           }
           return { ids: ids, ok: ok };
         }
+        /* ---------- translation jobs (zf-jobs.js) ----------
+           A job owns its cues; the editor shows one file. viewKeys() names that file ("p:" project, "e:" library episode);
+           a job reaches the editor only when it is the job of that file (jobShown). The editor's own job (edJob, used by
+           generate) shares the editor's cue array, so the single-file path works on the editor as before. */
+        function viewKeys() { return [prj && prj.ok && prj.cur ? "p:" + prj.cur : "", state.cur ? "e:" + state.cur : ""].filter(Boolean); }
+        function edJob() {
+          var j = ZFJ.createJob({ key: viewKeys()[0] || "v:editor", alt: viewKeys().slice(1), name: state.subName || (state.file ? state.file.name : ""), segments: state.segments, share: true });
+          j.ed = true; /* the editor cannot switch files while generate runs (state.busy), so this job is always the shown one */
+          return j;
+        }
+        function jobShown(job) { return !!job && (!!job.ed || ZFJ.isFor(job, viewKeys())); }
+        /* a step that replaces a job's cues as a whole (a fresh transcription, a resume): the editor follows only its own file */
+        function jobSet(job, segs) { job.segments = segs; if (jobShown(job)) state.segments = segs; return segs; }
+        /* a finished background job of the file the editor shows: its translations go into the lines still untranslated there */
+        function jobShow(job) {
+          var n = ZFJ.mergeInto(state.segments, job.segments);
+          if (!n) return 0;
+          try { renderList(); refreshSrt(); updateCap(); } catch (e) { zfQuiet(e); }
+          markDirty();
+          toast("ترجمهٔ «" + job.name + "» تمام شد؛ " + toFa(n) + " خط در ویرایشگر پر شد.");
+          return n;
+        }
+        /* the text-translation step of one job: every read and write on job.segments, prompts from the job's own file
+           (job.ctx → inJobCtx). ui: { onProgress(done, n), onRetry(err, wait), onJob(job) } */
+        async function trJob(job, model, ui) {
+          ui = ui || {};
+          var cx = job.ctx || null;
+          if (cx) job.segments.zfCx = cx;
+          job.run = job.run || { tr: {} }; job.run.tr = job.run.tr || {};
+          try {
+            return await ZFJ.translateJob(job, {
+              translate: function (texts, j, onProg) {
+                return translateAll(texts, model, function (d, n) { onProg(d, n); if (ui.onProgress) ui.onProgress(d, n); },
+                  ui.onRetry || function (err) { j.msg = "تلاش دوباره…"; if (ui.onJob) ui.onJob(j); logRun("«" + j.name + "»: تلاش دوباره · " + String((err && err.raw) || "").slice(0, 120)); },
+                  j.run.tr, j.segments);
+              },
+              fit: function (t) { return inJobCtx(cx, function () { return rebreak(t); }); },
+              post: function (j) { postTranslate(j.segments, cx); },
+              onProgress: ui.onJob || null,
+              isShown: function (j) { return !j.ed && jobShown(j); },
+              show: jobShow
+            });
+          } finally { if (cx) delete job.segments.zfCx; }
+        }
+        /* a job of a file that is not in the editor (generate({ job }) and «ترجمهٔ گروهی»): no editor, no progress bar of its own */
+        async function runJob(job, opts) {
+          opts = opts || {};
+          var model = trM();
+          if (offEng()) { if (!model) model = "آفلاین: " + ofLabel(); }
+          else {
+            var why = apiReady(model);
+            if (why) { job.st = "fail"; job.msg = why; job.error = new ApiError(why, "not configured", 0); return false; }
+          }
+          return trJob(job, model, { onJob: opts.onJob });
+        }
         /* ---------- Step 3: generate ---------- */
         $("genBtn").addEventListener("click", function () { generate({}); });
         $("resumeBtn").addEventListener("click", function () { generate({ resume: true }); });
+        /* opts.job: a translation job (ZFJ) of a file other than the editor's goes to runJob and never touches the editor.
+           Without it generate works on the editor's own job, whose cue array is the editor's own until a step replaces it as a
+           whole (see jobSet). */
         async function generate(opts) {
-          audioCap = 0;
           opts = opts || {};
+          if (opts.job && !opts.job.ed) return runJob(opts.job, opts);
+          audioCap = 0;
           if (state.busy) return false;
+          if (SB.run && SB.par > 1) { showError($("genError"), "ترجمهٔ گروهی در جریان است؛ تا پایان آن صبر کنید یا «توقف» را بزنید."); return false; }
+          var job = opts.job || edJob();
           if (state.queueResume) { opts.resume = true; state.queueResume = false; }
           var errBox = $("genError");
           errBox.hidden = true;
@@ -4000,19 +4066,19 @@
           setBar(bar, 0.02);
           try {
             if (state.imported) {
-              var src = state.segments.map(function (s) { return s.original || s.text; });
+              var src = ZFJ.sourceTexts(job.segments);
               run = startRun(["imp", trModel, src.length, hashStr(src.join("\u0001"))].join("|"), opts.resume);
+              job.run = run;
               setStatus(st, "در حال ترجمه به فارسی…", "مدل: " + trModel);
               if (!opts.resume && !offT) await termsGate(src, st);
               run.nLines = src.length;
-              var tr = await translateAll(src, trModel, function (done, n) {
-                setBar(bar, 0.05 + 0.95 * (done / n));
-                setStatus(st, "در حال ترجمه به فارسی… " + toFa(done) + " از " + toFa(n), "مدل: " + trModel);
-              }, function (err, wait) { if (err && err.ovlSwitch) { setStatus(st, err.fa, "مدل: " + trModel); return; } setStatus(st, "در حال تلاش دوباره…", toFa(Math.round(wait / 1000)) + " ثانیه صبر · " + err.raw.slice(0, 160)); }, run.tr, state.segments);
-              state.segments.forEach(function (s, k) { var t = String(tr[k] || "").trim(); if (t) s.text = rebreak(t); });
-              postTranslate();
+              /* the same step as a batch job (trJob), here with the editor's progress bar and status */
+              if (!(await trJob(job, trModel, {
+                onProgress: function (done, n) { setBar(bar, 0.05 + 0.95 * (done / n)); setStatus(st, "در حال ترجمه به فارسی… " + toFa(done) + " از " + toFa(n), "مدل: " + trModel); },
+                onRetry: function (err, wait) { if (err && err.ovlSwitch) { setStatus(st, err.fa, "مدل: " + trModel); return; } setStatus(st, "در حال تلاش دوباره…", toFa(Math.round(wait / 1000)) + " ثانیه صبر · " + err.raw.slice(0, 160)); }
+              }))) throw job.error;
               await mlAfterMain(st, bar);
-              setStatus(st, "تمام شد: " + toFa(state.segments.length) + " زیرنویس ترجمه شد.");
+              setStatus(st, "تمام شد: " + toFa(job.segments.length) + " زیرنویس ترجمه شد.");
               run.done = true; runForget();
               showResults();
               genDone();
@@ -4176,36 +4242,36 @@
             var lists = [];
             for (var ci = 0; ci < chunks.length; ci++) lists.push(JSON.parse(JSON.stringify(run.chunks[ci] || [])));
             var all = ZFC.mergeSeams(lists, owns);
-            state.segments = cleanSegments(all, total);
-            if (mode !== "whisper") state.segments.forEach(function (s) { s.text = rebreak(s.text); });
+            jobSet(job, cleanSegments(all, total));
+            if (mode !== "whisper") job.segments.forEach(function (s) { s.text = rebreak(s.text); });
             if (wordsMissing) notes.push("زمان کلمه‌ها برنگشت؛ زمان‌بندی بخش‌ها به کار رفت.");
-            if (mode === "whisper" && wantSpk && state.segments.length) {
+            if (mode === "whisper" && wantSpk && job.segments.length) {
               setStatus(st, "در حال تشخیص گوینده…", "مدل: " + trModel);
-              var sp = await detectSpeakers(state.segments, trModel, retryFor("گوینده"), function (done, n) { setStatus(st, "در حال تشخیص گوینده… " + toFa(done) + " از " + toFa(n), "مدل: " + trModel); });
-              state.segments.forEach(function (s, k) { s.spk = sp.ids[k] || ""; });
+              var sp = await detectSpeakers(job.segments, trModel, retryFor("گوینده"), function (done, n) { setStatus(st, "در حال تشخیص گوینده… " + toFa(done) + " از " + toFa(n), "مدل: " + trModel); });
+              job.segments.forEach(function (s, k) { s.spk = sp.ids[k] || ""; });
               if (!sp.ok) notes.push("گویندهٔ بعضی زیرنویس‌ها تشخیص داده نشد؛ می‌توانید دستی بنویسید.");
             }
-            run.segs = snapSegs(); run.total = total; run.notes = notes.slice();
+            run.segs = snapSegs(job.segments); run.total = total; run.notes = notes.slice();
             } else {
               logRun("ادامه: رونویسی همهٔ بخش‌ها از قبل انجام شده بود.");
-              state.segments = JSON.parse(JSON.stringify(run.segs));
+              jobSet(job, JSON.parse(JSON.stringify(run.segs)));
               notes = (run.notes || []).slice();
             }
             if (notes.length) showNote($("genNote"), notes.join(" · "));
-            if (mode === "whisper" && state.segments.length) {
+            if (mode === "whisper" && job.segments.length) {
               setStatus(st, "در حال ترجمه به فارسی…", "مدل: " + trModel);
-              if (!opts.resume && !offT) await termsGate(state.segments.map(function (s) { return s.text; }), st);
-              var fa = await translateAll(state.segments.map(function (s) { return s.text; }), trModel, function (done, n) {
+              if (!opts.resume && !offT) await termsGate(job.segments.map(function (s) { return s.text; }), st);
+              var fa = await translateAll(job.segments.map(function (s) { return s.text; }), trModel, function (done, n) {
                 setBar(bar, 0.7 + 0.3 * (done / n));
                 setStatus(st, "در حال ترجمه به فارسی… " + toFa(done) + " از " + toFa(n), "مدل: " + trModel);
-              }, retryFor("ترجمه"), run.tr, state.segments);
-              state.segments.forEach(function (s, k) { var t = String(fa[k] || "").trim(); if (t) s.text = rebreak(t); });
+              }, retryFor("ترجمه"), run.tr, job.segments);
+              job.segments.forEach(function (s, k) { var t = String(fa[k] || "").trim(); if (t) s.text = rebreak(t); });
             }
-            if (state.segments.length) { postTranslate(); await mlAfterMain(st, bar); }
-            if (!state.segments.length) {
+            if (job.segments.length) { postTranslate(job.segments); await mlAfterMain(st, bar); }
+            if (!job.segments.length) {
               setStatus(st, "گفتاری در این فایل پیدا نشد.", "می‌توانید زیرنویس‌ها را دستی اضافه کنید.");
             } else {
-              setStatus(st, "تمام شد: " + toFa(state.segments.length) + " زیرنویس ساخته شد.");
+              setStatus(st, "تمام شد: " + toFa(job.segments.length) + " زیرنویس ساخته شد.");
             }
             run.done = true; runForget();
             showResults();
@@ -6446,7 +6512,7 @@
 
         /* ---- undo / redo ---- */
         var undo = { stack: [], redo: [], cur: "[]", t: 0, mute: false, typing: false };
-        function snapSegs() { return state.segments.map(function (s) { var o = { start: s.start, end: s.end, text: s.text || "", original: s.original || "", spk: s.spk || "", top: !!s.top }; if (s.ck != null) o.ck = s.ck; if (s.tr && Object.keys(s.tr).length) o.tr = Object.assign({}, s.tr); if (s.ocr) o.ocr = true; if (s.lp) o.lp = { x: s.lp.x, y: s.lp.y }; return o; }); }
+        function snapSegs(segs) { return (segs || state.segments).map(function (s) { var o = { start: s.start, end: s.end, text: s.text || "", original: s.original || "", spk: s.spk || "", top: !!s.top }; if (s.ck != null) o.ck = s.ck; if (s.tr && Object.keys(s.tr).length) o.tr = Object.assign({}, s.tr); if (s.ocr) o.ocr = true; if (s.lp) o.lp = { x: s.lp.x, y: s.lp.y }; return o; }); }
         function updUndoBtns() { $("undoBtn").disabled = !undo.stack.length; $("redoBtn").disabled = !undo.redo.length; }
         function resetUndo() { undo.stack = []; undo.redo = []; undo.cur = JSON.stringify(snapSegs()); undo.t = 0; updUndoBtns(); }
         function trackUndo() {
@@ -6509,7 +6575,19 @@
           for (var i = 0; i < lib.series.length; i++) for (var j = 0; j < lib.series[i].episodes.length; j++) if (lib.series[i].episodes[j].id === id) return { s: lib.series[i], e: lib.series[i].episodes[j] };
           return null;
         }
-        function curPair() { return state.cur ? findEp(state.cur) : null; }
+        function curPair() { if (jobCx) return jobCx.pair || null; return state.cur ? findEp(state.cur) : null; }
+        /* a background translation job (ZFJ) builds its prompts from its own file, not from the file open in the editor: while
+           fn runs (synchronously) the series, the glossary, context and tone fields, the per-file rules and AI notes are the
+           job's. Every prompt and memory helper that reads them is synchronous, so jobs running at once never see each other's. */
+        var jobCx = null;
+        function inJobCtx(cx, fn) {
+          if (!cx) return fn();
+          var p = jobCx, ai = state.ai, ru = state.rules;
+          jobCx = cx; state.ai = cx.ai || {}; if (cx.rules) state.rules = cx.rules;
+          try { return fn(); } finally { jobCx = p; state.ai = ai; state.rules = ru; }
+        }
+        function jobCxOf(segs) { return segs && segs.zfCx ? segs.zfCx : null; }
+        function cxVal(k, id) { return jobCx && jobCx[k] != null ? String(jobCx[k]) : $(id).value; }
         function newSeries(name) { var s = { id: uid("s"), name: name, glossary: "", context: "", style: null, chars: [], pairs: [], seasons: [], episodes: [] }; lib.series.push(s); return s; }
         function nextEpNum(s, season) { var m = 0; s.episodes.forEach(function (e) { if ((e.season || 0) === (season || 0)) m = Math.max(m, e.num || 0); }); return m + 1; }
         function addEp(s, season, num, title) {
@@ -6530,7 +6608,7 @@
         function glossLines(t) { return String(t || "").split("\n").map(function (l) { return l.trim(); }).filter(Boolean); }
         function glossKey(l) { return l.split("=")[0].trim().toLowerCase(); }
         function effGlossary() {
-          var own = glossLines($("glossary").value), p = curPair();
+          var own = glossLines(cxVal("glossary", "glossary")), p = curPair();
           var keys = own.map(glossKey);
           var ser = p ? glossLines(p.s.glossary).filter(function (l) { return keys.indexOf(glossKey(l)) < 0; }) : [];
           keys = keys.concat(ser.map(glossKey));
@@ -6539,7 +6617,7 @@
           return glob.concat(ser, own);
         }
         function effContext() {
-          var own = $("context").value.trim(), p = curPair();
+          var own = cxVal("context", "context").trim(), p = curPair();
           return [p ? String(p.s.context || "").trim() : "", own].filter(Boolean).join(" ");
         }
         /* ---- style sample: a Persian subtitle whose voice the translation should match (series first, then device-wide) ---- */
@@ -7484,7 +7562,7 @@
         /* ---- Persian normalization ---- */
         /* zf-tr.js (unit-tested): letters, ZWNJ (می‌/نمی‌، ‌ها/‌تر، ‌ای/‌اند/‌ی after ه، بی‌، هم‌…), … , direction marks out, ٪, punctuation and «» */
         function faNormalize(t) { return ZTR.faNormalize(t, { lang: tgt(), taMarbuta: $("ptTaMarbuta").checked }); }
-        function normalizeAll() { var n = 0; state.segments.forEach(function (s) { var t = faNormalize(s.text || ""); if (t !== s.text) { s.text = t; n++; } }); return n; }
+        function normalizeAll(segs) { var n = 0; (segs || state.segments).forEach(function (s) { var t = faNormalize(s.text || ""); if (t !== s.text) { s.text = t; n++; } }); return n; }
         $("ptNormBtn").addEventListener("click", function () {
           if (!state.segments.length) { showNote($("ptNote"), "هنوز زیرنویسی نیست."); return; }
           if (!isRtlTgt()) { showNote($("ptNote"), "نرمال‌سازی فقط برای فارسی، عربی، کردی و پشتو است."); return; }
@@ -7576,11 +7654,16 @@
           if (ta) ta.value = s.text;
           refreshSrt(); updateCap();
         }
-        function postTranslate() {
-          var n = 0;
-          if ($("ptNormAuto").checked && isRtlTgt()) n = normalizeAll();
-          if (tgt() === "fa" && ssTraits()) state.segments.forEach(function (s) { var v = ssPost(s.text || ""); if (v !== s.text) { s.text = v; n++; } });
-          if ($("qProf").value === "censor") state.segments.forEach(function (s) { s.text = censor(s.text || ""); });
+        /* segs / cx: a translation job's own cues and file (default: the editor's) */
+        function postTranslate(segs, cx) {
+          segs = segs || state.segments;
+          var n = inJobCtx(cx, function () {
+            var k = 0;
+            if ($("ptNormAuto").checked && isRtlTgt()) k = normalizeAll(segs);
+            if (tgt() === "fa" && ssTraits()) segs.forEach(function (s) { var v = ssPost(s.text || ""); if (v !== s.text) { s.text = v; k++; } });
+            if ($("qProf").value === "censor") segs.forEach(function (s) { s.text = censor(s.text || ""); });
+            return k;
+          });
           if (n) logRun("نرمال‌سازی فارسی: " + toFa(n) + " زیرنویس اصلاح شد.");
         }
         function apiReady(model) {
@@ -8057,26 +8140,19 @@
           var segs = state.segments, s = segs[i];
           if (!s) return;
           var row = segRows()[i], ta = row && row.querySelector("textarea");
-          var txt = s.text || "", pos = ta ? ta.selectionStart : -1, a = "", b = "";
-          if (pos > 0 && pos < txt.length) { a = txt.slice(0, pos).trim(); b = txt.slice(pos).trim(); }
-          if (!a || !b) {
-            var sp = splitText(txt, 0.5);
-            if (!sp) { edNote("برای شکستن، مکان‌نما را وسط متن بگذارید (متن دست‌کم دو کلمه داشته باشد)."); return; }
-            a = sp[0]; b = sp[1];
-          }
-          var dur = s.end - s.start, t = vidTime(), mid, how;
-          if (t > s.start + 0.1 && t < s.end - 0.1) { mid = t; how = "زمان فعلی ویدیو"; }
-          else { var la = flat(a).length, lb = flat(b).length; mid = s.start + dur * (la / Math.max(1, la + lb)); how = "به نسبت نویسه‌ها"; }
-          mid = Math.min(s.end - 0.05, Math.max(s.start + 0.05, mid));
-          var ratio = (mid - s.start) / Math.max(0.001, dur);
-          var o = s.original ? splitOrig(s.original, ratio) : ["", ""];
-          var two = ZFE.splitCueData(s, mid, { text: [a, b], original: o, tr: trSplit(s, ratio) });
+          /* a line not translated yet has an empty text: its source (original) is cut instead (ZFE.splitPlan) */
+          var plan = ZFE.splitPlan(s, { pos: ta ? ta.selectionStart : -1, t: vidTime(), splitText: splitText, splitOrig: splitOrig });
+          if (plan.err === "empty") { edNote("این زیرنویس متنی برای شکستن ندارد."); return; }
+          if (plan.err === "short") { edNote("این زیرنویس برای شکستن خیلی کوتاه است."); return; }
+          if (plan.err) { edNote(plan.field === "original" || !flat(s.text) ? "برای شکستن، متن اصلی دست‌کم دو کلمه لازم دارد." : "برای شکستن، مکان‌نما را وسط متن بگذارید (متن دست‌کم دو کلمه داشته باشد)."); return; }
+          var mid = plan.mid, how = plan.by === "playhead" ? "زمان فعلی ویدیو" : "به نسبت نویسه‌ها";
+          var two = ZFE.splitCueData(s, mid, { text: plan.text, original: plan.original, tr: trSplit(s, plan.ratio) });
           cueInto(s, two[0]);
           segs.splice(i + 1, 0, two[1]);
           undo.typing = false;
           renderList(); refreshSrt(); updateCap();
           setCur(i + 1, { scroll: true });
-          edNote("شکسته شد در " + toFa(srtTime(mid)) + " (" + how + ").");
+          edNote("شکسته شد در " + toFa(srtTime(mid)) + " (" + how + (plan.field === "original" ? "، متن اصلی؛ ترجمه هنوز خالی است" : "") + ").");
         }
         function cueEditBar(i) {
           var d = el("div", "x-seg__edit"), n = toFa(i + 1);
@@ -16447,7 +16523,7 @@
            Each file goes through the normal import + generate() path one at a time, with queueRunning set so that
            termsGate applies terms by itself, genDone stays on this page, and «لغو» in the progress bar stops the batch.
            Every finished file is saved as its own subtitle-only project, so it shows up in «زیرنویس‌ها». */
-        var SB = { items: [], run: false, stop: false }, sbSeq = 0;
+        var SB = { items: [], run: false, stop: false, par: 1, board: new ZFJ.Board() }, sbSeq = 0;
         var SUB_ORIGIN = { file: "فایل", track: "استخراج از ویدیو", ocr: "متن روی تصویر", online: "دانلود آنلاین", audio: "ساخته از صدا", batch: "ترجمهٔ گروهی" };
         var SB_LABEL = { wait: "در صف", run: "در حال ترجمه", done: "ترجمه شد", skip: "فارسی بود", fail: "خطا", cancel: "لغو شد" };
         function faShare(texts) {
@@ -16541,7 +16617,7 @@
           showNote($("sbNote"), toFa(files.length) + " فایل اضافه شد" + (bad ? "؛ " + toFa(bad) + " فایل خوانده نشد." : "."));
         });
         $("sbClear").addEventListener("click", function () { if (SB.run) return; SB.items = []; sbRender(); $("sbNote").hidden = true; });
-        $("sbStop").addEventListener("click", function () { SB.stop = true; this.hidden = true; showNote($("sbNote"), "بعد از همین فایل متوقف می‌شود."); });
+        $("sbStop").addEventListener("click", function () { SB.stop = true; this.hidden = true; showNote($("sbNote"), SB.par > 1 ? "فایل تازه‌ای شروع نمی‌شود؛ بعد از فایل‌های در جریان متوقف می‌شود." : "بعد از همین فایل متوقف می‌شود."); });
         $("sbFmt").addEventListener("change", sbRender);
         $("sbZip").addEventListener("click", async function () {
           var outs = SB.items.filter(function (x) { return x.out; }), files = [];
@@ -16599,6 +16675,161 @@
           }
           return true;
         }
+        function sbPar() { return Math.max(1, Math.min(4, parseInt(($("sbPar") || {}).value, 10) || 1)); }
+        /* features that work on the file open in the editor: with any of them on, the batch goes one file at a time through it */
+        function sbSeqWhy() {
+          if ($("qTermsAuto").checked) return "استخراج خودکار اسامی و اصطلاحات روشن است";
+          try { if ($("mlAuto").checked && mlExtras().length) return "ترجمهٔ خودکار به زبان‌های بیشتر روشن است"; } catch (e) { zfQuiet(e); }
+          try { var c = window.ZTG && ZTG.cfg ? ZTG.cfg() : null; if (c && c.auto && c.autoQueue) return "ارسال خودکار صف به تلگرام روشن است"; } catch (e) { zfQuiet(e); }
+          return "";
+        }
+        /* the job of one batch item: its own copy of the cues and of its file's settings (series, glossary, context, tone,
+           rules, AI notes). The file open in the editor is read from the editor, so unsaved edits are included. */
+        function sbJobOf(it) {
+          var key = it.kind === "file" ? "f:" + it.id : (it.kind === "prj" ? "p:" : "e:") + it.ref, alt = [], d, pair = null;
+          if (it.kind === "prj") { var p = prjById(it.ref); if (p && p.epId) { alt.push("e:" + p.epId); pair = findEp(p.epId); } }
+          else if (it.kind === "ep") { pair = findEp(it.ref); prj.list.forEach(function (x) { if (x.epId === it.ref) alt.push("p:" + x.id); }); }
+          var shown = it.kind !== "file" && ZFJ.isFor({ key: key, alt: alt }, viewKeys());
+          if (it.kind === "file") d = { segments: it.segs || [] };
+          else if (shown) { d = captureProject(); pair = curPair(); }
+          else d = sbStored(it);
+          if (!d || !(d.segments || []).length) { it.why = it.kind === "file" ? "زیرنویسی در آن نیست" : "باز نشد و زیرنویس ذخیره‌شده‌ای ندارد"; return null; }
+          var own = it.kind === "file" || shown;
+          var cx = {
+            name: it.name, pair: pair, ai: own && it.kind === "file" ? {} : JSON.parse(JSON.stringify(d.ai || {})),
+            glossary: own ? $("glossary").value : d.glossary || "", context: own ? $("context").value : d.context || "",
+            tone: own ? $("tone").value : d.tone || $("tone").value, rules: own ? Object.assign({}, state.rules) : d.rules ? Object.assign({}, d.rules) : null
+          };
+          var job = ZFJ.createJob({ key: key, alt: alt, name: it.name, kind: it.kind, ref: it.ref, segments: d.segments, ctx: cx });
+          job.base = d;
+          return job;
+        }
+        /* where a finished job's cues go: the editor when it shows that file, else the stored project / library episode
+           (merged, so lines translated or edited there meanwhile stay as they are), a new project for a loose file */
+        async function sbSaveJob(it, job, skipped) {
+          var cx = job.ctx || {}, segs = snapSegs(job.segments);
+          /* a file that was already in the target language: its empty lines take the source text, nothing else changes */
+          var fillFa = function (t) { t.forEach(function (x) { if (!String(x.text || "").trim()) x.text = x.original; }); return t; };
+          if (it.kind !== "file" && jobShown(job)) {
+            if (skipped) { fillFa(state.segments); try { renderList(); refreshSrt(); updateCap(); } catch (e) { zfQuiet(e); } markDirty(); }
+            else jobShow(job);
+            if (state.cur) saveCurrent();
+            while (prj.saving) await sbSleep(50);
+            try { await prjSave(true); } catch (e) { zfQuiet(e); }
+            return state.segments.length;
+          }
+          var into = function (d) {
+            var t = snapSegs((d && d.segments) || []);
+            if (!t.length) return segs;
+            if (skipped) return fillFa(t);
+            ZFJ.mergeInto(t, segs);
+            return t;
+          };
+          if (it.kind === "file") {
+            var d0 = captureProject();
+            Object.assign(d0, { segments: segs, imported: true, subName: it.name, subOrigin: "batch", fileName: "", ai: {}, viewLang: "", mlLangs: [],
+              glossary: cx.glossary || "", context: cx.context || "", tone: cx.tone || d0.tone });
+            var np = prjNew(); np.data = d0; np.lines = segs.length; np.updated = Date.now(); np.name = prjAutoName(np);
+            prj.lastJ[np.id] = JSON.stringify(d0);
+            await prjPut("projects", np.id, np);
+            it.kind = "prj"; it.ref = np.id; delete it.segs;
+            prjRenderSoon();
+            return segs.length;
+          }
+          var out = segs, epId = it.kind === "ep" ? it.ref : null;
+          if (it.kind === "prj") {
+            var p = prjById(it.ref);
+            if (p) {
+              out = into(p.data && (p.data.segments || []).length ? p.data : job.base);
+              p.data = Object.assign({}, p.data || job.base || {}, { segments: out, imported: true });
+              p.lines = out.length; p.updated = Date.now(); prj.lastJ[p.id] = JSON.stringify(p.data);
+              await prjPut("projects", p.id, p);
+              epId = p.epId || null;
+            }
+          }
+          var f = epId ? findEp(epId) : null;
+          if (f) {
+            var eo = into(f.e.data && (f.e.data.segments || []).length ? f.e.data : job.base);
+            f.e.data = Object.assign({}, f.e.data || job.base || {}, { segments: eo, imported: true }); f.e.updated = Date.now();
+            if (it.kind === "ep") {
+              out = eo;
+              prj.list.forEach(function (x) { if (x.epId === epId && x.data) { x.data = Object.assign({}, x.data, { segments: snapSegs(eo), imported: true }); x.lines = eo.length; x.updated = Date.now(); prj.lastJ[x.id] = JSON.stringify(x.data); prjPut("projects", x.id, x).catch(function () {}); } });
+            }
+            markDirty(); renderLib();
+          }
+          prjRenderSoon();
+          return out.length;
+        }
+        /* an output file from cues that are not in the editor: the editor's format and style, the job's cues */
+        function sbOutOf(it, segs) {
+          var fmt = sbFmtFor(it), keep = $("fmt").value, keepS = state.segments;
+          $("fmt").value = fmt; state.segments = segs;
+          try { return { blob: encodeOut(buildOut(), FMTS[fmt][1]), name: sbBase(it.name) + "." + tgt() + "." + fmt }; }
+          finally { state.segments = keepS; $("fmt").value = keep; }
+        }
+        /* «ترجمهٔ گروهی» with several files at once: every file is its own job (zf-jobs.js), outside the editor */
+        async function sbRunJobs(note) {
+          var B = SB.board; B.clear();
+          state.cancel = false; state.pausing = false;
+          var pop = progStart("ترجمهٔ گروهی", function () { state.cancel = true; state.queueCancel = true; SB.stop = true; }, false);
+          var okN = 0, failN = 0, stopWhy = "", todo = SB.items.filter(function (x) { return x.st === "wait"; }), linesAll = 0, rT = 0;
+          var paint = function () {
+            if (rT) return;
+            rT = setTimeout(function () {
+              rT = 0; sbRender();
+              var dn = 0, tot = 0; B.jobs.forEach(function (j) { dn += j.st === "done" ? j.total : j.done; tot += j.total; });
+              if (pop) progSet(tot ? dn / Math.max(tot, linesAll) : 0, toFa(B.running().length) + " فایل در حال ترجمه");
+            }, 300);
+          };
+          todo.forEach(function (it) { linesAll += it.lines || 0; });
+          try {
+            await ZFJ.runAll(todo, SB.par, async function (it) {
+              if (state.queueCancel) { it.st = "cancel"; return; }
+              it.st = "run"; it.msg = ""; it.why = ""; sbRender();
+              var job = sbJobOf(it);
+              if (!job) { it.st = "fail"; it.msg = it.why || "باز نشد یا زیرنویس متنی ندارد"; failN++; sbRender(); return; }
+              B.add(job);
+              var skipped = false, ok = false;
+              if ($("sbSkipFa").checked && faShare(ZFJ.sourceTexts(job.segments)) > 0.5) {
+                job.segments.forEach(function (x) { if (!String(x.text || "").trim()) x.text = x.original; });
+                skipped = ok = true; job.st = "done";
+              } else {
+                var prep = ZFJ.prepareSource(job.segments, it.kind === "file" ? null : function (t) { return faShare(t) > 0.5; });
+                if (!prep.ok) { it.st = "fail"; it.msg = prep.why === "empty" ? "خط‌هایش خالی است" : "فقط متن فارسی دارد؛ متن اصلی برای ترجمه نیست"; failN++; sbRender(); return; }
+                if (jobShown(job) && !job.toldShown) { job.toldShown = true; try { edNote("«" + job.name + "» در «ترجمهٔ گروهی» در حال ترجمه است؛ وقتی تمام شود، خط‌های ترجمه‌نشدهٔ آن همین‌جا پر می‌شوند."); } catch (e) { zfQuiet(e); } }
+                ok = await runJob(job, { onJob: function (j) { it.msg = j.total ? toFa(j.done) + " از " + toFa(j.total) : ""; paint(); } });
+              }
+              if (!ok) {
+                it.st = job.st === "cancel" || state.queueCancel ? "cancel" : "fail";
+                if (it.st === "fail") {
+                  failN++; it.msg = (job.msg || "").slice(0, 80);
+                  if (/Base URL|کلید API|مدل .*«تنظیمات»/.test(it.msg)) { stopWhy = "سرویس‌دهنده در «تنظیمات» کامل نیست."; it.st = "wait"; it.msg = ""; failN--; SB.stop = true; }
+                }
+                sbRender(); return;
+              }
+              var n = 0;
+              try { n = await sbSaveJob(it, job, skipped); } catch (e) { logRun("ترجمهٔ گروهی: ذخیرهٔ «" + it.name + "» ممکن نشد: " + String((e && e.message) || e).slice(0, 120)); }
+              try { it.out = sbOutOf(it, job.segments); } catch (e) { zfQuiet(e); }
+              it.st = skipped ? "skip" : "done"; it.lines = n || job.segments.length; it.msg = ""; okN++;
+              logRun("ترجمهٔ گروهی: «" + it.name + "» " + (skipped ? "فارسی بود" : "ترجمه شد") + ".");
+              sbRender();
+            }, function () { return SB.stop || state.queueCancel; });
+          } finally {
+            clearTimeout(rT);
+            progEnd(pop);
+            if (state.queueCancel) SB.items.forEach(function (x) { if (x.st === "run") x.st = "cancel"; });
+            SB.items.forEach(function (x) { if (x.st === "run") { x.st = "wait"; x.msg = ""; } });
+            state.cancel = false; state.pausing = false;
+            queueRunning = false; state.queueCancel = false; state.queuePause = false; SB.run = false;
+            B.clear();
+            zfHook("release", { tag: "queue" });
+            renderQueue(); sbRender(); try { subsRender(); } catch (e) { zfQuiet(e); }
+          }
+          var left = SB.items.filter(function (x) { return x.st === "wait"; }).length;
+          showNote(note, (stopWhy ? "متوقف شد: " + stopWhy + " " : "") + toFa(okN) + " فایل آماده شد" + (failN ? "، " + toFa(failN) + " خطا" : "") + (left ? "، " + toFa(left) + " مانده" : "") + "." + (okN ? " «دانلود همه (ZIP)» را بزنید؛ در «کتابخانه › زیرنویس‌ها» هم هستند." : ""));
+          logRun("ترجمهٔ گروهی: " + okN + " آماده، " + failN + " خطا، " + left + " مانده");
+          if (okN) notifyDone("ترجمهٔ گروهی تمام شد", toFa(okN) + " زیرنویس");
+        }
         async function sbRun() {
           var note = $("sbNote");
           if (SB.run) return;
@@ -16626,7 +16857,11 @@
           SB.run = true; SB.stop = false; queueRunning = true; state.queueCancel = false; state.queuePause = false;
           renderQueue(); sbRender(); note.hidden = true;
           zfHook("hold", { tag: "queue", title: "ترجمهٔ گروهی" });
-          logRun("ترجمهٔ گروهی: شروع (" + toFa(SB.items.filter(function (x) { return x.st === "wait"; }).length) + " فایل)");
+          SB.par = sbPar();
+          var seqWhy = SB.par > 1 ? sbSeqWhy() : "";
+          if (seqWhy) { SB.par = 1; showNote(note, "فایل‌ها یکی‌یکی ترجمه می‌شوند، چون " + seqWhy + "."); }
+          logRun("ترجمهٔ گروهی: شروع (" + toFa(SB.items.filter(function (x) { return x.st === "wait"; }).length) + " فایل" + (SB.par > 1 ? "، " + toFa(SB.par) + " فایل هم‌زمان" : seqWhy ? "، یکی‌یکی چون " + seqWhy : "") + ")");
+          if (SB.par > 1) return sbRunJobs(note);
           var cur = null, tick = setInterval(function () {
             if (!cur) return;
             var t = String($("genStatus").textContent || "").replace(/^در حال ترجمه به فارسی…\s*/, "").trim();
@@ -16808,7 +17043,7 @@
         function tmKey(l, c, n) { return l + "\u0001" + c + "\u0001" + n; }
         function tmLang() { try { return tgt() || "fa"; } catch (e) { return "fa"; } }
         function tmSer() { var p = curPair(); return p ? p.s.id : ""; }
-        function curTone() { var v = $("tone").value; return TONES[v] ? v : "natural"; }
+        function curTone() { var v = cxVal("tone", "tone"); return TONES[v] ? v : "natural"; }
         function tmCount() { return Object.keys(tm.e).length; }
         function tmPrune() {
           var ks = Object.keys(tm.e);
@@ -16917,9 +17152,11 @@
         }
         /* the one entry point every text translation goes through: memory first, then only the rest to the model */
         async function translateAll(texts, model, onProgress, onRetry, cache, segs) {
+          /* segs of a background job (ZFJ) carry its file's context: memory lookups and writes use that file's series and tone */
+          var cx = jobCxOf(segs);
           cache = cache || {};
-          var plan = cache.tm, sid = tmSer(), total = texts.length;
-          if (!plan || plan.n !== total) {
+          var plan = cache.tm, sid = inJobCtx(cx, tmSer), total = texts.length;
+          if (!plan || plan.n !== total) inJobCtx(cx, function () {
             plan = { n: total, fill: {}, rest: [], sub: {} };
             texts.forEach(function (src, i) {
               var hit = tm.cfg.on ? tmFind(src, sid) : null;
@@ -16928,19 +17165,20 @@
             });
             cache.tm = plan;
             tmCredit(texts, plan, model);
-          }
+          });
           var filled = Object.keys(plan.fill).length, sug = 0;
-          if (segs && tm.cfg.on && tm.cfg.fuzzy && tmCount()) plan.rest.forEach(function (i) { var s = segs[i]; if (!s) return; var f = tmFuzzy(texts[i], sid); if (f) { s.tmSug = f; sug++; } else delete s.tmSug; });
-          state.tmLast = { filled: filled, total: total, sug: sug, saved: plan.saved || null };
-          if (filled) logRun("حافظهٔ ترجمه: " + toFa(filled) + " از " + toFa(total) + " خط از حافظه پر شد و به سرویس فرستاده نشد" + (plan.saved && plan.saved.req ? " (حدود " + toFa(plan.saved.req) + " درخواست کمتر)" : "") + ".");
-          tmGenNote();
+          if (segs && tm.cfg.on && tm.cfg.fuzzy && tmCount()) inJobCtx(cx, function () { plan.rest.forEach(function (i) { var s = segs[i]; if (!s) return; var f = tmFuzzy(texts[i], sid); if (f) { s.tmSug = f; sug++; } else delete s.tmSug; }); });
+          /* the note under «ساخت» speaks about the editor's file only */
+          if (!cx) state.tmLast = { filled: filled, total: total, sug: sug, saved: plan.saved || null };
+          if (filled) logRun((cx && cx.name ? "«" + cx.name + "» · " : "") + "حافظهٔ ترجمه: " + toFa(filled) + " از " + toFa(total) + " خط از حافظه پر شد و به سرویس فرستاده نشد" + (plan.saved && plan.saved.req ? " (حدود " + toFa(plan.saved.req) + " درخواست کمتر)" : "") + ".");
+          if (!cx) tmGenNote();
           var out = new Array(total);
           Object.keys(plan.fill).forEach(function (i) { out[+i] = plan.fill[i]; });
           if (plan.rest.length) {
             var res = await translateAllRaw(texts, model, function (d) { onProgress(Math.min(total, filled + d), total); }, onRetry, plan.sub, plan.fill, plan.rest, segs);
             /* machine output goes into memory unverified: it fills nothing until the judge scores it 4+ or the user edits it */
             var keep = !offEng();
-            plan.rest.forEach(function (i) { out[i] = res[i]; if (keep && res[i]) tmPut(texts[i], res[i], false, null, true); });
+            inJobCtx(cx, function () { plan.rest.forEach(function (i) { out[i] = res[i]; if (keep && res[i]) tmPut(texts[i], res[i], false, null, true); }); });
             tmChanged();
           } else { onProgress(total, total); tmChanged(); }
           return out;
