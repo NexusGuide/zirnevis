@@ -6,7 +6,8 @@
    - matching by id first (a renamed series stays one series), then by name / season+number only for items whose id the
      other side does not know (two devices that created the same series on their own);
    - line-level (cue-level) three-way merge of one episode edited on both devices, given the copy both started from;
-   - a diff of two libraries for the conflict dialog.
+   - a diff of two libraries for the conflict dialog;
+   - a compare-and-swap write loop (casWrite) and the Google Drive backend that uses it (driveStore).
    Old payloads (no tomb, no mt, no rev) are read as before. */
 (function (root) {
   "use strict";
@@ -265,10 +266,147 @@
     return false;
   }
 
+  /* ---------- compare-and-swap write loop (backend-agnostic) ----------
+     b: { head?(), put(payload, seen) → { ver, raced?, missed?, conflict? }, get?(), getAt?(ver) }
+       head: what is in the cloud now ({ ver, rev } or null); put: write; conflict = the backend refused the write because
+       its precondition failed (HTTP 412); raced = the write landed but another write slipped in just before it (missed =
+       the version that was overwritten, readable with getAt).
+     o: { seen (what we read; undefined = unconditional), build() → payload (rev, …), merge(copy, why) (async; folds another
+       device's copy into local state so the next build() carries both), seenOf(copy) → { ver, rev }, tries (retries after
+       the first attempt, default 4), delay(n) → ms, sleep(ms) }
+     On a conflict: wait (bounded exponential backoff with jitter), re-read, merge, rebuild, try again. After `tries`
+     retries it throws an error with .race = true and .status = 409. */
+  function backoff(n, base, cap) { base = base || 400; cap = cap || 8000; var d = Math.min(cap, base * Math.pow(2, Math.max(0, n - 1))); return Math.round(d / 2 + Math.random() * d / 2); }
+  function defSeenOf(d) { return d ? { ver: d.__ver != null ? String(d.__ver) : "", rev: d.rev != null ? +d.rev : null } : null; }
+  async function casWrite(b, o) {
+    o = o || {};
+    var max = o.tries != null ? +o.tries : 4, seen = o.seen, n = 0, log = [];
+    var sleep = o.sleep || function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+    var delay = o.delay || backoff, seenOf = o.seenOf || defSeenOf;
+    for (;;) {
+      var payload = o.build(), why = null, r = null;
+      if (seen !== undefined && b.head) { var h = await b.head(); if (moved(seen, h)) why = { kind: "moved", ver: h && h.ver }; }
+      if (!why) {
+        r = await b.put(payload, seen || null);
+        if (r && r.conflict) why = { kind: "precondition" };
+        else if (r && r.raced) why = { kind: "raced", missed: r.missed, ver: r.ver };
+        else return { o: payload, r: r, retries: n, log: log };
+      }
+      log.push(why.kind);
+      if (++n > max) { var e = new Error("remote moved since read (" + log.join(",") + ")"); e.race = true; e.status = 409; e.log = log; throw e; }
+      await sleep(delay(n));
+      var cur = null;
+      if (why.kind === "raced") {
+        /* our write is in the cloud already, on top of the copy we missed: merge that copy, then write again on top of ours */
+        cur = why.missed && b.getAt ? await b.getAt(why.missed) : b.get ? await b.get() : null;
+        if (cur && o.merge) await o.merge(cur, why);
+        seen = { ver: why.ver != null ? String(why.ver) : "", rev: payload.rev != null ? +payload.rev : null };
+      } else {
+        cur = b.get ? await b.get() : null;
+        if (cur && o.merge) await o.merge(cur, why);
+        seen = seenOf(cur);
+      }
+    }
+  }
+
+  /* ---------- Google Drive (appDataFolder) backend with a real conditional write ----------
+     Drive v3 has no documented atomic compare-and-swap, so a write is guarded three ways:
+       1. right before it: the file's headRevisionId must still be the one we read (head);
+       2. the write itself carries If-Match with the ETag of that read; a 412 is a conflict. If Drive answers 412 while
+          the revision did not move, the ETag is not usable for this file and If-Match is dropped for the session;
+       3. right after it: the revision list must show the revision we read directly before ours. If another revision sits
+          in between, another device wrote in the gap: that copy is returned as `missed` (readable with getAt), so the
+          caller merges it and writes again (casWrite).
+     A file created at the same moment on two devices (two files with the same name) is settled the same way: the oldest
+     file wins, ours is merged into it and deleted.
+     opts: { call(url, init) → Response (throws an error with .status when !ok), file (name), meta(d, ver) → d,
+             state ({ fileId } kept by the page) } */
+  function driveStore(opts) {
+    var call = opts.call, FILE = opts.file, st = opts.state || {}, meta = opts.meta || function (d) { return d; };
+    var API = "https://www.googleapis.com/drive/v3/files", UP = "https://www.googleapis.com/upload/drive/v3/files";
+    var tag = { rev: "", etag: "" }, useIfMatch = true;
+    function verOf(j) { return String((j && (j.headRevisionId || j.version)) || ""); }
+    async function json(r) { var t = await r.text(); try { return JSON.parse(t); } catch (e) { return {}; } }
+    async function list() {
+      var r = await call(API + "?spaces=appDataFolder&orderBy=createdTime&fields=files(id,name,createdTime)&q=" + encodeURIComponent("name='" + FILE + "' and trashed=false"));
+      return (await json(r)).files || [];
+    }
+    async function find() { if (st.fileId) return st.fileId; var f = await list(); st.fileId = f[0] ? f[0].id : ""; return st.fileId; }
+    async function head() {
+      var id = await find(); if (!id) return null;
+      var r;
+      try { r = await call(API + "/" + id + "?fields=version,headRevisionId"); }
+      catch (e) { if (e && e.status === 404) { st.fileId = ""; return null; } throw e; }
+      var j = await json(r), v = verOf(j), et = r.headers && r.headers.get ? r.headers.get("ETag") || "" : "";
+      tag = { rev: v, etag: et };
+      return { ver: v };
+    }
+    async function revisions(id) {
+      var out = [], tok = "";
+      do {
+        var r = await call(API + "/" + id + "/revisions?pageSize=1000&fields=nextPageToken,revisions(id)" + (tok ? "&pageToken=" + encodeURIComponent(tok) : ""));
+        var j = await json(r); out = out.concat((j.revisions || []).map(function (x) { return x.id; })); tok = j.nextPageToken || "";
+      } while (tok);
+      return out;
+    }
+    async function get() {
+      var h = await head(); if (!h) return null;
+      var r = await call(API + "/" + st.fileId + "?alt=media"), d = JSON.parse(await r.text());
+      return meta(d, h.ver);
+    }
+    async function getAt(rev) {
+      if (!st.fileId) return null;
+      var r = await call(API + "/" + st.fileId + "/revisions/" + encodeURIComponent(rev) + "?alt=media"), d = JSON.parse(await r.text());
+      return meta(d, rev);
+    }
+    async function put(o, seen) {
+      var id = await find(), txt = JSON.stringify(o);
+      if (id) {
+        var hdr = { "Content-Type": "application/json" };
+        if (useIfMatch && seen && seen.ver && tag.etag && tag.rev === String(seen.ver)) hdr["If-Match"] = tag.etag;
+        var r0;
+        try { r0 = await call(UP + "/" + id + "?uploadType=media&fields=version,headRevisionId", { method: "PATCH", headers: hdr, body: txt }); }
+        catch (e) {
+          if (e && e.status === 404) { st.fileId = ""; return put(o, null); } /* gone: create it again */
+          if (e && e.status === 412) {
+            /* a real conflict only if the revision moved; otherwise this ETag is not usable here: drop If-Match */
+            var h = await head();
+            if (h && seen && seen.ver && h.ver === String(seen.ver)) { useIfMatch = false; return put(o, seen); }
+            return { ver: h ? h.ver : "", conflict: true };
+          }
+          throw e;
+        }
+        var j = await json(r0), mine = verOf(j);
+        tag = { rev: mine, etag: (r0.headers && r0.headers.get && r0.headers.get("ETag")) || "" };
+        if (seen && seen.ver && j.headRevisionId) {
+          var revs = await revisions(id), at = revs.lastIndexOf(j.headRevisionId), prev = at > 0 ? revs[at - 1] : "";
+          if (prev && prev !== String(seen.ver)) return { ver: mine, raced: true, missed: prev };
+        }
+        return { ver: mine, raced: false };
+      }
+      var bd = "zf" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), m = JSON.stringify({ name: FILE, parents: ["appDataFolder"] });
+      var body = "--" + bd + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + m + "\r\n--" + bd + "\r\nContent-Type: application/json\r\n\r\n" + txt + "\r\n--" + bd + "--";
+      var r = await call(UP + "?uploadType=multipart&fields=id,version,headRevisionId", { method: "POST", headers: { "Content-Type": "multipart/related; boundary=" + bd }, body: body });
+      var c = await json(r);
+      /* two devices created the file at once: keep the oldest, fold ours into it on the next round */
+      var all = await list();
+      if (all.length > 1 && all[0].id !== c.id) {
+        st.fileId = all[0].id;
+        try { await call(API + "/" + c.id, { method: "DELETE" }); } catch (e) { /* a leftover duplicate is harmless: find() takes the oldest */ }
+        return { ver: "", conflict: true };
+      }
+      st.fileId = c.id;
+      tag = { rev: verOf(c), etag: (r.headers && r.headers.get && r.headers.get("ETag")) || "" };
+      return { ver: verOf(c), raced: false };
+    }
+    return { find: find, head: head, get: get, getAt: getAt, put: put, revisions: revisions, _ifMatch: function () { return useIfMatch; } };
+  }
+
   var ZFS = {
     TOMB_KEEP: TOMB_KEEP, tombAdd: tombAdd, tombMerge: tombMerge, tombPrune: tombPrune, dead: dead,
     anchor: anchor, cueSig: cueSig, cueEq: cueEq, align: align, mergeCues: mergeCues, diffCues: diffCues,
-    mergeLib: mergeLib, diffLib: diffLib, serTime: serTime, nextRev: nextRev, moved: moved
+    mergeLib: mergeLib, diffLib: diffLib, serTime: serTime, nextRev: nextRev, moved: moved,
+    backoff: backoff, casWrite: casWrite, driveStore: driveStore
   };
   root.ZFS = ZFS;
   if (typeof module !== "undefined" && module.exports) module.exports = ZFS;

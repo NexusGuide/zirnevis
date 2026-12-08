@@ -15433,41 +15433,11 @@
               if (!r.ok) throw new ApiError("Google Drive خطا داد (" + toFa(r.status) + ").", (await r.text()).slice(0, 300), r.status);
               return r;
             },
-            find: async function () {
-              if (dsG.fileId) return dsG.fileId;
-              var r = await DSB.gdrive.call("https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&fields=files(id,name,modifiedTime)&q=" + encodeURIComponent("name='" + DS_FILE + "'"));
-              var d = await r.json(); dsG.fileId = d.files && d.files[0] ? d.files[0].id : ""; return dsG.fileId;
-            },
-            /* Drive's file "version" goes up with every change: read it with the content, check it again before writing */
-            head: async function () {
-              var id = await DSB.gdrive.find(); if (!id) return null;
-              var r = await DSB.gdrive.call("https://www.googleapis.com/drive/v3/files/" + id + "?fields=version");
-              return { ver: String((await r.json()).version || "") };
-            },
-            get: async function () {
-              var id = await DSB.gdrive.find(); if (!id) return null;
-              var h = await DSB.gdrive.head();
-              var r = await DSB.gdrive.call("https://www.googleapis.com/drive/v3/files/" + id + "?alt=media"), d = JSON.parse(await r.text());
-              dsMeta(d, h ? h.ver : ""); return d;
-            },
-            put: async function (o, seen) {
-              var id = await DSB.gdrive.find(), txt = JSON.stringify(o);
-              if (id) {
-                var r0 = await DSB.gdrive.call("https://www.googleapis.com/upload/drive/v3/files/" + id + "?uploadType=media&fields=version", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: txt });
-                var v = String((await r0.json()).version || "");
-                /* our write must be the next change after the version we read; a bigger jump means another write slipped in */
-                /* Drive has no conditional write: dsPut checked the version right before this call; a jump in "version" is not
-                   reliable enough (metadata changes count too) to call it a race afterwards */
-                return { ver: v, raced: false };
-              }
-              var bd = "zf" + Date.now().toString(36), meta = JSON.stringify({ name: DS_FILE, parents: ["appDataFolder"] });
-              var body = "--" + bd + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + meta + "\r\n--" + bd + "\r\nContent-Type: application/json\r\n\r\n" + txt + "\r\n--" + bd + "--";
-              var r = await DSB.gdrive.call("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,version", { method: "POST", headers: { "Content-Type": "multipart/related; boundary=" + bd }, body: body });
-              var j = await r.json(); dsG.fileId = j.id;
-              return { ver: String(j.version || ""), raced: false };
-            }
+            /* find / head / get / getAt / put: zf-sync.js driveStore — headRevisionId read before the write, If-Match on
+               it, and the revision list checked after it, so a write that slipped in between is merged, not lost */
           }
         };
+        Object.assign(DSB.gdrive, ZFS.driveStore({ call: function (u, i) { return DSB.gdrive.call(u, i); }, file: DS_FILE, meta: dsMeta, state: dsG }));
         function dsLoadGsi() {
           if (window.google && google.accounts && google.accounts.oauth2) return Promise.resolve();
           return new Promise(function (res, rej) { var s = document.createElement("script"); s.src = "https://accounts.google.com/gsi/client"; s.async = true; s.onload = function () { res(); }; s.onerror = function () { rej(new ApiError("کتابخانهٔ ورود گوگل بارگذاری نشد (اینترنت یا فیلتر).", "gsi load", 0)); }; document.head.appendChild(s); });
@@ -15504,25 +15474,28 @@
         }
         function dsDone(remoteAt, ver, rev) { ds.lastSync = Date.now(); ds.remoteAt = remoteAt || ds.remoteAt; if (ver != null) ds.ver = ver; if (rev != null) ds.rev = +rev || 0; x6Save(); dsUi(); }
         function dsRaceErr() { var e = new ApiError("نسخهٔ ابری همین حالا از دستگاه دیگری عوض شد؛ دوباره همگام‌سازی کنید.", "remote moved since read", 409); e.race = true; return e; }
-        /* conditional write: what is in the cloud now must be what we read (`seen`); then write, and if the backend shows that
-           another write slipped in between (Gist history), merge that copy in and write again */
-        async function dsPut(b, o, seen, depth) {
-          if (seen !== undefined && b.head) { var h = await b.head(); if (ZFS.moved(seen, h)) throw dsRaceErr(); }
-          var r = await b.put(o, seen || null);
-          if (r && r.raced && r.missed && b.getAt && (depth || 0) < 2) {
-            var miss = await b.getAt(r.missed);
-            if (miss && miss.lib) {
+        /* conditional write (compare-and-swap, zf-sync.js casWrite): what is in the cloud now must be what we read (`seen`),
+           the backend refuses or reports a write that lost a race (Drive If-Match / revision list, Gist history); on a
+           conflict: wait (bounded backoff), read the other device's copy, merge it line by line, rebuild, try again.
+           `o` is the first payload (already built by the caller); later rounds rebuild it after the merge. */
+        async function dsPut(b, o, seen) {
+          var first = o;
+          var w = await ZFS.casWrite(b, {
+            seen: seen,
+            tries: 4,
+            build: function () { var x = first || dsPayload(ds.keys); first = null; return x; },
+            merge: async function (cur, why) {
+              if (!cur || !cur.lib) return;
               await dsSnapBefore();
-              applyLib(miss.lib, true, { base: await dsBaseLoad(), lines: true });
-              logRun("همگام‌سازی · دستگاه دیگری هم‌زمان نوشته بود («" + (miss.device || "?") + "»)؛ تغییراتش ادغام و دوباره فرستاده شد.");
-              ds.localAt = Date.now(); ds.rev = Math.max(+ds.rev || 0, +miss.rev || 0, +o.rev || 0);
-              var o2 = dsPayload(ds.keys);
-              return dsPut(b, o2, { ver: r.ver, rev: o.rev }, (depth || 0) + 1);
-            }
-          }
-          ds.ver = (r && r.ver) || ""; ds.rev = +o.rev || 0;
-          await dsBaseSave(o.lib);
-          return { o: o, r: r };
+              applyLib(cur.lib, true, { base: await dsBaseLoad(), lines: true });
+              logRun("همگام‌سازی · دستگاه دیگری هم‌زمان نوشته بود («" + (cur.device || "?") + "»)؛ تغییراتش ادغام و دوباره فرستاده می‌شود." + (why && why.kind ? " (" + why.kind + ")" : ""));
+              ds.localAt = Date.now(); ds.rev = Math.max(+ds.rev || 0, +cur.rev || 0);
+            },
+            seenOf: dsSeen
+          }).catch(function (e) { if (e && e.race) throw dsRaceErr(); throw e; });
+          ds.ver = (w.r && w.r.ver) || ""; ds.rev = +w.o.rev || 0;
+          await dsBaseSave(w.o.lib);
+          return { o: w.o, r: w.r };
         }
         /* push: refuse to overwrite a newer cloud copy that this device never saw */
         async function dsPush(force, known) {
