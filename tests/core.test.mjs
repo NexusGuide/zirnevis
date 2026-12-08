@@ -98,6 +98,8 @@ test("ovlHit: a busy model is not a dead key", () => {
 test("audio refusal vs a dropped connection", () => {
   assert.equal(Z.audioRefusal(400, "input_audio is not supported by this model"), true);
   assert.equal(Z.audioRefusal(415, "Unsupported content type"), true);
+  // a text-only relay (cantrustai-style) refusing the multimodal message
+  assert.equal(Z.audioRefusal(400, "Invalid request: multimodal content is not supported (content must be a string)"), true);
   assert.equal(Z.audioRefusal(400, "max_tokens too large"), false);
   assert.equal(Z.audioRefusal(0, "Broken pipe"), false);
   assert.equal(Z.netDrop("Network error: Failed to fetch"), true);

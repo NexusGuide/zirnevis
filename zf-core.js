@@ -142,7 +142,7 @@
   }
   /* did a failed audio request say, by itself, that this service does not take audio? (a dropped connection alone never does) */
   function audioRefusal(status, raw) {
-    return (status === 400 || status === 415 || status === 422) && /audio|input_audio|unsupported (content|media|modalit)|not supported.*(audio|modalit)|content[ _-]?type|modalit/i.test(String(raw || ""));
+    return (status === 400 || status === 415 || status === 422) && /audio|input_audio|unsupported (content|media|modalit)|not supported.*(audio|modalit)|content[ _-]?type|modalit|multimodal|content must be a string/i.test(String(raw || ""));
   }
   function netDrop(raw) {
     return /broken pipe|connection reset|reset by peer|ECONNRESET|EPIPE|connection abort|unexpected end of stream|end of file|socket hang up|failed to fetch|network ?error|ERR_CONNECTION|ERR_EMPTY_RESPONSE|load failed/i.test(String(raw || ""));

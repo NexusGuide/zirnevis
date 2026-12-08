@@ -462,7 +462,7 @@ input[type="search"].x-input.x-mono { padding-inline-start: 12px; padding-left: 
   background: var(--danger-soft); border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent); border-inline-start: 3px solid var(--danger);
   font-size: var(--fs-md); color: var(--text);
 }
-.x-error strong { font-weight: 600; }
+.x-error strong { font-weight: 600; white-space: pre-line; overflow-wrap: anywhere; }
 .x-error code { display: block; direction: ltr; text-align: left; font-size: var(--fs-xs); color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 .x-error .x-btn { justify-self: start; }
 small.is-bad { color: var(--danger); }

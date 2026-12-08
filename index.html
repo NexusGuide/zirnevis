@@ -3240,7 +3240,7 @@
               oe.ovl = true; oe.model = om; throw oe;
             }
             var audReq = init && typeof init.body === "string" && init.body.indexOf("\"input_audio\"") >= 0, tx6 = msg + " " + String(txt || "").slice(0, 600);
-            if (((res.status === 400 || res.status === 422) && /input_audio|audio input|does not support audio|unknown variant/i.test(tx6) && /input_audio|audio/i.test(tx6)) || (audReq && (res.status === 400 || res.status === 415 || res.status === 422) && /audio|unsupported|not supported|content[ _-]?type|modalit/i.test(tx6))) {
+            if (((res.status === 400 || res.status === 422) && /input_audio|audio input|does not support audio|unknown variant/i.test(tx6) && /input_audio|audio/i.test(tx6)) || (audReq && (res.status === 400 || res.status === 415 || res.status === 422) && /audio|unsupported|not supported|content[ _-]?type|modalit|multimodal|must be a string/i.test(tx6))) {
               var ae = new ApiError("این مدل صدا نمی‌پذیرد. برای روش «مدل صوتی» یک مدل صوتی (مثل Gemini یا gpt-4o-audio) انتخاب کنید یا روش را «Whisper + ترجمه» بگذارید.", "HTTP " + res.status + ": " + msg, res.status);
               ae.noAudio = true; throw ae;
             }
@@ -3308,7 +3308,7 @@
               if (err.ovl && ro.noOvlRetry) retryable = false;
               if (!retryable || attempt >= (err.ovl && ro.fast ? 1 : net ? 3 : 2)) throw err;
               attempt++;
-              var wait = err.ovl && ro.fast ? 6000 : err.status === 429 ? Math.min(60000, Math.max(err.retryMs, 8000 * attempt)) : net ? [5000, 12000, 25000][attempt - 1] : 3000 * attempt;
+              var wait = err.ovl ? (ro.fast ? 5000 : [5000, 15000][attempt - 1] || 15000) : err.status === 429 ? Math.min(60000, Math.max(err.retryMs, 8000 * attempt)) : net ? [5000, 12000, 25000][attempt - 1] : 3000 * attempt;
               if (onRetry) onRetry(err, wait, attempt);
               await sleep(wait);
             }
@@ -3349,10 +3349,10 @@
         function ovlHit(status, text) { return ZFC.ovlHit(status, text); }
         function ovlOn(pid, m) { var t = ovlAt[pid + "|" + m]; if (!t) return false; if (Date.now() - t > OVL_TTL) { delete ovlAt[pid + "|" + m]; return false; } return true; }
         function isGemBase(b) { return /generativelanguage\.googleapis\.com/i.test(String(b || "")); }
-        var GEM_FB = ["gemini-3.5-flash", "gemini-3.5-pro", "gemini-3-flash-preview", "gemini-2.5-flash"];
+        var GEM_FB = ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.5-pro", "gemini-3-flash-preview"], GEM_FB_AUDIO = ["gemini-3.5-transcribe"];
         function bareModel(m) { return String(m || "").trim().replace(/^models\//, ""); }
         /* the profile's own list, or for Gemini (empty field) the other gemini-*-flash / -pro models of its model list, else well-known ids */
-        function fbModels(p, model) {
+        function fbModels(p, model, audio) {
           var base = bareModel(model), out = [];
           var add = function (m) { m = bareModel(m); if (m && m !== base && out.indexOf(m) < 0) out.push(m); };
           var own = String((p && p.fb) || "").split(/[\s,،;]+/).filter(Boolean);
@@ -3360,15 +3360,17 @@
           if (!p || !isGemBase(p.base) || !/gemini/i.test(base)) return out;
           var pro = /-pro\b/i.test(base), ver = function (id) { var m = /gemini-(\d+(?:\.\d+)?)/i.exec(id); return m ? parseFloat(m[1]) : 0; };
           var ids = (profModels[p.id] || []).map(bareModel).filter(function (id) { return /^gemini-\d+(\.\d+)?-(flash|pro)(-lite)?(-preview[\w.-]*|-latest|-\d{3})?$/i.test(id) && !/tts|image|live|embed|transcribe|audio-dialog|thinking-exp/i.test(id); });
-          var rank = function (id) { return [(/-lite/i.test(id) ? 1 : 0), (/-pro\b/i.test(id) === pro ? 0 : 1), (/preview|-exp/i.test(id) ? 1 : 0), -ver(id)]; };
+          var rank = function (id) { return [(/-pro\b/i.test(id) === pro ? 0 : 1), (/-lite/i.test(id) ? 1 : 0), (/preview|-exp/i.test(id) ? 1 : 0), -ver(id)]; };
           ids.sort(function (a, b) { var x = rank(a), y = rank(b); for (var i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] - y[i]; return a < b ? -1 : 1; });
           ids.forEach(add);
           if (!out.length) GEM_FB.forEach(add);
+          /* «مدل صوتی» (audio in the request): the transcription model as the last resort */
+          if (audio) GEM_FB_AUDIO.forEach(add);
           return out;
         }
         /* the models one request walks through on one profile: ones not marked busy first (the original before its alternatives), then the busy ones */
-        function modelSeq(p, m0) {
-          var all = [bareModel(m0)].concat(fbModels(p, m0)), pid = p ? p.id : "";
+        function modelSeq(p, m0, audio) {
+          var all = [bareModel(m0)].concat(fbModels(p, m0, audio)), pid = p ? p.id : "";
           return all.filter(function (m) { return !ovlOn(pid, m); }).concat(all.filter(function (m) { return ovlOn(pid, m); }).sort(function (a, b) { return ovlAt[pid + "|" + a] - ovlAt[pid + "|" + b]; }));
         }
         /* «پذیرش صدا»: true / false / null (unknown). Auto: Gemini (native or its OpenAI-compatible endpoint) and audio models
@@ -6201,8 +6203,9 @@
         /* a model id inside a right-to-left line: isolated so «gemini-3.8-flash» does not get reordered at a line edge */
         function ltrI(m) { return "\u2068" + m + "\u2069"; }
         /* one profile, its models in turn: a busy model (503 / high demand) moves this request, and the rest of the job, to the next one */
+        /* the last model gets one short retry when a backup service waits after it (opt.bkNext), else 5 s and 15 s */
         async function viaModels(c, make, onRetry, opt, nm) {
-          var m0 = c.m || opt.model || "", seq = opt.kind === "tr" && m0 ? modelSeq(c.p, m0) : [m0], pid = c.p ? c.p.id : "";
+          var m0 = c.m || opt.model || "", seq = opt.kind === "tr" && m0 ? modelSeq(c.p, m0, opt.audio) : [m0], pid = c.p ? c.p.id : "";
           if (seq[0] && m0 && seq[0] !== bareModel(m0)) {
             var sm = ltrI(m0) + " شلوغ است؛ ادامه با " + ltrI(seq[0]);
             if (!swToasted["ovs" + pid + m0]) { swToasted["ovs" + pid + m0] = 1; logRun(sm + " (چند دقیقه پیش روی «" + nm + "» شلوغ بود؛ بعد از " + toFa(Math.round(OVL_TTL / 60000)) + " دقیقه دوباره امتحان می‌شود)."); }
@@ -6211,12 +6214,13 @@
           for (var j = 0; j < seq.length; j++) {
             var mm = seq[j], more = j < seq.length - 1;
             try {
-              var r = await withRetry(function () { return make(c.prof, mm === bareModel(m0) ? (c.m || null) : mm); }, onRetry, { fast: more, noOvlRetry: more && j > 0, netOnce: opt.netOnce });
+              var r = await withRetry(function () { return make(c.prof, mm === bareModel(m0) ? (c.m || null) : mm); }, onRetry, { fast: more || !!opt.bkNext, noOvlRetry: more && j > 0, netOnce: opt.netOnce });
               delete ovlAt[pid + "|" + mm];
               if (mm !== bareModel(m0) && !swToasted["ovok" + pid + mm]) { swToasted["ovok" + pid + mm] = 1; logRun("این بخش با مدل جایگزین «" + mm + "» روی «" + nm + "» انجام شد؛ بقیهٔ کار هم با همین مدل ادامه پیدا می‌کند."); }
               return r;
             } catch (e) {
               if (state.cancel || !(e instanceof ApiError) || e.status < 0) throw e;
+              if (opt.tries) opt.tries.push("«" + nm + "»" + (mm ? " · " + ltrI(mm) : "") + ": " + triedErr(e));
               if (!more) {
                 if (e.ovl && j > 0) { e.fa = "مدل «" + m0 + "» و " + toFa(j) + " مدل جایگزین (" + seq.slice(0, j + 1).filter(function (x) { return x !== bareModel(m0); }).join("، ") + ") همه الان شلوغ‌اند (۵۰۳، high demand). کمی بعد دوباره امتحان کنید."; ovlAt[pid + "|" + mm] = Date.now(); }
                 throw e;
@@ -6267,11 +6271,19 @@
           try { renderBackups(); markDirty(); } catch (x) { zfQuiet(x); }
           if (typeof devSaveSoon === "function") devSaveSoon();
         }
+        /* one attempt, short, for the «تلاش‌ها» line of the final error */
+        function triedErr(e) {
+          if (e.ovl) return "شلوغ (" + toFa(e.status) + ")";
+          if (e.noAudio || ZFC.audioRefusal(e.status, e.raw)) return "صدا نمی‌پذیرد (" + toFa(e.status) + ")";
+          if (e.quota) return "اعتبار یا سهمیه (" + toFa(e.status) + ")";
+          if (e.status === 0) return ZFC.netDrop(e.raw) && /broken pipe|EPIPE|reset/i.test(String(e.raw || "")) ? "اتصال وسط ارسال قطع شد" : "وصل نشد";
+          return "خطای " + toFa(e.status);
+        }
         var NO_AUD_FA = "هیچ سرویس پشتیبانی که صدا بپذیرد نمانده؛ در پروفایل‌ها یک سرویس با پشتیبانی صدا اضافه کنید یا مدل جایگزین بگذارید.";
         async function viaProviders(kind, make, onRetry, opt) {
           opt = opt || {};
           var audio = !!opt.audio, list = chainFor(kind, opt.skipPrimary, audio), last = opt.err || null, prev = opt.fromName || "", tried = 0, big = null, fresh = !!opt.err;
-          var noAud = list.noAud, audBk = 0, primErr = null;
+          var noAud = list.noAud, audBk = 0, primErr = null, tries = [];
           for (var i = 0; i < list.length; i++) {
             var c = list[i], nm = (c.p && c.p.name) || "سرویس", x = c.p && exhOn(c.p.id);
             if (x) { if (!x.logged) { x.logged = 1; logRun("«" + nm + "» در این کار تمام‌شده علامت خورده (" + x.why + ")؛ رد می‌شود."); } if (!prev) prev = nm; continue; }
@@ -6285,7 +6297,7 @@
             tried++;
             var audUnk = audio && !c.primary && audOk(c.p, c.m) === null;
             try {
-              var r = await viaModels(c, make, onRetry, { kind: kind, model: opt.model, netOnce: audUnk }, nm);
+              var r = await viaModels(c, make, onRetry, { kind: kind, model: opt.model, audio: audio, netOnce: audUnk, tries: tries, bkNext: i < list.length - 1 }, nm);
               if (fresh) logRun("این بخش با «" + nm + "» انجام شد.");
               return r;
             } catch (e) {
@@ -6314,6 +6326,7 @@
           }
           if (!last) throw new ApiError("سرویس اصلی و همهٔ سرویس‌های پشتیبان در این کار تمام‌شده‌اند (اعتبار، سهمیه یا سقف روزانه). یکی را شارژ کنید، کلید تازه بدهید یا در «تنظیمات › سرویس‌دهنده» پشتیبان دیگری اضافه کنید؛ کار بعدی دوباره همه را امتحان می‌کند.", "all providers exhausted", 402);
           if (tried > 1) last.fa = (opt.skipPrimary ? "سرویس‌های پشتیبان" : "سرویس اصلی و " + toFa(tried - 1) + " سرویس پشتیبان") + " همه خطا دادند. آخرین خطا: " + last.fa;
+          if (tries.length > 1 && !last.tries) { last.tries = tries.slice(); last.fa += "\nتلاش‌ها: " + tries.join(" ← "); }
           throw last;
         }
 
