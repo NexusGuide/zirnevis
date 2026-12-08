@@ -2605,6 +2605,7 @@
     <script src="zf-edit.js"></script>
     <script src="zf-sync.js"></script>
     <script src="zf-media.js"></script>
+    <script src="zf-queue.js"></script>
     <script src="zf-net.js"></script>
     <script src="ui.js"></script>
     <script src="zf-native.js"></script>
@@ -5431,24 +5432,44 @@
           return bd < 2 ? best : 0;
         }
 
-        /* PASS H: the source is decoded once and rendered + encoded in 10-minute ranges, so no second full-length
-           PCM buffer is held; each range is dropped before the next. want: "aac" (MP4) or "opus". */
-        async function fastAudio(t0, t1, job, want) {
-          var OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext, src = null;
-          if ($("ttsBurn").checked && dub.mix) { src = dub.mix; logRun("ساخت سریع با ترک صدای دوبله"); }
+        /* the fast export's sound, in bounded memory. Sources, best first:
+           - «stream»: the file's own audio packets (ZFM.mp4Index / ZFM.mkvIndex) → AudioDecoder → 48 kHz blocks
+             (ZFM.audioStream), a few packets at a time; nothing the size of the file or its decoded sound is held;
+           - «dub» (the dubbing mix, already an AudioBuffer) and, as the last resort, «whole» (decodeAudioData of the whole
+             file, the old way: only when the browser cannot demux/decode the track) are rendered in 60-second ranges.
+           The encoded packets go to the spool file on disk (OPFS) with the video frames when it is there, so RAM keeps
+           only their place. want: "aac" (MP4) or "opus". tEnd: the end of the range (seconds, finite). */
+        async function fastAudio(t0, tEnd, job, want, spool) {
+          var OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext, src = null, mode = "", track = null, why = "";
+          if ($("ttsBurn").checked && dub.mix) { src = dub.mix; mode = "dub"; logRun("ساخت سریع با ترک صدای دوبله"); }
           else {
+            var si = await burnSourceIndex(state.file);
+            if (job.cancelled) return null;
+            track = si.idx && si.idx.audio;
+            if (!window.AudioDecoder || !window.EncodedAudioChunk) why = "AudioDecoder در این مرورگر نیست";
+            else if (!si.idx) why = si.why || "ساختار فایل خوانده نشد";
+            else if (!track) why = "تراک صدا در فایل پیدا نشد";
+            else if (!track.codec) why = "قالب صدای «" + (track.kind || "?") + "» برای AudioDecoder نام شناخته‌شده ندارد";
+            else {
+              var asup = null;
+              try { asup = await AudioDecoder.isConfigSupported(ZFM.audioConfig(track)); } catch (e) { asup = null; }
+              if (asup && asup.supported) mode = "stream"; else why = "این مرورگر/دستگاه صدای «" + track.codec + "» را با AudioDecoder باز نمی‌کند";
+            }
+            if (!mode) logRun("صدای ساخت سریع به‌صورت جریانی خوانده نشد (" + why + ")؛ روش قدیمی: کل فایل در حافظه رمزگشایی می‌شود و برای فایل‌های بلند ممکن است حافظه کم بیاید.");
+          }
+          async function loadWhole() {
             var fileBuf = await state.file.arrayBuffer();
             if (job.cancelled) { fileBuf = null; return null; }
             setStatus($("burnStatus"), "ساخت سریع · در حال خواندن صدا…", "برای فایل‌های بلند کمی طول می‌کشد");
-            try { src = await new OAC(1, 1, 48000).decodeAudioData(fileBuf); }
-            catch (e) { src = null; }
+            var dec = null;
+            try { dec = await new OAC(1, 1, 48000).decodeAudioData(fileBuf); } catch (e) { dec = null; }
             fileBuf = null;
+            return dec;
           }
-          if (job.cancelled) return null;
-          if (!src || !src.length) { logRun("صدای ویدیو خوانده نشد؛ خروجی سریع بدون صدا ساخته می‌شود."); return null; }
-          var end = Math.min(src.duration, t1), len = Math.floor((end - t0) * 48000);
-          if (len <= 0) return null;
-          var ch = Math.min(2, src.numberOfChannels), codec = "opus", cfg = null, sup = null;
+          if (!mode) { src = await loadWhole(); mode = "whole"; if (job.cancelled) return null; }
+          if (mode !== "stream" && (!src || !src.length)) { logRun("صدای ویدیو خوانده نشد؛ خروجی سریع بدون صدا ساخته می‌شود."); return null; }
+          var srcCh = mode === "stream" ? track.channels : src.numberOfChannels;
+          var ch = Math.max(1, Math.min(2, srcCh || 2)), codec = "opus", cfg = null, sup = null;
           if (want === "aac") {
             cfg = { codec: "mp4a.40.2", sampleRate: 48000, numberOfChannels: ch, bitrate: 128000 };
             try { sup = await AudioEncoder.isConfigSupported(cfg); } catch (e) { sup = null; }
@@ -5464,42 +5485,81 @@
           var enc = new AudioEncoder({
             output: function (c, meta) {
               var d = new Uint8Array(c.byteLength); c.copyTo(d);
-              chunks.push({ ts: c.timestamp, data: d });
+              if (spool) chunks.push({ ts: c.timestamp, off: spool.add(d), size: d.length });
+              else chunks.push({ ts: c.timestamp, data: d });
               if (!desc && meta && meta.decoderConfig && meta.decoderConfig.description) desc = bytesOf(meta.decoderConfig.description);
             },
             error: function (e) { err = e; }
           });
           enc.configure(cfg);
-          var FR = 960, RANGE = LONG_RANGE_SEC * 48000, cName = codec === "aac" ? "AAC" : "Opus";
-          for (var r0 = 0; r0 < len; r0 += RANGE) {
-            if (job.cancelled) { try { enc.close(); } catch (e) { zfQuiet(e); } return null; }
-            var rn = Math.min(RANGE, len - r0);
-            var oc = new OAC(ch, rn, 48000), bs = oc.createBufferSource();
-            bs.buffer = src; bs.connect(oc.destination); bs.start(0, t0 + r0 / 48000, rn / 48000);
-            var pcm = await oc.startRendering();
-            if (job.cancelled) { pcm = null; try { enc.close(); } catch (e) { zfQuiet(e); } return null; }
-            var chans = [];
-            for (var c = 0; c < ch; c++) chans.push(pcm.getChannelData(c));
-            for (var off = 0; off < rn; off += FR) {
-              if (job.cancelled) { try { enc.close(); } catch (e) { zfQuiet(e); } return null; }
-              if (err) throw err;
-              var n = Math.min(FR, rn - off), buf = new Float32Array(n * ch);
-              for (c = 0; c < ch; c++) buf.set(chans[c].subarray(off, off + n), c * n);
-              var ad = new AudioData({ format: "f32-planar", sampleRate: 48000, numberOfFrames: n, numberOfChannels: ch, timestamp: Math.round((r0 + off) * 1e6 / 48000), data: buf });
+          var FR = 960, cName = codec === "aac" ? "AAC" : "Opus", framer = new ZFM.Framer(ch, FR), outN = 0, nFrames = 0;
+          var total = Math.max(1, Math.floor((tEnd - t0) * 48000)), label = "WebCodecs · " + cName + " ۴۸ کیلوهرتز" + (mode === "stream" ? " · جریانی" : "");
+          function shut() { try { if (enc.state !== "closed") enc.close(); } catch (e) { zfQuiet(e); } }
+          function emit(frames) {
+            for (var k = 0; k < frames.length; k++) {
+              var f = frames[k], n = f[0].length, buf = new Float32Array(n * ch);
+              for (var c = 0; c < ch; c++) buf.set(f[c], c * n);
+              var ad = new AudioData({ format: "f32-planar", sampleRate: 48000, numberOfFrames: n, numberOfChannels: ch, timestamp: Math.round(outN * 1e6 / 48000), data: buf });
               enc.encode(ad); ad.close();
-              if (enc.encodeQueueSize > 64) await sleep(0);
-              if ((off / FR) % 500 === 0) {
-                setBar($("burnBar"), 0.08 * (r0 + off) / len);
-                setStatus($("burnStatus"), "ساخت سریع · در حال آماده کردن صدا…", "WebCodecs · " + cName + " ۴۸ کیلوهرتز" + (len > RANGE ? " · بازهٔ " + toFa(Math.floor(r0 / RANGE) + 1) + " از " + toFa(Math.ceil(len / RANGE)) : ""));
-                await sleep(0);
-              }
+              outN += n; nFrames++;
             }
-            chans = null; pcm = null; oc = null; bs = null;
           }
-          src = null;
+          /* blocks of any length → encoder; waits while the encoder (or the disk) is behind, so memory stays flat */
+          async function feed(planes) {
+            if (err) throw err;
+            if (spool && spool.err) throw spool.err;
+            emit(framer.push(planes, false));
+            while ((enc.encodeQueueSize > 32 || (spool && spool.pending > 16 * 1048576)) && !err && !job.cancelled) await sleep(2);
+            if (nFrames % 500 < 3) {
+              setBar($("burnBar"), 0.08 * Math.min(1, outN / total));
+              setStatus($("burnStatus"), "ساخت سریع · در حال آماده کردن صدا… " + toFa(Math.round(100 * Math.min(1, outN / total))) + "٪", label);
+              await sleep(0);
+            }
+          }
+          if (mode === "stream") {
+            setStatus($("burnStatus"), "ساخت سریع · در حال آماده کردن صدا…", label);
+            var wrote = 0;
+            try {
+              wrote = await ZFM.audioStream(state.file, track, Math.round(t0 * 1e6), Math.round(tEnd * 1e6), { outCh: ch, rate: 48000, onPcm: feed, cancelled: function () { return job.cancelled; } });
+            } catch (e) {
+              if (job.cancelled) { shut(); return null; }
+              if (outN > 0) { shut(); throw e; }
+              /* nothing encoded yet: the old way can still give this video its sound */
+              logRun("خواندن جریانی صدا ممکن نشد (" + String((e && e.message) || e).slice(0, 140) + ")؛ روش قدیمی (کل فایل در حافظه) امتحان می‌شود.");
+              src = await loadWhole(); mode = "whole";
+              if (job.cancelled) { shut(); return null; }
+              if (!src || !src.length) { shut(); logRun("صدای ویدیو خوانده نشد؛ خروجی سریع بدون صدا ساخته می‌شود."); return null; }
+            }
+            if (wrote < 0 || job.cancelled) { shut(); return null; }
+          }
+          if (mode !== "stream") {
+            var end = Math.min(src.duration, tEnd), len = Math.floor((end - t0) * 48000), RANGE = 60 * 48000;
+            if (len <= 0) { shut(); return null; }
+            for (var r0 = 0; r0 < len; r0 += RANGE) {
+              if (job.cancelled) { shut(); return null; }
+              var rn = Math.min(RANGE, len - r0);
+              var oc = new OAC(ch, rn, 48000), bs = oc.createBufferSource();
+              bs.buffer = src; bs.connect(oc.destination); bs.start(0, t0 + r0 / 48000, rn / 48000);
+              var pcm = await oc.startRendering();
+              if (job.cancelled) { pcm = null; shut(); return null; }
+              var chans = [];
+              for (var c = 0; c < ch; c++) chans.push(pcm.getChannelData(c));
+              /* fed in ~1 s slices so the encoder's queue (and the progress) moves evenly */
+              for (var off = 0; off < rn; off += 48000) {
+                if (job.cancelled) { shut(); return null; }
+                var sl = Math.min(48000, rn - off);
+                await feed(chans.map(function (x) { return x.subarray(off, off + sl); }));
+              }
+              chans = null; pcm = null; oc = null; bs = null;
+            }
+            src = null;
+          }
+          emit(framer.push(null, true));
           await enc.flush();
           if (err) throw err;
           enc.close();
+          if (mode === "stream") logRun("صدای ساخت سریع: جریانی از تراک «" + track.codec + "» (" + toFa(track.sampleRate) + " هرتز، " + toFa(track.channels) + " کانال) → " + cName);
+          if (!chunks.length) return null;
           if (codec === "aac") return { codec: "aac", chunks: chunks, channels: ch, asc: desc };
           var preskip = 312;
           if (desc && desc.length >= 19 && String.fromCharCode.apply(null, desc.subarray(0, 8)) === "OpusHead") preskip = desc[10] | (desc[11] << 8);
@@ -5552,24 +5612,52 @@
           blob.zfOpfs = name;
           return blob;
         }
-        /* VideoDecoder over the picked file (MP4 / MOV with H.264, not rotated); null → the seek path */
+        /* the picked file's sample tables (video + audio), read once per file: MP4/MOV/3GP through ZFM.mp4Index, WebM/MKV
+           through ZFM.mkvIndex (the container is sniffed from the first bytes, not trusted from the name).
+           → { idx, why }: idx null with a Persian reason when it cannot be read. */
+        var burnIdxCache = null;
+        async function burnSourceIndex(f) {
+          if (!f) return { idx: null, why: "فایلی انتخاب نشده" };
+          if (burnIdxCache && burnIdxCache.f === f) return burnIdxCache.r;
+          var rr = function (o, l) { return f.slice(o, o + l).arrayBuffer().then(function (b) { return new Uint8Array(b); }); };
+          var r = { idx: null, why: "" }, kind = "";
+          try {
+            var h = await rr(0, 12);
+            if (h[0] === 0x1A && h[1] === 0x45 && h[2] === 0xDF && h[3] === 0xA3) kind = "mkv";
+            else if (String.fromCharCode(h[4], h[5], h[6], h[7]) === "ftyp" || /^(moov|mdat|wide|free|skip)$/.test(String.fromCharCode(h[4], h[5], h[6], h[7]))) kind = "mp4";
+            if (!kind) r.why = "قالب فایل نه MP4/MOV است نه WebM/MKV";
+            else {
+              setStatus($("burnStatus"), "ساخت سریع · در حال خواندن ساختار فایل…", kind === "mkv" ? "WebM/MKV · یک بار کل فایل خوانده می‌شود" : "MP4/MOV");
+              r.idx = kind === "mkv" ? await ZFM.mkvIndex(rr, f.size) : await ZFM.mp4Index(rr, f.size);
+            }
+          } catch (e) { r.idx = null; r.why = "ساختار فایل خوانده نشد (" + String((e && e.message) || e).slice(0, 120) + ")"; }
+          burnIdxCache = { f: f, r: r };
+          return r;
+        }
+        /* VideoDecoder over the picked file: H.264, HEVC, VP9, VP8 or AV1 in MP4/MOV or WebM/MKV — whatever this device's
+           VideoDecoder says it supports (isConfigSupported). null → the seek path, always with the reason in the log. */
         async function burnFrameSource(v, t0) {
           var f = state.file;
-          if (!window.VideoDecoder || !window.EncodedVideoChunk || !f || !state.url || v.currentSrc !== state.url && v.src !== state.url) return null;
-          if (!/\.(mp4|m4v|mov)$/i.test(f.name || "") && !/^video\/(mp4|quicktime)/.test(f.type || "")) return null;
+          function no(why) { logRun("ساخت سریع · VideoDecoder به کار نرفت و فریم‌ها با جست‌وجو در ویدیو خوانده می‌شوند (کندتر): " + why); return null; }
+          if (!window.VideoDecoder || !window.EncodedVideoChunk) return no("VideoDecoder در این مرورگر نیست");
+          if (!f || !state.url || v.currentSrc !== state.url && v.src !== state.url) return null;
           try {
-            var idx = await ZFM.mp4Index(function (o, l) { return f.slice(o, o + l).arrayBuffer().then(function (b) { return new Uint8Array(b); }); }, f.size);
-            if (!idx.codec || idx.rotated || !idx.samples.length) return null;
-            if (idx.width && v.videoWidth && Math.abs(idx.width - v.videoWidth) > 16 && Math.abs(idx.width - v.videoHeight) > 16) return null;
-            var sup = await VideoDecoder.isConfigSupported({ codec: idx.codec, description: idx.description || undefined });
-            if (!sup || !sup.supported) return null;
+            var si = await burnSourceIndex(f), idx = si.idx;
+            if (!idx) return no(si.why);
+            if (!idx.codec) return no("قالب تصویر «" + (idx.kind || "?") + "» برای VideoDecoder شناخته‌شده نیست");
+            if (idx.rotated) return no("ویدیو در فایل چرخش دارد");
+            if (!idx.samples.length) return no("فریمی در فایل پیدا نشد");
+            if (idx.width && v.videoWidth && Math.abs(idx.width - v.videoWidth) > 16 && Math.abs(idx.width - v.videoHeight) > 16) return no("اندازهٔ تصویر فایل با پخش‌کننده نمی‌خواند");
+            var conf = { codec: idx.codec, description: idx.description || undefined }, sup = null;
+            try { sup = await VideoDecoder.isConfigSupported(conf); } catch (e) { sup = null; }
+            if (!sup || !sup.supported) return no("این مرورگر/دستگاه «" + idx.codec + "» را با VideoDecoder رمزگشایی نمی‌کند");
             var src = ZFM.frameSource(f, idx, Math.round(t0 * 1e6));
             src.codec = idx.codec;
             /* the first frame must come out; otherwise give up on the decoder before any frame is encoded */
             var first = await Promise.race([src.at(Math.round(t0 * 1e6)), sleep(8000).then(function () { return null; })]);
-            if (!first) { src.close(); return null; }
+            if (!first) { src.close(); return no("اولین فریم از VideoDecoder بیرون نیامد (" + idx.codec + ")"); }
             return src;
-          } catch (e) { logRun("VideoDecoder به کار نرفت: " + String((e && e.message) || e).slice(0, 160)); return null; }
+          } catch (e) { return no(String((e && e.message) || e).slice(0, 160)); }
         }
         async function burnFast() {
           if (!(window.VideoEncoder && window.AudioEncoder && window.VideoFrame && window.AudioData)) throw new Error("WebCodecs (VideoEncoder/AudioEncoder) not available");
@@ -5594,6 +5682,13 @@
             var rFrom = parseTs(latinNum($("burnFrom").value)), rTo = parseTs(latinNum($("burnTo").value));
             var t0 = isFinite(rFrom) && rFrom > 0 ? rFrom : 0, t1 = isFinite(rTo) && rTo > t0 ? rTo : Infinity;
             var vEnd = Math.min(v.duration || state.duration || 1, t1), dur = vEnd - t0;
+            if (!isFinite(vEnd)) {
+              /* a file without a duration in its header (e.g. recorded by MediaRecorder): the last frame's time from the file itself */
+              var si0 = await burnSourceIndex(state.file), sm0 = si0.idx ? si0.idx.samples : [];
+              var lastT = sm0.reduce(function (m, x) { return Math.max(m, x.pts); }, 0) / 1e6;
+              vEnd = Math.min(t1, lastT > 0 ? lastT + 0.04 : isFinite(state.duration) && state.duration > 0 ? state.duration : NaN); dur = vEnd - t0;
+              if (!isFinite(vEnd)) throw new Error("unknown duration");
+            }
             if (!(dur > 0)) throw new Error("empty range");
             var fpsSel = $("burnFps") ? $("burnFps").value : "auto", fps = 30, br = $("burnBr").value;
             if (fpsSel === "auto") {
@@ -5634,14 +5729,13 @@
             var tStart = Date.now();
             logRun("ساخت سریع (WebCodecs) · " + vId + " · " + (asMp4 ? "MP4" : "WebM") + " · " + w + "x" + h + " · " + toFa(fps) + " fps · " + Math.round(bitrate / 1000) + " kbps");
 
-            var audio = await fastAudio(t0, t1, job, asMp4 ? "aac" : "opus");
-            if (job.cancelled) return;
-            var aLabel = audio ? (audio.codec === "aac" ? " + AAC" : " + Opus") : "";
-
-            /* encoded frames go straight to a spool file on disk (OPFS) when it is there; RAM keeps only their place */
-            var vchunks = [], verr = null, vdesc = null;
+            /* encoded sound and frames go straight to one spool file on disk (OPFS) when it is there; RAM keeps only their place */
             spool = await burnSpoolOpen();
             if (job.cancelled) return;
+            var audio = await fastAudio(t0, vEnd, job, asMp4 ? "aac" : "opus", spool);
+            if (job.cancelled) return;
+            var aLabel = audio ? (audio.codec === "aac" ? " + AAC" : " + Opus") : "";
+            var vchunks = [], verr = null, vdesc = null;
             venc = new VideoEncoder({
               output: function (c, meta) {
                 var d = new Uint8Array(c.byteLength); c.copyTo(d);
@@ -7322,17 +7416,24 @@
 
         /* ---- batch queue ---- */
         var queue = [], queueRunning = false;
-        var Q_LABEL = { wait: "در صف", run: "در حال ساخت", done: "انجام شد", fail: "خطا", cancel: "لغو شد", paused: "متوقف" };
+        var Q_LABEL = { wait: "در صف", run: "در حال ساخت", done: "انجام شد", fail: "خطا", cancel: "لغو شد", paused: "متوقف", hold: "فایل باید دوباره انتخاب شود" };
+        /* the queue lives in IndexedDB too (zf-queue.js), so a reload, a crash or Android killing the app does not lose it */
+        var qStore = null;
+        try { if (window.ZFQ && window.indexedDB) qStore = ZFQ.createStore(ZFQ.idbBackend(window.indexedDB), { onError: function (e) { zfQuiet(e); } }); } catch (e) { qStore = null; zfQuiet(e); }
+        function qPersist() { if (qStore) { try { qStore.save(queue); } catch (e) { zfQuiet(e); } } }
+        function qName(q) { return (q.file && q.file.name) || (q.meta && q.meta.name) || "?"; }
         function renderQueue() {
           var list = $("queueList"); list.textContent = "";
           queue.forEach(function (q) {
             var r = el("div", "x-queue__row");
             var p = findEp(q.epId);
-            r.appendChild(el("span", null, (p ? epLabel(p.s, p.e) : "?") + " · " + q.file.name + (q.kind === "hs" ? " · استخراج زیرنویس چسبیده" : "")));
+            r.appendChild(el("span", null, (p ? epLabel(p.s, p.e) : "?") + " · " + qName(q) + (q.kind === "hs" ? " · استخراج زیرنویس چسبیده" : "")));
             r.appendChild(el("span", "chip" + (q.st === "run" ? " chip--solid" : ""), Q_LABEL[q.st] + (q.msg ? " · " + q.msg : "")));
-            if (q.st === "wait" || (q.st === "fail" && !queueRunning)) r.appendChild(btn("حذف", function () { queue = queue.filter(function (x) { return x !== q; }); renderQueue(); }, "حذف از صف"));
+            if (q.st === "fail" && q.file && !queueRunning) r.appendChild(btn("دوباره", function () { q.st = "wait"; q.msg = ""; renderQueue(); }, "دوباره در صف"));
+            if (q.st === "wait" || q.st === "hold" || (q.st === "paused" && !queueRunning) || (q.st === "fail" && !queueRunning)) r.appendChild(btn("حذف", function () { queue = queue.filter(function (x) { return x !== q; }); renderQueue(); }, "حذف از صف"));
             list.appendChild(r);
           });
+          qPersist();
           var waiting = queue.filter(function (q) { return q.st === "wait" || q.st === "paused"; }).length, pausedN = queue.filter(function (q) { return q.st === "paused"; }).length;
           $("queueBadge").textContent = toFa(queue.length);
           $("queueStart").disabled = queueRunning || !waiting;
@@ -7343,10 +7444,13 @@
         $("queueFiles").addEventListener("change", function () {
           var files = Array.prototype.slice.call(this.files || []); this.value = "";
           if (!files.length) return;
+          /* files of a restored queue that had to be picked again go back to their own items first */
+          var added = 0, reused = 0, back = 0;
+          files = files.filter(function (f) { var h = window.ZFQ ? ZFQ.matchHeld(queue, f) : null; if (h) { ZFQ.reattach(h, f); back++; } return !h; });
+          if (!files.length) { renderQueue(); showNote($("queueNote"), toFa(back) + " فایل به موردهای قبلی صف برگشت."); return; }
           var s = lib.series.filter(function (x) { return x.id === $("queueSeries").value; })[0];
-          if (!s) { showNote($("queueNote"), "اول یک مجموعه بسازید و آن را به‌عنوان مقصد انتخاب کنید."); return; }
+          if (!s) { if (back) renderQueue(); showNote($("queueNote"), (back ? toFa(back) + " فایل به موردهای قبلی صف برگشت. " : "") + "برای بقیه اول یک مجموعه بسازید و آن را به‌عنوان مقصد انتخاب کنید."); return; }
           files.sort(function (a, b) { return a.name.localeCompare(b.name, undefined, { numeric: true }); });
-          var added = 0, reused = 0;
           files.forEach(function (f) {
             var x = parseEpName(f.name), sn = x.season || 0;
             var ex = x.episode != null ? s.episodes.filter(function (e) { return (e.season || 0) === sn && e.num === x.episode; })[0] : null;
@@ -7356,7 +7460,7 @@
           });
           openSer[s.id] = true;
           libChanged(); renderQueue();
-          showNote($("queueNote"), toFa(files.length) + " ویدیو به صف اضافه شد (" + toFa(added) + " قسمت تازه" + (reused ? "، " + toFa(reused) + " قسمت موجود" : "") + ").");
+          showNote($("queueNote"), toFa(files.length) + " ویدیو به صف اضافه شد (" + toFa(added) + " قسمت تازه" + (reused ? "، " + toFa(reused) + " قسمت موجود" : "") + ")." + (back ? " " + toFa(back) + " فایل هم به موردهای قبلی صف برگشت." : ""));
           logRun("صف: " + toFa(files.length) + " ویدیو برای «" + s.name + "»");
         });
         $("queueStart").addEventListener("click", async function () {
@@ -7368,6 +7472,7 @@
           for (var i = 0; i < queue.length; i++) {
             var q = queue[i];
             if (q.st !== "wait" && q.st !== "paused") continue;
+            if (!q.file) { q.st = "hold"; q.msg = window.ZFQ ? ZFQ.MSG_HOLD : "فایل در دسترس نیست"; renderQueue(); continue; }
             if (state.queueCancel || state.queuePause) break;
             var wasPaused = q.st === "paused";
             if (!findEp(q.epId)) { q.st = "fail"; q.msg = "قسمت حذف شده"; continue; }
@@ -7406,7 +7511,7 @@
           zfHook("release", { tag: "queue" });
           if (qPaused) {
             var left = queue.filter(function (q) { return q.st === "wait" || q.st === "paused"; }).length;
-            showNote($("queueNote"), "صف متوقف شد؛ " + toFa(left) + " ویدیو مانده. پیشرفت قسمت نیمه‌کاره ذخیره شد؛ «ادامهٔ صف» را بزنید. (اگر برنامه را ببندید، خود صف پاک می‌شود ولی پیشرفت آن قسمت می‌ماند و از «ساخت» ادامه می‌دهید.)");
+            showNote($("queueNote"), "صف متوقف شد؛ " + toFa(left) + " ویدیو مانده. پیشرفت قسمت نیمه‌کاره ذخیره شد؛ «ادامهٔ صف» را بزنید." + (qStore ? " صف روی دستگاه ذخیره است و اگر برنامه بسته شود هم می‌ماند." : " (اگر برنامه را ببندید، خود صف پاک می‌شود ولی پیشرفت آن قسمت می‌ماند و از «ساخت» ادامه می‌دهید.)"));
             logRun("صف متوقف شد · " + toFa(left) + " مانده");
             return;
           }
@@ -7425,8 +7530,23 @@
         });
         $("queueCancel").addEventListener("click", function () {
           if (queueRunning) { state.queueCancel = true; state.cancel = true; showNote($("queueNote"), "در حال لغو… درخواست‌های در جریان تمام می‌شوند."); logRun("لغو صف درخواست شد"); }
-          else { queue = queue.filter(function (q) { return q.st !== "wait"; }); renderQueue(); }
+          else { queue = queue.filter(function (q) { return q.st !== "wait" && q.st !== "paused" && q.st !== "hold"; }); renderQueue(); }
         });
+        /* after a restart: the saved queue comes back; an item that was running is never dropped (zf-queue.js restore()) */
+        async function queueRestore() {
+          if (!qStore || queue.length) return;
+          var res = null;
+          try { res = await qStore.load(); } catch (e) { zfQuiet(e); return; }
+          if (!res || !res.items.length || queue.length) return;
+          queue = res.items;
+          renderQueue();
+          var left = queue.filter(function (q) { return q.st === "wait" || q.st === "paused" || q.st === "hold"; }).length;
+          var msg = "صف قبلی بازیابی شد: " + toFa(queue.length) + " مورد (" + toFa(left) + " مانده).";
+          if (res.interrupted) msg += " " + toFa(res.interrupted) + " مورد وسط کار قطع شده بود و «متوقف» یا «خطا» علامت خورد؛ چیزی حذف نشد.";
+          if (res.held) msg += " فایل " + toFa(res.held) + " مورد بزرگ‌تر از آن بود که روی دستگاه نگه داشته شود؛ همان فایل‌ها را دوباره با «انتخاب چند ویدیو» بدهید تا سر جایشان برگردند.";
+          showNote($("queueNote"), msg);
+          logRun("صف: بازیابی پس از شروع دوباره · " + toFa(queue.length) + " مورد" + (res.interrupted ? " · " + toFa(res.interrupted) + " قطع‌شده" : ""));
+        }
 
         /* ================= PASS B: translation quality + Persian tools ================= */
         function tgt() { var e = $("qTarget"); return (e && e.value) || "fa"; }
@@ -17765,7 +17885,7 @@
         guard("صفحه‌های برنامه", initScreens);
         guard("پروفایل‌ها", function () { renderProfiles(); loadProfToUi(curProf()); syncQuick(); });
         guard("سبک‌ها", function () { renderUserPresets(); wmUi(); });
-        guard("کتابخانه", function () { renderLib(); renderCrumb(); renderQueue(); });
+        guard("کتابخانه", function () { renderLib(); renderCrumb(); renderQueue(); queueRestore(); });
         guard("واگرد", function () { resetUndo(); updateResumeBtn(); });
         var bootSeen = null;
         guard("تم و حالت", function () {
