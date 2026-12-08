@@ -11,6 +11,7 @@ const links = require("./links");
 const { qrPng } = require("./qr");
 const { userGone, TgError } = require("./tg");
 const S = require("./stt");
+const { mask } = require("./secrets"); // a secret is shown only as …last4
 
 const num = (v) => { const n = Number(String(v).replace(/[۰-۹]/g, (d) => "۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/[٬,]/g, "").trim()); if (!Number.isFinite(n)) throw new Error("عدد بفرستید."); return n; };
 const int0 = (v) => { const n = Math.round(num(v)); if (n < 0) throw new Error("عدد منفی نمی‌شود."); return n; };
@@ -39,6 +40,7 @@ const EDIT = {
     return { id: p[0], title: p[1], provider: p[2], model: p[3], mult: p[4] ? num(p[4]) : 1, fb };
   }), (v) => (v || []).map((m) => m.id + " | " + m.title + " | " + m.provider + " | " + m.model + " | " + m.mult + (m.fb ? " | " + m.fb.join(",") : "")).join("\n"), "هر خط یک مدل: «شناسه | عنوان | سرویس | نام مدل | ضریب قیمت | مدل‌های جایگزین هنگام شلوغی (اختیاری)»\nسرویس: deepseek، openai، gemini، groq، openrouter یا custom\nمثلاً\neco | اقتصادی | deepseek | deepseek-flash | 1\npro | باکیفیت | gemini | gemini-3.5-flash | 2"],
   default_model: ["مدل پیش‌فرض", "models", (v) => String(v).trim(), (v) => v, "شناسهٔ یکی از مدل‌ها"],
+  key_cooldown_min: ["برگشت کلید تمام‌شده (دقیقه)", "models", (v) => { const n = int0(v); if (n < 1 || n > 10080) throw new Error("بین ۱ و ۱۰۰۸۰ دقیقه."); return n; }, (v) => fa(v == null ? 60 : v), "کلیدی که سهمیه‌اش تمام شده پس از این مدت دوباره امتحان می‌شود؛ مثلاً 60"],
   model_prices: ["قیمت توکن مدل‌ها (برای آمار هزینه)", "models", (v) => linesOf(v).map((l) => { const p = l.split(/\s+/); return [p[0], num(p[1]), num(p[2])]; }), (v) => (v || []).map((x) => x.join(" ")).join("\n") || "(جدول پیش‌فرض)", "هر خط: «بخشی از نام مدل  دلار برای میلیون توکن ورودی  خروجی»، مثلاً\ndeepseek-flash 0.28 0.42"],
   batch_parallel: ["فایل هم‌زمان در یک فصل", "other", int0, (v) => fa(v), "مثلاً 2"],
   max_parallel: ["فایل هم‌زمان در کل ربات", "other", int0, (v) => fa(v), "مثلاً 4"],
@@ -71,7 +73,9 @@ const EDIT = {
 const GROUPS = { price: "💰 قیمت‌ها و بسته‌ها", models: "🤖 مدل‌ها و کلیدها", stt: "🎙 گفتار به متن", links: "📥 لینک فایل و API", other: "⚙️ تنظیمات دیگر" };
 
 function nowS() { return Math.floor(Date.now() / 1000); }
-function mask(k) { k = String(k || ""); return k ? k.slice(0, 4) + "…" + k.slice(-4) + (ZLLM.keysOf(k).length > 1 ? " (" + fa(ZLLM.keysOf(k).length) + " کلید)" : "") : "—"; }
+/* HH:MM on the panel's clock (PANEL_TZ, default Asia/Tehran) */
+function hhmm(ms) { try { return new Date(ms).toLocaleTimeString("fa-IR", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: process.env.PANEL_TZ || "Asia/Tehran" }); } catch { return new Date(ms).toISOString().slice(11, 16); } }
+
 
 class Admin {
   constructor(app) { this.app = app; this.bcRunning = false; }
@@ -94,6 +98,7 @@ class Admin {
       const mm = /^(\d+)\s+([\s\S]+)$/.exec(arg);
       if (!mm) { await this.send(uid, "برای پاسخ، زیر پیام پشتیبانی «💬 پاسخ» یا در «👤 کاربران › 🔎 اطلاعات کاربر» دکمهٔ «💬 پیام» را بزنید.", { reply_markup: { inline_keyboard: [[{ text: "👤 کاربران", callback_data: "a:users" }]] } }); return true; }
       await this.send(Number(mm[1]), "💬 پاسخ پشتیبانی:\n" + mm[2]);
+      this.s.supportAdd(Number(mm[1]), "out", mm[2], { adminId: uid });
       { await this.send(uid, "فرستاده شد."); return true; }
     }
     if (cmd === "/refund") { await this.refund(uid, arg.trim()); return true; }
@@ -147,6 +152,7 @@ class Admin {
         if (!text) throw new Error("متن پاسخ را بنویسید.");
         app.state.delete(uid);
         await this.send(st.to, "💬 پاسخ پشتیبانی:\n" + text);
+        this.s.supportAdd(st.to, "out", text, { adminId: uid });
         await this.send(uid, "✅ پاسخ برای " + st.to + " فرستاده شد.", { reply_markup: { inline_keyboard: [[{ text: "↩️ پنل", callback_data: "a:main" }]] } });
         return true;
       }
@@ -274,6 +280,8 @@ class Admin {
       const row = [];
       Object.keys(ZLLM.PRESETS).concat(["custom"]).forEach((p) => row.push({ text: "🔑 " + ((ZLLM.PRESETS[p] || {}).name || "Custom"), callback_data: "a:k:" + p }));
       for (let i = 0; i < row.length; i += 3) kb.push(row.slice(i, i + 3));
+      const cooling = this.app.engine.keyStates().filter((k) => k.state === "cooling");
+      if (cooling.length) lines.push("", "⏳ کلیدهای در حال استراحت (سهمیه تمام شده):", ...cooling.map((k) => "• " + k.provider + " " + k.mask + " تا " + hhmm(k.until)));
       lines.push("", this.app.engine.ready() ? "✅ مدل پیش‌فرض آماده است." : "⚠️ مدل پیش‌فرض کلید ندارد؛ ترجمه کار نمی‌کند.");
     }
     if (gname === "stt") this.sttStatus(lines, kb);
@@ -283,7 +291,7 @@ class Admin {
   }
   /* the STT group: each engine of the chain with whether it can run, keys, local models (download / delete) */
   sttStatus(lines, kb) {
-    const stt = this.app.stt, P = this.app.settings.providers(), c = this.st.get("stt_custom") || {};
+    const stt = this.app.stt, P = this.app.settings.providers(), c = this.st.sttCustom();
     lines.push("", "وضعیت موتورها:");
     stt.chain().forEach((e, i) => lines.push((e.ok ? "✅ " : "⚠️ ") + (i ? "جایگزین: " : "اصلی: ") + e.svc + " | " + e.model + (e.ok ? "" : " — " + e.why) + (e.svc === "local" && S.LOCAL_LOW.test(e.model) ? " (کیفیت پایین)" : "")));
     lines.push("", "کلیدها: Groq " + mask(P.groq && P.groq.key) + " · OpenAI " + mask(P.openai && P.openai.key) + " · سفارشی گفتار: " + (c.base ? c.base + " " + mask(c.key) : "—"));
@@ -399,4 +407,4 @@ class Admin {
   }
 }
 
-module.exports = { Admin, EDIT, GROUPS, mask };
+module.exports = { Admin, EDIT, GROUPS, mask, hhmm };

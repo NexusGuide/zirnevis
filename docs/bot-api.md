@@ -13,5 +13,6 @@
 - PUT  /api/v1/uploads/{id}  headers `Upload-Offset: N`, body = raw bytes → {ok, offset}   (resumable: GET /api/v1/uploads/{id} → {ok, offset, size})
 - POST /api/v1/uploads/{id}/finish → {ok, chat_id, message_id, link: "https://t.me/<bot>?start=<signed code>", post_url?}
 - POST /api/v1/links {chat_id, message_ids:[..], days?} → {ok, link}
-- POST /api/v1/translate {segments:[{id, text}], src:"en", settings:{series?, tone?, glossary?, model?}} → {ok, job}  ; GET /api/v1/jobs/{job} → {ok, status:"queued"|"running"|"done"|"failed", progress:0..1, segments?:[{id, fa}], cost?}
+- POST /api/v1/translate {segments:[{id, text}], src:"en", settings:{series?, tone?, style?, context?, profanity?, glossary?, model?, normalize?}} → {ok, job}  ; GET /api/v1/jobs/{job} → {ok, status:"queued"|"running"|"done"|"failed", progress:0..1, segments?:[{id, fa}], cost?}
+  - settings: `tone` = a tone id of zf-prompt.js; `style` = faithful | balanced | free; `context` = text about the video (≤ 1500 characters); `profanity` = "soften"; `model` = a model id of the bot's catalog (GET /info › models) or the provider model name of one of its entries; anything unknown is ignored (the bot's default model / tone / style).
   (translate is only advertised when the operator enabled it; jobs bill the key owner's credits.)

@@ -14408,7 +14408,11 @@
           var Z = window.ZTG;
           if (!Z || !Z.botTranslate || !Z.bot() || !Z.bot().translate) throw new ApiError("«ترجمه با اعتبار ربات» در دسترس نیست: اول در «تنظیمات › تلگرام» به ربات وصل شوید (ربات باید ترجمه را فعال کرده باشد) یا موتور ترجمهٔ دیگری انتخاب کنید.", "bot translate unavailable", 0);
           var pair = null; try { pair = curPair(); } catch (e) { zfQuiet(e); }
-          var settings = { glossary: ZTR.glossUsable(effGlossary()).join("\n") };
+          /* the same tone, style, context and profanity choice as an API-key translation; model = this app's model name
+             (the bot uses its catalog entry with that model, or its default model) */
+          var settings = { glossary: ZTR.glossUsable(effGlossary()).join("\n"), tone: $("tone").value, style: $("qStyle").value,
+            context: $("context").value || "", model: ($("trModel") && $("trModel").value) || "" };
+          if ($("qProf").value === "soften") settings.profanity = "soften";
           if (pair && pair.s && pair.s.name) settings.series = pair.s.name;
           logRun("ترجمه با اعتبار " + ofLabel() + " · " + toFa(texts.length) + " خط");
           try {

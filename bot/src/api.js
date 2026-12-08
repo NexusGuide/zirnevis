@@ -13,6 +13,8 @@ const { cost, earned, sourceSize } = require("./billing");
 const { Panel } = require("./web/panel");
 
 const VERSION = 1;
+const { ZLLM } = require("./shared");
+const STYLES = Object.keys(ZLLM.STYLES); // faithful, balanced, free
 const ORIGINS = [/^https:\/\/nexusguide\.github\.io$/i, /^capacitor:\/\/localhost$/i, /^https?:\/\/localhost(:\d+)?$/i, /^https?:\/\/127\.0\.0\.1(:\d+)?$/i];
 const MSG = {
   unauthorized: "کلید API پذیرفته نشد.",
@@ -110,8 +112,10 @@ class Api {
   }
 
   async handle(req, res) {
-    this.cors(req, res);
     const url = new URL(req.url, "http://x"), p = url.pathname.replace(/\/+$/, "") || "/";
+    /* the panel's JSON routes: same origin only (no CORS), a panel session and its CSRF token in X-CSRF */
+    if (p === "/api/admin" || p.startsWith("/api/admin/")) return this.panel.adminApi(req, res, url);
+    this.cors(req, res);
     if (req.method === "OPTIONS") { res.writeHead(204); return res.end(); }
     if (p === "/healthz") return this.json(res, 200, { ok: true });
     if (p === this.webhookPath && req.method === "POST") return this.webhook(req, res);
@@ -151,6 +155,7 @@ class Api {
       ok: true, version: VERSION, bot: { id: me.id, username: me.username },
       channels: chans, default_channel: chans.length ? chans[0].id : null,
       link_ttl_days: Number(this.app.settings.get("link_ttl_days")) || 0, max_upload_mb: this.cfg.maxUploadMb,
+      models: this.app.engine.models().map((m) => ({ id: m.id, title: m.title || m.id, model: m.model, mult: m.mult || 1 })),
       features: { upload: true, links: true, translate: !!this.app.settings.get("api_translate") && this.app.engine.ready() }
     };
   }
@@ -226,10 +231,10 @@ class Api {
     if (!app.settings.get("api_translate")) throw new HttpErr("translate_disabled");
     const segs = Array.isArray(b.segments) ? b.segments : null;
     if (!segs || !segs.length || segs.length > Number(app.settings.get("max_lines"))) throw new HttpErr("bad_request");
-    const st = b.settings || {};
-    if (!app.engine.ready(st.model)) throw new HttpErr("not_ready");
+    const st = b.settings || {}, o = this.trOptions(st);
+    if (!app.engine.ready(o.model)) throw new HttpErr("not_ready");
     const cues = segs.map((x) => ({ id: x.id, start: Number(x.start) || 0, end: Number(x.end) || 0, original: String(x.text || "") }));
-    const sz = sourceSize(cues), m = app.engine.model(st.model), price = cost(app.settings, sz.lines, sz.chars, m ? m.mult : 1);
+    const sz = sourceSize(cues), m = app.engine.model(o.model), price = cost(app.settings, sz.lines, sz.chars, m ? m.mult : 1);
     let seriesId = 0;
     if (st.series) { const r = this.store.get("SELECT id FROM series WHERE user_id=? AND lower(name)=lower(?)", key.owner_id, String(st.series)); if (r) seriesId = r.id; }
     const id = "a" + crypto.randomBytes(8).toString("hex");
@@ -249,7 +254,7 @@ class Api {
       live.status = "running";
       try {
         const g = Array.isArray(st.glossary) ? st.glossary : typeof st.glossary === "string" ? st.glossary.split("\n") : [];
-        const r = await app.engine.translate(cues, { model: st.model, tone: st.tone, seriesId, userId: key.owner_id, glossary: g, normalize: st.normalize !== false }, (d, n) => { live.progress = n ? d / n : 1; });
+        const r = await app.engine.translate(cues, Object.assign({}, o, { seriesId, userId: key.owner_id, glossary: g, normalize: st.normalize !== false }), (d, n) => { live.progress = n ? d / n : 1; });
         const keep = earned(price, sz.lines, r.translated), back = price - keep;
         const result = cues.map((c, i) => ({ id: c.id, fa: r.out[i] || "" }));
         s.tx(() => {
@@ -267,6 +272,18 @@ class Api {
       }
     })());
     return { ok: true, job: id, cost: price };
+  }
+  /* the app's settings → engine options. model: a catalog id, or the provider model name of a catalog entry (the app sends
+     its own model name); anything else → the default model. tone and style: known ids only; context ≤ 1500 characters. */
+  trOptions(st) {
+    const app = this.app, all = app.engine.models(), want = String(st.model || "").trim();
+    const hit = want ? all.find((x) => x.id === want) || all.find((x) => x.model === want) : null;
+    const o = { model: hit ? hit.id : undefined };
+    if (typeof st.tone === "string" && ZLLM.TONES[st.tone]) o.tone = st.tone;
+    if (STYLES.includes(st.style)) o.style = st.style;
+    if (st.context != null && String(st.context).trim()) o.context = String(st.context).trim().slice(0, 1500);
+    if (st.profanity === "soften") o.profanity = "soften";
+    return o;
   }
   jobStatus(key, id) {
     const j = this.store.get("SELECT * FROM jobs WHERE id=? AND key_id=? AND source='api'", id, key.id);

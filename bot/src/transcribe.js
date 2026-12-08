@@ -87,7 +87,7 @@ class SttEngine {
   /* {base, key} of an API engine, or null when it has no key */
   apiProfile(e) {
     const P = this.settings.providers();
-    if (e.svc === "sttcustom") { const c = this.settings.get("stt_custom") || {}; return c.base ? { base: c.base, key: c.key || "" } : null; }
+    if (e.svc === "sttcustom") { const c = this.settings.sttCustom(); return c.base ? { base: c.base, key: c.key || "" } : null; }
     const p = P[e.svc] || {}, preset = ZLLM.PRESETS[e.svc];
     const base = p.base || (preset && preset.base) || "";
     if (!base || !ZLLM.keysOf(p.key).length) return null;
@@ -120,7 +120,9 @@ class SttEngine {
       }
       if (o.lang) fd.append("language", o.lang);
       if (o.prompt) fd.append("prompt", o.prompt);
-      const key = keys.length ? keys[(o.attempt = (o.attempt || 0) + 1) % keys.length] : "";
+      /* round robin over the keys, one per try, starting at the first key */
+      const i = o.attempt || 0; o.attempt = i + 1;
+      const key = keys.length ? keys[i % keys.length] : "";
       const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15 * 60 * 1000);
       let res, txt;
       try {
@@ -128,7 +130,7 @@ class SttEngine {
         txt = await res.text();
       } catch (er) { throw new ZLLM.ApiError(ZLLM.NET_FA, "Network error: " + String((er && er.message) || er) + " · " + url, 0); }
       finally { clearTimeout(t); }
-      if (!res.ok) throw ZLLM.mapError(res.status, txt, res.headers, e.model);
+      if (!res.ok) { const er = ZLLM.mapError(res.status, txt, res.headers, e.model); if (key && this.engine && this.engine.noteKey) this.engine.noteKey(key, er); throw er; }
       let d; try { d = JSON.parse(txt); } catch { d = txt; }
       return S.parseApiAnswer(d);
     }, o.onRetry);
@@ -223,7 +225,7 @@ class SttEngine {
       const after = cues.slice(a + S.PROOF_SIZE, a + S.PROOF_SIZE + 3).map((c, k) => ({ id: a + S.PROOF_SIZE + k, text: c.text }));
       try {
         const r = await ZLLM.chat(prof, { model: m.model, temperature: 0, messages: [{ role: "system", content: S.proofPrompt(lang) }, { role: "user", content: JSON.stringify({ previous: before, lines, next: after }) }] },
-          { fetch: this.fetch, prefs: this.engine.prefs, dead: this.engine.dead, json: true, maxTok: ZTR.outBudget(lines.map((x) => ({ text: x.text })), 2) });
+          { fetch: this.fetch, prefs: this.engine.prefs, dead: this.engine.reviveDead ? this.engine.reviveDead() : this.engine.dead, json: true, maxTok: ZTR.outBudget(lines.map((x) => ({ text: x.text })), 2) });
         if (r.usage) { usage.in += r.usage.in || 0; usage.out += r.usage.out || 0; }
         const got = ZTR.matchIds(ZTR.parseIdOut(r.text), ids).got;
         ids.forEach((id) => { if (got[id] != null) { const t = S.acceptFix(texts[id], got[id]); if (t !== texts[id]) { texts[id] = t; changed++; } } });
