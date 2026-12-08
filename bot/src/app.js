@@ -389,9 +389,10 @@ class App {
 
   /* a video/audio job: the Persian SRT (when there is one) and the source-language SRT */
   async redownloadStt(uid, j) {
+    let srcLang = "src"; try { srcLang = JSON.parse(j.opts || "{}").srcLang || "src"; } catch { /* old row */ }
     const base = stt.baseName(j.name), files = [];
     if (j.result) files.push({ text: j.result, fid: j.result_file_id, col: "result_file_id", name: base + ".fa.srt" });
-    if (j.result_src) files.push({ text: j.result_src, fid: j.result_src_file_id, col: "result_src_file_id", name: base + ".src.srt" });
+    if (j.result_src) files.push({ text: j.result_src, fid: j.result_src_file_id, col: "result_src_file_id", name: base + "." + srcLang + ".srt" });
     if (!files.length) return this.send(uid, T.gone);
     for (const f of files) {
       if (f.fid) { try { await this.tg.call("sendDocument", { chat_id: uid, document: f.fid, caption: j.name }); continue; } catch (e) { this.log("resend by file_id:", e.message); } }

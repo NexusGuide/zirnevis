@@ -30,6 +30,7 @@ const M = {
   noCredit: "اعتبار کافی نیست: این کار {c} اعتبار لازم دارد و اعتبار شما {b} است.",
   gone: "این کار دیگر نیست.",
   cancelled: "لغو شد.",
+  realLonger: "مدت واقعی این فایل {d} دقیقه است (بیشتر از مدتی که تلگرام گزارش داد) و هزینه‌اش {c} اعتبار می‌شود، ولی اعتبار شما {b} است.",
   localPath: "فایل روی سرور Bot API شخصی هست ولی ربات اجازهٔ خواندنش را ندارد. مدیر ربات: همان خط نصب (install.sh) را یک بار دیگر اجرا کنید و «به‌روزرسانی با حفظ تنظیمات» را بزنید تا docker-compose.yml تازه نوشته شود (سرور Bot API باید با همان کاربر ربات اجرا شود)."
 };
 function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
@@ -63,6 +64,7 @@ class MediaFlow {
     const id = Number(this.s.run("INSERT INTO media(user_id,chat_id,file_id,size,name,kind,duration,opts,created_at) VALUES(?,?,?,?,?,?,?,?,?)", uid, m.chat.id, info.file_id, info.size, info.name, info.kind, info.duration, JSON.stringify(opts), nowS()).lastInsertRowid);
     let duration = info.duration, wait = null;
     if (!duration) {
+      this.trimOpen(uid, 1);
       /* a file without a length (sent as a document): fetch it now and measure it, so the card can show the price */
       wait = await app.send(uid, M.checking);
       try {
@@ -211,9 +213,13 @@ class MediaFlow {
             throw new SttError("فایل از تلگرام دریافت نشد.", e.message);
           }
         }
+        /* the length Telegram gave is what the sender's app said (a video can claim 1 s and be 4 hours): measure the file,
+           charge the difference or stop, and never transcribe more than was paid for */
+        const paid = await this.checkLength(file, row0, o, jid, cost);
+        cost = paid.cost;
         const lang = o.lang && o.lang !== "auto" ? o.lang : "";
         const tr = await app.stt.transcribeFile(file, {
-          lang, words: this.st.get("stt_words") !== false, vad: this.st.get("stt_vad") !== false, chunkSec: this.st.get("stt_chunk_sec"), dir, cancelled, duration: row0.duration,
+          lang, words: this.st.get("stt_words") !== false, vad: this.st.get("stt_vad") !== false, chunkSec: this.st.get("stt_chunk_sec"), dir, cancelled, duration: paid.secs, maxSecs: paid.maxSecs,
           onProgress: (stg, d, n) => {
             if (stg === "extract") set("🎧 استخراج صدا…", 0.03 + 0.07 * (n ? Math.min(1, d / n) : 0));
             else set("🗣 تبدیل گفتار به متن" + (n > 1 ? " — بخش " + fa(Math.min(d + 1, n)) + " از " + fa(n) : "") + "…", 0.1 + (srcEnd - 0.1) * (n ? d / n : 0));
@@ -259,8 +265,8 @@ class MediaFlow {
         set("📤 ارسال فایل‌ها…", 0.98);
         back = Math.max(0, Math.min(cost, back));
         s.tx(() => {
-          s.run("UPDATE jobs SET status='done', lines=?, done=?, translated=?, chars=?, tokens_in=?, tokens_out=?, usd=?, result=?, result_src=?, refunded=?, secs=?, provider=COALESCE(NULLIF(provider,''),?), error=?, finished_at=? WHERE id=?",
-            cues.length, cues.length, translated, cues.reduce((a, c) => a + c.text.length, 0), usage.in, usage.out, usd, faSrt, srcSrt, back, tr.secs, engineName, notes.join(" · ").slice(0, 300) || null, nowS(), jid);
+          s.run("UPDATE jobs SET status='done', lines=?, done=?, translated=?, chars=?, tokens_in=?, tokens_out=?, usd=?, result=?, result_src=?, refunded=?, secs=?, provider=COALESCE(NULLIF(provider,''),?), error=?, opts=?, finished_at=? WHERE id=?",
+            cues.length, cues.length, translated, cues.reduce((a, c) => a + c.text.length, 0), usage.in, usage.out, usd, faSrt, srcSrt, back, tr.secs, engineName, notes.join(" · ").slice(0, 300) || null, JSON.stringify(Object.assign({}, o, { srcLang })), nowS(), jid);
           s.run("UPDATE media SET status='done' WHERE id=?", id);
           if (back > 0) s.addCredits(row0.user_id, back, "refund_partial", jid);
         });
@@ -294,6 +300,42 @@ class MediaFlow {
       this.running.delete(id);
       this.rmDir(id);
     }
+  }
+  /* → {cost, secs, maxSecs}: ffprobe's length of the file; longer than what the card charged → the extra minutes are
+     charged now (or the job stops with a full refund); longer than stt_max_min → stops. An unknown length (some
+     streams) → transcribe at most the minutes already paid. */
+  async checkLength(file, row, o, jid, cost) {
+    const app = this.app, s = this.s, faMode = o.mode === "fa", mult = (app.engine.model(o.model) || {}).mult || 1;
+    const maxMin = Number(this.st.get("stt_max_min")) || 240;
+    const paidSecs = Math.max(1, Math.ceil((Number(row.duration) || 0) / 60 - 1e-9)) * 60;
+    let pr = null;
+    try { pr = await probe(file); } catch (e) { app.log("stt probe:", e.raw || e.message); }
+    if (pr && !pr.hasAudio) throw new SttError(M.noAudio, "no audio stream");
+    const real = pr && pr.duration > 0 ? pr.duration : 0;
+    if (!real) return { cost, secs: row.duration, maxSecs: paidSecs };
+    if (real > maxMin * 60 + 1) throw new SttError(fmt(M.tooLong, { d: fa(Math.ceil(real / 60)), m: fa(maxMin) }), "too long " + real);
+    /* a few seconds over Telegram's rounded length is not a longer file */
+    const need = S.sttCost(this.st, Math.max(Number(row.duration) || 0, real - 3), faMode, mult);
+    if (need > cost) {
+      try {
+        s.tx(() => {
+          s.addCredits(row.user_id, -(need - cost), "stt_extra", jid);
+          s.run("UPDATE jobs SET cost=?, secs=? WHERE id=?", need, real, jid);
+          s.run("UPDATE media SET cost=?, duration=? WHERE id=?", need, real, row.id);
+        });
+      } catch (e) {
+        if (e.code === "NO_CREDIT") throw new SttError(fmt(M.realLonger, { d: fa(Math.ceil(real / 60)), c: fa(need), b: fa(e.balance + cost) }), "no credit for the real length " + real);
+        throw e;
+      }
+      return { cost: need, secs: real, maxSecs: real + 2 };
+    }
+    return { cost, secs: real, maxSecs: Math.max(real + 2, paidSecs) };
+  }
+  /* a user's media cards that were never started keep their downloaded file at most for the newest `keep` of them, so
+     sending many large documents cannot fill the disk (an older card downloads again if it is started) */
+  trimOpen(uid, keep = 2) {
+    const rows = this.s.all("SELECT id FROM media WHERE user_id=? AND status='open' AND path IS NOT NULL ORDER BY id DESC", uid);
+    for (const r of rows.slice(keep)) { this.rmDir(r.id); this.s.run("UPDATE media SET path=NULL WHERE id=?", r.id); }
   }
   /* temp folders of cards nobody started (and anything else left over) older than `hours`; running jobs are kept */
   sweep(hours = 6) {

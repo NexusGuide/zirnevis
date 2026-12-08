@@ -35,18 +35,20 @@ function run(cmd, args, opt = {}) {
 
 /* ---------- ffmpeg ---------- */
 async function probe(file) {
-  const r = await run("ffprobe", ["-v", "error", "-show_entries", "format=duration:stream=codec_type", "-of", "json", file], { timeout: 120000 });
+  const r = await run("ffprobe", ["-v", "error", "-protocol_whitelist", "file,pipe", "-show_entries", "format=duration:stream=codec_type", "-of", "json", file], { timeout: 120000 });
   if (r.code !== 0) throw new SttError("این فایل خوانده نشد؛ شاید خراب است یا قالبش پشتیبانی نمی‌شود.", "ffprobe: " + r.err.slice(-400));
   let j = {}; try { j = JSON.parse(String(r.out)); } catch { /* empty */ }
   const duration = Number(j.format && j.format.duration) || 0;
   const hasAudio = (j.streams || []).some((s) => s.codec_type === "audio");
   return { duration, hasAudio };
 }
-/* the media → mono 16 kHz s16le PCM at `out` and its envelope (one RMS per 30 ms) */
-async function extractPcm(file, out, cancelled, onSecs) {
+/* the media → mono 16 kHz s16le PCM at `out` and its envelope (one RMS per 30 ms). maxSecs: no more audio than this
+   (what was paid for). Only local files are opened (-protocol_whitelist): a playlist (HLS/concat) sent as a "video"
+   cannot make ffmpeg fetch URLs or other files on this server. */
+async function extractPcm(file, out, cancelled, onSecs, maxSecs) {
   const env = new S.Envelope(), ws = fs.createWriteStream(out);
   let bytes = 0, lastT = 0;
-  const r = await run("ffmpeg", ["-nostdin", "-hide_banner", "-loglevel", "error", "-i", file, "-vn", "-sn", "-dn", "-ac", "1", "-ar", String(S.RATE), "-f", "s16le", "-acodec", "pcm_s16le", "pipe:1"], {
+  const r = await run("ffmpeg", ["-nostdin", "-hide_banner", "-loglevel", "error", "-protocol_whitelist", "file,pipe", "-i", file].concat(maxSecs > 0 ? ["-t", String(Math.ceil(maxSecs))] : [], ["-vn", "-sn", "-dn", "-ac", "1", "-ar", String(S.RATE), "-f", "s16le", "-acodec", "pcm_s16le", "pipe:1"]), {
     cancelled,
     onData: (d) => { env.push(d); bytes += d.length; ws.write(d); const t = bytes / S.BYTES_PER_SEC; if (onSecs && t - lastT > 30) { lastT = t; onSecs(t); } }
   });
@@ -175,11 +177,11 @@ class SttEngine {
   }
 
   /* the whole file → {cues: [{start, end, text}], lang, engine, secs, notes, removed}
-     o: {lang (iso or ""), words, vad, chunkSec, dir (temp dir), cancelled, onProgress(stage, done, total)} */
+     o: {lang (iso or ""), words, vad, chunkSec, dir (temp dir), cancelled, onProgress(stage, done, total), maxSecs} */
   async transcribeFile(file, o) {
     const dir = o.dir, pcm = path.join(dir, "audio.pcm"), prog = o.onProgress || (() => {});
     prog("extract", 0, 1);
-    const { env, secs } = await extractPcm(file, pcm, o.cancelled, (t) => prog("extract", t, o.duration || 0));
+    const { env, secs } = await extractPcm(file, pcm, o.cancelled, (t) => prog("extract", t, o.duration || 0), o.maxSecs);
     const R = S.cueRules();
     const plan = S.planChunks(env, secs, { max: Math.min(720, Math.max(60, Number(o.chunkSec) || 600)), vad: o.vad !== false, overlap: 3 });
     const state = { skip: new Set(), notes: new Set(), lastErr: null, used: null, adminAlert: null };

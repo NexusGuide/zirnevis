@@ -343,3 +343,58 @@ test("admin /panel: the speech-to-text group lists the engines and their state, 
   await app.handleUpdate(msg(ADMIN, "http://whisper:8000/v1"));
   assert.deepEqual(app.settings.get("stt_custom"), { base: "http://whisper:8000/v1", key: "" });
 });
+
+test("flow: a video that claims a shorter length than it has → the extra minutes are charged, or the job stops with a full refund", { skip: !hasFfmpeg && "ffmpeg not installed" }, async () => {
+  const { app, tg, dir } = await setup();
+  app.settings.set("stt_proofread", false);
+  const f = path.join(dir, "long.wav");
+  execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "aevalsrc='0.3*sin(2*PI*440*t)*lt(mod(t,5),3)':s=16000:d=150", "-ac", "1", f]);
+  tg.files.L1 = fs.readFileSync(f); tg.files.L2 = tg.files.L1;
+  /* enough credit: 1 minute on the card (15), 3 minutes in the file (45) */
+  const c0 = app.store.user(USER).credits;
+  await app.handleUpdate(msg(USER, undefined, { video: { file_id: "L1", file_name: "fake.mp4", duration: 10, file_size: tg.files.L1.length } }));
+  assert.match(card(tg).params.text, /هزینه: <b>۱۵<\/b>/);
+  await app.handleUpdate(cb(USER, btn(card(tg), /:go$/).callback_data, { message_id: 901, chat: { id: USER } }));
+  await app.idle();
+  const j1 = app.store.get("SELECT * FROM jobs WHERE source='stt' ORDER BY rowid DESC LIMIT 1");
+  assert.equal(j1.status, "done"); assert.equal(j1.cost, 45);
+  assert.equal(app.store.user(USER).credits, c0 - 45);
+  /* not enough credit for the real length → nothing kept */
+  app.store.run("UPDATE users SET credits=20 WHERE id=?", USER);
+  await app.handleUpdate(msg(USER, undefined, { video: { file_id: "L2", file_name: "fake2.mp4", duration: 10, file_size: tg.files.L2.length } }));
+  await app.handleUpdate(cb(USER, btn(card(tg), /:go$/).callback_data, { message_id: 902, chat: { id: USER } }));
+  await app.idle();
+  assert.equal(app.store.user(USER).credits, 20);
+  assert.match(tg.of("editMessageText").filter((c) => c.params.message_id === 902).pop().params.text, /مدت واقعی این فایل ۳ دقیقه/);
+  /* longer than stt_max_min → stops, refunded */
+  app.settings.set("stt_max_min", 2);
+  app.store.run("UPDATE users SET credits=500 WHERE id=?", USER);
+  await app.handleUpdate(msg(USER, undefined, { audio: { file_id: "L1", file_name: "l.wav", duration: 30, file_size: tg.files.L1.length } }));
+  await app.handleUpdate(cb(USER, btn(card(tg), /:go$/).callback_data, { message_id: 903, chat: { id: USER } }));
+  await app.idle();
+  assert.equal(app.store.user(USER).credits, 500);
+  assert.match(tg.of("editMessageText").filter((c) => c.params.message_id === 903).pop().params.text, /بیشترین مدت/);
+  assert.deepEqual(fs.readdirSync(path.join(dir, "tmp")), []);
+});
+
+test("extractPcm: never more audio than maxSecs; a playlist cannot make ffmpeg open a URL", { skip: !hasFfmpeg && "ffmpeg not installed" }, async () => {
+  const { extractPcm, probe } = require("../bot/src/transcribe");
+  const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "zfpcm-"));
+  const f = path.join(dir, "a.wav");
+  execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "sine=f=440:d=10", "-ac", "1", f]);
+  const r = await extractPcm(f, path.join(dir, "a.pcm"), null, null, 4);
+  assert.ok(Math.abs(r.secs - 4) < 0.1, String(r.secs));
+  const pl = path.join(dir, "x.m3u8");
+  fs.writeFileSync(pl, "#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXTINF:10,\nhttp://127.0.0.1:9/secret.ts\n#EXT-X-ENDLIST\n");
+  await assert.rejects(() => extractPcm(pl, path.join(dir, "b.pcm")));
+  await assert.rejects(() => probe(pl));
+});
+
+test("media cards: only the newest unstarted cards keep their downloaded file", { skip: !hasFfmpeg && "ffmpeg not installed" }, async () => {
+  const { app, tg, dir } = await setup();
+  const wav = makeWav(dir);
+  for (const id of ["D1", "D2", "D3", "D4"]) { tg.files[id] = wav; await app.handleUpdate(msg(USER, undefined, { document: { file_id: id, file_name: id + ".wav", mime_type: "audio/wav", file_size: wav.length } })); }
+  const withFile = app.store.all("SELECT id FROM media WHERE path IS NOT NULL");
+  assert.equal(withFile.length, 2);
+  assert.equal(fs.readdirSync(path.join(dir, "tmp")).length, 2);
+});
