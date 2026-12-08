@@ -3109,10 +3109,16 @@
             return r;
           }
         }
+        /* «گزارش خطا» (zf-tools.js): every failed provider request is noted (stage, profile, model, HTTP status; never the key) */
         async function apiCall0(path, init, prof, acct) {
+          var t0 = Date.now();
+          try { return await apiCall0x(path, init, prof, acct); }
+          catch (e) { try { if (window.ZTOOLS && window.ZTOOLS.apiFail) window.ZTOOLS.apiFail(e, path, init, prof || curProf(), Date.now() - t0); } catch (x) {} throw e; }
+        }
+        async function apiCall0x(path, init, prof, acct) {
           var url = /^https?:\/\//i.test(path) ? path : (prof ? cleanTok(prof.base).replace(/\/+$/, "") : baseUrl()) + path, res;
           if (init && !init.signal && progSignal()) init.signal = progSignal();
-          if (/\/(audio\/transcriptions|chat\/completions|responses|tools\/asr)$/.test(path)) { costCheckBudget(true); capCheck(prof); }
+          if (/\/(audio\/transcriptions|chat\/completions|responses|tools\/asr)$/.test(path)) { costCheckBudget(true); capCheck(prof); if (window.ZTOOLS && window.ZTOOLS.gate) await window.ZTOOLS.gate(prof); }
           var rp = prof || curProf(), rid = rp ? rp.id : "", nk = keysOf(rawKeyOf(prof)).length, turns = 0, txt, data;
           /* «Base URL پشتیبان»: the profile's other addresses, tried in turn on a dropped connection or the filter page;
              the one that answered is kept for the rest of the session */
@@ -4270,7 +4276,9 @@
           return state.segments.map(function (s) { return { start: s.start, end: s.end, t: String(outText(displayText(s)) || "").replace(/\n[\s\u200e\u200f]*\n/g, "\n").replace(/^\s*\n|\n\s*$/g, ""), c: spkColor(s), top: !!s.top, lp: s.lp || null }; }).filter(function (c) { return c.t.trim(); });
         }
         function buildSrt() {
-          return cues().map(function (c, i) { return i + 1 + "\n" + srtTime(c.start) + " --> " + srtTime(c.end) + "\n" + c.t + "\n"; }).join("\n");
+          var out = cues().map(function (c, i) { return i + 1 + "\n" + srtTime(c.start) + " --> " + srtTime(c.end) + "\n" + c.t + "\n"; }).join("\n");
+          /* «نمایش درست راست‌به‌چپ در پخش‌کننده‌ها» (zf-tools.js) */
+          return window.ZTOOLS && window.ZTOOLS.srtPost ? window.ZTOOLS.srtPost(out) : out;
         }
         function buildVtt() {
           return "WEBVTT\n\n" + cues().map(function (c) { return ZFC.vttTime(c.start) + " --> " + ZFC.vttTime(c.end) + "\n" + ZFC.vttText(c.t) + "\n"; }).join("\n");
@@ -8094,6 +8102,7 @@
           if (v === "bad") return iss.length > 0;
           if (v === "untr") return !(s.text || "").trim() || iss.some(function (x) { return x[0] === "untr"; });
           if (v === "flag") return qjFlagged(s, iss);
+          if (window.ZTOOLS && window.ZTOOLS.flt) { var zr = window.ZTOOLS.flt(v, s, i, iss); if (zr != null) return zr; }
           return true;
         }
         function fillSpkFilter() {
@@ -8635,7 +8644,7 @@
         /* ---- 10. unified progress ---- */
         var progOp = null, progTimer = 0;
         /* Android / PWA background glue (zf-bg.js): progress → foreground-service notification, done/error notifications, checkpoints */
-        function zfHook(k, d) { try { if (window.zfBg && window.zfBg.hook) window.zfBg.hook(k, d); } catch (e) { zfQuiet(e); } if (k === "start" || k === "end" || k === "error") try { document.dispatchEvent(new CustomEvent("zf:job", { detail: { k: k, op: d } })); } catch (e) { zfQuiet(e); } }
+        function zfHook(k, d) { try { if (window.zfBg && window.zfBg.hook) window.zfBg.hook(k, d); } catch (e) { zfQuiet(e); } try { if (window.ZTOOLS && window.ZTOOLS.hook) window.ZTOOLS.hook(k, d); } catch (e) { zfQuiet(e); } if (k === "start" || k === "end" || k === "error") try { document.dispatchEvent(new CustomEvent("zf:job", { detail: { k: k, op: d } })); } catch (e) { zfQuiet(e); } }
         function progPaint() {
           if (!progOp) return;
           var el = (Date.now() - progOp.t0) / 1000, f = progOp.frac;
@@ -14860,7 +14869,8 @@
         /* THE rule source: the translation prompt, rebreak, the shortener, «بررسی» and the fix tools all read this (zf-tr.js rules()).
            The reading-speed card when on, else the line rules; edits to the line rules are mirrored into the card while it is on. */
         function rsR() { return ZTR.rules(typeof rs === "undefined" ? null : rs, state.rules); }
-        function rsChars(t, R) { return ZTR.visLen(flat(t), (R || rsR()).spaces); }
+        /* «سرعت خواندن فارسی» (zf-tools.js cpsText): tags, ASS codes and tatweel do not count either */
+        function rsChars(t, R) { var f = window.ZTOOLS && window.ZTOOLS.cpsText ? window.ZTOOLS.cpsText(t) : flat(t); return ZTR.visLen(f, (R || rsR()).spaces); }
         function rsLimit(t, R) { R = R || rsR(); return HAS_FA.test(t) ? R.cpsFa : R.cpsEn; }
         function rsCps(s, R) { var d = s.end - s.start, n = rsChars(s.text || s.original || "", R); return d > 0 ? n / d : Infinity; }
         var RS_KIND = { cps: "سرعت خواندن بالا", cpl: "خط بلند", lines: "خط‌های زیاد", short: "خیلی کوتاه", long: "خیلی طولانی", gap: "فاصلهٔ کم با بعدی" };
@@ -15751,6 +15761,7 @@
           CR.names[who.id] = who.name;
           B.req++; B.sec += sec; B.inT += inT; B.outT += outT; B.cost += c; if (est) B.est++;
           B.m[model].req++; B.m[model].cost += c;
+          try { if (window.ZTOOLS && window.ZTOOLS.costAdd) window.ZTOOLS.costAdd(c, est, model, who); } catch (e) {}
           crSave(); costCheckBudget(false);
           clearTimeout(costRecord.t); costRecord.t = setTimeout(function () { try { costRender(); } catch (e) { zfQuiet(e); } }, 500);
         }
@@ -17821,6 +17832,16 @@
           fs: { json: fsJson, base: osBase, headers: osHeaders, token: function () { return fs.token; }, cfg: fsCfg },
           ds: { cfg: function () { return ds; }, B: DSB, payload: dsPayload, apply: dsApply, run: dsRun, ui: dsUi, sync: dsSyncNow, save: x6Save },
           keyMap: keyMap, prj: function () { return prj; }, prjPut: prjPut, prjRender: prjRender };
+        /* «ابزارهای کوچک» (zf-tools.js): error report, connection test, budget gate and per-project cost, reading speed, RTL marks, bilingual export */
+        window.ZTOOLS_HOST = { state: state, $: $, toast: toast, logRun: logRun, logLines: function () { return logLines; }, toFa: toFa, pad: pad, ApiError: ApiError, errOf: errOf,
+          apiCall: apiCall, fetchModels: fetchModels, parseModels: parseModels, authHeaders: authHeaders, wavBlob: wavBlob, RATE: RATE, audOk: audOk, bareModel: bareModel, isGemBase: isGemBase,
+          rawKeyOf: rawKeyOf, keysOf: keysOf, secrets: function () { var a = []; Object.keys(profKeys).forEach(function (k) { a = a.concat(keysOf(profKeys[k])); }); try { a = a.concat(keysOf(apiKey())); } catch (e) {} return a; },
+          syncProfFromUi: syncProfFromUi, curProf: curProf, markDirty: markDirty, devSaveSoon: function () { if (typeof devSaveSoon === "function") devSaveSoon(); }, audUi: audUi, renderBackups: renderBackups, contentOf: contentOf, hostOf: hostOf, faForStatus: faForStatus,
+          op: function () { return progOp; }, cost: cost, costPeriodSum: costPeriodSum, fmtUsd: fmtUsd, dayKey: dayKey, costRender: costRender,
+          rsR: rsR, rebreak: rebreak, flat: flat, lineDir: lineDir, stripMarks: stripMarks, assBidi: assBidi, assTime: assTime, srtTime: srtTime, cueIssues: cueIssues,
+          renderList: renderList, refreshSrt: refreshSrt, updateCap: updateCap, rsRender: rsRender, applyFilter: applyFilter, burnText: burnText, outText: outText, isRtlTgt: isRtlTgt, tgt: tgt,
+          download: download, encodeOut: encodeOut, baseName: baseName, shareFile: shareFile, canShareFile: canShareFile, copyText: copyText, showTab: showTab, showNote: showNote, faTime: faTime,
+          proj: function () { var p = prj && prj.cur ? prjById(prj.cur) : null; if (p) return { id: "p:" + p.id, name: p.name || "پروژه" }; var e = curPair(); if (e) return { id: "e:" + e.e.id, name: epLabel(e.s, e.e) }; var n = state.file ? state.file.name : state.subName; return n ? { id: "f:" + n, name: n } : null; } };
         logRun("صفحه آماده است.");
         if (bootIssues.length) { var bi = bootIssues.slice(); bootIssues.length = 0; bi.forEach(function (m) { logRun(m); }); }
       })();
@@ -17833,5 +17854,6 @@
     <script src="zf-opensubs.js"></script>
     <script src="zf-backup.js"></script>
     <script src="zf-cast.js"></script>
+    <script src="zf-tools.js"></script>
   </body>
 </html>

@@ -1,5 +1,5 @@
-const CACHE = 'zirnevis-v46';
-/* core-hash: ad73e522 (scripts/sw-version.mjs keeps this in step with the CORE files; CI fails when it is stale) */
+const CACHE = 'zirnevis-v47';
+/* core-hash: c40a8c63 (scripts/sw-version.mjs keeps this in step with the CORE files; CI fails when it is stale) */
 const TESS_CACHE = 'zf-tess';
 const TESS = /^https:\/\/cdn\.jsdelivr\.net\/npm\/(tesseract\.js@|tesseract\.js-core@|@tesseract\.js-data\/)/;
 /* transformers.js + ONNX Runtime wasm for offline translation (model files themselves live in transformers.js's own 'transformers-cache') */
@@ -9,7 +9,7 @@ const TFJS = /^https:\/\/cdn\.jsdelivr\.net\/npm\/(@huggingface\/transformers@|o
 const DICT_CACHE = 'zf-dict';
 const DICT = /\/data\/fa-words\.txt$/;
 const KEEP = ['share-target', TESS_CACHE, TFJS_CACHE, 'transformers-cache', DICT_CACHE];
-const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './of-worker.js', './app.css', './zf-core.js', './zf-tr.js', './zf-edit.js', './zf-sync.js', './zf-media.js', './zf-net.js', './ui.js', './zf-native.js', './zf-bg.js', './zf-telegram.js', './zf-learn.js', './zf-learn.css', './zf-avsync.js', './zf-fa.js', './zf-gloss.js', './zf-opensubs.js', './zf-backup.js', './zf-cast.js'];
+const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './of-worker.js', './app.css', './zf-core.js', './zf-tr.js', './zf-edit.js', './zf-sync.js', './zf-media.js', './zf-net.js', './ui.js', './zf-native.js', './zf-bg.js', './zf-telegram.js', './zf-learn.js', './zf-learn.css', './zf-avsync.js', './zf-fa.js', './zf-gloss.js', './zf-opensubs.js', './zf-backup.js', './zf-cast.js', './zf-tools.js'];
 /* Version lock: the files of one version (CORE) are served together from that version's cache, so a page never runs
    index.html of one version with zf-core.js of another. A new version installs in the background (fresh copies, not
    the HTTP cache) and waits; the page shows «نسخهٔ جدید» and only on the user's tap sends SKIP_WAITING, then reloads. */
