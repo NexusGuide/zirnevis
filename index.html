@@ -5160,186 +5160,8 @@
           }
         }
 
-        var Ebml = (function () {
-          var te = new TextEncoder();
-          function cat(list) {
-            var n = 0, i; for (i = 0; i < list.length; i++) n += list[i].length;
-            var out = new Uint8Array(n), o = 0;
-            for (i = 0; i < list.length; i++) { out.set(list[i], o); o += list[i].length; }
-            return out;
-          }
-          function idB(id) { var b = []; while (id > 0) { b.unshift(id % 256); id = Math.floor(id / 256); } return new Uint8Array(b); }
-          function vint(n) {
-            var len = 1; while (len < 8 && n >= Math.pow(2, 7 * len) - 1) len++;
-            var b = new Uint8Array(len), v = n;
-            for (var i = len - 1; i >= 0; i--) { b[i] = v % 256; v = Math.floor(v / 256); }
-            b[0] |= 0x80 >> (len - 1);
-            return b;
-          }
-          function u(n) { var b = []; do { b.unshift(n % 256); n = Math.floor(n / 256); } while (n > 0); return new Uint8Array(b); }
-          function f(x) { var b = new Uint8Array(8); new DataView(b.buffer).setFloat64(0, x); return b; }
-          function s(t) { return te.encode(t); }
-          function el(id, payload) {
-            var p = Array.isArray(payload) ? cat(payload) : payload;
-            return cat([idB(id), vint(p.length), p]);
-          }
-          return { cat: cat, el: el, u: u, f: f, s: s };
-        })();
-
-        function opusHead(ch, preskip) {
-          var b = new Uint8Array(19), dv = new DataView(b.buffer);
-          b.set(new TextEncoder().encode("OpusHead"), 0);
-          b[8] = 1; b[9] = ch; dv.setUint16(10, preskip, true); dv.setUint32(12, 48000, true); dv.setInt16(16, 0, true); b[18] = 0;
-          return b;
-        }
-
-        /* PASS H: the whole file is built in memory, so the Segment gets its real size, a SeekHead up front
-           (fixed 8-byte positions), and Cues (one per video keyframe cluster) at the end for seeking. */
-        function u8fixed(n) { var b = new Uint8Array(8); for (var i = 7; i >= 0; i--) { b[i] = n % 256; n = Math.floor(n / 256); } return b; }
-        function muxWebm(o) {
-          var E = Ebml, parts = [];
-          var head = E.el(0x1A45DFA3, [
-            E.el(0x4286, E.u(1)), E.el(0x42F7, E.u(1)), E.el(0x42F2, E.u(4)), E.el(0x42F3, E.u(8)),
-            E.el(0x4282, E.s("webm")), E.el(0x4287, E.u(4)), E.el(0x4285, E.u(2))
-          ]);
-          var info = E.el(0x1549A966, [
-            E.el(0x2AD7B1, E.u(1000000)), E.el(0x4D80, E.s("zirnevis-farsi")), E.el(0x5741, E.s("zirnevis-farsi")),
-            E.el(0x4489, E.f(o.durationMs))
-          ]);
-          var tracks = [E.el(0xAE, [
-            E.el(0xD7, E.u(1)), E.el(0x73C5, E.u(1)), E.el(0x83, E.u(1)), E.el(0x9C, E.u(0)), E.el(0x86, E.s(o.vCodecId)),
-            E.el(0xE0, [E.el(0xB0, E.u(o.width)), E.el(0xBA, E.u(o.height))])
-          ])];
-          if (o.audio) tracks.push(E.el(0xAE, [
-            E.el(0xD7, E.u(2)), E.el(0x73C5, E.u(2)), E.el(0x83, E.u(2)), E.el(0x9C, E.u(0)), E.el(0x86, E.s("A_OPUS")),
-            E.el(0x63A2, o.audio.head), E.el(0x56AA, E.u(Math.round(o.audio.preskip / 48000 * 1e9))), E.el(0x56BB, E.u(80000000)),
-            E.el(0xE1, [E.el(0xB5, E.f(48000)), E.el(0x9F, E.u(o.audio.channels))])
-          ]));
-          var trackEl = E.el(0x1654AE6B, tracks);
-          var blocks = o.video.map(function (c) { return { tr: 1, ms: Math.max(0, Math.round(c.ts / 1000)), key: c.key, data: c.data }; });
-          if (o.audio) o.audio.chunks.forEach(function (c) { blocks.push({ tr: 2, ms: Math.max(0, Math.round(c.ts / 1000)), key: true, data: c.data }); });
-          blocks.sort(function (a, b) { return a.ms - b.ms || a.tr - b.tr; });
-          var clusters = [], cl = null, clMs = 0, kMs = null;
-          function flush() { if (cl && cl.length > 1) clusters.push({ kms: kMs, data: Ebml.el(0x1F43B675, cl) }); cl = null; }
-          blocks.forEach(function (b) {
-            if (!cl || (b.tr === 1 && b.key && b.ms > clMs) || b.ms - clMs > 30000) { flush(); clMs = b.ms; kMs = null; cl = [E.el(0xE7, E.u(clMs))]; }
-            if (b.tr === 1 && b.key && kMs == null) kMs = b.ms;
-            var rel = b.ms - clMs, hd = new Uint8Array([0x80 | b.tr, (rel >> 8) & 0xff, rel & 0xff, b.key ? 0x80 : 0]);
-            cl.push(E.el(0xA3, [hd, b.data]));
-          });
-          flush();
-          blocks = null;
-          function seekHead(pi, pt, pc) {
-            var seek = function (id, pos) { return E.el(0x4DBB, [E.el(0x53AB, E.u(id)), E.el(0x53AC, u8fixed(pos))]); };
-            return E.el(0x114D9B74, [seek(0x1549A966, pi), seek(0x1654AE6B, pt), seek(0x1C53BB6B, pc)]);
-          }
-          var shLen = seekHead(0, 0, 0).length, pInfo = shLen, pTracks = pInfo + info.length, pos = pTracks + trackEl.length, cuePts = [];
-          clusters.forEach(function (c) {
-            if (c.kms != null) cuePts.push(E.el(0xBB, [E.el(0xB3, E.u(c.kms)), E.el(0xB7, [E.el(0xF7, E.u(1)), E.el(0xF1, E.u(pos))])]));
-            pos += c.data.length;
-          });
-          var cues = cuePts.length ? E.el(0x1C53BB6B, cuePts) : new Uint8Array(0);
-          var sh = seekHead(pInfo, pTracks, cuePts.length ? pos : 0);
-          var segSize = pos + cues.length;
-          var segHd = new Uint8Array(12); segHd.set([0x18, 0x53, 0x80, 0x67, 0x01], 0); segHd.set(u8fixed(segSize).subarray(1), 5);
-          parts.push(head, segHd, sh, info, trackEl);
-          clusters.forEach(function (c) { parts.push(c.data); });
-          parts.push(cues);
-          return new Blob(parts, { type: "video/webm" });
-        }
-
-        /* PASS H: minimal MP4 muxer: ftyp, moov (mvhd + one trak per stream with stsd avc1/avcC, mp4a/esds or Opus/dOps,
-           stts, stss, stsc, stsz, stco/co64), then mdat with samples interleaved in ~1 s chunks. */
-        var Mp4 = (function () {
-          var te = new TextEncoder(), cat = Ebml.cat;
-          function u32(n) { var b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, n >>> 0); return b; }
-          function u16(n) { return new Uint8Array([(n >> 8) & 255, n & 255]); }
-          function u64(n) { var b = new Uint8Array(8), dv = new DataView(b.buffer); dv.setUint32(0, Math.floor(n / 4294967296)); dv.setUint32(4, n % 4294967296); return b; }
-          function u32s(list) { var b = new Uint8Array(list.length * 4), dv = new DataView(b.buffer); for (var i = 0; i < list.length; i++) dv.setUint32(i * 4, list[i] >>> 0); return b; }
-          function str(s) { return te.encode(s); }
-          function z(n) { return new Uint8Array(n); }
-          function box(type, list) { var body = cat(list || []); return cat([u32(body.length + 8), str(type), body]); }
-          function full(type, ver, flags, list) { return box(type, [new Uint8Array([ver, (flags >> 16) & 255, (flags >> 8) & 255, flags & 255])].concat(list || [])); }
-          function matrix() { return u32s([0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000]); }
-          function desc(tag, body) { return cat([new Uint8Array([tag, body.length]), body]); }
-          function runs(vals) { var out = []; vals.forEach(function (v) { var l = out[out.length - 1]; if (l && l[1] === v) l[0]++; else out.push([1, v]); }); return out; }
-          function audioEntry(a) {
-            var common = [z(6), u16(1), z(8), u16(a.channels), u16(16), u16(0), u16(0), u32(48000 * 65536)];
-            if (a.codec === "opus") return box("Opus", common.concat([box("dOps", [new Uint8Array([0, a.channels]), u16(a.preskip || 312), u32(48000), u16(0), new Uint8Array([0])])]));
-            var asc = a.asc && a.asc.length ? a.asc : new Uint8Array([0x11, a.channels === 1 ? 0x88 : 0x90]);
-            var dcd = desc(4, cat([new Uint8Array([0x40, 0x15, 0, 0, 0]), u32(0), u32(128000), desc(5, asc)]));
-            var es = desc(3, cat([u16(1), new Uint8Array([0]), dcd, desc(6, new Uint8Array([2]))]));
-            return box("mp4a", common.concat([full("esds", 0, 0, [es])]));
-          }
-          function videoEntry(v) {
-            return box("avc1", [z(6), u16(1), z(16), u16(v.width), u16(v.height), u32(0x00480000), u32(0x00480000), u32(0), u16(1), z(32), u16(0x18), u16(0xFFFF), box("avcC", [v.avcC])]);
-          }
-          /* a track: { id, kind, timescale, dts[], dur[], sizes[], keys[] (1-based), entry, width, height } */
-          function trak(t, chunks, offsets, co64, movieDur) {
-            var isV = t.kind === "video", n = t.sizes.length;
-            var tsDur = t.dur.reduce(function (a, b) { return a + b; }, 0);
-            var stts = runs(t.dur), sttsB = [];
-            stts.forEach(function (r) { sttsB.push(r[0], r[1]); });
-            var spc = chunks.map(function (c) { return c.count; }), stsc = [];
-            spc.forEach(function (c, i) { var l = stsc[stsc.length - 1]; if (!l || l[1] !== c) stsc.push([i + 1, c, 1]); });
-            var stscB = []; stsc.forEach(function (r) { stscB.push(r[0], r[1], r[2]); });
-            var co = co64 ? full("co64", 0, 0, [u32(offsets.length), cat(offsets.map(u64))]) : full("stco", 0, 0, [u32(offsets.length), u32s(offsets)]);
-            var stbl = [full("stsd", 0, 0, [u32(1), t.entry]), full("stts", 0, 0, [u32(stts.length), u32s(sttsB)])];
-            if (isV) stbl.push(full("stss", 0, 0, [u32(t.keys.length), u32s(t.keys)]));
-            stbl.push(full("stsc", 0, 0, [u32(stsc.length), u32s(stscB)]), full("stsz", 0, 0, [u32(0), u32(n), u32s(t.sizes)]), co);
-            var minf = box("minf", [isV ? full("vmhd", 0, 1, [z(8)]) : full("smhd", 0, 0, [z(4)]), box("dinf", [full("dref", 0, 0, [u32(1), full("url ", 0, 1, [])])]), box("stbl", stbl)]);
-            var mdia = box("mdia", [
-              full("mdhd", 0, 0, [u32(0), u32(0), u32(t.timescale), u32(tsDur), u16(0x55C4), u16(0)]),
-              full("hdlr", 0, 0, [u32(0), str(isV ? "vide" : "soun"), z(12), str((isV ? "VideoHandler" : "SoundHandler") + "\0")]),
-              minf
-            ]);
-            var tkhd = full("tkhd", 0, 3, [u32(0), u32(0), u32(t.id), u32(0), u32(Math.round(tsDur * 1000 / t.timescale)), z(8), u16(0), u16(0), u16(isV ? 0 : 0x0100), u16(0), matrix(), u32((t.width || 0) * 65536), u32((t.height || 0) * 65536)]);
-            return box("trak", [tkhd, mdia]);
-          }
-          function mux(o) {
-            var tracks = [], datas = [];
-            var vs = o.video.slice().sort(function (a, b) { return a.ts - b.ts; });
-            var vt = { id: 1, kind: "video", timescale: 90000, width: o.width, height: o.height, entry: videoEntry({ width: o.width, height: o.height, avcC: o.avcC }), dts: [], dur: [], sizes: [], keys: [] };
-            vs.forEach(function (c, i) { vt.dts.push(Math.round(c.ts * 0.09)); vt.sizes.push(c.data.length); if (c.key) vt.keys.push(i + 1); });
-            vt.dts.forEach(function (d, i) { vt.dur.push(i + 1 < vt.dts.length ? Math.max(1, vt.dts[i + 1] - d) : Math.round(90000 / (o.fps || 30))); });
-            tracks.push(vt); datas.push(vs.map(function (c) { return c.data; }));
-            if (o.audio && o.audio.chunks.length) {
-              var as = o.audio.chunks.slice().sort(function (a, b) { return a.ts - b.ts; }), fl = o.audio.codec === "opus" ? 960 : 1024;
-              var at = { id: 2, kind: "audio", timescale: 48000, entry: audioEntry(o.audio), dts: [], dur: [], sizes: [], keys: [] };
-              as.forEach(function (c) { at.dts.push(Math.round(c.ts * 0.048)); at.sizes.push(c.data.length); });
-              at.dts.forEach(function (d, i) { at.dur.push(i + 1 < at.dts.length ? Math.max(1, at.dts[i + 1] - d) : fl); });
-              tracks.push(at); datas.push(as.map(function (c) { return c.data; }));
-            }
-            /* ~1 s chunks per track, interleaved by start time */
-            var all = [];
-            tracks.forEach(function (t, ti) {
-              var cur = null;
-              t.chunks = [];
-              t.dts.forEach(function (d, i) {
-                if (!cur || d - cur.d0 >= t.timescale) { cur = { ti: ti, first: i, count: 0, size: 0, d0: d, sec: d / t.timescale }; t.chunks.push(cur); all.push(cur); }
-                cur.count++; cur.size += t.sizes[i];
-              });
-            });
-            all.sort(function (a, b) { return a.sec - b.sec || a.ti - b.ti; });
-            var payload = all.reduce(function (a, c) { return a + c.size; }, 0);
-            var co64 = payload > 4000000000, bigMdat = payload + 16 > 4294967295;
-            var ftyp = box("ftyp", [str("isom"), u32(0x200), str("isom"), str("iso2"), str("avc1"), str("mp41")]);
-            var movieDur = Math.round(Math.max.apply(null, tracks.map(function (t) { return t.dur.reduce(function (a, b) { return a + b; }, 0) * 1000 / t.timescale; })));
-            function moov(offs) {
-              return box("moov", [full("mvhd", 0, 0, [u32(0), u32(0), u32(1000), u32(movieDur), u32(0x00010000), u16(0x0100), z(10), matrix(), z(24), u32(tracks.length + 1)])]
-                .concat(tracks.map(function (t, ti) { return trak(t, t.chunks, offs[ti], co64, movieDur); })));
-            }
-            var zeroOffs = tracks.map(function (t) { return t.chunks.map(function () { return 0; }); });
-            var moovLen = moov(zeroOffs).length, mdatHd = bigMdat ? 16 : 8, at0 = ftyp.length + moovLen + mdatHd;
-            var offs = tracks.map(function () { return []; }), p = at0;
-            all.forEach(function (c) { offs[c.ti].push(p); p += c.size; });
-            var parts = [ftyp, moov(offs)];
-            if (bigMdat) parts.push(cat([u32(1), str("mdat"), u64(payload + 16)])); else parts.push(cat([u32(payload + 8), str("mdat")]));
-            all.forEach(function (c) { var d = datas[c.ti]; for (var i = c.first; i < c.first + c.count; i++) parts.push(d[i]); });
-            return new Blob(parts, { type: "video/mp4" });
-          }
-          return { mux: mux };
-        })();
+        /* the WebM / MP4 muxers live in zf-media.js (ZFM): they describe the file as parts, so the fast export can stream it to disk */
+        var Ebml = ZFM.Ebml, opusHead = ZFM.opusHead, muxWebm = ZFM.muxWebm, Mp4 = ZFM.Mp4;
         function bytesOf(x) { return x instanceof ArrayBuffer ? new Uint8Array(x.slice(0)) : new Uint8Array(x.buffer.slice(x.byteOffset, x.byteOffset + x.byteLength)); }
 
         /* PASS H: source frame rate from requestVideoFrameCallback mediaTime deltas over ~12 frames */
@@ -5442,11 +5264,75 @@
           return { codec: "opus", chunks: chunks, channels: ch, preskip: preskip, head: desc || opusHead(ch, preskip) };
         }
 
+        /* ---- fast export on disk: a spool of encoded frames and the finished file live in OPFS «zf-burn» ----
+           A long video's encoded frames no longer sit in RAM until the end, and the muxed file is written straight to disk,
+           so the export is never held twice (the old way crashed phones). Without OPFS + createWritable it stays in RAM. */
+        var BURN_DIR = "zf-burn";
+        function burnOpfsOk() { try { return prjOpfsOk(); } catch (e) { return false; } }
+        async function burnDir() { var root = await navigator.storage.getDirectory(); return root.getDirectoryHandle(BURN_DIR, { create: true }); }
+        /* older outputs: the shown video keeps its own file until the next export */
+        async function burnTmpClean(keep) {
+          if (!burnOpfsOk()) return;
+          try {
+            var dir = await burnDir(), names = [];
+            for await (var k of dir.keys()) names.push(k);
+            for (var i = 0; i < names.length; i++) if (names[i] !== keep) { try { await dir.removeEntry(names[i]); } catch (e) { zfQuiet(e); } }
+          } catch (e) { zfQuiet(e); }
+        }
+        async function burnSpoolOpen() {
+          if (!burnOpfsOk()) return null;
+          try {
+            await burnTmpClean(state.outName && state.outBlob && state.outBlob.zfOpfs ? state.outBlob.zfOpfs : "");
+            var dir = await burnDir(), name = "spool-" + Date.now().toString(36), fh = await dir.getFileHandle(name, { create: true }), w = await fh.createWritable();
+            var sp = { n: 0, pending: 0, err: null, p: Promise.resolve() };
+            sp.add = function (d) {
+              var at = sp.n; sp.n += d.length; sp.pending += d.length;
+              sp.p = sp.p.then(function () { if (sp.err) return; return w.write(d).then(function () { sp.pending -= d.length; }); }).catch(function (e) { sp.err = sp.err || burnDiskErr(e); });
+              return at;
+            };
+            sp.done = async function () { await sp.p; if (sp.err) throw sp.err; await w.close(); sp.closed = true; return fh.getFile(); };
+            sp.drop = async function () { try { if (!sp.closed) await w.abort(); } catch (e) { zfQuiet(e); } try { await dir.removeEntry(name); } catch (e) { zfQuiet(e); } };
+            return sp;
+          } catch (e) { logRun("فایل موقت روی دستگاه (OPFS) ساخته نشد؛ خروجی در حافظهٔ موقت ساخته می‌شود. · " + String((e && e.message) || e).slice(0, 120)); return null; }
+        }
+        function burnDiskErr(e) {
+          if (ZFE.isQuota(e)) return new ApiError("فضای ذخیره‌سازی دستگاه برای ساخت ویدیو کافی نیست. کمی فضا آزاد کنید یا بازهٔ کوتاه‌تری بسازید.", String((e && e.message) || e), 0);
+          return e;
+        }
+        async function burnWriteOut(lay, spoolFile, ext, onProg) {
+          var dir = await burnDir(), name = "out-" + Date.now().toString(36) + "." + ext, fh = await dir.getFileHandle(name, { create: true }), w = await fh.createWritable();
+          try {
+            await ZFM.writeParts(lay.parts, w, function (off, len) { return spoolFile.slice(off, off + len).arrayBuffer().then(function (b) { return new Uint8Array(b); }); }, onProg);
+            await w.close();
+          } catch (e) { try { await w.abort(); } catch (x) { zfQuiet(x); } try { await dir.removeEntry(name); } catch (x) { zfQuiet(x); } throw burnDiskErr(e); }
+          var f = await fh.getFile(), blob = new Blob([f], { type: lay.type });
+          blob.zfOpfs = name;
+          return blob;
+        }
+        /* VideoDecoder over the picked file (MP4 / MOV with H.264, not rotated); null → the seek path */
+        async function burnFrameSource(v, t0) {
+          var f = state.file;
+          if (!window.VideoDecoder || !window.EncodedVideoChunk || !f || !state.url || v.currentSrc !== state.url && v.src !== state.url) return null;
+          if (!/\.(mp4|m4v|mov)$/i.test(f.name || "") && !/^video\/(mp4|quicktime)/.test(f.type || "")) return null;
+          try {
+            var idx = await ZFM.mp4Index(function (o, l) { return f.slice(o, o + l).arrayBuffer().then(function (b) { return new Uint8Array(b); }); }, f.size);
+            if (!idx.codec || idx.rotated || !idx.samples.length) return null;
+            if (idx.width && v.videoWidth && Math.abs(idx.width - v.videoWidth) > 16 && Math.abs(idx.width - v.videoHeight) > 16) return null;
+            var sup = await VideoDecoder.isConfigSupported({ codec: idx.codec, description: idx.description || undefined });
+            if (!sup || !sup.supported) return null;
+            var src = ZFM.frameSource(f, idx, Math.round(t0 * 1e6));
+            src.codec = idx.codec;
+            /* the first frame must come out; otherwise give up on the decoder before any frame is encoded */
+            var first = await Promise.race([src.at(Math.round(t0 * 1e6)), sleep(8000).then(function () { return null; })]);
+            if (!first) { src.close(); return null; }
+            return src;
+          } catch (e) { logRun("VideoDecoder به کار نرفت: " + String((e && e.message) || e).slice(0, 160)); return null; }
+        }
         async function burnFast() {
           if (!(window.VideoEncoder && window.AudioEncoder && window.VideoFrame && window.AudioData)) throw new Error("WebCodecs (VideoEncoder/AudioEncoder) not available");
           var errBox = $("burnError"), v = $("burnVideo"), canvas = $("burnCanvas");
           var job = { cancelled: false, done: false, fast: true, finish: function () {} };
-          var pop = null, venc = null, ok = false;
+          var pop = null, venc = null, ok = false, spool = null, fsrc = null;
           state.burn = job;
           $("burnBtn").disabled = true;
           try {
@@ -5509,39 +5395,57 @@
             if (job.cancelled) return;
             var aLabel = audio ? (audio.codec === "aac" ? " + AAC" : " + Opus") : "";
 
+            /* encoded frames go straight to a spool file on disk (OPFS) when it is there; RAM keeps only their place */
             var vchunks = [], verr = null, vdesc = null;
+            spool = await burnSpoolOpen();
+            if (job.cancelled) return;
             venc = new VideoEncoder({
               output: function (c, meta) {
-                var d = new Uint8Array(c.byteLength); c.copyTo(d); vchunks.push({ ts: c.timestamp, key: c.type === "key", data: d });
+                var d = new Uint8Array(c.byteLength); c.copyTo(d);
+                if (spool) vchunks.push({ ts: c.timestamp, key: c.type === "key", off: spool.add(d), size: d.length });
+                else vchunks.push({ ts: c.timestamp, key: c.type === "key", data: d });
                 if (!vdesc && meta && meta.decoderConfig && meta.decoderConfig.description) vdesc = bytesOf(meta.decoderConfig.description);
               },
               error: function (e) { verr = e; }
             });
             venc.configure(vcfg);
+            /* source frames: VideoDecoder over the file's own samples when it is an MP4 we can read, else seek the <video> */
+            fsrc = await burnFrameSource(v, t0);
+            if (job.cancelled) return;
+            logRun("ساخت سریع · تصویر منبع: " + (fsrc ? "VideoDecoder (" + fsrc.codec + ")" : "جست‌وجوی فریم‌به‌فریم در ویدیو") + (spool ? " · خروجی روی حافظهٔ دستگاه (OPFS)" : " · خروجی در حافظهٔ موقت"));
 
             var useRvfc = !!v.requestVideoFrameCallback, nFrames = Math.max(1, Math.ceil(dur * fps)), misses = 0;
             for (var i = 0; i < nFrames; i++) {
               if (job.cancelled) return;
               if (verr) throw verr;
-              var t = t0 + i / fps, seekT = Math.min(vEnd - 0.001, t + 0.25 / fps);
-              var rv = useRvfc ? new Promise(function (r) { v.requestVideoFrameCallback(function () { r(true); }); }) : null;
-              var sk = once(v, "seeked");
-              v.currentTime = seekT;
-              var got = await Promise.race([sk.then(function () { return true; }), sleep(5000).then(function () { return false; })]);
-              if (!got) { if (++misses > 3) throw new Error("seek timeout at " + seekT.toFixed(2)); }
-              if (rv) { var fired = await Promise.race([rv, sleep(150).then(function () { return false; })]); if (!fired) useRvfc = false; }
+              if (spool && spool.err) throw spool.err;
+              var t = t0 + i / fps, seekT = Math.min(vEnd - 0.001, t + 0.25 / fps), img = v, mediaT = t, vf = null;
+              if (fsrc) {
+                try { vf = await fsrc.at(Math.round((t + 0.25 / fps) * 1e6)); }
+                catch (e) { logRun("VideoDecoder وسط کار خطا داد؛ بقیهٔ فریم‌ها با جست‌وجو در ویدیو ساخته می‌شوند. · " + String((e && e.message) || e).slice(0, 160)); fsrc.close(); fsrc = null; vf = null; }
+              }
+              if (vf) { img = vf; mediaT = vf.timestamp / 1e6; }
+              else {
+                var rv = useRvfc ? new Promise(function (r) { v.requestVideoFrameCallback(function () { r(true); }); }) : null;
+                var sk = once(v, "seeked");
+                v.currentTime = seekT;
+                var got = await Promise.race([sk.then(function () { return true; }), sleep(5000).then(function () { return false; })]);
+                if (!got) { if (++misses > 3) throw new Error("seek timeout at " + seekT.toFixed(2)); }
+                if (rv) { var fired = await Promise.race([rv, sleep(150).then(function () { return false; })]); if (!fired) useRvfc = false; }
+                mediaT = v.currentTime;
+              }
               if (asp !== "src") {
                 ctx.save(); ctx.filter = "blur(" + Math.round(Math.min(w, h) / 24) + "px) brightness(0.7)";
-                ctx.drawImage(v, (w - bgW) / 2, (h - bgH) / 2, bgW, bgH); ctx.restore();
+                ctx.drawImage(img, (w - bgW) / 2, (h - bgH) / 2, bgW, bgH); ctx.restore();
               }
-              ctx.drawImage(v, dx, dy, dw, dh); pjCover(ctx, v.currentTime, dx, dy, dw, dh);
+              ctx.drawImage(img, dx, dy, dw, dh); pjCover(ctx, mediaT, dx, dy, dw, dh);
               var LA = liveAt(t), s = LA.s;
               dualDraw(ctx, w, h, LA, s);
               drawWm(ctx, w, h);
               var fr = new VideoFrame(canvas, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) });
               venc.encode(fr, { keyFrame: i % gop === 0 });
               fr.close();
-              while (venc.encodeQueueSize > 6 && !verr && !job.cancelled) await sleep(4);
+              while ((venc.encodeQueueSize > 6 || (spool && spool.pending > 32 * 1048576)) && !verr && !job.cancelled && !(spool && spool.err)) await sleep(4);
               if (i % 6 === 0) {
                 var el = (i + 1) / fps, sp2 = el / Math.max(0.001, (Date.now() - tStart) / 1000);
                 setBar($("burnBar"), 0.08 + 0.9 * (i + 1) / nFrames);
@@ -5553,16 +5457,23 @@
             venc.close(); venc = null;
             if (job.cancelled) return;
             if (!vchunks.length) throw new Error("encoder produced no frames");
-            var aOk = audio && audio.chunks.length ? audio : null, blob;
+            if (fsrc) { fsrc.close(); fsrc = null; }
+            var aOk = audio && audio.chunks.length ? audio : null, blob, lay;
             if (asMp4) {
               if (!vdesc) throw new Error("H.264 encoder returned no avcC description");
               setStatus($("burnStatus"), "در حال ساختن فایل MP4…");
-              blob = Mp4.mux({ width: w, height: h, fps: fps, avcC: vdesc, video: vchunks, audio: aOk });
+              lay = Mp4.parts({ width: w, height: h, fps: fps, avcC: vdesc, video: vchunks, audio: aOk });
             } else {
               setStatus($("burnStatus"), "در حال ساختن فایل WebM…");
-              blob = muxWebm({ width: w, height: h, vCodecId: vId, durationMs: dur * 1000, video: vchunks, audio: aOk });
+              lay = ZFM.webmParts({ width: w, height: h, vCodecId: vId, durationMs: dur * 1000, video: vchunks, audio: aOk });
             }
-            vchunks = null; audio = null; aOk = null;
+            if (spool) {
+              /* stream: header bytes + spooled frames → a second OPFS file; the finished video is that file, never a copy in RAM */
+              var spoolFile = await spool.done();
+              blob = await burnWriteOut(lay, spoolFile, asMp4 ? "mp4" : "webm", function (f) { setBar($("burnBar"), 0.98 + 0.02 * f); });
+              await spool.drop(); spool = null;
+            } else blob = ZFM.toBlob(lay);
+            vchunks = null; audio = null; aOk = null; lay = null;
             setBar($("burnBar"), 1);
             ok = true;
             logRun("ساخت سریع تمام شد · " + (asMp4 ? "MP4" : "WebM") + " · " + fmtDur((Date.now() - tStart) / 1000) + " برای " + fmtDur(dur) + " ویدیو · " + fmtSize(blob.size));
@@ -5581,6 +5492,8 @@
             throw e;
           } finally {
             if (venc) { try { venc.close(); } catch (e) { zfQuiet(e); } }
+            if (fsrc) fsrc.close();
+            if (spool) { try { await spool.drop(); } catch (e) { zfQuiet(e); } }
             progEnd(pop);
             state.burn = null; wakeOff();
             $("burnBtn").disabled = false;
@@ -17477,6 +17390,7 @@
           Promise.resolve(store.ready).then(function () { return sleep(1200); }).then(runRestore).then(function () { return sleep(2500); }).then(function () { runRestore(); hsRestore(); }).catch(function () {});
         });
         guard("نصب برنامه (PWA)", pwaInit);
+        guard("فایل‌های موقت ساخت ویدیو", function () { setTimeout(function () { if (!state.burn && !state.outBlob) burnTmpClean(""); }, 5000); });
         guard("فایل اشتراکی", function () { shareInit(); shareTargetRead().catch(function (e) { logRun("خواندن فایل اشتراک‌گذاشته‌شده ممکن نشد: " + String((e && e.message) || e).slice(0, 160)); }); });
         guard("راهنما", function () {
           /* the guide never opens by itself as a modal: a modal makes the rest of the page ignore taps */
