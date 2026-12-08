@@ -1174,9 +1174,11 @@
                   <div class="x-error" id="dsError" role="alert" hidden></div>
                   <div class="x-note" id="dsConflict" hidden>
                     <p id="dsConflictText"></p>
+                    <details class="x-fold" id="dsDiffFold"><summary>تفاوت‌ها <span class="x-badge" id="dsDiffBadge">۰</span></summary><div class="x-dsdiff" id="dsDiff"></div></details>
                     <div class="x-btns">
                       <button class="btn x-btn" id="dsUseNewer" type="button">جدیدتر بماند</button>
                       <button class="btn x-btn" id="dsUseBoth" type="button">هر دو (ادغام)</button>
+                      <button class="btn x-btn" id="dsUseLines" type="button">ادغام خط‌به‌خط</button>
                       <button class="btn x-btn" id="dsUseLocal" type="button">نسخهٔ این دستگاه</button>
                       <button class="btn x-btn" id="dsUseCloud" type="button">نسخهٔ ابری</button>
                     </div>
@@ -1191,7 +1193,7 @@
                         <label class="x-field" id="dsEveryRow"><span>فاصله (دقیقه)</span><input class="x-input x-mono" id="dsEvery" type="number" min="1" max="1440" step="1" inputmode="numeric" /></label>
                       </div>
                       <label class="x-field"><span>وقتی هر دو طرف تغییر کرده‌اند</span>
-                        <select class="x-select" id="dsPolicy"><option value="ask">بپرس</option><option value="newer">جدیدتر برنده</option><option value="both">هر دو نگه داشته شود (ادغام)</option></select>
+                        <select class="x-select" id="dsPolicy"><option value="ask">بپرس</option><option value="newer">جدیدتر برنده</option><option value="both">هر دو نگه داشته شود (ادغام)</option><option value="lines">ادغام خط‌به‌خط</option></select>
                       </label>
                       <label class="x-check"><input id="dsKeys" type="checkbox" /> کلیدهای API هم همگام شوند</label>
                       <p class="x-note is-bad" id="dsKeysWarn" hidden>هشدار: کلیدهای API (سرویس‌دهنده‌ها، OpenSubtitles، SubDL) بدون رمزگذاری در Gist یا Drive و فایل پشتیبان قرار می‌گیرند. هر کس به آن دسترسی پیدا کند می‌تواند با هزینهٔ شما از سرویس استفاده کند.</p>
@@ -1851,6 +1853,7 @@
                 <div class="x-btns x-ptools">
                   <button class="btn x-btn" id="fsBtn" type="button">تمام‌صفحه</button>
                   <label class="x-check"><input id="loopCue" type="checkbox" /> تکرار زیرنویس فعلی</label>
+                  <label class="x-check" title="وقتی پایان یک زیرنویس جابه‌جا می‌شود، همهٔ زیرنویس‌های بعدی هم به همان اندازه جابه‌جا می‌شوند"><input id="rippleOn" type="checkbox" /> جابه‌جایی موجی (ripple)</label>
                   <label class="x-check"><input id="followPlay" type="checkbox" checked /> دنبال کردن پخش</label>
                   <label class="x-inline"><span class="x-help">سرعت</span>
                     <select class="x-select" id="rate" aria-label="سرعت پخش">
@@ -2569,6 +2572,9 @@
     </div>
     <script src="zf-core.js"></script>
     <script src="zf-tr.js"></script>
+    <script src="zf-edit.js"></script>
+    <script src="zf-sync.js"></script>
+    <script src="zf-media.js"></script>
     <script src="ui.js"></script>
     <script src="zf-native.js"></script>
     <script src="zf-bg.js"></script>
@@ -2686,7 +2692,7 @@
 
         /* ---------- Subtitle import ---------- */
         function parseTs(t) { return ZFC.parseTs(t); }
-        function cleanTags(t) { return ZFC.cleanTags(t); }
+        function cleanTags(t, ass) { return ZFC.cleanTags(t, ass); }
         function decodeEnt(t) { return ZFC.decodeEnt(t); }
         function parseSubs(text) { return ZFC.parseSubs(text, parseSubsExtra); }
         function importCues(segs, name, origin) {
@@ -4227,7 +4233,7 @@
           /* numpad alignment: 1-3 bottom, 7-9 top; left/centre/right */
           var anNum = function (v) { return (v === "top" ? 7 : 1) + (ha === "l" ? 0 : ha === "c" ? 1 : 2); };
           var DX = dualAssRoles(); if (DX) fs = Math.round(fs * DX.scale);
-          var styleLine = "Style: Default," + S.font + "," + fs + "," + bgr(DX ? DX.color : S.kara ? S.kcolor : S.color, DX ? DX.a : 0) + "," + bgr(DX ? DX.color : S.color, DX ? DX.a : 0) + "," +
+          var styleLine = "Style: Default," + ZFE.assFont(S.font) + "," + fs + "," + bgr(DX ? DX.color : S.kara ? S.kcolor : S.color, DX ? DX.a : 0) + "," + bgr(DX ? DX.color : S.color, DX ? DX.a : 0) + "," +
             (S.box ? bgr(S.bcolor, boxA) + "," + bgr(S.bcolor, boxA) : bgr(S.ocolor, 0) + ",&H80000000") + "," + (S.bold ? -1 : 0) + ",0,0,0,100,100,0,0," +
             (S.box ? "3," + Math.max(1, Math.round(fs * 0.3)) : "1," + S.ow) + "," + (+S.shadow || 0) + "," + anNum(top ? "top" : "bottom") + "," + mhx + "," + mhx + "," + mv + ",1\n\n";
           var assEv = function (c) {
@@ -4240,8 +4246,9 @@
             else if (S.anim === "pop") tags += "\\fad(120,0)\\fscx80\\fscy80\\t(0,160,\\fscx100\\fscy100)";
             else if (S.anim === "slide") tags += (tags ? "" : "\\an" + anNum(P.mode)) + "\\fad(200,0)\\move(" + px + "," + (y + 24) + "," + px + "," + y + ",0,220)";
             if (c.c) tags += S.kara ? "\\2c" + bgr(c.c, 0).replace("&H00", "&H") + "&" : "\\c" + bgr(c.c, 0).replace("&H00", "&H") + "&";
-            /* a literal { } in the text would open an override block in libass/VSFilter and swallow the line: use the full-width look-alikes */
-            var ct = String(c.t).replace(/\{/g, "\uff5b").replace(/\}/g, "\uff5d");
+            /* a literal { } would open an override block in libass/VSFilter and swallow the line (full-width look-alikes), and a
+               literal \ would turn "\N", "\h", "\b1" in the text into codes (a word joiner goes after it): ZFE.assText */
+            var ct = ZFE.assText(c.t);
             var body = ct.split("\n").map(assBidi).join("\\N");
             if (S.kara) {
               var parts = ct.split(/(\s+)/), total = Math.max(1, Math.round((c.end - c.start) * 100)), chars = ct.replace(/\s+/g, "").length || 1, used = 0, nw = parts.filter(function (p) { return p && !/^\s+$/.test(p); }).length, k = 0;
@@ -4273,7 +4280,10 @@
             refreshSrt(); updateCap();
           });
         });
+        /* QC, the output box and the undo snapshot rebuild the whole list: while typing they run once the keys pause */
+        var refreshSoon = ZFE.debounce(function () { refreshSrt(); }, 300);
         function refreshSrt() {
+          if (refreshSoon) refreshSoon.cancel();
           $("srtText").value = buildOut();
           $("segCount").textContent = toFa(state.segments.length) + " زیرنویس · برای جابه‌جایی زمان، عددها (ثانیه) را تغییر دهید.";
           runQc(); updateSel();
@@ -4314,8 +4324,10 @@
               inp.addEventListener("change", function () {
                 var v = parseFloat(inp.value);
                 if (!isFinite(v) || v < 0) { inp.value = s[p[0]].toFixed(2); return; }
+                var e0 = s.end;
                 s[p[0]] = v;
                 if (s.end <= s.start) { s.end = s.start + 0.5; }
+                if (rippleAfter(s, e0)) { renderList(); }
                 refreshSrt(); updateCap();
               });
               lab.appendChild(inp);
@@ -4351,9 +4363,11 @@
             var ta = document.createElement("textarea");
             ta.className = "x-textarea"; ta.dir = tgtDir(); ta.rows = 2; ta.value = s.text;
             ta.setAttribute("aria-label", "متن زیرنویس " + toFa(i + 1));
-            ta.addEventListener("input", function () { s.text = ta.value; refreshSrt(); updateCap(); });
+            /* typing: the preview follows each key, the output text / QC / undo snapshot follow ~300 ms after the last one */
+            ta.addEventListener("input", function () { s.text = ta.value; updateCap(); refreshSoon(); });
             ta.addEventListener("focus", function () { ta.dataset.before = s.text || ""; });
-            ta.addEventListener("change", function () { try { learnEdit(s, ta.dataset.before || "", ta.value); } catch (e) { zfQuiet(e); } try { tmEdited(s, ta.value); } catch (e) { zfQuiet(e); } ta.dataset.before = ta.value; });
+            ta.addEventListener("blur", function () { refreshSoon.flush(); });
+            ta.addEventListener("change", function () { refreshSoon.flush(); try { learnEdit(s, ta.dataset.before || "", ta.value); } catch (e) { zfQuiet(e); } try { tmEdited(s, ta.value); } catch (e) { zfQuiet(e); } ta.dataset.before = ta.value; });
             row.appendChild(top);
             if (s.original && s.original !== s.text) { var og = document.createElement("p"); og.className = "x-help"; og.dir = "auto"; og.textContent = s.original; row.appendChild(og); }
             row.appendChild(ta);
@@ -4491,7 +4505,9 @@
           if (!displayText(s)) { out.push(["empty", "خالی", true]); return out; }
           if (isRtlTgt() && txt && ((s.original && flat(s.original) === flat(txt) && !HAS_FA.test(txt)) || (!HAS_FA.test(txt) && HAS_LATIN.test(txt)))) out.push(["untr", "ترجمه نشده", true]);
           var next = segs[i + 1];
-          if (next && s.end > next.start + 0.0005) out.push(["overlap", "هم‌پوشانی با " + toFa(i + 2), true]);
+          /* every cue it overlaps, not only the next one (a long cue can cover several) */
+          var ovl = qcOvl && qcOvl.segs === segs && qcOvl.n === segs.length ? qcOvl.m[i] : ZFE.overlapMap(segs)[i];
+          if (ovl && ovl.length) out.push(["overlap", "هم‌پوشانی با " + ovl.slice(0, 4).map(function (j) { return toFa(j + 1); }).join("، ") + (ovl.length > 4 ? " و " + toFa(ovl.length - 4) + " دیگر" : ""), true]);
           if (dur < R.minDur - 0.0005) out.push(["short", "خیلی کوتاه (" + toFa(dur.toFixed(2)) + " ث)", false]);
           if (dur > R.maxDur + 0.0005) out.push(["long", "خیلی طولانی (" + toFa(dur.toFixed(1)) + " ث)", false]);
           var lines = txt.split("\n"), chars = rsChars(txt, R), lim = rsLimit(txt, R);
@@ -4514,9 +4530,11 @@
           if (row) { row.scrollIntoView({ behavior: "smooth", block: "center" }); var ta = row.querySelector("textarea"); if (ta) ta.focus({ preventScroll: true }); }
           updateCap();
         }
+        var qcOvl = null;
         function runQc() {
           var segs = state.segments, list = $("qcList"), rows = $("segList").children, total = 0, cuesBad = 0, qjN = 0;
           list.textContent = "";
+          qcOvl = { segs: segs, n: segs.length, m: ZFE.overlapMap(segs) };
           regRefresh();
           segs.forEach(function (s, i) {
             var iss = cueIssues(s, i, segs), row = rows[i];
@@ -4577,6 +4595,14 @@
           }
           return [words.slice(0, best).join(" "), words.slice(best).join(" ")];
         }
+        /* the cue object stays the same (open rows, selections and running jobs hold it); its fields become those of `src` */
+        function cueInto(s, src) { Object.keys(s).forEach(function (k) { if (!(k in src)) delete s[k]; }); Object.assign(s, src); return s; }
+        /* a cue's other-language texts (s.tr) split at the same ratio as its main text */
+        function trSplit(s, ratio) {
+          var out = {};
+          if (s && s.tr) Object.keys(s.tr).forEach(function (L) { if (s.tr[L]) { var sp = splitText(s.tr[L], ratio); out[L] = sp || [s.tr[L], ""]; } });
+          return out;
+        }
         function autoFix() {
           var R = rsR(), segs = state.segments, stats = { split: 0, overlap: 0, ext: 0, rebreak: 0 };
           segs.sort(function (a, b) { return a.start - b.start; });
@@ -4590,9 +4616,11 @@
               if (!parts) break;
               var ratio = parts[0].length / (parts[0].length + parts[1].length);
               var mid = s.start + dur * ratio, op = splitOrig(s.original, ratio);
-              var b = { start: Math.min(s.end - 0.1, mid + R.gap / 2), end: s.end, text: parts[1], original: op[1], sel: s.sel };
-              s.end = Math.max(s.start + 0.1, mid - R.gap / 2); s.text = parts[0]; s.original = op[0];
-              segs.splice(i + 1, 0, b);
+              /* the halves keep every field of the cue (tr, spk, top, lp, …); other languages split at the same ratio */
+              var two = ZFE.splitCueData(s, mid, { text: parts, original: op, tr: trSplit(s, ratio) });
+              two[0].end = Math.max(s.start + 0.1, mid - R.gap / 2); two[1].start = Math.min(s.end - 0.1, mid + R.gap / 2);
+              cueInto(s, two[0]);
+              segs.splice(i + 1, 0, two[1]);
               stats.split++;
             }
           }
@@ -5307,186 +5335,8 @@
           }
         }
 
-        var Ebml = (function () {
-          var te = new TextEncoder();
-          function cat(list) {
-            var n = 0, i; for (i = 0; i < list.length; i++) n += list[i].length;
-            var out = new Uint8Array(n), o = 0;
-            for (i = 0; i < list.length; i++) { out.set(list[i], o); o += list[i].length; }
-            return out;
-          }
-          function idB(id) { var b = []; while (id > 0) { b.unshift(id % 256); id = Math.floor(id / 256); } return new Uint8Array(b); }
-          function vint(n) {
-            var len = 1; while (len < 8 && n >= Math.pow(2, 7 * len) - 1) len++;
-            var b = new Uint8Array(len), v = n;
-            for (var i = len - 1; i >= 0; i--) { b[i] = v % 256; v = Math.floor(v / 256); }
-            b[0] |= 0x80 >> (len - 1);
-            return b;
-          }
-          function u(n) { var b = []; do { b.unshift(n % 256); n = Math.floor(n / 256); } while (n > 0); return new Uint8Array(b); }
-          function f(x) { var b = new Uint8Array(8); new DataView(b.buffer).setFloat64(0, x); return b; }
-          function s(t) { return te.encode(t); }
-          function el(id, payload) {
-            var p = Array.isArray(payload) ? cat(payload) : payload;
-            return cat([idB(id), vint(p.length), p]);
-          }
-          return { cat: cat, el: el, u: u, f: f, s: s };
-        })();
-
-        function opusHead(ch, preskip) {
-          var b = new Uint8Array(19), dv = new DataView(b.buffer);
-          b.set(new TextEncoder().encode("OpusHead"), 0);
-          b[8] = 1; b[9] = ch; dv.setUint16(10, preskip, true); dv.setUint32(12, 48000, true); dv.setInt16(16, 0, true); b[18] = 0;
-          return b;
-        }
-
-        /* PASS H: the whole file is built in memory, so the Segment gets its real size, a SeekHead up front
-           (fixed 8-byte positions), and Cues (one per video keyframe cluster) at the end for seeking. */
-        function u8fixed(n) { var b = new Uint8Array(8); for (var i = 7; i >= 0; i--) { b[i] = n % 256; n = Math.floor(n / 256); } return b; }
-        function muxWebm(o) {
-          var E = Ebml, parts = [];
-          var head = E.el(0x1A45DFA3, [
-            E.el(0x4286, E.u(1)), E.el(0x42F7, E.u(1)), E.el(0x42F2, E.u(4)), E.el(0x42F3, E.u(8)),
-            E.el(0x4282, E.s("webm")), E.el(0x4287, E.u(4)), E.el(0x4285, E.u(2))
-          ]);
-          var info = E.el(0x1549A966, [
-            E.el(0x2AD7B1, E.u(1000000)), E.el(0x4D80, E.s("zirnevis-farsi")), E.el(0x5741, E.s("zirnevis-farsi")),
-            E.el(0x4489, E.f(o.durationMs))
-          ]);
-          var tracks = [E.el(0xAE, [
-            E.el(0xD7, E.u(1)), E.el(0x73C5, E.u(1)), E.el(0x83, E.u(1)), E.el(0x9C, E.u(0)), E.el(0x86, E.s(o.vCodecId)),
-            E.el(0xE0, [E.el(0xB0, E.u(o.width)), E.el(0xBA, E.u(o.height))])
-          ])];
-          if (o.audio) tracks.push(E.el(0xAE, [
-            E.el(0xD7, E.u(2)), E.el(0x73C5, E.u(2)), E.el(0x83, E.u(2)), E.el(0x9C, E.u(0)), E.el(0x86, E.s("A_OPUS")),
-            E.el(0x63A2, o.audio.head), E.el(0x56AA, E.u(Math.round(o.audio.preskip / 48000 * 1e9))), E.el(0x56BB, E.u(80000000)),
-            E.el(0xE1, [E.el(0xB5, E.f(48000)), E.el(0x9F, E.u(o.audio.channels))])
-          ]));
-          var trackEl = E.el(0x1654AE6B, tracks);
-          var blocks = o.video.map(function (c) { return { tr: 1, ms: Math.max(0, Math.round(c.ts / 1000)), key: c.key, data: c.data }; });
-          if (o.audio) o.audio.chunks.forEach(function (c) { blocks.push({ tr: 2, ms: Math.max(0, Math.round(c.ts / 1000)), key: true, data: c.data }); });
-          blocks.sort(function (a, b) { return a.ms - b.ms || a.tr - b.tr; });
-          var clusters = [], cl = null, clMs = 0, kMs = null;
-          function flush() { if (cl && cl.length > 1) clusters.push({ kms: kMs, data: Ebml.el(0x1F43B675, cl) }); cl = null; }
-          blocks.forEach(function (b) {
-            if (!cl || (b.tr === 1 && b.key && b.ms > clMs) || b.ms - clMs > 30000) { flush(); clMs = b.ms; kMs = null; cl = [E.el(0xE7, E.u(clMs))]; }
-            if (b.tr === 1 && b.key && kMs == null) kMs = b.ms;
-            var rel = b.ms - clMs, hd = new Uint8Array([0x80 | b.tr, (rel >> 8) & 0xff, rel & 0xff, b.key ? 0x80 : 0]);
-            cl.push(E.el(0xA3, [hd, b.data]));
-          });
-          flush();
-          blocks = null;
-          function seekHead(pi, pt, pc) {
-            var seek = function (id, pos) { return E.el(0x4DBB, [E.el(0x53AB, E.u(id)), E.el(0x53AC, u8fixed(pos))]); };
-            return E.el(0x114D9B74, [seek(0x1549A966, pi), seek(0x1654AE6B, pt), seek(0x1C53BB6B, pc)]);
-          }
-          var shLen = seekHead(0, 0, 0).length, pInfo = shLen, pTracks = pInfo + info.length, pos = pTracks + trackEl.length, cuePts = [];
-          clusters.forEach(function (c) {
-            if (c.kms != null) cuePts.push(E.el(0xBB, [E.el(0xB3, E.u(c.kms)), E.el(0xB7, [E.el(0xF7, E.u(1)), E.el(0xF1, E.u(pos))])]));
-            pos += c.data.length;
-          });
-          var cues = cuePts.length ? E.el(0x1C53BB6B, cuePts) : new Uint8Array(0);
-          var sh = seekHead(pInfo, pTracks, cuePts.length ? pos : 0);
-          var segSize = pos + cues.length;
-          var segHd = new Uint8Array(12); segHd.set([0x18, 0x53, 0x80, 0x67, 0x01], 0); segHd.set(u8fixed(segSize).subarray(1), 5);
-          parts.push(head, segHd, sh, info, trackEl);
-          clusters.forEach(function (c) { parts.push(c.data); });
-          parts.push(cues);
-          return new Blob(parts, { type: "video/webm" });
-        }
-
-        /* PASS H: minimal MP4 muxer: ftyp, moov (mvhd + one trak per stream with stsd avc1/avcC, mp4a/esds or Opus/dOps,
-           stts, stss, stsc, stsz, stco/co64), then mdat with samples interleaved in ~1 s chunks. */
-        var Mp4 = (function () {
-          var te = new TextEncoder(), cat = Ebml.cat;
-          function u32(n) { var b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, n >>> 0); return b; }
-          function u16(n) { return new Uint8Array([(n >> 8) & 255, n & 255]); }
-          function u64(n) { var b = new Uint8Array(8), dv = new DataView(b.buffer); dv.setUint32(0, Math.floor(n / 4294967296)); dv.setUint32(4, n % 4294967296); return b; }
-          function u32s(list) { var b = new Uint8Array(list.length * 4), dv = new DataView(b.buffer); for (var i = 0; i < list.length; i++) dv.setUint32(i * 4, list[i] >>> 0); return b; }
-          function str(s) { return te.encode(s); }
-          function z(n) { return new Uint8Array(n); }
-          function box(type, list) { var body = cat(list || []); return cat([u32(body.length + 8), str(type), body]); }
-          function full(type, ver, flags, list) { return box(type, [new Uint8Array([ver, (flags >> 16) & 255, (flags >> 8) & 255, flags & 255])].concat(list || [])); }
-          function matrix() { return u32s([0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000]); }
-          function desc(tag, body) { return cat([new Uint8Array([tag, body.length]), body]); }
-          function runs(vals) { var out = []; vals.forEach(function (v) { var l = out[out.length - 1]; if (l && l[1] === v) l[0]++; else out.push([1, v]); }); return out; }
-          function audioEntry(a) {
-            var common = [z(6), u16(1), z(8), u16(a.channels), u16(16), u16(0), u16(0), u32(48000 * 65536)];
-            if (a.codec === "opus") return box("Opus", common.concat([box("dOps", [new Uint8Array([0, a.channels]), u16(a.preskip || 312), u32(48000), u16(0), new Uint8Array([0])])]));
-            var asc = a.asc && a.asc.length ? a.asc : new Uint8Array([0x11, a.channels === 1 ? 0x88 : 0x90]);
-            var dcd = desc(4, cat([new Uint8Array([0x40, 0x15, 0, 0, 0]), u32(0), u32(128000), desc(5, asc)]));
-            var es = desc(3, cat([u16(1), new Uint8Array([0]), dcd, desc(6, new Uint8Array([2]))]));
-            return box("mp4a", common.concat([full("esds", 0, 0, [es])]));
-          }
-          function videoEntry(v) {
-            return box("avc1", [z(6), u16(1), z(16), u16(v.width), u16(v.height), u32(0x00480000), u32(0x00480000), u32(0), u16(1), z(32), u16(0x18), u16(0xFFFF), box("avcC", [v.avcC])]);
-          }
-          /* a track: { id, kind, timescale, dts[], dur[], sizes[], keys[] (1-based), entry, width, height } */
-          function trak(t, chunks, offsets, co64, movieDur) {
-            var isV = t.kind === "video", n = t.sizes.length;
-            var tsDur = t.dur.reduce(function (a, b) { return a + b; }, 0);
-            var stts = runs(t.dur), sttsB = [];
-            stts.forEach(function (r) { sttsB.push(r[0], r[1]); });
-            var spc = chunks.map(function (c) { return c.count; }), stsc = [];
-            spc.forEach(function (c, i) { var l = stsc[stsc.length - 1]; if (!l || l[1] !== c) stsc.push([i + 1, c, 1]); });
-            var stscB = []; stsc.forEach(function (r) { stscB.push(r[0], r[1], r[2]); });
-            var co = co64 ? full("co64", 0, 0, [u32(offsets.length), cat(offsets.map(u64))]) : full("stco", 0, 0, [u32(offsets.length), u32s(offsets)]);
-            var stbl = [full("stsd", 0, 0, [u32(1), t.entry]), full("stts", 0, 0, [u32(stts.length), u32s(sttsB)])];
-            if (isV) stbl.push(full("stss", 0, 0, [u32(t.keys.length), u32s(t.keys)]));
-            stbl.push(full("stsc", 0, 0, [u32(stsc.length), u32s(stscB)]), full("stsz", 0, 0, [u32(0), u32(n), u32s(t.sizes)]), co);
-            var minf = box("minf", [isV ? full("vmhd", 0, 1, [z(8)]) : full("smhd", 0, 0, [z(4)]), box("dinf", [full("dref", 0, 0, [u32(1), full("url ", 0, 1, [])])]), box("stbl", stbl)]);
-            var mdia = box("mdia", [
-              full("mdhd", 0, 0, [u32(0), u32(0), u32(t.timescale), u32(tsDur), u16(0x55C4), u16(0)]),
-              full("hdlr", 0, 0, [u32(0), str(isV ? "vide" : "soun"), z(12), str((isV ? "VideoHandler" : "SoundHandler") + "\0")]),
-              minf
-            ]);
-            var tkhd = full("tkhd", 0, 3, [u32(0), u32(0), u32(t.id), u32(0), u32(Math.round(tsDur * 1000 / t.timescale)), z(8), u16(0), u16(0), u16(isV ? 0 : 0x0100), u16(0), matrix(), u32((t.width || 0) * 65536), u32((t.height || 0) * 65536)]);
-            return box("trak", [tkhd, mdia]);
-          }
-          function mux(o) {
-            var tracks = [], datas = [];
-            var vs = o.video.slice().sort(function (a, b) { return a.ts - b.ts; });
-            var vt = { id: 1, kind: "video", timescale: 90000, width: o.width, height: o.height, entry: videoEntry({ width: o.width, height: o.height, avcC: o.avcC }), dts: [], dur: [], sizes: [], keys: [] };
-            vs.forEach(function (c, i) { vt.dts.push(Math.round(c.ts * 0.09)); vt.sizes.push(c.data.length); if (c.key) vt.keys.push(i + 1); });
-            vt.dts.forEach(function (d, i) { vt.dur.push(i + 1 < vt.dts.length ? Math.max(1, vt.dts[i + 1] - d) : Math.round(90000 / (o.fps || 30))); });
-            tracks.push(vt); datas.push(vs.map(function (c) { return c.data; }));
-            if (o.audio && o.audio.chunks.length) {
-              var as = o.audio.chunks.slice().sort(function (a, b) { return a.ts - b.ts; }), fl = o.audio.codec === "opus" ? 960 : 1024;
-              var at = { id: 2, kind: "audio", timescale: 48000, entry: audioEntry(o.audio), dts: [], dur: [], sizes: [], keys: [] };
-              as.forEach(function (c) { at.dts.push(Math.round(c.ts * 0.048)); at.sizes.push(c.data.length); });
-              at.dts.forEach(function (d, i) { at.dur.push(i + 1 < at.dts.length ? Math.max(1, at.dts[i + 1] - d) : fl); });
-              tracks.push(at); datas.push(as.map(function (c) { return c.data; }));
-            }
-            /* ~1 s chunks per track, interleaved by start time */
-            var all = [];
-            tracks.forEach(function (t, ti) {
-              var cur = null;
-              t.chunks = [];
-              t.dts.forEach(function (d, i) {
-                if (!cur || d - cur.d0 >= t.timescale) { cur = { ti: ti, first: i, count: 0, size: 0, d0: d, sec: d / t.timescale }; t.chunks.push(cur); all.push(cur); }
-                cur.count++; cur.size += t.sizes[i];
-              });
-            });
-            all.sort(function (a, b) { return a.sec - b.sec || a.ti - b.ti; });
-            var payload = all.reduce(function (a, c) { return a + c.size; }, 0);
-            var co64 = payload > 4000000000, bigMdat = payload + 16 > 4294967295;
-            var ftyp = box("ftyp", [str("isom"), u32(0x200), str("isom"), str("iso2"), str("avc1"), str("mp41")]);
-            var movieDur = Math.round(Math.max.apply(null, tracks.map(function (t) { return t.dur.reduce(function (a, b) { return a + b; }, 0) * 1000 / t.timescale; })));
-            function moov(offs) {
-              return box("moov", [full("mvhd", 0, 0, [u32(0), u32(0), u32(1000), u32(movieDur), u32(0x00010000), u16(0x0100), z(10), matrix(), z(24), u32(tracks.length + 1)])]
-                .concat(tracks.map(function (t, ti) { return trak(t, t.chunks, offs[ti], co64, movieDur); })));
-            }
-            var zeroOffs = tracks.map(function (t) { return t.chunks.map(function () { return 0; }); });
-            var moovLen = moov(zeroOffs).length, mdatHd = bigMdat ? 16 : 8, at0 = ftyp.length + moovLen + mdatHd;
-            var offs = tracks.map(function () { return []; }), p = at0;
-            all.forEach(function (c) { offs[c.ti].push(p); p += c.size; });
-            var parts = [ftyp, moov(offs)];
-            if (bigMdat) parts.push(cat([u32(1), str("mdat"), u64(payload + 16)])); else parts.push(cat([u32(payload + 8), str("mdat")]));
-            all.forEach(function (c) { var d = datas[c.ti]; for (var i = c.first; i < c.first + c.count; i++) parts.push(d[i]); });
-            return new Blob(parts, { type: "video/mp4" });
-          }
-          return { mux: mux };
-        })();
+        /* the WebM / MP4 muxers live in zf-media.js (ZFM): they describe the file as parts, so the fast export can stream it to disk */
+        var Ebml = ZFM.Ebml, opusHead = ZFM.opusHead, muxWebm = ZFM.muxWebm, Mp4 = ZFM.Mp4;
         function bytesOf(x) { return x instanceof ArrayBuffer ? new Uint8Array(x.slice(0)) : new Uint8Array(x.buffer.slice(x.byteOffset, x.byteOffset + x.byteLength)); }
 
         /* PASS H: source frame rate from requestVideoFrameCallback mediaTime deltas over ~12 frames */
@@ -5589,11 +5439,75 @@
           return { codec: "opus", chunks: chunks, channels: ch, preskip: preskip, head: desc || opusHead(ch, preskip) };
         }
 
+        /* ---- fast export on disk: a spool of encoded frames and the finished file live in OPFS «zf-burn» ----
+           A long video's encoded frames no longer sit in RAM until the end, and the muxed file is written straight to disk,
+           so the export is never held twice (the old way crashed phones). Without OPFS + createWritable it stays in RAM. */
+        var BURN_DIR = "zf-burn";
+        function burnOpfsOk() { try { return prjOpfsOk(); } catch (e) { return false; } }
+        async function burnDir() { var root = await navigator.storage.getDirectory(); return root.getDirectoryHandle(BURN_DIR, { create: true }); }
+        /* older outputs: the shown video keeps its own file until the next export */
+        async function burnTmpClean(keep) {
+          if (!burnOpfsOk()) return;
+          try {
+            var dir = await burnDir(), names = [];
+            for await (var k of dir.keys()) names.push(k);
+            for (var i = 0; i < names.length; i++) if (names[i] !== keep) { try { await dir.removeEntry(names[i]); } catch (e) { zfQuiet(e); } }
+          } catch (e) { zfQuiet(e); }
+        }
+        async function burnSpoolOpen() {
+          if (!burnOpfsOk()) return null;
+          try {
+            await burnTmpClean(state.outName && state.outBlob && state.outBlob.zfOpfs ? state.outBlob.zfOpfs : "");
+            var dir = await burnDir(), name = "spool-" + Date.now().toString(36), fh = await dir.getFileHandle(name, { create: true }), w = await fh.createWritable();
+            var sp = { n: 0, pending: 0, err: null, p: Promise.resolve() };
+            sp.add = function (d) {
+              var at = sp.n; sp.n += d.length; sp.pending += d.length;
+              sp.p = sp.p.then(function () { if (sp.err) return; return w.write(d).then(function () { sp.pending -= d.length; }); }).catch(function (e) { sp.err = sp.err || burnDiskErr(e); });
+              return at;
+            };
+            sp.done = async function () { await sp.p; if (sp.err) throw sp.err; await w.close(); sp.closed = true; return fh.getFile(); };
+            sp.drop = async function () { try { if (!sp.closed) await w.abort(); } catch (e) { zfQuiet(e); } try { await dir.removeEntry(name); } catch (e) { zfQuiet(e); } };
+            return sp;
+          } catch (e) { logRun("فایل موقت روی دستگاه (OPFS) ساخته نشد؛ خروجی در حافظهٔ موقت ساخته می‌شود. · " + String((e && e.message) || e).slice(0, 120)); return null; }
+        }
+        function burnDiskErr(e) {
+          if (ZFE.isQuota(e)) return new ApiError("فضای ذخیره‌سازی دستگاه برای ساخت ویدیو کافی نیست. کمی فضا آزاد کنید یا بازهٔ کوتاه‌تری بسازید.", String((e && e.message) || e), 0);
+          return e;
+        }
+        async function burnWriteOut(lay, spoolFile, ext, onProg) {
+          var dir = await burnDir(), name = "out-" + Date.now().toString(36) + "." + ext, fh = await dir.getFileHandle(name, { create: true }), w = await fh.createWritable();
+          try {
+            await ZFM.writeParts(lay.parts, w, function (off, len) { return spoolFile.slice(off, off + len).arrayBuffer().then(function (b) { return new Uint8Array(b); }); }, onProg);
+            await w.close();
+          } catch (e) { try { await w.abort(); } catch (x) { zfQuiet(x); } try { await dir.removeEntry(name); } catch (x) { zfQuiet(x); } throw burnDiskErr(e); }
+          var f = await fh.getFile(), blob = new Blob([f], { type: lay.type });
+          blob.zfOpfs = name;
+          return blob;
+        }
+        /* VideoDecoder over the picked file (MP4 / MOV with H.264, not rotated); null → the seek path */
+        async function burnFrameSource(v, t0) {
+          var f = state.file;
+          if (!window.VideoDecoder || !window.EncodedVideoChunk || !f || !state.url || v.currentSrc !== state.url && v.src !== state.url) return null;
+          if (!/\.(mp4|m4v|mov)$/i.test(f.name || "") && !/^video\/(mp4|quicktime)/.test(f.type || "")) return null;
+          try {
+            var idx = await ZFM.mp4Index(function (o, l) { return f.slice(o, o + l).arrayBuffer().then(function (b) { return new Uint8Array(b); }); }, f.size);
+            if (!idx.codec || idx.rotated || !idx.samples.length) return null;
+            if (idx.width && v.videoWidth && Math.abs(idx.width - v.videoWidth) > 16 && Math.abs(idx.width - v.videoHeight) > 16) return null;
+            var sup = await VideoDecoder.isConfigSupported({ codec: idx.codec, description: idx.description || undefined });
+            if (!sup || !sup.supported) return null;
+            var src = ZFM.frameSource(f, idx, Math.round(t0 * 1e6));
+            src.codec = idx.codec;
+            /* the first frame must come out; otherwise give up on the decoder before any frame is encoded */
+            var first = await Promise.race([src.at(Math.round(t0 * 1e6)), sleep(8000).then(function () { return null; })]);
+            if (!first) { src.close(); return null; }
+            return src;
+          } catch (e) { logRun("VideoDecoder به کار نرفت: " + String((e && e.message) || e).slice(0, 160)); return null; }
+        }
         async function burnFast() {
           if (!(window.VideoEncoder && window.AudioEncoder && window.VideoFrame && window.AudioData)) throw new Error("WebCodecs (VideoEncoder/AudioEncoder) not available");
           var errBox = $("burnError"), v = $("burnVideo"), canvas = $("burnCanvas");
           var job = { cancelled: false, done: false, fast: true, finish: function () {} };
-          var pop = null, venc = null, ok = false;
+          var pop = null, venc = null, ok = false, spool = null, fsrc = null;
           state.burn = job;
           $("burnBtn").disabled = true;
           try {
@@ -5656,39 +5570,57 @@
             if (job.cancelled) return;
             var aLabel = audio ? (audio.codec === "aac" ? " + AAC" : " + Opus") : "";
 
+            /* encoded frames go straight to a spool file on disk (OPFS) when it is there; RAM keeps only their place */
             var vchunks = [], verr = null, vdesc = null;
+            spool = await burnSpoolOpen();
+            if (job.cancelled) return;
             venc = new VideoEncoder({
               output: function (c, meta) {
-                var d = new Uint8Array(c.byteLength); c.copyTo(d); vchunks.push({ ts: c.timestamp, key: c.type === "key", data: d });
+                var d = new Uint8Array(c.byteLength); c.copyTo(d);
+                if (spool) vchunks.push({ ts: c.timestamp, key: c.type === "key", off: spool.add(d), size: d.length });
+                else vchunks.push({ ts: c.timestamp, key: c.type === "key", data: d });
                 if (!vdesc && meta && meta.decoderConfig && meta.decoderConfig.description) vdesc = bytesOf(meta.decoderConfig.description);
               },
               error: function (e) { verr = e; }
             });
             venc.configure(vcfg);
+            /* source frames: VideoDecoder over the file's own samples when it is an MP4 we can read, else seek the <video> */
+            fsrc = await burnFrameSource(v, t0);
+            if (job.cancelled) return;
+            logRun("ساخت سریع · تصویر منبع: " + (fsrc ? "VideoDecoder (" + fsrc.codec + ")" : "جست‌وجوی فریم‌به‌فریم در ویدیو") + (spool ? " · خروجی روی حافظهٔ دستگاه (OPFS)" : " · خروجی در حافظهٔ موقت"));
 
             var useRvfc = !!v.requestVideoFrameCallback, nFrames = Math.max(1, Math.ceil(dur * fps)), misses = 0;
             for (var i = 0; i < nFrames; i++) {
               if (job.cancelled) return;
               if (verr) throw verr;
-              var t = t0 + i / fps, seekT = Math.min(vEnd - 0.001, t + 0.25 / fps);
-              var rv = useRvfc ? new Promise(function (r) { v.requestVideoFrameCallback(function () { r(true); }); }) : null;
-              var sk = once(v, "seeked");
-              v.currentTime = seekT;
-              var got = await Promise.race([sk.then(function () { return true; }), sleep(5000).then(function () { return false; })]);
-              if (!got) { if (++misses > 3) throw new Error("seek timeout at " + seekT.toFixed(2)); }
-              if (rv) { var fired = await Promise.race([rv, sleep(150).then(function () { return false; })]); if (!fired) useRvfc = false; }
+              if (spool && spool.err) throw spool.err;
+              var t = t0 + i / fps, seekT = Math.min(vEnd - 0.001, t + 0.25 / fps), img = v, mediaT = t, vf = null;
+              if (fsrc) {
+                try { vf = await fsrc.at(Math.round((t + 0.25 / fps) * 1e6)); }
+                catch (e) { logRun("VideoDecoder وسط کار خطا داد؛ بقیهٔ فریم‌ها با جست‌وجو در ویدیو ساخته می‌شوند. · " + String((e && e.message) || e).slice(0, 160)); fsrc.close(); fsrc = null; vf = null; }
+              }
+              if (vf) { img = vf; mediaT = vf.timestamp / 1e6; }
+              else {
+                var rv = useRvfc ? new Promise(function (r) { v.requestVideoFrameCallback(function () { r(true); }); }) : null;
+                var sk = once(v, "seeked");
+                v.currentTime = seekT;
+                var got = await Promise.race([sk.then(function () { return true; }), sleep(5000).then(function () { return false; })]);
+                if (!got) { if (++misses > 3) throw new Error("seek timeout at " + seekT.toFixed(2)); }
+                if (rv) { var fired = await Promise.race([rv, sleep(150).then(function () { return false; })]); if (!fired) useRvfc = false; }
+                mediaT = v.currentTime;
+              }
               if (asp !== "src") {
                 ctx.save(); ctx.filter = "blur(" + Math.round(Math.min(w, h) / 24) + "px) brightness(0.7)";
-                ctx.drawImage(v, (w - bgW) / 2, (h - bgH) / 2, bgW, bgH); ctx.restore();
+                ctx.drawImage(img, (w - bgW) / 2, (h - bgH) / 2, bgW, bgH); ctx.restore();
               }
-              ctx.drawImage(v, dx, dy, dw, dh); pjCover(ctx, v.currentTime, dx, dy, dw, dh);
+              ctx.drawImage(img, dx, dy, dw, dh); pjCover(ctx, mediaT, dx, dy, dw, dh);
               var LA = liveAt(t), s = LA.s;
               dualDraw(ctx, w, h, LA, s);
               drawWm(ctx, w, h);
               var fr = new VideoFrame(canvas, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) });
               venc.encode(fr, { keyFrame: i % gop === 0 });
               fr.close();
-              while (venc.encodeQueueSize > 6 && !verr && !job.cancelled) await sleep(4);
+              while ((venc.encodeQueueSize > 6 || (spool && spool.pending > 32 * 1048576)) && !verr && !job.cancelled && !(spool && spool.err)) await sleep(4);
               if (i % 6 === 0) {
                 var el = (i + 1) / fps, sp2 = el / Math.max(0.001, (Date.now() - tStart) / 1000);
                 setBar($("burnBar"), 0.08 + 0.9 * (i + 1) / nFrames);
@@ -5700,16 +5632,23 @@
             venc.close(); venc = null;
             if (job.cancelled) return;
             if (!vchunks.length) throw new Error("encoder produced no frames");
-            var aOk = audio && audio.chunks.length ? audio : null, blob;
+            if (fsrc) { fsrc.close(); fsrc = null; }
+            var aOk = audio && audio.chunks.length ? audio : null, blob, lay;
             if (asMp4) {
               if (!vdesc) throw new Error("H.264 encoder returned no avcC description");
               setStatus($("burnStatus"), "در حال ساختن فایل MP4…");
-              blob = Mp4.mux({ width: w, height: h, fps: fps, avcC: vdesc, video: vchunks, audio: aOk });
+              lay = Mp4.parts({ width: w, height: h, fps: fps, avcC: vdesc, video: vchunks, audio: aOk });
             } else {
               setStatus($("burnStatus"), "در حال ساختن فایل WebM…");
-              blob = muxWebm({ width: w, height: h, vCodecId: vId, durationMs: dur * 1000, video: vchunks, audio: aOk });
+              lay = ZFM.webmParts({ width: w, height: h, vCodecId: vId, durationMs: dur * 1000, video: vchunks, audio: aOk });
             }
-            vchunks = null; audio = null; aOk = null;
+            if (spool) {
+              /* stream: header bytes + spooled frames → a second OPFS file; the finished video is that file, never a copy in RAM */
+              var spoolFile = await spool.done();
+              blob = await burnWriteOut(lay, spoolFile, asMp4 ? "mp4" : "webm", function (f) { setBar($("burnBar"), 0.98 + 0.02 * f); });
+              await spool.drop(); spool = null;
+            } else blob = ZFM.toBlob(lay);
+            vchunks = null; audio = null; aOk = null; lay = null;
             setBar($("burnBar"), 1);
             ok = true;
             logRun("ساخت سریع تمام شد · " + (asMp4 ? "MP4" : "WebM") + " · " + fmtDur((Date.now() - tStart) / 1000) + " برای " + fmtDur(dur) + " ویدیو · " + fmtSize(blob.size));
@@ -5728,6 +5667,8 @@
             throw e;
           } finally {
             if (venc) { try { venc.close(); } catch (e) { zfQuiet(e); } }
+            if (fsrc) fsrc.close();
+            if (spool) { try { await spool.drop(); } catch (e) { zfQuiet(e); } }
             progEnd(pop);
             state.burn = null; wakeOff();
             $("burnBtn").disabled = false;
@@ -6444,6 +6385,7 @@
           markDirty(); updUndoBtns();
         }
         function undoStep(back) {
+          if (refreshSoon && refreshSoon.pending()) refreshSoon.flush();
           var from = back ? undo.stack : undo.redo, to = back ? undo.redo : undo.stack;
           if (!from.length) return;
           to.push(undo.cur); undo.cur = from.pop();
@@ -6484,7 +6426,9 @@
 
         /* ---- library model ---- */
         var STATUSES = ["در انتظار", "در حال کار", "ترجمه‌شده", "بازبینی‌شده", "تمام‌شده"];
-        var lib = { series: [] }, openSer = {};
+        /* lib.tomb: { "s:<id>" | "e:<id>": time deleted } so a sync or merge does not bring deleted items back (zf-sync.js) */
+        var lib = { series: [], tomb: {} }, openSer = {};
+        function libTomb(kind, id) { lib.tomb = lib.tomb || {}; ZFS.tombAdd(lib.tomb, kind, id, Date.now()); }
         state.cur = null; state.styleOwn = false;
         function findEp(id) {
           for (var i = 0; i < lib.series.length; i++) for (var j = 0; j < lib.series[i].episodes.length; j++) if (lib.series[i].episodes[j].id === id) return { s: lib.series[i], e: lib.series[i].episodes[j] };
@@ -6685,9 +6629,12 @@
           updateInheritHelp(); syncSeriesStyleUi();
           try { mlRenderSwitch(); mlSyncChecks(); } catch (e) { zfQuiet(e); }
         }
+        /* "updated" moves only when the episode really changed: a sync or a library save is not an edit (before, every sync
+           made this device's copy look newest, so the last device to sync always won) */
         function saveCurrent() {
           var p = curPair(); if (!p) return;
-          p.e.data = captureProject(); p.e.updated = Date.now();
+          var d = captureProject();
+          if (!p.e.data || JSON.stringify(d) !== JSON.stringify(p.e.data)) { p.e.data = d; p.e.updated = Date.now(); }
         }
         function fileMatches(e, name) {
           var x = parseEpName(name || "");
@@ -6815,6 +6762,7 @@
           no.addEventListener("input", function () { e.notes = no.value; markDirty(); });
           edit.appendChild(r1); edit.appendChild(fld("عنوان", ti)); edit.appendChild(fld("یادداشت", no));
           edit.appendChild(confirmBtn("حذف قسمت", function () {
+            libTomb("e", e.id);
             s.episodes = s.episodes.filter(function (x) { return x !== e; });
             if (state.cur === e.id) { state.cur = null; logRun("قسمت باز حذف شد؛ کار فعلی بدون قسمت ماند."); }
             libChanged();
@@ -6922,13 +6870,13 @@
         /* the full series form (name, glossary, about, tags, cover, characters) behind «⋯ تنظیمات مجموعه» */
         function seriesSettings(s, body) {
           var nm = el("input", "x-input"); nm.type = "text"; nm.value = s.name; nm.dir = "auto"; nm.setAttribute("aria-label", "نام مجموعه");
-          nm.addEventListener("change", function () { var v = nm.value.trim(); if (v) { s.name = v; libChanged(); } else nm.value = s.name; });
+          nm.addEventListener("change", function () { var v = nm.value.trim(); if (v) { s.name = v; s.mt = Date.now(); libChanged(); } else nm.value = s.name; });
           var nl = el("label", "x-field"); nl.appendChild(el("span", null, "نام مجموعه")); nl.appendChild(nm); body.appendChild(nl);
           var gl = el("textarea", "x-textarea"); gl.rows = 3; gl.dir = "auto"; gl.value = s.glossary || ""; gl.placeholder = "واژه‌نامهٔ مشترک همهٔ قسمت‌ها: Walter White = والتر وایت";
-          gl.addEventListener("input", function () { s.glossary = gl.value; markDirty(); updateInheritHelp(); });
+          gl.addEventListener("input", function () { s.glossary = gl.value; s.mt = Date.now(); markDirty(); updateInheritHelp(); });
           var gL = el("label", "x-field"); gL.appendChild(el("span", null, "واژه‌نامهٔ مجموعه")); gL.appendChild(gl); body.appendChild(gL);
           var cx = el("textarea", "x-textarea"); cx.rows = 2; cx.dir = "auto"; cx.value = s.context || ""; cx.placeholder = "دربارهٔ مجموعه: ژانر، شخصیت‌ها، لحن";
-          cx.addEventListener("input", function () { s.context = cx.value; markDirty(); updateInheritHelp(); });
+          cx.addEventListener("input", function () { s.context = cx.value; s.mt = Date.now(); markDirty(); updateInheritHelp(); });
           var cL = el("label", "x-field"); cL.appendChild(el("span", null, "توضیح مجموعه")); cL.appendChild(cx); body.appendChild(cL);
           try { seriesExtras(s, body); } catch (e) { bootLog("برچسب و جلد مجموعه نمایش داده نشد: " + String((e && e.message) || e)); }
           try { charsUi(s, body); } catch (e) { bootLog("شخصیت‌های مجموعه نمایش داده نشد: " + String((e && e.message) || e)); }
@@ -6936,6 +6884,7 @@
           var bar = el("div", "x-btns");
           bar.appendChild(confirmBtn("حذف مجموعه", function () {
             if (s.episodes.some(function (e) { return e.id === state.cur; })) state.cur = null;
+            libTomb("s", s.id); s.episodes.forEach(function (e) { libTomb("e", e.id); });
             lib.series = lib.series.filter(function (x) { return x !== s; }); LV.ser = null; libChanged();
           }));
           body.appendChild(bar);
@@ -6962,6 +6911,7 @@
           var i = epInfo(e);
           if (i.n) b.appendChild(btn("دانلود SRT", function () { download(new Blob(["\ufeff" + srtOfData(i.d.segments)], { type: "application/x-subrip" }), libEpFile(s, e, i), $("libNote"), "مرورگر دانلود را اجازه نداد."); }));
           b.appendChild(confirmBtn("حذف قسمت", function () {
+            libTomb("e", e.id);
             s.episodes = s.episodes.filter(function (x) { return x !== e; });
             if (state.cur === e.id) { state.cur = null; logRun("قسمت باز حذف شد؛ کار فعلی بدون قسمت ماند."); }
             LV.openEp = null; libChanged();
@@ -7028,6 +6978,7 @@
           }));
           acts.appendChild(confirmBtn("حذف", function () {
             if (eps.some(function (e) { return e.id === state.cur; })) state.cur = null;
+            s.episodes.forEach(function (e) { if (LV.sel[e.id]) libTomb("e", e.id); });
             s.episodes = s.episodes.filter(function (e) { return !LV.sel[e.id]; }); LV.sel = {}; LV.selOn = false; libChanged();
           }, "حذف قسمت‌های انتخاب‌شده"));
           acts.appendChild(btn("لغو", function () { LV.sel = {}; LV.selOn = false; renderLib(); }));
@@ -7106,6 +7057,7 @@
             tb.appendChild(confirmBtn("حذف فصل " + toFa(sn), function () {
               var eps0 = s.episodes.filter(function (e) { return (e.season || 0) === sn; });
               if (eps0.some(function (e) { return e.id === state.cur; })) state.cur = null;
+              eps0.forEach(function (e) { libTomb("e", e.id); });
               s.seasons = s.seasons.filter(function (x) { return x !== sn; });
               s.episodes = s.episodes.filter(function (e) { return (e.season || 0) !== sn; }); LV.season = "all"; libChanged();
             }, "حذف فصل " + toFa(sn) + " و قسمت‌هایش"));
@@ -7180,11 +7132,11 @@
         $("libSave").addEventListener("click", function () {
           saveCurrent();
           var stamp = new Date().toISOString().slice(0, 10);
-          jsonDownload({ app: "zirnevis-farsi", kind: "library", version: 1, savedAt: new Date().toISOString(), current: state.cur, profiles: profilesNoKey(), backup: state.backups[0] || "", backups: bkBases(), stylePresets: state.userPresets, series: lib.series, glossaryGlobal: lib.glossary || "", learn: lib.learn || {}, looseStats: lib.looseStats || null, tm: tmPack() }, "library-" + stamp + ".json");
+          jsonDownload({ app: "zirnevis-farsi", kind: "library", version: 1, savedAt: new Date().toISOString(), current: state.cur, profiles: profilesNoKey(), backup: state.backups[0] || "", backups: bkBases(), stylePresets: state.userPresets, series: lib.series, tomb: lib.tomb || {}, glossaryGlobal: lib.glossary || "", learn: lib.learn || {}, looseStats: lib.looseStats || null, tm: tmPack() }, "library-" + stamp + ".json");
           markClean(); logRun("کتابخانه ذخیره شد (" + toFa(lib.series.length) + " مجموعه).");
         });
         function normSeries(s) {
-          return { id: s.id || uid("s"), name: String(s.name || "بی‌نام"), glossary: String(s.glossary || ""), context: String(s.context || ""), style: s.style || null, styleSample: String(s.styleSample || ""),
+          return { id: s.id || uid("s"), mt: +s.mt || 0, name: String(s.name || "بی‌نام"), glossary: String(s.glossary || ""), context: String(s.context || ""), style: s.style || null, styleSample: String(s.styleSample || ""),
             tags: normTags(s.tags), cover: typeof s.cover === "string" && /^data:image\//.test(s.cover) ? s.cover : "", stats: normStats(s.stats),
             chars: normChars(s.chars), pairs: normPairs(s.pairs, normChars(s.chars)),
             seasons: (s.seasons || []).map(Number).filter(function (n) { return n > 0; }),
@@ -7205,27 +7157,27 @@
           });
           renderProfiles();
         }
-        function applyLib(data, merge) {
+        /* merge: by id first, then name / season+number (zf-sync.js mergeLib); deleted items stay deleted (tombstones);
+           mopts.lines: an episode changed on both sides is merged cue by cue against mopts.base (the last synced copy) */
+        function applyLib(data, merge, mopts) {
+          mopts = mopts || {};
           saveCurrent();
-          var inc = (data.series || []).map(normSeries);
+          var inc = (data.series || []).map(normSeries), rep = null;
           mergePresets(data.stylePresets);
-          if (!merge) { lib.series = inc; state.cur = null; lib.glossary = String(data.glossaryGlobal || ""); lib.learn = data.learn && typeof data.learn === "object" ? data.learn : {}; lib.looseStats = normStats(data.looseStats); }
+          if (!merge) { lib.series = inc; lib.tomb = ZFS.tombPrune(data.tomb || {}); state.cur = null; lib.glossary = String(data.glossaryGlobal || ""); lib.learn = data.learn && typeof data.learn === "object" ? data.learn : {}; lib.looseStats = normStats(data.looseStats); }
           else if (data.glossaryGlobal && !lib.glossary) lib.glossary = String(data.glossaryGlobal);
           try { gloSyncUi(); } catch (e) { zfQuiet(e); }
-          if (merge) inc.forEach(function (s) {
-            var ex = lib.series.filter(function (x) { return x.name.toLowerCase() === s.name.toLowerCase(); })[0];
-            if (!ex) { lib.series.push(s); return; }
-            if (!ex.glossary) ex.glossary = s.glossary; if (!ex.context) ex.context = s.context; if (!ex.style) ex.style = s.style; if (!ex.styleSample) ex.styleSample = s.styleSample;
-            if (!ex.cover) ex.cover = s.cover; if (!ex.tags) ex.tags = s.tags;
-            if (!(ex.chars && ex.chars.length) && s.chars.length) { ex.chars = s.chars; ex.pairs = s.pairs; }
-            s.seasons.forEach(function (n) { if (ex.seasons.indexOf(n) < 0) ex.seasons.push(n); }); ex.seasons.sort(function (a, b) { return a - b; });
-            s.episodes.forEach(function (e) {
-              var m = ex.episodes.filter(function (x) { return x.season === e.season && x.num === e.num; })[0];
-              if (!m) ex.episodes.push(e);
-              else if (e.updated > m.updated && m.id !== state.cur) ex.episodes[ex.episodes.indexOf(m)] = e;
-            });
-            sortEps(ex);
-          });
+          if (merge) {
+            /* line by line, the open episode is merged too (and reloaded into the editor below); otherwise it stays as it is here */
+            var mr = ZFS.mergeLib({ series: lib.series, tomb: lib.tomb || {} }, { series: inc, tomb: data.tomb || {} }, { keep: mopts.lines ? [] : [state.cur], base: mopts.base || null, lines: !!mopts.lines, prefer: mopts.prefer });
+            lib.series = mr.series.map(function (s) { var n = normSeries(s); sortEps(n); return n; });
+            lib.tomb = mr.tomb; rep = mr.report;
+            if (state.cur && !findEp(state.cur)) state.cur = null;
+            else if (state.cur && mopts.lines) { var cp0 = findEp(state.cur); if (cp0 && cp0.e.data && rep.merged.some(function (m) { return m.id === state.cur; })) applyProject(cp0.e.data, cp0.s); }
+            if (rep.removed.length) logRun("ادغام · حذف‌شده‌ها حذف ماندند: " + rep.removed.slice(0, 8).join("، ") + (rep.removed.length > 8 ? " …" : ""));
+            if (rep.merged.length) logRun("ادغام خط‌به‌خط · " + rep.merged.map(function (m) { return m.name + " (" + toFa(m.stats.local) + " از اینجا، " + toFa(m.stats.remote) + " از ابر" + (m.stats.conflicts ? "، " + toFa(m.stats.conflicts) + " تعارض" : "") + ")"; }).join(" · "));
+            if (rep.kept.length) logRun("ادغام · قسمت باز در این دستگاه دست نخورد (نسخهٔ دیگر جدیدتر بود): " + rep.kept.join("، "));
+          }
           if (data.tm && typeof data.tm === "object") { try { tmLoad(data.tm, !merge); } catch (e) { bootLog("حافظهٔ ترجمه از این داده خوانده نشد: " + String((e && e.message) || e)); } }
           importProfiles(data.profiles);
           if (Array.isArray(data.backups)) bkApply(data);
@@ -7236,6 +7188,7 @@
           renderLib(); renderCrumb(); updateInheritHelp(); syncSeriesStyleUi();
           if (!merge && data.current && findEp(data.current)) openEpisode(data.current, { force: true, noStash: true });
           if (merge) markDirty(); else markClean();
+          return rep;
         }
         $("libOpen").addEventListener("change", async function () {
           var f = this.files && this.files[0]; this.value = "";
@@ -7972,11 +7925,21 @@
           if (ins[0]) ins[0].value = s.start.toFixed(2);
           if (ins[1]) ins[1].value = s.end.toFixed(2);
         }
-        function timingChanged(s) {
+        /* ripple: the end of a cue moved by d → every later cue moves by d too (never back over this cue's new end) */
+        function rippleAfter(s, oldEnd) {
+          if (!$("rippleOn") || !$("rippleOn").checked || oldEnd == null) return 0;
+          var segs = state.segments, i = segs.indexOf(s), d = Math.round((s.end - oldEnd) * 1000) / 1000;
+          if (i < 0 || !d) return 0;
+          var n = ZFE.rippleShift(segs, i + 1, d);
+          if (n) edNote("جابه‌جایی موجی: " + toFa(segs.length - i - 1) + " زیرنویس بعدی " + toFa(Math.abs(n).toFixed(2)) + " ثانیه " + (n > 0 ? "دیرتر" : "زودتر") + " شد.");
+          return n;
+        }
+        function timingChanged(s, oldEnd) {
           var segs = state.segments, i = segs.indexOf(s);
           if (i < 0) return;
           s.start = Math.max(0, Math.round(s.start * 1000) / 1000);
           s.end = Math.max(s.start + 0.1, Math.round(s.end * 1000) / 1000);
+          if (rippleAfter(s, oldEnd)) { undo.typing = false; renderList(); setCur(segs.indexOf(s)); refreshSrt(); updateCap(); drawTl(); return; }
           var ordered = (i === 0 || segs[i - 1].start <= s.start) && (i === segs.length - 1 || segs[i + 1].start >= s.start);
           undo.typing = false;
           if (!ordered) { segs.sort(function (a, b) { return a.start - b.start; }); renderList(); setCur(segs.indexOf(s)); }
@@ -7986,28 +7949,26 @@
         function nudgeAt(i, which, d) {
           var s = state.segments[i];
           if (!s) { edNote("اول یک زیرنویس را انتخاب کنید."); return; }
+          var e0 = s.end;
           if (which === "start") s.start = Math.max(0, Math.min(s.end - 0.1, s.start + d));
           else s.end = Math.max(s.start + 0.1, s.end + d);
-          timingChanged(s);
+          timingChanged(s, e0);
         }
         function nudge(which, d) { nudgeAt(curIdx(), which, d); }
         function setNow(i, which) {
           var s = state.segments[i];
           if (!s) return;
-          var t = vidTime(), len = Math.max(0.5, s.end - s.start);
+          var t = vidTime(), len = Math.max(0.5, s.end - s.start), e0 = s.end;
           if (which === "start") { s.start = t; if (s.end <= t + 0.1) s.end = t + len; }
           else { if (t <= s.start + 0.1) s.start = Math.max(0, t - len); s.end = t; }
-          timingChanged(s);
+          timingChanged(s, e0);
         }
         function joinText(a, b) { a = (a || "").trim(); b = (b || "").trim(); return a && b ? a + " " + b : a || b; }
         function mergeNext(i) {
           var segs = state.segments, s = segs[i], n = segs[i + 1];
           if (!s || !n) { edNote("زیرنویس بعدی برای ادغام وجود ندارد."); return; }
-          s.end = Math.max(s.end, n.end);
-          var t = joinText(flat(s.text), flat(n.text));
-          s.text = t ? rebreak(t) : "";
-          s.original = joinText(flat(s.original), flat(n.original));
-          if (!s.spk && n.spk) s.spk = n.spk;
+          /* one cue out of two, keeping tr (every language joined), spk, top, lp and the rest */
+          cueInto(s, ZFE.mergeCueData(s, n, rebreak));
           segs.splice(i + 1, 1);
           undo.typing = false;
           renderList(); refreshSrt(); updateCap();
@@ -8031,9 +7992,9 @@
           mid = Math.min(s.end - 0.05, Math.max(s.start + 0.05, mid));
           var ratio = (mid - s.start) / Math.max(0.001, dur);
           var o = s.original ? splitOrig(s.original, ratio) : ["", ""];
-          var n = { start: mid, end: s.end, text: b, original: o[1], spk: s.spk || "" };
-          s.end = mid; s.text = a; s.original = o[0];
-          segs.splice(i + 1, 0, n);
+          var two = ZFE.splitCueData(s, mid, { text: [a, b], original: o, tr: trSplit(s, ratio) });
+          cueInto(s, two[0]);
+          segs.splice(i + 1, 0, two[1]);
           undo.typing = false;
           renderList(); refreshSrt(); updateCap();
           setCur(i + 1, { scroll: true });
@@ -8419,7 +8380,7 @@
             updateCap();
             return;
           }
-          if (d.s) { setCur(state.segments.indexOf(d.s)); timingChanged(d.s); }
+          if (d.s) { setCur(state.segments.indexOf(d.s)); timingChanged(d.s, d.en); }
         }
 
         /* player tools */
@@ -9494,7 +9455,7 @@
         function libPayload() {
           var p = curPair();
           if (p) { var d = captureProject(); if (JSON.stringify(d) !== JSON.stringify(p.e.data)) { p.e.data = d; p.e.updated = Date.now(); } }
-          return { app: "zirnevis-farsi", kind: "library", version: 1, current: state.cur, profiles: profilesNoKey(), backup: state.backups[0] || "", backups: bkBases(), stylePresets: state.userPresets, series: lib.series, glossaryGlobal: lib.glossary || "", learn: lib.learn || {}, looseStats: lib.looseStats || null, tm: tmPack(),
+          return { app: "zirnevis-farsi", kind: "library", version: 1, current: state.cur, profiles: profilesNoKey(), backup: state.backups[0] || "", backups: bkBases(), stylePresets: state.userPresets, series: lib.series, tomb: lib.tomb || {}, glossaryGlobal: lib.glossary || "", learn: lib.learn || {}, looseStats: lib.looseStats || null, tm: tmPack(),
             loose: !p && (state.segments.length || state.subName) ? captureProject() : null };
         }
         function payloadMeta(o) { return { n: o.series.length, e: o.series.reduce(function (a, s) { return a + s.episodes.length; }, 0), c: o.loose ? (o.loose.segments || []).length : 0 }; }
@@ -9504,8 +9465,18 @@
           clearTimeout(store.soon);
           store.soon = setTimeout(function () { autosave(false); }, 1500);
         }
-        async function autosave(force) {
-          if (!store.ok || store.busy) return;
+        /* autosave: one write at a time, and a call while one runs is queued (not dropped), so the last change is always saved */
+        var autosaveRun = null;
+        function autosave(force) {
+          if (!store.ok) return Promise.resolve();
+          if (force) store.forceNext = true;
+          if (!autosaveRun) autosaveRun = ZFE.serial(autosaveOnce);
+          return autosaveRun();
+        }
+        async function autosaveOnce() {
+          var force = !!store.forceNext; store.forceNext = false;
+          /* another tab owns the shared save: writing from here would overwrite its work (and it ours) */
+          if (zfTabs.role === "follower") { tabsUi(); return; }
           store.busy = true;
           try {
             var o = libPayload(), j = JSON.stringify(o);
@@ -9516,9 +9487,76 @@
             store.last = j; store.fresh = true;
             if (!empty && Date.now() - store.snapAt > SNAP_EVERY && j !== store.lastSnap) await snapTake(j, "خودکار", o);
             $("autoNote").textContent = "آخرین ذخیرهٔ خودکار: " + faTime(Date.now()) + ". ویدیو در «کتابخانه › پروژه‌ها» روی همین دستگاه نگه داشته می‌شود (در پشتیبان‌ها و همگام‌سازی نمی‌رود).";
+            if (store.quota) { store.quota = false; $("autoNote").classList.remove("is-bad"); }
+            try { zfTabs.ch && zfTabs.ch.postMessage({ type: "saved", id: zfTabs.id, at: Date.now() }); } catch (e2) { zfQuiet(e2); }
           } catch (e) {
-            if (!store.warned) { store.warned = true; logRun("ذخیرهٔ خودکار در مرورگر ممکن نشد (شاید حافظه پر است): " + String((e && e.message) || e).slice(0, 160)); }
+            if (ZFE.isQuota(e)) {
+              /* storage full: say it where it is seen, not only in the log; repeat at most every 5 minutes */
+              store.quota = true;
+              var msg = "ذخیرهٔ خودکار انجام نشد: حافظهٔ مرورگر یا دستگاه پر است. چند نسخهٔ پشتیبان یا پروژهٔ قدیمی را پاک کنید، یا از «ذخیرهٔ کتابخانه» یک فایل بگیرید تا کارتان از دست نرود.";
+              $("autoNote").textContent = msg; $("autoNote").classList.add("is-bad");
+              if (!store.quotaAt || Date.now() - store.quotaAt > 300000) { store.quotaAt = Date.now(); toast("حافظه پر است؛ ذخیرهٔ خودکار انجام نشد."); logRun(msg); }
+            } else if (!store.warned) { store.warned = true; logRun("ذخیرهٔ خودکار در مرورگر ممکن نشد: " + String((e && e.message) || e).slice(0, 160)); }
           } finally { store.busy = false; }
+        }
+        /* ---- several tabs: only one writes the shared autosave ----
+           With Web Locks the tab holding "zf-editor" is the owner; with only BroadcastChannel the newest tab is. Other tabs
+           stop autosaving and say so, with a button to take over (the old owner then stops). Without either: as before. */
+        var zfTabs = { id: Math.random().toString(36).slice(2, 10), at: Date.now(), role: "owner", ch: null, heard: {}, otherSaved: 0, release: null };
+        function tabsUi() {
+          var bar = document.getElementById("zfTabBar");
+          if (zfTabs.role !== "follower") { if (bar) bar.hidden = true; return; }
+          if (!bar) {
+            bar = el("div", "x-topbar"); bar.id = "zfTabBar"; bar.setAttribute("role", "status");
+            bar.appendChild(el("p", null, ""));
+            var bb = el("div", "x-btns");
+            bb.appendChild(btn("کار را در همین تب ادامه بده", function () { tabsTake(); }));
+            bb.appendChild(btn("بارگذاری کار ذخیره‌شده", function () { location.reload(); }));
+            bar.appendChild(bb); document.body.appendChild(bar);
+          }
+          bar.firstChild.textContent = "زیرنویس در تب یا پنجرهٔ دیگری هم باز است. ذخیرهٔ خودکار این تب متوقف شد تا کار دو تب روی هم نوشته نشود" +
+            (zfTabs.otherSaved ? " (تب دیگر " + faTime(zfTabs.otherSaved) + " ذخیره کرد)." : ".");
+          bar.hidden = false;
+        }
+        function tabsBecome(role) {
+          var was = zfTabs.role; zfTabs.role = role; tabsUi();
+          if (was !== role) logRun(role === "owner" ? "این تب ذخیرهٔ خودکار را به عهده گرفت." : "تب دیگری ذخیرهٔ خودکار را به عهده گرفت؛ این تب ذخیره نمی‌کند.");
+          if (role === "owner" && was === "follower") autosave(true);
+        }
+        function tabsHold(opts) {
+          /* resolves when the lock is ours; the lock is kept until stolen or the tab closes */
+          return navigator.locks.request("zf-editor", opts, function (lock) {
+            if (!lock) return null;
+            tabsBecome("owner");
+            return new Promise(function (res) { zfTabs.release = res; });
+          }).catch(function (e) { if (e && e.name === "AbortError") tabsBecome("follower"); else zfQuiet(e); });
+        }
+        function tabsTake() {
+          zfTabs.at = Date.now();
+          try { zfTabs.ch && zfTabs.ch.postMessage({ type: "take", id: zfTabs.id, at: zfTabs.at }); } catch (e) { zfQuiet(e); }
+          if (navigator.locks && navigator.locks.request) tabsHold({ steal: true });
+          else tabsBecome("owner");
+        }
+        function tabsInit() {
+          try { if (window.BroadcastChannel) zfTabs.ch = new BroadcastChannel("zf-tabs"); } catch (e) { zfTabs.ch = null; }
+          if (zfTabs.ch) zfTabs.ch.onmessage = function (ev) {
+            var m = ev.data || {};
+            if (!m.id || m.id === zfTabs.id) return;
+            if (m.type === "saved") { zfTabs.otherSaved = m.at || Date.now(); if (zfTabs.role === "follower") tabsUi(); return; }
+            if (navigator.locks && navigator.locks.request) return; /* the lock decides; messages only refresh the banner */
+            if (m.type === "hello" || m.type === "take") {
+              zfTabs.heard[m.id] = { id: m.id, at: m.at, owner: true };
+              tabsBecome(ZFE.tabRole({ id: zfTabs.id, at: zfTabs.at, owner: zfTabs.role === "owner" }, Object.keys(zfTabs.heard).map(function (k) { return zfTabs.heard[k]; })));
+            }
+          };
+          if (navigator.locks && navigator.locks.request) {
+            zfTabs.role = "pending";
+            /* ifAvailable: resolves at once (lock = null) when another tab holds it */
+            tabsHold({ ifAvailable: true }).then(function (r) { if (zfTabs.role === "pending") tabsBecome("follower"); return r; });
+          } else if (zfTabs.ch) {
+            /* no locks: the newest tab owns; older tabs hear "hello" and step back */
+            try { zfTabs.ch.postMessage({ type: "hello", id: zfTabs.id, at: zfTabs.at }); } catch (e) { zfQuiet(e); }
+          }
         }
         async function snapTake(j, why, o) {
           var at = Date.now(), m = payloadMeta(o || JSON.parse(j));
@@ -9816,6 +9854,7 @@
           catch (e) { store.db = null; return; }
           store.ok = true;
           $("snapFold").hidden = false;
+          try { tabsInit(); } catch (e) { zfQuiet(e); }
           try {
             var cur = await idbGet("kv", "current");
             if (cur && cur.json && !lib.series.length && !state.segments.length && !state.busy) {
@@ -9848,8 +9887,48 @@
           if (!("serviceWorker" in navigator)) return;
           fetch("sw.js", { method: "HEAD", cache: "no-store" }).then(function (r) {
             if (!r.ok) return;
-            try { return navigator.serviceWorker.register("sw.js").then(function () { logRun("Service worker ثبت شد."); }); } catch (e) { zfQuiet(e); }
+            try { return navigator.serviceWorker.register("sw.js").then(function (reg) { logRun("Service worker ثبت شد."); swWatch(reg); }); } catch (e) { zfQuiet(e); }
           }).catch(function () {});
+        }
+        /* «نسخهٔ جدید»: sw.js installs a new version in the background and waits (version lock); the page offers a reload,
+           saves first, then tells the waiting worker to take over and reloads once it has. Never reloads on its own. */
+        var swAsked = false;
+        function swWatch(reg) {
+          if (!reg) return;
+          var ctl = function () { return !!navigator.serviceWorker.controller; };
+          if (reg.waiting && ctl()) swPrompt(reg.waiting);
+          reg.addEventListener("updatefound", function () {
+            var w = reg.installing; if (!w) return;
+            w.addEventListener("statechange", function () { if (w.state === "installed" && ctl()) swPrompt(w); });
+          });
+          navigator.serviceWorker.addEventListener("controllerchange", function () { if (swAsked) { swAsked = false; location.reload(); } });
+          /* a long-open app still hears about new versions */
+          var lastCheck = Date.now();
+          document.addEventListener("visibilitychange", function () {
+            if (document.visibilityState === "visible" && Date.now() - lastCheck > 30 * 60000) { lastCheck = Date.now(); try { reg.update().catch(function () {}); } catch (e) { zfQuiet(e); } }
+          });
+        }
+        function swPrompt(w) {
+          var bar = document.getElementById("zfSwBar");
+          if (!bar) {
+            bar = el("div", "x-topbar"); bar.id = "zfSwBar"; bar.setAttribute("role", "status");
+            bar.appendChild(el("p", null, "نسخهٔ جدید «زیرنویس» آماده است. برای استفاده از آن صفحه دوباره بارگذاری می‌شود؛ کار فعلی اول ذخیره می‌شود."));
+            var bb = el("div", "x-btns");
+            var go = btn("بارگذاری نسخهٔ جدید", function () {
+              if (state.busy || state.burn) { toast("اول کار در حال اجرا تمام شود، بعد بارگذاری کنید."); return; }
+              go.disabled = true;
+              Promise.resolve(autosave(true)).catch(zfQuiet).then(function () {
+                swAsked = true;
+                try { (bar.zfWorker || w).postMessage({ type: "SKIP_WAITING" }); } catch (e) { zfQuiet(e); location.reload(); }
+                setTimeout(function () { if (swAsked) location.reload(); }, 4000);
+              });
+            });
+            bb.appendChild(go);
+            bb.appendChild(btn("بعداً", function () { bar.hidden = true; }));
+            bar.appendChild(bb); document.body.appendChild(bar);
+          }
+          bar.zfWorker = w; bar.hidden = false;
+          logRun("نسخهٔ جدید برنامه آماده است (منتظر تأیید شما برای بارگذاری دوباره).");
         }
         /* ---- Web Share Target: ?shared=1 → files the service worker put in the 'share-target' cache ---- */
         /* ---- speakers: rename / merge, and model-based unification across chunks ---- */
@@ -10960,7 +11039,7 @@
           }
           var s = ebStr(data);
           if (/ASS|SSA/i.test(t.codec)) { var p = s.split(","); s = p.length > 8 ? p.slice(8).join(",") : s; }
-          return cleanTags(s);
+          return cleanTags(s, /ASS|SSA/i.test(t.codec));
         }
         async function scanMkv(file, stEl) {
           var R = binReader(file), pos = 0, end = file.size, scale = 1e6, ctime = 0, tracks = null, byNum = {}, lastP = 0, blocks = 0;
@@ -11803,7 +11882,7 @@
           var ev = src.map(function (s) {
             var best = null, ov = 0;
             hs.cues.forEach(function (c) { var o = Math.min(c.end, s.end) - Math.max(c.start, s.start); if (o > ov) { ov = o; best = c; } });
-            var t = (s.text && s.text.trim() ? outText(s.text) : s.original || "").replace(/\n/g, "\\N");
+            var t = ZFE.assText(s.text && s.text.trim() ? outText(s.text) : s.original || "").replace(/\n/g, "\\N");
             var tag = "";
             if (best && best.pos) {
               var fs = Math.round(Math.max(H * 0.035, Math.min(H * 0.085, best.pos.h * H / Math.max(1, best.pos.lines) * 1.6)));
@@ -11813,7 +11892,7 @@
           });
           var fsz = Math.round(H * 0.055);
           return "[Script Info]\nScriptType: v4.00+\nPlayResX: " + W + "\nPlayResY: " + H + "\nWrapStyle: 2\nScaledBorderAndShadow: yes\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n" +
-            "Style: Default," + state.st.font + "," + fsz + ",&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1," + Math.max(1, Math.round(H / 400)) + ",0,2,20,20," + Math.round(H * 0.05) + ",1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n" + ev.join("\n") + "\n";
+            "Style: Default," + ZFE.assFont(state.st.font) + "," + fsz + ",&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1," + Math.max(1, Math.round(H / 400)) + ",0,2,20,20," + Math.round(H * 0.05) + ",1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n" + ev.join("\n") + "\n";
         }
 
         /* the main run: scan, change detection, OCR in the background, grouping */
@@ -14620,7 +14699,7 @@
           var col = swapped ? S.color : dual.color, alpha = swapped ? 0 : Math.round(255 * (1 - Math.max(0.05, dual.op / 100)));
           var boxA = Math.round(255 * (1 - S.bop / 100)), p = dual.pos, mainTop = state.pos === "top";
           var al = p === "top" || (p !== "bottom" && mainTop) ? 8 : 2;
-          var style = "Style: Second," + S.font + "," + sfs + "," + bgr(col, alpha) + "," + bgr(col, alpha) + "," +
+          var style = "Style: Second," + ZFE.assFont(S.font) + "," + sfs + "," + bgr(col, alpha) + "," + bgr(col, alpha) + "," +
             (S.box ? bgr(S.bcolor, boxA) + "," + bgr(S.bcolor, boxA) : bgr(S.ocolor, alpha) + ",&H80000000") + "," + (S.bold ? -1 : 0) + ",0,0,0,100,100,0,0," +
             (S.box ? "3," + Math.max(1, Math.round(sfs * 0.3)) : "1," + S.ow) + "," + (+S.shadow || 0) + "," + al + ",64,64," + mv + ",1\n";
           var lh = function (t, f) { var n = 0; String(t).split("\n").forEach(function (l) { n += Math.max(1, Math.ceil(l.length * f * 0.55 / (1280 * 0.9))); }); return n * f * 1.25 + (S.box ? f * 0.6 : 0); };
@@ -14630,7 +14709,7 @@
           secList.forEach(function (c) {
             var ov = main.filter(function (m) { return m.start < c.end && m.end > c.start; });
             if (ov.some(function (m) { return dualDupe(m.t, c.t); })) return;
-            var m = ov[0], tags = "", emv = 0, body = c.t.split("\n").map(assBidi).join("\\N");
+            var m = ov[0], tags = "", emv = 0, body = ZFE.assText(c.t).split("\n").map(assBidi).join("\\N");
             if ((p === "above" || p === "below") && m) {
               var mh = lh(m.t, mfs), sh = lh(c.t, sfs), xy = m.lp || (!m.top && state.pos === "custom");
               if (xy) {
@@ -15129,7 +15208,7 @@
         function hyUi() { $("hyThrRow").hidden = hy.pick !== "thr"; $("hyPctRow").hidden = hy.pick !== "pct"; $("hyModel").placeholder = "خالی = " + (trM() || "مدل ترجمهٔ پروفایل"); }
         function hyInit() { x6Bind(hy, HY_MAP, hyUi); hyUi(); hyReport(); $("trModel").addEventListener("change", hyUi); }
         /* ==== 5. sync between devices: GitHub Gist (secret gist), Google Drive appDataFolder, plain .json backup ==== */
-        var DS_DEF = { prov: "none", token: "", gistId: "", gClient: "", keys: false, auto: "off", every: 10, policy: "ask", lastSync: 0, remoteAt: 0, localAt: 0, dev: "" };
+        var DS_DEF = { prov: "none", token: "", gistId: "", gClient: "", keys: false, auto: "off", every: 10, policy: "ask", lastSync: 0, remoteAt: 0, localAt: 0, dev: "", rev: 0, ver: "" };
         var ds = x6Get("ds", DS_DEF), dsBusy = false, dsPending = null, dsAutoT = 0, dsTimer = 0, dsG = { token: "", exp: 0, client: null, fileId: "" };
         var DS_MAP = { prov: "dsProv", token: "dsToken", gistId: "dsGist", gClient: "dsGClient", keys: "dsKeys", auto: "dsAuto", every: "dsEvery", policy: "dsPolicy" };
         var DS_FILE = "zirnevis-sync.json", DS_DESC = "zirnevis-sync (زیرنویس فارسی)";
@@ -15143,7 +15222,8 @@
           var x6 = {}; Object.keys(X6).forEach(function (k) { if (k !== "ds") x6[k] = X6[k]; });
           var ls = {}; ["zf-snc", "zf-of", "zf-ui", "hark-theme", "zf-dual-file"].forEach(function (k) { try { var v = localStorage.getItem(k); if (v != null) ls[k] = v; } catch (e) { zfQuiet(e); } });
           try { var f = JSON.parse(localStorage.getItem("zf-fs") || "null"); if (f) { if (!withKeys) { delete f.osKey; delete f.sdKey; delete f.token; } ls["zf-fs"] = JSON.stringify(f); } } catch (e) { zfQuiet(e); }
-          var o = { app: "zirnevis-farsi", kind: "sync", version: 1, savedAt: new Date(Math.max(ds.localAt || 0, 1)).toISOString(), pushedAt: new Date().toISOString(), device: ds.dev, lib: libPayload(), x6: x6, ls: ls, hasKeys: !!withKeys };
+          /* rev / parent: which cloud copy this one was built on (conditional write, see dsPut) */
+          var o = { app: "zirnevis-farsi", kind: "sync", version: 1, rev: (+ds.rev || 0) + 1, parent: +ds.rev || 0, savedAt: new Date(Math.max(ds.localAt || 0, 1)).toISOString(), pushedAt: new Date().toISOString(), device: ds.dev, lib: libPayload(), x6: x6, ls: ls, hasKeys: !!withKeys };
           if (withKeys) o.keys = keyMap();
           return o;
         }
@@ -15193,14 +15273,38 @@
               try { g = await dsGh("/gists/" + ds.gistId); } catch (e) { if (e.status === 404) { ds.gistId = ""; x6Save(); return null; } throw e; }
               var f = g.files && g.files[DS_FILE]; if (!f) return null;
               var txt = f.truncated || !f.content ? await (await fetch(f.raw_url)).text() : f.content;
-              return JSON.parse(txt);
+              var d = JSON.parse(txt);
+              /* the gist's commit id is its version */
+              dsMeta(d, g.history && g.history[0] ? g.history[0].version : "");
+              return d;
             },
-            put: async function (o) {
+            /* the version now in the cloud, without downloading the content again when it is large */
+            head: async function () {
+              if (!ds.gistId) return null;
+              try { var g = await dsGh("/gists/" + ds.gistId + "/commits?per_page=1"); return g && g[0] ? { ver: g[0].version } : null; }
+              catch (e) { if (e.status === 404) return null; throw e; }
+            },
+            put: async function (o, seen) {
               var body = { description: DS_DESC, files: {} }; body.files[DS_FILE] = { content: JSON.stringify(o) };
-              if (ds.gistId) { try { await dsGh("/gists/" + ds.gistId, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); return; } catch (e) { if (e.status !== 404) throw e; ds.gistId = ""; } }
+              if (ds.gistId) {
+                try {
+                  var g = await dsGh("/gists/" + ds.gistId, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+                  var h = (g && g.history) || [];
+                  /* the commit before ours must be the one we read: otherwise another device wrote in between */
+                  var raced = !!(seen && seen.ver && h[1] && h[1].version !== seen.ver);
+                  return { ver: h[0] ? h[0].version : "", raced: raced, missed: raced ? h[1].version : "" };
+                } catch (e) { if (e.status !== 404) throw e; ds.gistId = ""; }
+              }
               body["public"] = false;
-              var g = await dsGh("/gists", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-              ds.gistId = g.id; x6Save(); x6Refresh(DS_MAP);
+              var g2 = await dsGh("/gists", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+              ds.gistId = g2.id; x6Save(); x6Refresh(DS_MAP);
+              return { ver: g2.history && g2.history[0] ? g2.history[0].version : "", raced: false };
+            },
+            /* a copy another device wrote between our read and our write (gists keep every revision) */
+            getAt: async function (ver) {
+              var g = await dsGh("/gists/" + ds.gistId + "/" + ver), f = g.files && g.files[DS_FILE]; if (!f) return null;
+              var d = JSON.parse(f.truncated || !f.content ? await (await fetch(f.raw_url)).text() : f.content);
+              dsMeta(d, ver); return d;
             }
           },
           gdrive: {
@@ -15229,14 +15333,33 @@
               var r = await DSB.gdrive.call("https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&fields=files(id,name,modifiedTime)&q=" + encodeURIComponent("name='" + DS_FILE + "'"));
               var d = await r.json(); dsG.fileId = d.files && d.files[0] ? d.files[0].id : ""; return dsG.fileId;
             },
-            get: async function () { var id = await DSB.gdrive.find(); if (!id) return null; var r = await DSB.gdrive.call("https://www.googleapis.com/drive/v3/files/" + id + "?alt=media"); return JSON.parse(await r.text()); },
-            put: async function (o) {
+            /* Drive's file "version" goes up with every change: read it with the content, check it again before writing */
+            head: async function () {
+              var id = await DSB.gdrive.find(); if (!id) return null;
+              var r = await DSB.gdrive.call("https://www.googleapis.com/drive/v3/files/" + id + "?fields=version");
+              return { ver: String((await r.json()).version || "") };
+            },
+            get: async function () {
+              var id = await DSB.gdrive.find(); if (!id) return null;
+              var h = await DSB.gdrive.head();
+              var r = await DSB.gdrive.call("https://www.googleapis.com/drive/v3/files/" + id + "?alt=media"), d = JSON.parse(await r.text());
+              dsMeta(d, h ? h.ver : ""); return d;
+            },
+            put: async function (o, seen) {
               var id = await DSB.gdrive.find(), txt = JSON.stringify(o);
-              if (id) { await DSB.gdrive.call("https://www.googleapis.com/upload/drive/v3/files/" + id + "?uploadType=media", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: txt }); return; }
+              if (id) {
+                var r0 = await DSB.gdrive.call("https://www.googleapis.com/upload/drive/v3/files/" + id + "?uploadType=media&fields=version", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: txt });
+                var v = String((await r0.json()).version || "");
+                /* our write must be the next change after the version we read; a bigger jump means another write slipped in */
+                /* Drive has no conditional write: dsPut checked the version right before this call; a jump in "version" is not
+                   reliable enough (metadata changes count too) to call it a race afterwards */
+                return { ver: v, raced: false };
+              }
               var bd = "zf" + Date.now().toString(36), meta = JSON.stringify({ name: DS_FILE, parents: ["appDataFolder"] });
               var body = "--" + bd + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + meta + "\r\n--" + bd + "\r\nContent-Type: application/json\r\n\r\n" + txt + "\r\n--" + bd + "--";
-              var r = await DSB.gdrive.call("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id", { method: "POST", headers: { "Content-Type": "multipart/related; boundary=" + bd }, body: body });
-              dsG.fileId = (await r.json()).id;
+              var r = await DSB.gdrive.call("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,version", { method: "POST", headers: { "Content-Type": "multipart/related; boundary=" + bd }, body: body });
+              var j = await r.json(); dsG.fileId = j.id;
+              return { ver: String(j.version || ""), raced: false };
             }
           }
         };
@@ -15257,68 +15380,152 @@
           ["dsPush", "dsPull", "dsNow"].forEach(function (id) { $(id).disabled = ds.prov === "none" || dsBusy; });
           dsSchedule();
         }
-        function dsDone(remoteAt) { ds.lastSync = Date.now(); ds.remoteAt = remoteAt || ds.remoteAt; x6Save(); dsUi(); }
-        /* push: refuse to overwrite a newer cloud copy that this device never saw */
-        async function dsPush(force) {
-          var b = dsB(), remote = force ? null : await b.get();
-          var rAt = remote ? Date.parse(remote.savedAt) || 0 : 0;
-          if (remote && rAt > (ds.remoteAt || 0) && remote.device !== ds.dev) return dsConflict(remote, "push");
-          var o = dsPayload(ds.keys); await b.put(o);
-          dsDone(Date.parse(o.savedAt)); return "به " + b.name + " فرستاده شد (" + toFa(o.lib.series.length) + " مجموعه" + (o.hasKeys ? "، با کلیدها" : "، بدون کلیدهای API") + ").";
+        /* the backend version a payload was read at, kept off the JSON */
+        function dsMeta(d, ver) { if (d && typeof d === "object") try { Object.defineProperty(d, "__ver", { value: ver || "", enumerable: false, configurable: true }); } catch (e) { zfQuiet(e); } return d; }
+        function dsSeen(remote) { return remote ? { ver: remote.__ver || "", rev: remote.rev != null ? +remote.rev : null } : null; }
+        /* the library both devices last agreed on (after each push / pull), for the line-level three-way merge */
+        async function dsBaseSave(L) {
+          if (!store.ok || !L) return;
+          try { await idbPut("kv", "syncBase", { at: Date.now(), json: JSON.stringify({ series: L.series || [], tomb: L.tomb || {} }) }); } catch (e) { zfQuiet(e); }
         }
-        async function dsPull(force) {
-          var b = dsB(), remote = await b.get();
+        async function dsBaseLoad() {
+          if (!store.ok) return null;
+          try { var r = await idbGet("kv", "syncBase"); return r && r.json ? JSON.parse(r.json) : null; } catch (e) { zfQuiet(e); return null; }
+        }
+        /* before anything from the cloud replaces or changes local work: a restorable snapshot */
+        async function dsSnapBefore() {
+          if (!store.ok) return;
+          try { var o = libPayload(); if (o.series.length || o.loose) await snapTake(JSON.stringify(o), "پیش از همگام‌سازی", o); } catch (e) { zfQuiet(e); }
+        }
+        function dsDone(remoteAt, ver, rev) { ds.lastSync = Date.now(); ds.remoteAt = remoteAt || ds.remoteAt; if (ver != null) ds.ver = ver; if (rev != null) ds.rev = +rev || 0; x6Save(); dsUi(); }
+        function dsRaceErr() { var e = new ApiError("نسخهٔ ابری همین حالا از دستگاه دیگری عوض شد؛ دوباره همگام‌سازی کنید.", "remote moved since read", 409); e.race = true; return e; }
+        /* conditional write: what is in the cloud now must be what we read (`seen`); then write, and if the backend shows that
+           another write slipped in between (Gist history), merge that copy in and write again */
+        async function dsPut(b, o, seen, depth) {
+          if (seen !== undefined && b.head) { var h = await b.head(); if (ZFS.moved(seen, h)) throw dsRaceErr(); }
+          var r = await b.put(o, seen || null);
+          if (r && r.raced && r.missed && b.getAt && (depth || 0) < 2) {
+            var miss = await b.getAt(r.missed);
+            if (miss && miss.lib) {
+              await dsSnapBefore();
+              applyLib(miss.lib, true, { base: await dsBaseLoad(), lines: true });
+              logRun("همگام‌سازی · دستگاه دیگری هم‌زمان نوشته بود («" + (miss.device || "?") + "»)؛ تغییراتش ادغام و دوباره فرستاده شد.");
+              ds.localAt = Date.now(); ds.rev = Math.max(+ds.rev || 0, +miss.rev || 0, +o.rev || 0);
+              var o2 = dsPayload(ds.keys);
+              return dsPut(b, o2, { ver: r.ver, rev: o.rev }, (depth || 0) + 1);
+            }
+          }
+          ds.ver = (r && r.ver) || ""; ds.rev = +o.rev || 0;
+          await dsBaseSave(o.lib);
+          return { o: o, r: r };
+        }
+        /* push: refuse to overwrite a newer cloud copy that this device never saw */
+        async function dsPush(force, known) {
+          var b = dsB(), remote = known !== undefined ? known : force ? null : await b.get();
+          var rAt = remote ? Date.parse(remote.savedAt) || 0 : 0;
+          if (!force && remote && rAt > (ds.remoteAt || 0) && remote.device !== ds.dev) return dsConflict(remote, "push");
+          if (remote) ds.rev = Math.max(+ds.rev || 0, +remote.rev || 0);
+          var w = await dsPut(b, dsPayload(ds.keys), force && known === undefined ? undefined : dsSeen(remote)), o = w.o;
+          dsDone(Date.parse(o.savedAt), w.r && w.r.ver, o.rev); return "به " + b.name + " فرستاده شد (" + toFa(o.lib.series.length) + " مجموعه" + (o.hasKeys ? "، با کلیدها" : "، بدون کلیدهای API") + ").";
+        }
+        async function dsPull(force, known) {
+          var b = dsB(), remote = known !== undefined ? known : await b.get();
           if (!remote) return "در " + b.name + " هنوز نسخه‌ای نیست؛ «فرستادن» را بزنید.";
           var rAt = Date.parse(remote.savedAt) || 0;
-          if (!force && rAt <= (ds.remoteAt || 0)) { dsDone(rAt); return "این دستگاه به‌روز است."; }
+          if (!force && rAt <= (ds.remoteAt || 0)) { dsDone(rAt, remote.__ver, remote.rev); return "این دستگاه به‌روز است."; }
           if (!force && dsLocalNew()) return dsConflict(remote, "pull");
-          var nk = dsApply(remote); ds.localAt = rAt; dsDone(rAt);
-          return "از " + b.name + " دریافت شد (" + (remote.device ? "از «" + remote.device + "»، " : "") + dsWhen(rAt) + ")" + (nk ? " · " + toFa(nk) + " کلید API" : "") + ". بعضی تنظیمات بعد از بارگذاری دوبارهٔ صفحه کامل اعمال می‌شوند.";
+          await dsSnapBefore();
+          var nk = dsApply(remote); ds.localAt = rAt; await dsBaseSave(remote.lib); dsDone(rAt, remote.__ver, remote.rev);
+          return "از " + b.name + " دریافت شد (" + (remote.device ? "از «" + remote.device + "»، " : "") + dsWhen(rAt) + ")" + (nk ? " · " + toFa(nk) + " کلید API" : "") + ". بعضی تنظیمات بعد از بارگذاری دوبارهٔ صفحه کامل اعمال می‌شوند. نسخهٔ قبلی این دستگاه در «نسخه‌های پشتیبان» هست.";
         }
         async function dsSyncNow() {
           var b = dsB(), remote = await b.get(), rAt = remote ? Date.parse(remote.savedAt) || 0 : 0;
           var remoteNew = remote && rAt > (ds.remoteAt || 0), localNew = dsLocalNew();
           if (remoteNew && localNew && remote.device !== ds.dev) return dsConflict(remote, "sync");
-          if (remoteNew) return dsPull(true);
-          if (localNew || !remote) return dsPush(true);
-          dsDone(rAt); return "همه‌چیز به‌روز است.";
+          if (remoteNew) return dsPull(true, remote);
+          if (localNew || !remote) return dsPush(true, remote);
+          dsDone(rAt, remote.__ver, remote.rev); return "همه‌چیز به‌روز است.";
         }
-        /* conflict: newer wins, keep both (merge), or ask */
+        /* what differs, for the conflict box: series / episodes on one side only, deleted, newer here or there, and a few
+           changed lines of each episode (this device ← → cloud) */
+        var DS_WHAT = { "only-here": "فقط در این دستگاه", "only-there": "فقط در نسخهٔ ابری", "deleted-there": "در دستگاه دیگر حذف شده", "deleted-here": "در این دستگاه حذف شده",
+          "newer-here": "این دستگاه جدیدتر", "newer-there": "نسخهٔ ابری جدیدتر", renamed: "نام عوض شده" };
+        function dsDiffRender(remote) {
+          var box = $("dsDiff"), rows = [];
+          box.textContent = "";
+          try { rows = ZFS.diffLib({ series: lib.series, tomb: lib.tomb || {} }, { series: (remote.lib && remote.lib.series) || [], tomb: (remote.lib && remote.lib.tomb) || {} }, { samples: 3 }); } catch (e) { zfQuiet(e); }
+          $("dsDiffBadge").textContent = toFa(rows.length);
+          if (!rows.length) { box.appendChild(el("p", "x-help", "در کتابخانه تفاوتی نیست؛ فقط تنظیمات یا حافظهٔ ترجمه فرق دارد.")); return; }
+          rows.slice(0, 60).forEach(function (r) {
+            var d = el("div", "x-dsdiff__row");
+            d.appendChild(el("b", null, (r.kind === "series" ? "مجموعهٔ " : "") + r.name));
+            d.appendChild(document.createTextNode(" · " + (DS_WHAT[r.what] || r.what) + (r.other ? " (ابر: «" + r.other + "»)" : "")));
+            if (r.cues) {
+              d.appendChild(el("span", "x-dsdiff__s", toFa(r.cues.changed) + " خط فرق دارد، " + toFa(r.cues.removed) + " فقط اینجا، " + toFa(r.cues.added) + " فقط در ابر"));
+              r.cues.samples.forEach(function (x) {
+                var line = el("span", "x-dsdiff__s"); line.dir = "auto";
+                line.appendChild(document.createTextNode(toFa(srtTime(x.at).slice(0, 8)) + " "));
+                if (x.a != null) line.appendChild(el("del", null, String(x.a).replace(/\n/g, " ")));
+                if (x.a != null && x.b != null) line.appendChild(document.createTextNode(" ← "));
+                if (x.b != null) line.appendChild(el("ins", null, String(x.b).replace(/\n/g, " ")));
+                d.appendChild(line);
+              });
+            }
+            box.appendChild(d);
+          });
+          if (rows.length > 60) box.appendChild(el("p", "x-help", "و " + toFa(rows.length - 60) + " مورد دیگر."));
+        }
+        /* conflict: newer wins, keep both (merge), merge line by line, or ask */
         async function dsConflict(remote, from) {
           var rAt = Date.parse(remote.savedAt) || 0, pol = ds.policy;
           if (pol === "newer") return rAt > (ds.localAt || 0) ? dsResolve("cloud", remote) : dsResolve("local", remote);
           if (pol === "both") return dsResolve("both", remote);
+          if (pol === "lines") return dsResolve("lines", remote);
           dsPending = remote;
-          $("dsConflictText").textContent = "هم این دستگاه (" + dsWhen(ds.localAt) + ") و هم نسخهٔ ابری (" + dsWhen(rAt) + (remote.device ? "، «" + remote.device + "»" : "") + ") بعد از آخرین همگام‌سازی تغییر کرده‌اند. کدام بماند؟";
+          $("dsConflictText").textContent = "هم این دستگاه (" + dsWhen(ds.localAt) + ") و هم نسخهٔ ابری (" + dsWhen(rAt) + (remote.device ? "، «" + remote.device + "»" : "") + ") بعد از آخرین همگام‌سازی تغییر کرده‌اند. کدام بماند؟ «ادغام خط‌به‌خط» قسمت‌هایی را که هر دو طرف ویرایش کرده‌اند خط به خط یکی می‌کند.";
+          dsDiffRender(remote);
           $("dsConflict").hidden = false;
           return "تعارض: انتخاب کنید کدام نسخه بماند.";
         }
         async function dsResolve(which, remote) {
           remote = remote || dsPending; dsPending = null; $("dsConflict").hidden = true;
-          var b = dsB(), rAt = Date.parse(remote.savedAt) || 0;
-          if (which === "cloud") { dsApply(remote); ds.localAt = rAt; dsDone(rAt); return "نسخهٔ ابری جایگزین شد."; }
-          if (which === "both") {
-            var L = remote.lib; if (L && Array.isArray(L.series)) applyLib(L, true);
-            ds.localAt = Date.now(); var o = dsPayload(ds.keys); await b.put(o); dsDone(Date.parse(o.savedAt));
-            return "هر دو نگه داشته شد: کتابخانه‌ها ادغام و دوباره فرستاده شد (قسمت‌های مشترک: نسخهٔ جدیدتر).";
+          var b = dsB(), rAt = Date.parse(remote.savedAt) || 0, seen = dsSeen(remote);
+          if (which === "cloud") { await dsSnapBefore(); dsApply(remote); ds.localAt = rAt; await dsBaseSave(remote.lib); dsDone(rAt, remote.__ver, remote.rev); return "نسخهٔ ابری جایگزین شد (نسخهٔ قبلی این دستگاه در «نسخه‌های پشتیبان» هست)."; }
+          if (which === "both" || which === "lines") {
+            await dsSnapBefore();
+            var L = remote.lib, rep = null;
+            if (L && Array.isArray(L.series)) rep = applyLib(L, true, which === "lines" ? { base: await dsBaseLoad(), lines: true } : {});
+            ds.rev = Math.max(+ds.rev || 0, +remote.rev || 0);
+            ds.localAt = Date.now(); var w = await dsPut(b, dsPayload(ds.keys), seen), o = w.o; dsDone(Date.parse(o.savedAt), w.r && w.r.ver, o.rev);
+            if (which === "lines") {
+              var nm = rep ? rep.merged.length : 0, nc = rep ? rep.conflicts : 0;
+              return "ادغام خط‌به‌خط انجام و فرستاده شد: " + toFa(nm) + " قسمت خط به خط یکی شد" + (nc ? "؛ در " + toFa(nc) + " خط هر دو طرف متن متفاوتی داشتند و نسخهٔ جدیدتر ماند (جزئیات در «گزارش اجرا»)" : "") + ".";
+            }
+            return "هر دو نگه داشته شد: کتابخانه‌ها ادغام و دوباره فرستاده شد (قسمت‌های مشترک: نسخهٔ جدیدتر؛ حذف‌شده‌ها حذف می‌مانند).";
           }
-          ds.localAt = Date.now(); var o2 = dsPayload(ds.keys); await b.put(o2); dsDone(Date.parse(o2.savedAt));
+          ds.rev = Math.max(+ds.rev || 0, +remote.rev || 0);
+          ds.localAt = Date.now(); var w2 = await dsPut(b, dsPayload(ds.keys), seen), o2 = w2.o; dsDone(Date.parse(o2.savedAt), w2.r && w2.r.ver, o2.rev);
           return "نسخهٔ این دستگاه جایگزین نسخهٔ ابری شد.";
         }
         async function dsRun(fn, label) {
           if (dsBusy) return; dsBusy = true; dsUi(); dsSay(label + "…"); $("dsError").hidden = true;
-          try { var m = await fn(); dsSay(m); logRun("همگام‌سازی · " + m); return m; }
+          try {
+            var m;
+            try { m = await fn(); }
+            catch (e0) { if (!(e0 && e0.race)) throw e0; logRun("همگام‌سازی · نسخهٔ ابری وسط کار عوض شد؛ یک بار دیگر از اول."); m = await dsSyncNow(); }
+            dsSay(m); logRun("همگام‌سازی · " + m); return m;
+          }
           catch (e) { var er = errOf(e, "همگام‌سازی ممکن نشد."); showError($("dsError"), er.fa, er.raw); dsSay("انجام نشد.", true); logRun("همگام‌سازی · خطا: " + er.fa); }
           finally { dsBusy = false; dsUi(); }
         }
         /* local edits stamp localAt; auto-sync on change (debounced) or on an interval */
         function dsTouched() {
           ds.localAt = Date.now(); try { localStorage.setItem("zf-x6", JSON.stringify(X6)); } catch (e) { zfQuiet(e); }
-          if (ds.prov !== "none" && ds.auto === "change") { clearTimeout(dsAutoT); dsAutoT = setTimeout(function () { if (!dsPending && !state.busy) dsRun(dsSyncNow, "همگام‌سازی خودکار"); }, 20000); }
+          if (ds.prov !== "none" && ds.auto === "change") { clearTimeout(dsAutoT); dsAutoT = setTimeout(function () { if (!dsPending && !state.busy && zfTabs.role !== "follower") dsRun(dsSyncNow, "همگام‌سازی خودکار"); }, 20000); }
         }
         function dsSchedule() {
           clearInterval(dsTimer); dsTimer = 0;
-          if (ds.prov !== "none" && ds.auto === "interval") dsTimer = setInterval(function () { if (!dsPending && !state.busy && !document.hidden) dsRun(dsSyncNow, "همگام‌سازی دوره‌ای"); }, Math.max(1, +ds.every || 10) * 60000);
+          if (ds.prov !== "none" && ds.auto === "interval") dsTimer = setInterval(function () { if (!dsPending && !state.busy && !document.hidden && zfTabs.role !== "follower") dsRun(dsSyncNow, "همگام‌سازی دوره‌ای"); }, Math.max(1, +ds.every || 10) * 60000);
         }
         function dsInit() {
           x6Bind(ds, DS_MAP, function (k) { if (k === "gClient") { dsG.token = ""; dsG.fileId = ""; } if (k === "prov") dsG.fileId = ""; dsUi(); });
@@ -15328,6 +15535,7 @@
           $("dsUseCloud").addEventListener("click", function () { dsRun(function () { return dsResolve("cloud"); }, "جایگزینی با نسخهٔ ابری"); });
           $("dsUseLocal").addEventListener("click", function () { dsRun(function () { return dsResolve("local"); }, "فرستادن نسخهٔ این دستگاه"); });
           $("dsUseBoth").addEventListener("click", function () { dsRun(function () { return dsResolve("both"); }, "ادغام هر دو"); });
+          $("dsUseLines").addEventListener("click", function () { dsRun(function () { return dsResolve("lines"); }, "ادغام خط‌به‌خط"); });
           $("dsUseNewer").addEventListener("click", function () { var r = dsPending; dsRun(function () { return dsResolve((Date.parse(r.savedAt) || 0) > (ds.localAt || 0) ? "cloud" : "local", r); }, "نگه داشتن جدیدتر"); });
           $("dsExport").addEventListener("click", function () {
             var o = dsPayload(ds.keys), stamp = new Date().toISOString().slice(0, 10);
@@ -17481,6 +17689,7 @@
           Promise.resolve(store.ready).then(function () { return sleep(1200); }).then(runRestore).then(function () { return sleep(2500); }).then(function () { runRestore(); hsRestore(); }).catch(function () {});
         });
         guard("نصب برنامه (PWA)", pwaInit);
+        guard("فایل‌های موقت ساخت ویدیو", function () { setTimeout(function () { if (!state.burn && !state.outBlob) burnTmpClean(""); }, 5000); });
         guard("فایل اشتراکی", function () { shareInit(); shareTargetRead().catch(function (e) { logRun("خواندن فایل اشتراک‌گذاشته‌شده ممکن نشد: " + String((e && e.message) || e).slice(0, 160)); }); });
         guard("راهنما", function () {
           /* the guide never opens by itself as a modal: a modal makes the rest of the page ignore taps */

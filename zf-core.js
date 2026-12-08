@@ -56,9 +56,14 @@
       var v = ENT[e.toLowerCase()]; return v == null ? m : v;
     });
   }
-  /* ASS override blocks, \N, \h and HTML-ish tags out; entities decoded after the tags are gone so "&lt;i&gt;" stays literal */
-  function cleanTags(t) {
-    return decodeEnt(String(t).replace(/\{[^}]*\}/g, "").replace(/\\N|\\n/g, "\n").replace(/\\h/g, " ").replace(/<[^>]+>/g, "")).trim();
+  /* ASS override blocks, \N, \h and formatting tags out; entities decoded after the tags are gone so "&lt;i&gt;" stays
+     literal. Only real tags go (<i>, </b>, <font …>, <c.yellow>, <v Bob>, <00:01.000>), so "a < b & c > d" survives.
+     In ASS every {…} is an override or a comment; in SRT / VTT only "{\…}" is (a plain {word} is text). */
+  var TAG_RE = /<\/?(?:[ibus]|font|c|v|lang|ruby|rt|span|br)(?=[\s.>\/])[^>]*>|<\d+(?::\d+)*(?:\.\d+)?>/gi;
+  function cleanTags(t, ass) {
+    t = String(t);
+    t = ass ? t.replace(/\{[^}]*\}/g, "") : t.replace(/\{\\[^}]*\}/g, "");
+    return decodeEnt(t.replace(/\\N|\\n/g, "\n").replace(/\\h/g, " ").replace(TAG_RE, "")).trim();
   }
   /* WebVTT cue text: & < > must be escaped, and "-->" may not appear in a cue at all (it would start a new timing line) */
   function vttText(t) {
@@ -81,7 +86,8 @@
         var f = fields || ["layer", "start", "end", "style", "name", "marginl", "marginr", "marginv", "effect", "text"];
         var parts = m[2].split(","), vals = parts.slice(0, f.length - 1);
         vals.push(parts.slice(f.length - 1).join(","));
-        var t = cleanTags(vals[f.indexOf("text")] || "");
+        /* "\\" + U+2060 is how our ASS writer keeps a literal backslash (zf-edit.js assText): back to a plain "\\" */
+        var t = cleanTags(vals[f.indexOf("text")] || "", true).replace(/\\\u2060/g, "\\");
         var a = parseTs(vals[f.indexOf("start")]), b = parseTs(vals[f.indexOf("end")]);
         if (t && isFinite(a)) out.push({ start: a, end: isFinite(b) ? b : a + 3, text: "", original: t });
       });

@@ -4,7 +4,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const out = join(root, "www");
-const FILES = ["index.html", "app.css", "zf-core.js", "zf-tr.js", "ui.js", "zf-native.js", "zf-bg.js", "zf-telegram.js", "of-worker.js", "sw.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", ".nojekyll"];
+const FILES = ["index.html", "app.css", "zf-core.js", "zf-tr.js", "zf-edit.js", "zf-sync.js", "zf-media.js", "ui.js", "zf-native.js", "zf-bg.js", "zf-telegram.js", "of-worker.js", "sw.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", ".nojekyll"];
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 let n = 0;
