@@ -28,6 +28,8 @@
 
 آمار (state.json در DATA_DIR) فقط شمارش است: چند بار هر فایل گرفته شده و شناسهٔ کاربرانی که چیزی گرفته‌اند.
 حذف‌های زمان‌بندی‌شده هم همان‌جا نوشته می‌شوند تا بعد از ری‌استارت ربات از قلم نیفتند.
+offset آخرین پیام گرفته‌شده (getUpdates) هم همان‌جا می‌ماند: بعد از ری‌استارت، پیام‌های قبلی دوباره پردازش نمی‌شوند
+و پیامی هم که وسط ری‌استارت رسیده گم نمی‌شود.
 """
 import base64
 import concurrent.futures
@@ -160,7 +162,7 @@ TXT = {
 
 class Store:
     """state.json: {"files": {"chat:msg": {"n": count, "last": ts}}, "users": [uid…], "days": {"YYYY-MM-DD": count},
-    "deletes": [[due, uid, [mids]]], "revoked": [sig…]}"""
+    "deletes": [[due, uid, [mids]]], "revoked": [sig…], "offset": next getUpdates offset}"""
 
     def __init__(self, path):
         self.path = path
@@ -224,6 +226,22 @@ class Store:
     def add_delete(self, due, uid, mids):
         with self.lock:
             self.d["deletes"].append([due, uid, mids])
+            self.dirty = True
+        self.save()
+
+    def get_offset(self):
+        with self.lock:
+            try:
+                return max(0, int(self.d.get("offset") or 0))
+            except (TypeError, ValueError):
+                return 0
+
+    def set_offset(self, offset):
+        """the next update to ask for; written at once so a restart neither repeats nor drops updates"""
+        with self.lock:
+            if int(offset) == int(self.d.get("offset") or 0):
+                return
+            self.d["offset"] = int(offset)
             self.dirty = True
         self.save()
 
@@ -484,7 +502,9 @@ class Uploader:
         self.username = me.get("username", "")
         self.check_force(me.get("id"))
         self.log(f"@{self.username} ready (force_join={self.force or '-'}, auto_delete={self.auto_delete}s, protect={self.protect}, admins={len(self.admins)}, state={self.store.path})")
-        offset = 0
+        offset = self.store.get_offset()
+        if offset:
+            self.log(f"ادامه از update {offset}")
         pool = concurrent.futures.ThreadPoolExecutor(max_workers=self.workers)
         while True:
             try:
@@ -509,8 +529,10 @@ class Uploader:
                 time.sleep(3)
                 continue
             for u in ups:
-                offset = u["update_id"] + 1
+                offset = max(offset, u["update_id"] + 1)
                 pool.submit(self.handle_safe, u)
+            if ups:
+                self.store.set_offset(offset)
 
 
 if __name__ == "__main__":
