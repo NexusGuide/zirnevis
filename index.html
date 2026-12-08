@@ -9323,8 +9323,18 @@
           clearTimeout(store.soon);
           store.soon = setTimeout(function () { autosave(false); }, 1500);
         }
-        async function autosave(force) {
-          if (!store.ok || store.busy) return;
+        /* autosave: one write at a time, and a call while one runs is queued (not dropped), so the last change is always saved */
+        var autosaveRun = null;
+        function autosave(force) {
+          if (!store.ok) return Promise.resolve();
+          if (force) store.forceNext = true;
+          if (!autosaveRun) autosaveRun = ZFE.serial(autosaveOnce);
+          return autosaveRun();
+        }
+        async function autosaveOnce() {
+          var force = !!store.forceNext; store.forceNext = false;
+          /* another tab owns the shared save: writing from here would overwrite its work (and it ours) */
+          if (zfTabs.role === "follower") { tabsUi(); return; }
           store.busy = true;
           try {
             var o = libPayload(), j = JSON.stringify(o);
@@ -9335,9 +9345,76 @@
             store.last = j; store.fresh = true;
             if (!empty && Date.now() - store.snapAt > SNAP_EVERY && j !== store.lastSnap) await snapTake(j, "خودکار", o);
             $("autoNote").textContent = "آخرین ذخیرهٔ خودکار: " + faTime(Date.now()) + ". ویدیو در «کتابخانه › پروژه‌ها» روی همین دستگاه نگه داشته می‌شود (در پشتیبان‌ها و همگام‌سازی نمی‌رود).";
+            if (store.quota) { store.quota = false; $("autoNote").classList.remove("is-bad"); }
+            try { zfTabs.ch && zfTabs.ch.postMessage({ type: "saved", id: zfTabs.id, at: Date.now() }); } catch (e2) { zfQuiet(e2); }
           } catch (e) {
-            if (!store.warned) { store.warned = true; logRun("ذخیرهٔ خودکار در مرورگر ممکن نشد (شاید حافظه پر است): " + String((e && e.message) || e).slice(0, 160)); }
+            if (ZFE.isQuota(e)) {
+              /* storage full: say it where it is seen, not only in the log; repeat at most every 5 minutes */
+              store.quota = true;
+              var msg = "ذخیرهٔ خودکار انجام نشد: حافظهٔ مرورگر یا دستگاه پر است. چند نسخهٔ پشتیبان یا پروژهٔ قدیمی را پاک کنید، یا از «ذخیرهٔ کتابخانه» یک فایل بگیرید تا کارتان از دست نرود.";
+              $("autoNote").textContent = msg; $("autoNote").classList.add("is-bad");
+              if (!store.quotaAt || Date.now() - store.quotaAt > 300000) { store.quotaAt = Date.now(); toast("حافظه پر است؛ ذخیرهٔ خودکار انجام نشد."); logRun(msg); }
+            } else if (!store.warned) { store.warned = true; logRun("ذخیرهٔ خودکار در مرورگر ممکن نشد: " + String((e && e.message) || e).slice(0, 160)); }
           } finally { store.busy = false; }
+        }
+        /* ---- several tabs: only one writes the shared autosave ----
+           With Web Locks the tab holding "zf-editor" is the owner; with only BroadcastChannel the newest tab is. Other tabs
+           stop autosaving and say so, with a button to take over (the old owner then stops). Without either: as before. */
+        var zfTabs = { id: Math.random().toString(36).slice(2, 10), at: Date.now(), role: "owner", ch: null, heard: {}, otherSaved: 0, release: null };
+        function tabsUi() {
+          var bar = document.getElementById("zfTabBar");
+          if (zfTabs.role !== "follower") { if (bar) bar.hidden = true; return; }
+          if (!bar) {
+            bar = el("div", "x-topbar"); bar.id = "zfTabBar"; bar.setAttribute("role", "status");
+            bar.appendChild(el("p", null, ""));
+            var bb = el("div", "x-btns");
+            bb.appendChild(btn("کار را در همین تب ادامه بده", function () { tabsTake(); }));
+            bb.appendChild(btn("بارگذاری کار ذخیره‌شده", function () { location.reload(); }));
+            bar.appendChild(bb); document.body.appendChild(bar);
+          }
+          bar.firstChild.textContent = "زیرنویس در تب یا پنجرهٔ دیگری هم باز است. ذخیرهٔ خودکار این تب متوقف شد تا کار دو تب روی هم نوشته نشود" +
+            (zfTabs.otherSaved ? " (تب دیگر " + faTime(zfTabs.otherSaved) + " ذخیره کرد)." : ".");
+          bar.hidden = false;
+        }
+        function tabsBecome(role) {
+          var was = zfTabs.role; zfTabs.role = role; tabsUi();
+          if (was !== role) logRun(role === "owner" ? "این تب ذخیرهٔ خودکار را به عهده گرفت." : "تب دیگری ذخیرهٔ خودکار را به عهده گرفت؛ این تب ذخیره نمی‌کند.");
+          if (role === "owner" && was === "follower") autosave(true);
+        }
+        function tabsHold(opts) {
+          /* resolves when the lock is ours; the lock is kept until stolen or the tab closes */
+          return navigator.locks.request("zf-editor", opts, function (lock) {
+            if (!lock) return null;
+            tabsBecome("owner");
+            return new Promise(function (res) { zfTabs.release = res; });
+          }).catch(function (e) { if (e && e.name === "AbortError") tabsBecome("follower"); else zfQuiet(e); });
+        }
+        function tabsTake() {
+          zfTabs.at = Date.now();
+          try { zfTabs.ch && zfTabs.ch.postMessage({ type: "take", id: zfTabs.id, at: zfTabs.at }); } catch (e) { zfQuiet(e); }
+          if (navigator.locks && navigator.locks.request) tabsHold({ steal: true });
+          else tabsBecome("owner");
+        }
+        function tabsInit() {
+          try { if (window.BroadcastChannel) zfTabs.ch = new BroadcastChannel("zf-tabs"); } catch (e) { zfTabs.ch = null; }
+          if (zfTabs.ch) zfTabs.ch.onmessage = function (ev) {
+            var m = ev.data || {};
+            if (!m.id || m.id === zfTabs.id) return;
+            if (m.type === "saved") { zfTabs.otherSaved = m.at || Date.now(); if (zfTabs.role === "follower") tabsUi(); return; }
+            if (navigator.locks && navigator.locks.request) return; /* the lock decides; messages only refresh the banner */
+            if (m.type === "hello" || m.type === "take") {
+              zfTabs.heard[m.id] = { id: m.id, at: m.at, owner: true };
+              tabsBecome(ZFE.tabRole({ id: zfTabs.id, at: zfTabs.at, owner: zfTabs.role === "owner" }, Object.keys(zfTabs.heard).map(function (k) { return zfTabs.heard[k]; })));
+            }
+          };
+          if (navigator.locks && navigator.locks.request) {
+            zfTabs.role = "pending";
+            /* ifAvailable: resolves at once (lock = null) when another tab holds it */
+            tabsHold({ ifAvailable: true }).then(function (r) { if (zfTabs.role === "pending") tabsBecome("follower"); return r; });
+          } else if (zfTabs.ch) {
+            /* no locks: the newest tab owns; older tabs hear "hello" and step back */
+            try { zfTabs.ch.postMessage({ type: "hello", id: zfTabs.id, at: zfTabs.at }); } catch (e) { zfQuiet(e); }
+          }
         }
         async function snapTake(j, why, o) {
           var at = Date.now(), m = payloadMeta(o || JSON.parse(j));
@@ -9635,6 +9712,7 @@
           catch (e) { store.db = null; return; }
           store.ok = true;
           $("snapFold").hidden = false;
+          try { tabsInit(); } catch (e) { zfQuiet(e); }
           try {
             var cur = await idbGet("kv", "current");
             if (cur && cur.json && !lib.series.length && !state.segments.length && !state.busy) {
@@ -15113,11 +15191,11 @@
         /* local edits stamp localAt; auto-sync on change (debounced) or on an interval */
         function dsTouched() {
           ds.localAt = Date.now(); try { localStorage.setItem("zf-x6", JSON.stringify(X6)); } catch (e) { zfQuiet(e); }
-          if (ds.prov !== "none" && ds.auto === "change") { clearTimeout(dsAutoT); dsAutoT = setTimeout(function () { if (!dsPending && !state.busy) dsRun(dsSyncNow, "همگام‌سازی خودکار"); }, 20000); }
+          if (ds.prov !== "none" && ds.auto === "change") { clearTimeout(dsAutoT); dsAutoT = setTimeout(function () { if (!dsPending && !state.busy && zfTabs.role !== "follower") dsRun(dsSyncNow, "همگام‌سازی خودکار"); }, 20000); }
         }
         function dsSchedule() {
           clearInterval(dsTimer); dsTimer = 0;
-          if (ds.prov !== "none" && ds.auto === "interval") dsTimer = setInterval(function () { if (!dsPending && !state.busy && !document.hidden) dsRun(dsSyncNow, "همگام‌سازی دوره‌ای"); }, Math.max(1, +ds.every || 10) * 60000);
+          if (ds.prov !== "none" && ds.auto === "interval") dsTimer = setInterval(function () { if (!dsPending && !state.busy && !document.hidden && zfTabs.role !== "follower") dsRun(dsSyncNow, "همگام‌سازی دوره‌ای"); }, Math.max(1, +ds.every || 10) * 60000);
         }
         function dsInit() {
           x6Bind(ds, DS_MAP, function (k) { if (k === "gClient") { dsG.token = ""; dsG.fileId = ""; } if (k === "prov") dsG.fileId = ""; dsUi(); });
