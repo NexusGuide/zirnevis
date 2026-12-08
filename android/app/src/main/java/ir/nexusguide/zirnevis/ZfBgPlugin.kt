@@ -221,7 +221,7 @@ class ZfBgPlugin : Plugin() {
         val f = File(call.getString("path") ?: "")
         if (!f.absolutePath.startsWith(context.cacheDir.absolutePath) || !f.exists()) return call.reject("bad path")
         val id = call.getString("id") ?: ""
-        WhisperEngine.transcribe(context, m, f, call.getString("lang") ?: "auto", call.getInt("threads") ?: 0,
+        WhisperEngine.transcribe(context, m, f, call.getString("lang") ?: "auto", call.getInt("threads") ?: 0, call.getString("prompt"),
             { p -> notifyListeners("wprog", JSObject().put("id", id).put("pct", p)) },
             { res, err ->
                 if (res != null) {

@@ -162,7 +162,8 @@ object WhisperEngine {
         return out
     }
 
-    fun transcribe(ctx: Context, m: Model, wav: File, lang: String, threads: Int, onProgress: (Int) -> Unit, done: (JSONObject?, String?) -> Unit) {
+    /** prompt: the end of the previous chunk's text (whisper initial_prompt), or null */
+    fun transcribe(ctx: Context, m: Model, wav: File, lang: String, threads: Int, prompt: String?, onProgress: (Int) -> Unit, done: (JSONObject?, String?) -> Unit) {
         exec.execute {
             try {
                 releaseTask?.cancel(false)
@@ -183,7 +184,7 @@ object WhisperEngine {
                 try { wav.delete() } catch (e: Exception) {}
                 activeHandle = handle
                 val t0 = System.currentTimeMillis()
-                val bytes = WhisperLib.nFull(handle, samples, lang.ifEmpty { "auto" }, if (threads > 0) threads else autoThreads(), false, null,
+                val bytes = WhisperLib.nFull(handle, samples, lang.ifEmpty { "auto" }, if (threads > 0) threads else autoThreads(), false, prompt?.takeLast(400)?.ifBlank { null },
                     WhisperLib.Progress { p -> onProgress(p) })
                 activeHandle = 0L
                 if (bytes == null) { done(null, "cancelled"); return@execute }
