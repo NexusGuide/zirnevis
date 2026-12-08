@@ -4,7 +4,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const out = join(root, "www");
-const FILES = ["index.html", "app.css", "ui.js", "zf-native.js", "zf-bg.js", "zf-telegram.js", "of-worker.js", "sw.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", ".nojekyll"];
+const FILES = ["index.html", "app.css", "zf-core.js", "zf-tr.js", "zf-edit.js", "zf-sync.js", "zf-media.js", "zf-net.js", "zf-avsync.js", "zf-fa.js", "zf-gloss.js", "zf-opensubs.js", "zf-backup.js", "zf-cast.js", "zf-tools.js", "ui.js", "zf-native.js", "zf-bg.js", "zf-telegram.js", "of-worker.js", "sw.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", ".nojekyll"];
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 let n = 0;
@@ -15,4 +15,6 @@ for (const f of readdirSync(root)) {
   if (FILES.includes(f) || !statSync(p).isFile()) continue;
   if (/\.(js|css|png|svg|ico|webmanifest|wasm|woff2?)$/i.test(f) && !/^(capacitor\.config|package)/.test(f)) { cpSync(p, join(out, f)); n++; }
 }
+// data/ (Persian word list for «یکدست‌سازی», fetched on first use)
+if (existsSync(join(root, "data"))) { cpSync(join(root, "data"), join(out, "data"), { recursive: true }); n++; }
 console.log(`copy-web: ${n} files → www/`);

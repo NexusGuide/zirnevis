@@ -1,0 +1,444 @@
+/* zf-tr.js — pure, DOM-free building blocks of the translation pipeline of «زیرنویس».
+   Loaded right after zf-core.js; the same file runs under Node for tests/tr.test.mjs and scripts/eval.mjs (module.exports),
+   and in the page as window.ZTR. Nothing here touches the page, storage or the network:
+   - reading the model's answer: parseArr (old array protocol), parseIdOut + matchIds (ID protocol [{id, fa}]), repair context
+   - request sizing: outBudget (max_tokens), halves (finish_reason=length), cacheKey (per-batch response cache)
+   - one rule source: rules(), visLen(), cueMax() — the prompt, the line breaker, the shortener and the checks all count the same way
+   - faBreak: the Persian line breaker (keeps the model's \n when it is valid; never starts a line with «را», never ends one on a
+     preposition, a conjunction or an ezafe; never longer than the line limit when the words allow it)
+   - faNormalize: Persian spelling clean-up
+   - glossFor / charsFor / sampleTrim: only what a batch needs goes into its prompt
+   - normCharSugs: characters suggested by the terms extractor
+   - offline engine helpers: sentGroups, splitByWeights, lockNames, unlockNames
+   - chrF: the score used by scripts/eval.mjs */
+(function (root) {
+  "use strict";
+
+  function flat(t) { return String(t == null ? "" : t).replace(/\s+/g, " ").trim(); }
+  function stripFence(t) { return String(t == null ? "" : t).replace(/```(?:json|JSON)?/g, "").trim(); }
+
+  /* ---------- the old array protocol (still used by audio mode and a few tools) ---------- */
+  function parseArr(text) {
+    var s = stripFence(text);
+    try {
+      var whole = JSON.parse(s);
+      if (Array.isArray(whole)) return whole;
+      if (whole && typeof whole === "object") { for (var k in whole) if (Array.isArray(whole[k])) return whole[k]; }
+    } catch (e) { /* fall through to the bracket scan */ }
+    var a = s.indexOf("["), b = s.lastIndexOf("]");
+    if (a < 0 || b <= a) return null;
+    try { var arr = JSON.parse(s.slice(a, b + 1)); return Array.isArray(arr) ? arr : null; } catch (e) { return null; }
+  }
+
+  /* ---------- the ID protocol: in [{id,text,dur,max,spk}], out {"t":[{id,fa}]} ---------- */
+  /* the request/answer contract, appended to "You translate subtitles into natural, fluent <language>." (the page and scripts/eval.mjs) */
+  var ID_PROMPT = " The user message is JSON {previous, lines, fixed, next}. Each item of \"lines\" is {id, text} plus, when known, dur (seconds on screen), max (the most characters its translation may have) and spk (the speaker's label, to choose register and form of address; never put it in the output). Return ONLY a JSON object {\"t\": [{\"id\": <the item's id>, \"fa\": \"<translation>\"}]} with exactly one entry for every item of \"lines\", using the same ids, in order; never skip, merge or invent ids, and never leave fa empty. \"previous\" (the cues just before, already translated), \"fixed\" (cues between the lines that are already translated and stay as they are) and \"next\" (the cues right after) are context only: keep names, register and the sentence flow consistent with them, but never return them. Each context item has id, src and, when translated, fa; ids are in time order, so a gap in the ids of \"lines\" is filled by a \"fixed\" cue.";
+  var TEXT_KEYS = ["fa", "tr", "t", "text", "translation", "persian", "target", "out", "value"];
+  var ID_KEYS = ["id", "i", "n", "idx", "index", "key"];
+  function normId(v) { return v == null ? "" : String(v).trim().replace(/^#/, ""); }
+  function pick(o, keys) { for (var i = 0; i < keys.length; i++) if (o[keys[i]] != null && typeof o[keys[i]] !== "object") return o[keys[i]]; return undefined; }
+  function tryJson(s) { try { return { ok: true, v: JSON.parse(s) }; } catch (e) { return { ok: false }; } }
+  /* the outermost {...} or [...] that parses, whichever starts first */
+  function scanJson(s) {
+    var r = tryJson(s); if (r.ok) return r.v;
+    var cands = [];
+    var a1 = s.indexOf("{"), b1 = s.lastIndexOf("}"), a2 = s.indexOf("["), b2 = s.lastIndexOf("]");
+    if (a1 >= 0 && b1 > a1) cands.push([a1, s.slice(a1, b1 + 1)]);
+    if (a2 >= 0 && b2 > a2) cands.push([a2, s.slice(a2, b2 + 1)]);
+    cands.sort(function (x, y) { return x[0] - y[0]; });
+    for (var i = 0; i < cands.length; i++) { r = tryJson(cands[i][1]); if (r.ok) return r.v; }
+    return undefined;
+  }
+  /* → [{id: "12" | null, fa: "..."}] or null when nothing readable came back */
+  function parseIdOut(text) {
+    var v = scanJson(stripFence(text));
+    if (v == null) return null;
+    var list = null;
+    if (Array.isArray(v)) list = v;
+    else if (typeof v === "object") {
+      var arrKey = ["t", "lines", "items", "translations", "result", "results", "data", "output", "cues"].filter(function (k) { return Array.isArray(v[k]); })[0];
+      if (arrKey) list = v[arrKey];
+      else {
+        for (var k0 in v) if (Array.isArray(v[k0])) { list = v[k0]; break; }
+        if (!list) {
+          /* {"12": "...", "13": "..."} */
+          var ks = Object.keys(v);
+          if (ks.length && ks.every(function (k) { return /^#?\d+$/.test(k) && typeof v[k] === "string"; })) list = ks.map(function (k) { return { id: k, fa: v[k] }; });
+          else if (pick(v, TEXT_KEYS) != null) list = [v];
+        }
+      }
+    }
+    if (!list) return null;
+    var out = [];
+    list.forEach(function (x) {
+      if (x == null) return;
+      if (typeof x === "string" || typeof x === "number") { out.push({ id: null, fa: String(x) }); return; }
+      if (Array.isArray(x) && x.length === 2) { out.push({ id: normId(x[0]), fa: String(x[1] == null ? "" : x[1]) }); return; }
+      if (typeof x !== "object") return;
+      var id = pick(x, ID_KEYS), t = pick(x, TEXT_KEYS);
+      out.push({ id: id == null ? null : normId(id), fa: t == null ? "" : String(t) });
+    });
+    return out;
+  }
+  /* which of the wanted ids came back with a non-empty text; the rest are missing. A plain string array of exactly the
+     right length is read by position (a model that ignored the ids but kept the order). */
+  function matchIds(list, ids) {
+    var want = {}, got = {}, missing = [];
+    ids.forEach(function (id) { want[normId(id)] = id; });
+    list = list || [];
+    var withId = list.filter(function (x) { return x.id != null && x.id !== ""; });
+    if (!withId.length && list.length === ids.length) {
+      list.forEach(function (x, j) { var t = String(x.fa || "").trim(); if (t) got[ids[j]] = t; });
+    } else {
+      list.forEach(function (x) {
+        if (x.id == null) return;
+        var k = normId(x.id); if (!(k in want)) return;
+        var id = want[k], t = String(x.fa || "").trim();
+        if (t && !(id in got)) got[id] = t;
+      });
+    }
+    ids.forEach(function (id) { if (!(id in got)) missing.push(id); });
+    return { got: got, missing: missing };
+  }
+  /* which other cues go with a batch as context: `prev` before the first id, `next` after the last, and the cues in between
+     that are not in the batch (all of them, or only those within `near` of a batch id when re-asking a few missing lines) */
+  function ctxIds(ids, n, opt) {
+    opt = opt || {};
+    var P = opt.prev == null ? 6 : opt.prev, N = opt.next == null ? 3 : opt.next, near = opt.near;
+    var s = ids.slice().sort(function (a, b) { return a - b; }), inB = {}, mid = [], prev = [], next = [];
+    if (!s.length) return { prev: prev, mid: mid, next: next };
+    s.forEach(function (i) { inB[i] = 1; });
+    var lo = s[0], hi = s[s.length - 1];
+    for (var i = lo - 1; i >= 0 && prev.length < P; i--) if (!inB[i]) prev.unshift(i);
+    for (var j = hi + 1; j < n && next.length < N; j++) if (!inB[j]) next.push(j);
+    for (var k = lo + 1; k < hi; k++) {
+      if (inB[k]) continue;
+      if (near == null) { mid.push(k); continue; }
+      for (var q = 0; q < s.length; q++) if (Math.abs(s[q] - k) <= near) { mid.push(k); break; }
+    }
+    return { prev: prev, mid: mid, next: next };
+  }
+  function halves(a) { var m = Math.ceil(a.length / 2); return [a.slice(0, m), a.slice(m)]; }
+  /* a max_tokens that fits the answer (Persian runs ~1.3x the source in characters, ~2.2 characters per token) with room to spare */
+  function outBudget(items, factor) {
+    var ch = 0; (items || []).forEach(function (x) { ch += String((x && (x.text || x.src)) || x || "").length; });
+    var est = Math.ceil(ch * 1.35 / 2.2) + (items || []).length * 16 + 48;
+    return Math.max(512, Math.min(32000, Math.ceil(est * 1.8 * (factor || 1))));
+  }
+  function finishLen(f) { return /^(length|max_tokens|max_output_tokens|MAX_TOKENS)$/i.test(String(f || "")); }
+
+  /* ---------- per-batch response cache key ---------- */
+  function stable(v) {
+    if (v === null || typeof v !== "object") return JSON.stringify(v === undefined ? null : v);
+    if (Array.isArray(v)) return "[" + v.map(stable).join(",") + "]";
+    return "{" + Object.keys(v).sort().map(function (k) { return JSON.stringify(k) + ":" + stable(v[k]); }).join(",") + "}";
+  }
+  /* two independent 32-bit FNV-1a passes → 16 hex characters */
+  function cacheKey(v) {
+    var s = typeof v === "string" ? v : stable(v), h1 = 0x811c9dc5, h2 = 0x01000193 ^ 0x5bd1e995;
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charCodeAt(i);
+      h1 ^= c; h1 = Math.imul(h1, 0x01000193);
+      h2 ^= c + i; h2 = Math.imul(h2, 0x5bd1e995); h2 ^= h2 >>> 15;
+    }
+    return ("0000000" + (h1 >>> 0).toString(16)).slice(-8) + ("0000000" + (h2 >>> 0).toString(16)).slice(-8);
+  }
+
+  /* ---------- one rule source ---------- */
+  /* `rs` = the reading-speed card (cpsFa/cpsEn), `lr` = the line rules (cps); the card wins when it is on */
+  function rules(rs, lr) {
+    lr = lr || {};
+    var on = !!(rs && rs.on), b = on ? rs : lr, cpsLr = +lr.cps || 17;
+    var R = {
+      on: on, cpl: Math.max(1, Math.round(+b.cpl || 42)), lines: Math.max(1, Math.round(+b.lines || 2)),
+      cpsFa: +(on ? rs.cpsFa : cpsLr) || 17, cpsEn: +(on ? rs.cpsEn : cpsLr) || 17,
+      minDur: +b.minDur || 0.8, maxDur: +b.maxDur || 7, gap: b.gap != null ? +b.gap : 0.08, spaces: on ? rs.spaces !== false : true
+    };
+    return R;
+  }
+  /* characters a reader sees: ZWNJ/ZWJ, direction marks and Arabic diacritics take no room */
+  var INVIS = /[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\u064b-\u065f\u0670]/g;
+  function visLen(t, spaces) { var s = String(t == null ? "" : t).replace(INVIS, ""); if (spaces === false) s = s.replace(/\s/g, ""); return s.length; }
+  function cpsOf(R, rtl) { return rtl ? R.cpsFa : R.cpsEn; }
+  /* the most characters a cue of `dur` seconds may hold: the line limit and the reading speed, whichever is lower */
+  function cueMax(dur, R, rtl) {
+    var byLines = R.cpl * R.lines, d = Math.max(0, +dur || 0);
+    if (!(d > 0)) return byLines;
+    return Math.max(8, Math.min(byLines, Math.floor(cpsOf(R, rtl) * Math.min(d, R.maxDur || d))));
+  }
+
+  /* ---------- the Persian line breaker ---------- */
+  var PREP = { "به": 1, "از": 1, "با": 1, "در": 1, "برای": 1, "تا": 1, "بی": 1, "بر": 1, "جز": 1, "مثل": 1, "مثلِ": 1, "روی": 1, "زیر": 1, "توی": 1, "پیش": 1, "بدون": 1, "درباره": 1, "دربارهٔ": 1, "دربارهٔی": 1, "سر": 0, "این": 1, "اون": 1, "آن": 1, "یه": 1, "یک": 1, "هر": 1, "همه": 0, "چند": 1 };
+  var CONJ = { "و": 1, "که": 1, "یا": 1, "اما": 1, "ولی": 1, "چون": 1, "اگه": 1, "اگر": 1, "تا": 1 };
+  var EN_STICK = { a: 1, an: 1, the: 1, to: 1, of: 1, in: 1, on: 1, at: 1, for: 1, with: 1, and: 1, or: 1, but: 1, my: 1, your: 1, his: 1, her: 1, our: 1, their: 1, its: 1, this: 1, that: 1, mr: 1, mrs: 1, ms: 1, dr: 1 };
+  /* what it costs to end a line after `a` and start the next with `b` (≥ 1000 = never) */
+  function breakCost(a, b) {
+    var c = 0, al = a.toLowerCase().replace(/[.,!?;:'"]+$/, "");
+    if (b === "را" || /^را[.،,!?؟…]*$/.test(b)) return 1000;            /* «را» belongs to the word before it */
+    if (/^(ن?می|ب|ن)$/.test(a)) return 1000;                               /* a verb prefix written apart */
+    if (/^[.،,!?؟…:;؛)»\]]/.test(b)) return 1000;                          /* punctuation never starts a line */
+    if (/[([«]$/.test(a)) return 1000;
+    if (/[.!?؟…]["»)\]]?$/.test(a)) c -= 30;
+    else if (/[،,;؛:]["»)\]]?$/.test(a)) c -= 18;
+    else if (/[-–—]$/.test(a)) c -= 8;
+    if (PREP[a]) c += 60;
+    if (CONJ[a]) c += 45;                                                   /* a line should not end on «و»، «که»… */
+    if (/[\u0650\u0654]$/.test(a) || /\u200cی$/.test(a) || /ۀ$/.test(a)) c += 50; /* an ezafe: the next word belongs to this one */
+    if (b === "و" || b === "که") c += 12;                                   /* nor start on them when a better point exists */
+    if (EN_STICK[al]) c += 40;
+    if (/^\d+$/.test(a) && /^[^\d]/.test(b)) c += 10;
+    if (/^[«(]/.test(b)) c -= 4;
+    return c;
+  }
+  function lineOk(parts, cpl) { return parts.every(function (p) { return visLen(p) <= cpl; }); }
+  function breaksOk(parts) {
+    for (var i = 1; i < parts.length; i++) {
+      var a = parts[i - 1].split(" "), b = parts[i].split(" ");
+      if (breakCost(a[a.length - 1], b[0]) >= 40) return false;
+    }
+    return true;
+  }
+  function twoLine(words, cpl) {
+    var best = -1, bestScore = Infinity, total = visLen(words.join(" "));
+    for (var k = 1; k < words.length; k++) {
+      var a = visLen(words.slice(0, k).join(" ")), b = total - a - 1;
+      if (a > cpl || b > cpl) continue;
+      var bc = breakCost(words[k - 1], words[k]); if (bc >= 1000) continue;
+      /* balanced lines, a slightly shorter top line, and a good break point */
+      var score = Math.abs(a - b) + (a > b ? 2 : 0) + bc;
+      if (score < bestScore) { bestScore = score; best = k; }
+    }
+    return best;
+  }
+  /* fewest lines first, then the cheapest breaks and the least ragged lines */
+  function manyLines(words, cpl) {
+    var n = words.length, dp = [{ lines: 0, cost: 0, from: -1 }];
+    for (var i = 1; i <= n; i++) {
+      var best = null;
+      for (var j = i - 1; j >= 0; j--) {
+        var len = visLen(words.slice(j, i).join(" "));
+        if (len > cpl && i - j > 1) break;
+        var p = dp[j]; if (!p) continue;
+        var bc = j > 0 ? breakCost(words[j - 1], words[j]) : 0;
+        var cand = { lines: p.lines + 1, cost: p.cost + Math.min(bc, 500) + (i < n ? Math.pow(Math.max(0, cpl - len), 2) / cpl : 0), from: j };
+        if (!best || cand.lines < best.lines || (cand.lines === best.lines && cand.cost < best.cost)) best = cand;
+      }
+      dp[i] = best;
+    }
+    var out = [], at = n;
+    while (at > 0) { var d = dp[at]; out.unshift(words.slice(d.from, at).join(" ")); at = d.from; }
+    return out;
+  }
+  /* opt.keep (default true): a break the text already has (the model's \n, or the user's) stays when every line fits,
+     there are not too many lines and no break lands on a bad point */
+  function faBreak(text, R, opt) {
+    opt = opt || {};
+    var keep = opt.keep !== false, cpl = R.cpl, L = R.lines;
+    var parts = String(text == null ? "" : text).replace(/\r/g, "").replace(/\\N|\\n/g, "\n").split("\n").map(flat).filter(Boolean);
+    if (!parts.length) return "";
+    var dlg = parts.length > 1 && parts.every(function (p) { return /^[-–—]\s?/.test(p); });
+    if (keep && parts.length > 1 && parts.length <= L && lineOk(parts, cpl) && (dlg || breaksOk(parts))) return parts.join("\n");
+    var t = parts.join(" ");
+    if (visLen(t) <= cpl) return t;
+    var words = t.split(" ");
+    if (L >= 2 && visLen(t) <= cpl * 2 + 1) {
+      var k = twoLine(words, cpl);
+      if (k > 0) return words.slice(0, k).join(" ") + "\n" + words.slice(k).join(" ");
+    }
+    return manyLines(words, cpl).join("\n");
+  }
+
+  /* ---------- Persian normalisation ---------- */
+  var FA_SUFFIX = /([\u0600-\u06FF]) (هایشان|هایتان|هایمان|هایی|هایم|هایت|هایش|های|ها|ترین|تری|تر)(?=$|[\s.,!?؟،؛:»)\]…])/g;
+  var END = "(?=$|[\\s.,!?؟،؛:»)\\]…])";
+  /* «خسته ای» → «خسته‌ای»، «خونه ی» → «خونه‌ی»; only words of 3+ letters, so «که ای»، «چه ای» stay */
+  var HEH_VERB = new RegExp("(^|[\\s«(])([\\u0600-\\u06FF\\u200c]*[\\u0600-\\u06FF]{2}ه) (ای|ایم|اید|اند|ام|ی)" + END, "g");
+  var HAM = new RegExp("(^|[\\s«(])هم (اتاقی|کلاسی|سن|زمان|سفر|تیمی|خونه|خانه|صحبت|رزم|دست|وطن|بازی|نوع|مسیر|سلولی|اندازه|شکل|رنگ|قسم|نشین|فکر|جنس)(?=$|[\\s\\u200c.,!?؟،؛:»)\\]…])", "g");
+  /* opt: { lang: "fa" (default) | "ku" | "ar" | "ps", taMarbuta: bool } */
+  function faNormalize(t, opt) {
+    if (!t) return t;
+    opt = opt || {};
+    var lang = opt.lang || "fa", pers = lang === "fa" || lang === "ku";
+    return String(t).split("\n").map(function (l) {
+      l = l.replace(/[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "");       /* direction marks go; «خروجی» adds RLM back when asked */
+      if (pers) {
+        l = l.replace(/ي/g, "ی").replace(/ك/g, "ک");
+        if (lang === "fa") l = l.replace(/ى/g, "ی");
+        if (opt.taMarbuta) l = l.replace(/ة/g, "ه");
+      }
+      if (lang === "fa") l = l.replace(/ۀ/g, "هٔ");
+      l = l.replace(/[ \t\u00a0]+/g, " ").replace(/\u200c{2,}/g, "\u200c").replace(/ \u200c|\u200c /g, " ").trim().replace(/^\u200c+|\u200c+$/g, "");
+      l = l.replace(/\.{3,}|\. \. \./g, "…").replace(/…{2,}/g, "…");
+      if (lang === "fa") {
+        l = l.replace(/(^|[\s«(])(ن?می) (?=[\u0600-\u06FF]{2})/g, "$1$2\u200c");
+        l = l.replace(/(^|[\s«(])بی (?!بی)(?=[\u0600-\u06FF]{2})/g, "$1بی\u200c");
+        l = l.replace(/(^|[\s«(])هم دی(گه|گر)/g, "$1همدی$2");
+        l = l.replace(HAM, "$1هم\u200c$2");
+        l = l.replace(FA_SUFFIX, "$1\u200c$2");
+        l = l.replace(HEH_VERB, "$1$2\u200c$3");
+        l = l.replace(/([0-9۰-۹٠-٩]) ?%/g, "$1٪");
+      }
+      l = l.replace(/([\u0600-\u06FF]) *,/g, "$1،").replace(/([\u0600-\u06FF]) *;/g, "$1؛").replace(/([\u0600-\u06FF]) *\?/g, "$1؟");
+      l = l.replace(/ +([،؛؟!.:,;?»)\]…])/g, "$1");
+      l = l.replace(/([،؛؟!:])(?=[^\s\d!؟.»)\]…:])/g, "$1 ").replace(/\.(?=[\u0600-\u06FF])/g, ". ").replace(/…(?=[\u0600-\u06FF])/g, "… ");
+      l = l.replace(/[“”]/g, "\"").replace(/"([^"]+)"/g, "«$1»").replace(/«\s+/g, "«").replace(/\s+»/g, "»");
+      l = l.replace(/([^\s(\[«])«/g, "$1 «").replace(/»(?=[\u0600-\u06FF])/g, "» ");
+      return l.replace(/ {2,}/g, " ").trim();
+    }).join("\n");
+  }
+
+  /* ---------- only what a batch needs ---------- */
+  function esc(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+  /* does `name` occur in `text`? Latin names on word boundaries (with a plural/possessive tail), others as a substring */
+  function mentions(text, name) {
+    name = String(name || "").trim(); if (!name) return false;
+    text = String(text || "");
+    if (/[A-Za-z0-9]/.test(name)) return new RegExp("(^|[^A-Za-z0-9])" + esc(name) + "(?=$|[^A-Za-z0-9]|s\\b|'s\\b|’s\\b)", "i").test(text);
+    return text.indexOf(name) >= 0;
+  }
+  /* glossary lines ("source = target") whose source occurs in the batch */
+  function glossFor(lines, texts) {
+    var all = (texts || []).join("\n");
+    return (lines || []).filter(function (l) { var k = String(l).indexOf("="); if (k < 1) return false; return mentions(all, String(l).slice(0, k).trim()); });
+  }
+  /* character ids the batch needs: a speaker label that names them, or their name/alias in the text; a two-person rule
+     brings both people along */
+  function charsFor(chars, pairs, texts, spk) {
+    var used = {}, all = (texts || []).join("\n"), labels = (spk || []).filter(Boolean).map(function (x) { return String(x).toLowerCase(); });
+    (chars || []).forEach(function (c) {
+      if (!c || !c.name) return;
+      var names = [c.name].concat(c.al || []);
+      if (names.some(function (n) { return labels.indexOf(String(n).toLowerCase()) >= 0 || mentions(all, n); })) used[c.id] = 1;
+    });
+    (pairs || []).forEach(function (r) { if (r && (used[r.a] || used[r.b])) { used[r.a] = 1; used[r.b] = 1; } });
+    return used;
+  }
+  /* a style sample cut to `max` characters, lines spread over the whole sample */
+  function sampleTrim(text, max) {
+    var s = String(text || "").trim(); if (s.length <= max) return s;
+    var L = s.split("\n").filter(Boolean), avg = s.length / Math.max(1, L.length), want = Math.max(1, Math.floor(max / (avg + 1))), out = [], len = 0;
+    var step = L.length / want;
+    for (var i = 0; i < want; i++) { var l = L[Math.floor(i * step)]; if (len + l.length + 1 > max) break; out.push(l); len += l.length + 1; }
+    return out.join("\n");
+  }
+
+  /* ---------- characters suggested by the terms extractor ---------- */
+  var G_M = /^(m|male|man|boy|مرد|پسر|آقا)$/i, G_F = /^(f|female|woman|girl|زن|دختر|خانم)$/i;
+  function regOf(v) { v = String(v || "").toLowerCase().trim(); return /^(to|tu|informal|تو|خودمانی)$/.test(v) ? "to" : /^(shoma|formal|polite|شما|رسمی)$/.test(v) ? "shoma" : /^(mixed|both|ترکیبی)$/.test(v) ? "mixed" : ""; }
+  /* → [{source, name, g, reg, to:[{who, reg}]}], without people the series already has (by name or alias) */
+  function normCharSugs(arr, existing) {
+    var have = {};
+    (existing || []).forEach(function (c) { [c.name].concat(c.al || []).forEach(function (n) { if (n) have[String(n).toLowerCase().trim()] = 1; }); });
+    var seen = {}, out = [];
+    (Array.isArray(arr) ? arr : []).forEach(function (x) {
+      if (!x || typeof x !== "object") return;
+      var src = flat(x.source || x.name_source || x.original || x.en || x.name || ""), name = flat(x.target || x.persian || x.fa || x.name_fa || x.name || src);
+      if (!src || src.length > 60 || name.length > 60) return;
+      var k = src.toLowerCase();
+      if (seen[k] || have[k] || have[name.toLowerCase()]) return;
+      seen[k] = 1;
+      var g = String(x.gender || x.g || "").trim(), to = [];
+      (Array.isArray(x.address || x.addresses || x.relations || x.to) ? (x.address || x.addresses || x.relations || x.to) : []).forEach(function (r) {
+        if (!r || typeof r !== "object") return;
+        var who = flat(r.to || r.who || r.name || r.listener || ""), rg = regOf(r.reg || r.register || r.form || r.uses);
+        if (who && (rg === "to" || rg === "shoma")) to.push({ who: who, reg: rg });
+      });
+      out.push({ source: src, name: name, g: G_M.test(g) ? "m" : G_F.test(g) ? "f" : "", reg: regOf(x.reg || x.register || x.address_default || x.default_register), to: to.slice(0, 6) });
+    });
+    return out.slice(0, 20);
+  }
+
+  /* ---------- offline engine helpers ---------- */
+  var TERM = /[.!?؟…♪"»)\]]\s*$/;
+  /* cues that make one sentence together: [[0], [1, 2], [3]] (at most `max` cues and `maxCh` characters per group) */
+  function sentGroups(texts, max, maxCh) {
+    max = max || 3; maxCh = maxCh || 260;
+    var out = [], cur = null, len = 0;
+    for (var i = 0; i < texts.length; i++) {
+      var t = flat(texts[i]);
+      if (cur) {
+        var prev = flat(texts[cur[cur.length - 1]]);
+        var cont = t && prev && !TERM.test(prev) && (/^[a-z]/.test(t) || /^(\.\.\.|…)/.test(t) || /(,|،|;|-|–|—|\.\.\.|…)$/.test(prev));
+        if (cont && cur.length < max && len + t.length + 1 <= maxCh) { cur.push(i); len += t.length + 1; continue; }
+        out.push(cur); cur = null;
+      }
+      cur = [i]; len = t.length;
+    }
+    if (cur) out.push(cur);
+    return out;
+  }
+  /* cut a translated sentence back into pieces sized like the source cues, at word boundaries, preferring punctuation */
+  function splitByWeights(text, weights) {
+    var k = weights.length, t = flat(text);
+    if (k <= 1) return [t];
+    var words = t ? t.split(" ") : [];
+    if (words.length < k) { var o = words.slice(); while (o.length < k) o.push(""); return o; }
+    var tot = 0; weights.forEach(function (w) { tot += Math.max(1, w); });
+    var out = [], from = 0, acc = 0, full = t.length;
+    for (var p = 0; p < k - 1; p++) {
+      acc += Math.max(1, weights[p]);
+      var target = full * acc / tot, best = -1, bs = Infinity, pos = 0;
+      for (var j = 0; j < words.length; j++) {
+        pos += words[j].length + (j ? 1 : 0);
+        if (j < from || j > words.length - (k - p)) continue;
+        var s = Math.abs(pos - target) / full - (/[.!?؟…،,؛;:]$/.test(words[j]) ? 0.06 : 0) + (breakCost(words[j], words[j + 1] || "") >= 1000 ? 1 : 0);
+        if (s < bs) { bs = s; best = j; }
+      }
+      out.push(words.slice(from, best + 1).join(" ")); from = best + 1;
+    }
+    out.push(words.slice(from).join(" "));
+    return out;
+  }
+  /* names → numeric placeholders the MT model copies through (9001, 9002…), restored with the glossary's spelling */
+  function lockNames(text, gloss) {
+    var t = String(text || ""), map = [], code = 9001;
+    (gloss || []).slice().sort(function (a, b) { return String(b.a).length - String(a.a).length; }).forEach(function (g) {
+      if (!g || !g.a || !g.b) return;
+      while (t.indexOf(String(code)) >= 0) code++;
+      var re = /[A-Za-z0-9]/.test(g.a) ? new RegExp("(^|[^A-Za-z0-9])" + esc(g.a) + "(?=$|[^A-Za-z0-9])", "gi") : new RegExp("()" + esc(g.a), "g");
+      var hit = false;
+      t = t.replace(re, function (m, pre) { hit = true; return pre + code; });
+      if (hit) { map.push({ code: String(code), b: g.b }); code++; }
+    });
+    return { text: t, map: map };
+  }
+  function digitsLatin(s) { return String(s).replace(/[۰-۹]/g, function (d) { return String(d.charCodeAt(0) - 0x6F0); }).replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 0x660); }); }
+  function unlockNames(text, map) {
+    var t = String(text || "");
+    if (!map || !map.length) return t;
+    return t.replace(/[0-9۰-۹٠-٩]{4}/g, function (m) { var L = digitsLatin(m); for (var i = 0; i < map.length; i++) if (map[i].code === L) return map[i].b; return m; });
+  }
+
+  /* ---------- chrF (character n-gram F-score, n = 1..6, β = 2), 0..100 ---------- */
+  function ngrams(s, n) { var m = {}; for (var i = 0; i + n <= s.length; i++) { var g = s.substr(i, n); m[g] = (m[g] || 0) + 1; } return m; }
+  function chrF(hyp, ref, N, beta) {
+    N = N || 6; beta = beta || 2;
+    var h = flat(hyp).replace(INVIS, "").replace(/\s/g, ""), r = flat(ref).replace(INVIS, "").replace(/\s/g, "");
+    if (!h.length && !r.length) return 100;
+    var P = 0, R = 0, k = 0;
+    for (var n = 1; n <= N; n++) {
+      var a = ngrams(h, n), b = ngrams(r, n), ta = 0, tb = 0, m = 0;
+      Object.keys(a).forEach(function (g) { ta += a[g]; if (b[g]) m += Math.min(a[g], b[g]); });
+      Object.keys(b).forEach(function (g) { tb += b[g]; });
+      if (!ta && !tb) continue;
+      P += ta ? m / ta : 0; R += tb ? m / tb : 0; k++;
+    }
+    if (!k) return 0;
+    P /= k; R /= k;
+    if (!P && !R) return 0;
+    var b2 = beta * beta;
+    return 100 * (1 + b2) * P * R / (b2 * P + R);
+  }
+
+  var ZTR = {
+    ID_PROMPT: ID_PROMPT, flat: flat, parseArr: parseArr, parseIdOut: parseIdOut, matchIds: matchIds, ctxIds: ctxIds, halves: halves, outBudget: outBudget, finishLen: finishLen,
+    stable: stable, cacheKey: cacheKey,
+    rules: rules, visLen: visLen, cpsOf: cpsOf, cueMax: cueMax,
+    breakCost: breakCost, faBreak: faBreak, faNormalize: faNormalize,
+    mentions: mentions, glossFor: glossFor, charsFor: charsFor, sampleTrim: sampleTrim, normCharSugs: normCharSugs,
+    sentGroups: sentGroups, splitByWeights: splitByWeights, lockNames: lockNames, unlockNames: unlockNames,
+    chrF: chrF
+  };
+  root.ZTR = ZTR;
+  if (typeof module !== "undefined" && module.exports) module.exports = ZTR;
+})(typeof window !== "undefined" ? window : typeof self !== "undefined" ? self : globalThis);

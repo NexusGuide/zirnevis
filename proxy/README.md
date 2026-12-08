@@ -8,7 +8,7 @@
 3. Edit code را بزنید، محتوای `cloudflare-worker.js` را جایگزین کنید و Deploy بزنید.
 4. (اختیاری) در Settings → Variables:
    - `TARGET` = آدرس سرویس، مثلاً `https://api.cantrustai.xyz`
-   - `ALLOW_ORIGIN` = آدرس اپ خودتان، مثلاً `https://hark.com` (تا بقیه نتوانند از پراکسی شما استفاده کنند)
+   - `ALLOW_ORIGIN` = آدرس‌هایی که اجازه دارند از پراکسی استفاده کنند، با ویرگول. اگر خالی بماند فقط نسخهٔ GitHub Pages (`https://nexusguide.github.io`) و اپ اندروید (`https://localhost`) اجازه دارند. اگر اپ را جای دیگری میزبانی می‌کنید آدرسش را اضافه کنید. `*` یعنی همه؛ پیشنهاد نمی‌شود چون هر کسی می‌تواند از Worker شما رله کند.
 5. در اپ، در «تنظیمات» برای آن پروفایل:
    - Base URL = `https://zirnevis-proxy.<نام‌کاربری>.workers.dev/v1`
    - کلید API همان کلید سرویس‌دهنده.
