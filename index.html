@@ -15,6 +15,7 @@
     <meta name="theme-color" content="#0c0c0e" media="(prefers-color-scheme: dark)" />
     <link rel="stylesheet" href="app.css" />
     <link rel="stylesheet" href="zf-learn.css" />
+    <link rel="stylesheet" href="zf-editor.css" />
     <script>try{var t=localStorage.getItem("hark-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
   </head>
   <body>
@@ -454,6 +455,13 @@
             <div class="x-page">
               <div class="x-page__body">
                 <div class="x-slot" data-move="results"></div>
+              </div>
+            </div>
+          </section>
+          <section class="x-screen" id="scr-wave" data-screen="wave" data-group="edit" hidden>
+            <div class="x-page">
+              <div class="x-page__body">
+                <div class="x-we x-needsubs" id="weRoot"><div class="x-we__media"><div class="x-playerslot" id="wePlayer"></div></div></div>
               </div>
             </div>
           </section>
@@ -1882,6 +1890,7 @@
                     </select>
                   </label>
                   <button class="btn x-btn" id="keysBtn" type="button">میانبرها</button>
+                  <a class="btn x-btn" id="toWaveEd" href="#/wave" data-page="wave">ویرایشگر موج صدا</a>
                 </div>
                 <p class="x-note" id="fsNote" hidden></p>
                 <div class="x-tlbox">
@@ -8333,17 +8342,19 @@
           ed.waveBusy = true; $("tlLoad").disabled = true;
           tlStatus("در حال خواندن صدا برای موج…");
           try {
+            var zw = window.ZWE ? await ZWE.peaksFor(file).catch(function () { return null; }) : null;
+            if (zw && state.file === file) { ed.peaks = zw.peaks; ed.peakRate = zw.rate; ed.peaksFile = file; $("tlLoad").hidden = true; tlStatus(""); return; }
             var mono = state.estFile === file ? state.estMono : null;
             if (!mono) mono = await extractMono(file);
             if (!mono) { tlStatus("صدای این فایل در مرورگر خوانده نشد؛ خط زمان بدون موج کار می‌کند."); return; }
-            var step = RATE / ed.peakRate, n = Math.ceil(mono.length / step), pk = new Float32Array(n), top = 0;
+            ed.peakRate = 100; var step = RATE / ed.peakRate, n = Math.ceil(mono.length / step), pk = new Float32Array(n), top = 0;
             for (var i = 0; i < n; i++) {
               var a = Math.floor(i * step), b = Math.min(mono.length, Math.floor((i + 1) * step)), m = 0;
               for (var j = a; j < b; j++) { var v = mono[j]; if (v < 0) v = -v; if (v > m) m = v; }
               pk[i] = m; if (m > top) top = m;
             }
             if (top > 0) for (i = 0; i < n; i++) pk[i] /= top;
-            if (state.file === file) { ed.peaks = pk; ed.peaksFile = file; $("tlLoad").hidden = true; tlStatus(""); }
+            if (state.file === file) { ed.peaks = pk; ed.peakRate = 100; ed.peaksFile = file; $("tlLoad").hidden = true; tlStatus(""); }
           } catch (e) {
             tlStatus("ساخت موج ممکن نشد: " + String((e && e.message) || e).slice(0, 120));
           } finally {
@@ -16305,6 +16316,7 @@
           ren.appendChild(inp); ren.appendChild(btn("ذخیره", doRen, "ذخیرهٔ نام پروژه"));
           var acts = el("div", "x-prj__acts"), asg = null;
           acts.appendChild(btn("باز کردن", function () { prjOpen(p.id); }, "باز کردن پروژهٔ " + p.name));
+          if (p.lines) acts.appendChild(btn("موج صدا", function () { prjOpen(p.id, { stay: true }).then(function () { if (prj.cur === p.id && state.segments.length) showTab("wave"); }); }, "باز کردن پروژهٔ " + p.name + " در ویرایشگر موج صدا"));
           if (!(p.epId && findEp(p.epId))) {
             asg = prjAssignBox(p);
             acts.appendChild(btn("انتخاب مجموعه", function () { asg.hidden = !asg.hidden; if (!asg.hidden) asg.querySelector("select").focus(); }, "انتخاب مجموعه برای پروژهٔ " + p.name));
@@ -17842,6 +17854,20 @@
           renderList: renderList, refreshSrt: refreshSrt, updateCap: updateCap, rsRender: rsRender, applyFilter: applyFilter, burnText: burnText, outText: outText, isRtlTgt: isRtlTgt, tgt: tgt,
           download: download, encodeOut: encodeOut, baseName: baseName, shareFile: shareFile, canShareFile: canShareFile, copyText: copyText, showTab: showTab, showNote: showNote, faTime: faTime,
           proj: function () { var p = prj && prj.cur ? prjById(prj.cur) : null; if (p) return { id: "p:" + p.id, name: p.name || "پروژه" }; var e = curPair(); if (e) return { id: "e:" + e.e.id, name: epLabel(e.s, e.e) }; var n = state.file ? state.file.name : state.subName; return n ? { id: "f:" + n, name: n } : null; } };
+        /* «ویرایشگر موج صدا» (zf-editor.js) edits state.segments in place and hands every change back through commit(),
+           so the list, SRT, QC, undo stack, autosave and the project see it exactly like an edit in «ویرایشگر» */
+        window.ZWE_HOST = { state: state, toFa: toFa, logRun: logRun, toast: toast, RATE: RATE, video: function () { return $("prevVideo"); },
+          commit: function (full, i) {
+            undo.typing = false;
+            if (full) renderList();
+            else if (i != null && i >= 0) { syncRowTimes(i); var row = $("segList").children[i], ta = row && row.querySelector("textarea"), s = state.segments[i]; if (ta && s && ta.value !== (s.text || "")) ta.value = s.text || ""; }
+            refreshSrt(); updateCap();
+          },
+          updateCap: updateCap, undo: function () { undoStep(true); }, redo: function () { undoStep(false); }, undoInfo: function () { return { u: undo.stack.length, r: undo.redo.length }; },
+          issues: function (s, i) { return cueIssues(s, i, state.segments); }, splitText: splitText, splitOrig: splitOrig, rebreak: rebreak,
+          tgtDir: tgtDir, rtl: isRtlTgt, textEdited: function (s, before, after) { try { learnEdit(s, before, after); } catch (e) { zfQuiet(e); } try { tmEdited(s, after); } catch (e) { zfQuiet(e); } },
+          monoFor: function (f) { return f && state.estFile === f ? state.estMono : null; },
+          vidKey: function (f) { return prjVidOf(f); }, prjId: function () { return typeof prj !== "undefined" && prj ? prj.cur || "" : ""; } };
         logRun("صفحه آماده است.");
         if (bootIssues.length) { var bi = bootIssues.slice(); bootIssues.length = 0; bi.forEach(function (m) { logRun(m); }); }
       })();
@@ -17855,5 +17881,6 @@
     <script src="zf-backup.js"></script>
     <script src="zf-cast.js"></script>
     <script src="zf-tools.js"></script>
+    <script src="zf-editor.js"></script>
   </body>
 </html>

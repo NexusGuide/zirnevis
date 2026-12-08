@@ -63,6 +63,7 @@
     { id: "hardsub", group: "make", title: "زیرنویس روی تصویر", desc: "زیرنویسی را که روی خود تصویر نوشته شده بخوانید و به متن تبدیل کنید." },
     { id: "autosync", group: "make", title: "هماهنگ‌سازی با صدا", desc: "زیرنویسی را که با ویدیو جور نیست، خودکار با صدای آن هماهنگ کنید.", needs: true },
     { id: "editor", group: "edit", title: "ویرایشگر", desc: "", needs: true, wide: true },
+    { id: "wave", group: "edit", title: "ویرایشگر موج صدا", tab: "موج صدا", desc: "زمان‌بندی روی موج صدا: لبهٔ هر زیرنویس را بکشید، با دو انگشت بزرگ‌نمایی کنید، بشکنید، ادغام کنید و متن را همان‌جا ویرایش کنید.", needs: true, wide: true },
     { id: "timing", group: "edit", title: "زمان‌بندی و خوانایی", desc: "سرعت خواندن و چسباندن زمان‌ها به کات‌های تصویر.", needs: true },
     { id: "compare", group: "edit", title: "مقایسه", desc: "", needs: true },
     { id: "style", group: "look", title: "سبک زیرنویس", desc: "سبک روی پیش‌نمایش، ویدیوی نهایی و خروجی ASS اعمال می‌شود.", split: true },
