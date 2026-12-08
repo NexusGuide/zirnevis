@@ -37,6 +37,9 @@ jobs:
       - name: Service worker version is in step with the precached files
         run: node scripts/sw-version.mjs --check
 
+      - name: ffmpeg (the bot's speech-to-text flow test)
+        run: command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+
       - name: Telegram bot dependencies (bot/, for its QR test)
         run: npm ci --prefix bot --no-audit --no-fund
 

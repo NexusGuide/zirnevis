@@ -94,8 +94,11 @@ test("not enough credit: the card offers /buy instead of start; a non-subtitle f
   await app.handleUpdate(doc(USER, "x.srt", "F"));
   const card = batchKb(tg);
   assert.ok(btn(card, /^buyl$/)); assert.ok(!btn(card, /:go$/));
-  await app.handleUpdate(doc(USER, "movie.mkv", "F"));
+  await app.handleUpdate(doc(USER, "notes.pdf", "F"));
   assert.match(tg.last("sendMessage").params.text, /زیرنویس نیست/);
+  /* a video file goes to speech to text (not ready here: no Groq/OpenAI key) */
+  await app.handleUpdate(doc(USER, "movie.mkv", "F"));
+  assert.match(tg.last("sendMessage").params.text, /گفتار به متن هنوز راه‌اندازی نشده/);
   app.store.run("UPDATE users SET credits=100 WHERE id=?", USER);
   app.settings.set("providers", {});
   await app.handleUpdate(cb(USER, btn(card, /:x$/).callback_data.replace(":x", ":go")));

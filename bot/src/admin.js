@@ -9,6 +9,7 @@ const connect = require("./connect");
 const links = require("./links");
 const { qrPng } = require("./qr");
 const { userGone, TgError } = require("./tg");
+const S = require("./stt");
 
 const num = (v) => { const n = Number(String(v).replace(/[۰-۹]/g, (d) => "۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/[٬,]/g, "").trim()); if (!Number.isFinite(n)) throw new Error("عدد بفرستید."); return n; };
 const int0 = (v) => { const n = Math.round(num(v)); if (n < 0) throw new Error("عدد منفی نمی‌شود."); return n; };
@@ -50,9 +51,23 @@ const EDIT = {
   protect: ["جلوگیری از فوروارد/ذخیره", "links", boolv, (v) => (v ? "روشن" : "خاموش"), "روشن یا خاموش"],
   link_ttl_days: ["مهلت لینک‌های تازه (روز، ۰ = همیشگی)", "links", int0, (v) => fa(v), ""],
   api_translate: ["ترجمه از راه API برنامه", "links", boolv, (v) => (v ? "روشن" : "خاموش"), "روشن یا خاموش"],
-  broadcast_rate: ["سرعت پیام همگانی (پیام در ثانیه)", "other", int0, (v) => fa(v), "حداکثر ۲۵"]
+  broadcast_rate: ["سرعت پیام همگانی (پیام در ثانیه)", "other", int0, (v) => fa(v), "حداکثر ۲۵"],
+  stt_enabled: ["ویدیو و صدا به زیرنویس", "stt", boolv, (v) => (v !== false ? "روشن" : "خاموش"), "روشن یا خاموش"],
+  stt_chain: ["موتورهای گفتار به متن (به ترتیب)", "stt", (v) => S.parseChain(v, ZLLM.PRESETS), S.showChain,
+    "هر خط یک موتور: «سرویس | مدل». خط اول اصلی است و بقیه به ترتیب جایگزین (اگر کلید نداشته باشد یا خطا بدهد).\nسرویس: groq، openai، custom (همان سرویس سفارشی ترجمه)، sttcustom (سرویس سفارشی فقط برای گفتار)، local (whisper.cpp روی همین سرور)\nبهترین کیفیت (پیش‌فرض):\ngroq | whisper-large-v3\nopenai | whisper-1\nگزینه‌های دیگر: openai | gpt-4o-transcribe (متن خیلی خوب ولی بدون زمان کلمه‌ها؛ زمان‌بندی ضعیف‌تر)، groq | whisper-large-v3-turbo (سریع‌تر، کمی ضعیف‌تر)، local | large-v3 (روی CPU کند است)\n⚠️ مدل‌های محلی tiny، base و small کیفیت پایینی دارند."],
+  stt_lang: ["زبان گفتار پیش‌فرض", "stt", (v) => { const t = String(v).trim().toLowerCase(); if (t === "auto" || t === "خودکار") return "auto"; if (!/^[a-z]{2,3}$/.test(t)) throw new Error("auto یا کد دوحرفی زبان (مثلاً en) بفرستید."); return t; }, (v) => (v === "auto" || !v ? "تشخیص خودکار" : v), "auto یا کد زبان مثل en؛ کاربر روی هر فایل عوضش می‌کند"],
+  stt_words: ["زمان‌بندی کلمه‌به‌کلمه", "stt", boolv, (v) => (v !== false ? "روشن (بهترین زمان‌بندی)" : "خاموش"), "روشن یا خاموش"],
+  stt_vad: ["حذف سکوت پیش از ارسال", "stt", boolv, (v) => (v !== false ? "روشن" : "خاموش"), "روشن یا خاموش (روشن: متن خیالی در سکوت کمتر و هزینهٔ کمتر)"],
+  stt_proofread: ["بازبینی متن گفتار با مدل زبانی پیش از ترجمه", "stt", (v) => { const t = String(v).trim(); if (/^(auto|خودکار)$/i.test(t)) return "auto"; return boolv(t); }, (v) => (v === true ? "روشن" : v === false ? "خاموش" : "خودکار (روشن وقتی مدل ترجمه آماده است)"), "خودکار، روشن یا خاموش — غلط‌های شنیداری و نشانه‌گذاری را بدون تغییر زمان‌بندی درست می‌کند"],
+  stt_price_min: ["اعتبار هر دقیقه: فقط زیرنویس زبان اصلی", "stt", (v) => { const n = num(v); if (n < 0) throw new Error("عدد منفی نمی‌شود."); return n; }, (v) => fa(v), "مثلاً 5"],
+  stt_tr_price_min: ["اعتبار هر دقیقه: گفتار به متن + ترجمهٔ فارسی", "stt", (v) => { const n = num(v); if (n < 0) throw new Error("عدد منفی نمی‌شود."); return n; }, (v) => fa(v), "مثلاً 15 (ضربدر ضریب مدل ترجمه)"],
+  stt_max_min: ["بیشترین مدت فایل (دقیقه)", "stt", int0, (v) => fa(v), "مثلاً 240"],
+  stt_parallel: ["فایل هم‌زمان در گفتار به متن", "stt", int0, (v) => fa(v), "مثلاً 1 (برای whisper.cpp محلی ۱ بماند)"],
+  stt_queue_max: ["بیشترین کار در صف گفتار به متن", "stt", int0, (v) => fa(v), "مثلاً 10"],
+  stt_chunk_sec: ["طول هر تکهٔ صدا (ثانیه)", "stt", (v) => { const n = int0(v); if (n < 60 || n > 720) throw new Error("بین ۶۰ و ۷۲۰."); return n; }, (v) => fa(v), "۶۰ تا ۷۲۰؛ ۶۰۰ = زیر حد ۲۵ مگابایت API"],
+  stt_local_threads: ["رشته‌های whisper.cpp (۰ = همهٔ هسته‌ها)", "stt", int0, (v) => fa(v), ""]
 };
-const GROUPS = { price: "💰 قیمت‌ها و بسته‌ها", models: "🤖 مدل‌ها و کلیدها", links: "📥 لینک فایل و API", other: "⚙️ تنظیمات دیگر" };
+const GROUPS = { price: "💰 قیمت‌ها و بسته‌ها", models: "🤖 مدل‌ها و کلیدها", stt: "🎙 گفتار به متن", links: "📥 لینک فایل و API", other: "⚙️ تنظیمات دیگر" };
 
 function nowS() { return Math.floor(Date.now() / 1000); }
 function mask(k) { k = String(k || ""); return k ? k.slice(0, 4) + "…" + k.slice(-4) + (ZLLM.keysOf(k).length > 1 ? " (" + fa(ZLLM.keysOf(k).length) + " کلید)" : "") : "—"; }
@@ -98,6 +113,14 @@ class Admin {
       }
       if (st.kind === "adm_key") {
         const P = this.st.get("providers") || {};
+        if (st.provider === "sttcustom") {
+          if (text === "-") this.st.set("stt_custom", {});
+          else { const p = text.split(/\s+/); if (!/^https?:\/\//.test(p[0])) throw new Error("«BASE_URL کلید» بفرستید (کلید برای سرور بی‌کلید اختیاری است)."); this.st.set("stt_custom", { base: p[0].replace(/\/+$/, ""), key: p.slice(1).join(",") }); }
+          app.state.delete(uid);
+          try { await app.tg.call("deleteMessage", { chat_id: uid, message_id: m.message_id }); } catch { /* keep going */ }
+          await this.send(uid, "✅ سرویس سفارشی گفتار ذخیره شد (پیام حاوی کلید پاک شد).");
+          await this.group(uid, "stt"); return true;
+        }
         if (text === "-") delete P[st.provider];
         else if (st.provider === "custom") { const p = text.split(/\s+/); if (!/^https?:\/\//.test(p[0]) || !p[1]) throw new Error("«BASE_URL کلید» بفرستید."); P.custom = { base: p[0].replace(/\/+$/, ""), key: p.slice(1).join(",") }; }
         else P[st.provider] = Object.assign({}, P[st.provider], { key: text.replace(/\s+/g, ",") });
@@ -140,8 +163,11 @@ class Admin {
     }
     if (act === "k") {
       app.state.set(uid, { kind: "adm_key", provider: a1 });
+      if (a1 === "sttcustom") return this.send(uid, "سرویس گفتار سازگار با OpenAI (‎/audio/transcriptions): «BASE_URL کلید» بفرستید، مثلاً\nhttps://api.example.com/v1 sk-…\n(- برای حذف)");
       return this.send(uid, a1 === "custom" ? "سرویس سازگار با OpenAI: «BASE_URL کلید» بفرستید، مثلاً\nhttps://api.example.com/v1 sk-…\n(- برای حذف)" : "کلید API «" + ((ZLLM.PRESETS[a1] || {}).name || a1) + "» را بفرستید (چند کلید را با ویرگول جدا کنید؛ - برای حذف). پیام شما بعد از ذخیره پاک می‌شود.");
     }
+    if (act === "dl" && S.LOCAL_MODELS.includes(a1)) return this.downloadModel(uid, a1);
+    if (act === "rm" && S.LOCAL_MODELS.includes(a1)) { app.stt.deleteModel(a1); return this.group(uid, "stt", msg); }
     if (act === "pay") return this.payments(uid, msg);
     if (act === "rf") return edit("بازپرداخت این پرداخت؟ Stars به کاربر برمی‌گردد و همان مقدار اعتبار از حسابش کم می‌شود.", [[{ text: "✅ بازپرداخت", callback_data: "a:rfok:" + a1 }, { text: "✖️", callback_data: "a:pay" }]]);
     if (act === "rfok") { const p = this.s.get("SELECT charge_id FROM payments WHERE id=?", Number(a1)); if (p) await this.refund(uid, p.charge_id); return this.payments(uid); }
@@ -169,6 +195,7 @@ class Admin {
     const kb = [
       [{ text: "📊 آمار", callback_data: "a:stats" }, { text: "💳 پرداخت‌ها", callback_data: "a:pay" }],
       [{ text: GROUPS.price, callback_data: "a:g:price" }, { text: GROUPS.models, callback_data: "a:g:models" }],
+      [{ text: GROUPS.stt, callback_data: "a:g:stt" }],
       [{ text: "📣 پیام همگانی", callback_data: "a:bc" }, { text: "👤 کاربران", callback_data: "a:users" }],
       [{ text: "🔗 اتصال برنامه", callback_data: "a:keys" }, { text: "📥 لینک‌های فایل", callback_data: "a:lnk" }],
       [{ text: GROUPS.other, callback_data: "a:g:other" }]
@@ -182,7 +209,8 @@ class Admin {
     const rev = s.get("SELECT COALESCE(SUM(stars),0) AS n FROM payments WHERE status='paid'").n;
     const jobs = s.get("SELECT COUNT(*) AS n FROM jobs WHERE created_at>?", day).n;
     const ready = this.app.engine.ready() ? "آماده" : "⚠️ کلید مدل پیش‌فرض تنظیم نشده";
-    return "کاربران: " + fa(u) + " (+" + fa(nu) + " امروز) · درآمد: " + fa(rev) + "⭐ · کار ۲۴ ساعت: " + fa(jobs) + "\nترجمه: " + ready;
+    const sttReady = this.st.get("stt_enabled") === false ? "خاموش" : this.app.stt.ready() ? "آماده" : "⚠️ هیچ موتور گفتار به متنی آماده نیست";
+    return "کاربران: " + fa(u) + " (+" + fa(nu) + " امروز) · درآمد: " + fa(rev) + "⭐ · کار ۲۴ ساعت: " + fa(jobs) + "\nترجمه: " + ready + "\nگفتار به متن: " + sttReady;
   }
   statsText() {
     const s = this.s, day = nowS() - 86400, week = nowS() - 7 * 86400;
@@ -223,9 +251,33 @@ class Admin {
       for (let i = 0; i < row.length; i += 3) kb.push(row.slice(i, i + 3));
       lines.push("", this.app.engine.ready() ? "✅ مدل پیش‌فرض آماده است." : "⚠️ مدل پیش‌فرض کلید ندارد؛ ترجمه کار نمی‌کند.");
     }
+    if (gname === "stt") this.sttStatus(lines, kb);
     kb.push([{ text: "↩️ پنل", callback_data: "a:main" }]);
     const text = lines.join("\n").slice(0, 4000);
     return msg ? this.app.edit(msg.chat.id, msg.message_id, text, { reply_markup: { inline_keyboard: kb } }) : this.send(uid, text, { reply_markup: { inline_keyboard: kb } });
+  }
+  /* the STT group: each engine of the chain with whether it can run, keys, local models (download / delete) */
+  sttStatus(lines, kb) {
+    const stt = this.app.stt, P = this.app.settings.providers(), c = this.st.get("stt_custom") || {};
+    lines.push("", "وضعیت موتورها:");
+    stt.chain().forEach((e, i) => lines.push((e.ok ? "✅ " : "⚠️ ") + (i ? "جایگزین: " : "اصلی: ") + e.svc + " | " + e.model + (e.ok ? "" : " — " + e.why) + (e.svc === "local" && S.LOCAL_LOW.test(e.model) ? " (کیفیت پایین)" : "")));
+    lines.push("", "کلیدها: Groq " + mask(P.groq && P.groq.key) + " · OpenAI " + mask(P.openai && P.openai.key) + " · سفارشی گفتار: " + (c.base ? c.base + " " + mask(c.key) : "—"));
+    lines.push("(کلید Groq و OpenAI همان کلید بخش «مدل‌ها و کلیدها» است.)");
+    const local = stt.localModels(), dl = [...stt.downloads.entries()];
+    lines.push("", "whisper.cpp روی سرور: " + (stt.binOk === false ? "نصب نیست" : stt.binOk ? "نصب است" : "نامعلوم") + " · مدل‌های دانلودشده: " + (local.map((x) => x.name + " (" + fa(Math.round(x.size / 1048576)) + " MB)").join("، ") || "—"));
+    dl.forEach(([n, st]) => lines.push("⬇️ در حال دانلود " + n + ": " + fa(Math.round(st.got / 1048576)) + (st.total ? " از " + fa(Math.round(st.total / 1048576)) : "") + " MB"));
+    lines.push("ℹ️ large-v3 حدود ۳ گیگ دیسک و ۴ گیگ رم می‌خواهد و روی CPU چند برابر مدت ویدیو طول می‌کشد؛ large-v3-q5_0 حدود ۱ گیگ است. tiny، base و small کیفیت پایینی دارند.");
+    kb.push([{ text: "🔑 Groq", callback_data: "a:k:groq" }, { text: "🔑 OpenAI", callback_data: "a:k:openai" }, { text: "🔑 گفتار سفارشی", callback_data: "a:k:sttcustom" }]);
+    const want = [...new Set(stt.chain().filter((e) => e.svc === "local").map((e) => e.model))];
+    want.filter((n) => !stt.hasModel(n) && !stt.downloads.has(n)).forEach((n) => kb.push([{ text: "⬇️ دانلود مدل محلی " + n, callback_data: "a:dl:" + n }]));
+    local.forEach((x) => kb.push([{ text: "🗑 حذف مدل " + x.name, callback_data: "a:rm:" + x.name }]));
+  }
+  async downloadModel(uid, name) {
+    const stt = this.app.stt;
+    if (stt.hasModel(name)) return this.send(uid, "این مدل از قبل دانلود شده.");
+    if (stt.downloads.has(name)) return this.send(uid, "در حال دانلود است.");
+    await this.send(uid, "⬇️ دانلود مدل «" + name + "» از Hugging Face شروع شد؛ پایانش خبر می‌دهم.");
+    this.app.track(stt.downloadModel(name).then((r) => this.send(uid, "✅ مدل «" + name + "» دانلود شد (" + fa(Math.round(r.size / 1048576)) + " MB).")).catch((e) => this.send(uid, "⚠️ دانلود مدل «" + name + "» نشد: " + e.message)));
   }
   payments(uid, msg) {
     const rows = this.s.all("SELECT p.*, u.username FROM payments p LEFT JOIN users u ON u.id=p.user_id ORDER BY p.id DESC LIMIT 10");

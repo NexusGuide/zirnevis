@@ -10,14 +10,17 @@ const { Billing, cost, earned, sourceSize, fa } = require("./billing");
 const { Engine } = require("./engine");
 const { Uploader } = require("./uploader");
 const { Admin } = require("./admin");
+const { SttEngine, cleanTmp } = require("./transcribe");
+const { MediaFlow } = require("./media");
+const stt = require("./stt");
 const subs = require("./subs");
 const gloss = require("./gloss");
 const links = require("./links");
 const { ZFJ, ZLLM } = require("./shared");
 
 const T = {
-  welcome: "سلام! 👋 من ربات «زیرنویس فارسی» هستم.\n\nفایل زیرنویس (SRT، VTT یا ASS) را بفرستید تا به فارسی روان ترجمه‌اش کنم. چند فایل (یک فصل کامل) را هم می‌شود با هم فرستاد.\n\n/my کتابخانهٔ من · /balance اعتبار · /buy خرید اعتبار · /glossary واژه‌نامهٔ مجموعه‌ها · /invite دعوت دوستان · /help راهنما",
-  help: "📘 راهنما\n\n۱. فایل زیرنویس انگلیسی (یا هر زبان دیگر) را بفرستید؛ چند فایل با هم = ترجمهٔ گروهی یک فصل.\n۲. لحن، مدل و واژه‌نامهٔ مجموعه را با دکمه‌ها انتخاب کنید و «شروع ترجمه» را بزنید.\n۳. هزینه پیش از شروع نشان داده می‌شود؛ خط‌هایی که ترجمه نشوند اعتبارشان برمی‌گردد.\n\n/my کارهای قبلی و دانلود دوباره\n/glossary واژه‌نامه و شخصیت‌های هر مجموعه (فایل بستهٔ مشترک برنامه را هم می‌پذیرد)\n/balance اعتبار · /buy خرید با Telegram Stars · /invite لینک دعوت\n/terms شرایط استفاده · /paysupport پشتیبانی پرداخت",
+  welcome: "سلام! 👋 من ربات «زیرنویس فارسی» هستم.\n\nفایل زیرنویس (SRT، VTT یا ASS) را بفرستید تا به فارسی روان ترجمه‌اش کنم. چند فایل (یک فصل کامل) را هم می‌شود با هم فرستاد.\n🎙 ویدیو یا فایل صوتی هم بفرستید تا از گفتارش زیرنویس (زبان اصلی و فارسی) بسازم.\n\n/my کتابخانهٔ من · /balance اعتبار · /buy خرید اعتبار · /glossary واژه‌نامهٔ مجموعه‌ها · /invite دعوت دوستان · /help راهنما",
+  help: "📘 راهنما\n\n۱. فایل زیرنویس انگلیسی (یا هر زبان دیگر) را بفرستید؛ چند فایل با هم = ترجمهٔ گروهی یک فصل.\n۲. لحن، مدل و واژه‌نامهٔ مجموعه را با دکمه‌ها انتخاب کنید و «شروع ترجمه» را بزنید.\n۳. هزینه پیش از شروع نشان داده می‌شود؛ خط‌هایی که ترجمه نشوند اعتبارشان برمی‌گردد.\n۴. 🎙 ویدیو یا صدا بفرستید (ویدیو، فایل صوتی، یادداشت صوتی یا فایل): از گفتارش زیرنویس زبان اصلی ساخته می‌شود و اگر بخواهید به فارسی ترجمه می‌شود؛ هزینه بر اساس دقیقه است.\n\n/my کارهای قبلی و دانلود دوباره\n/glossary واژه‌نامه و شخصیت‌های هر مجموعه (فایل بستهٔ مشترک برنامه را هم می‌پذیرد)\n/balance اعتبار · /buy خرید با Telegram Stars · /invite لینک دعوت\n/terms شرایط استفاده · /paysupport پشتیبانی پرداخت",
   banned: "دسترسی شما به این ربات محدود شده است.",
   notSub: "این فایل زیرنویس نیست. فایل SRT، VTT یا ASS بفرستید.",
   tooBig: "این فایل بزرگ‌تر از حد مجاز است.",
@@ -41,7 +44,7 @@ const T = {
   glossAskName: "نام مجموعهٔ تازه را بفرستید (مثلاً Friends):",
   glossAdd: "واژه‌ها را بفرستید، هر خط یکی: «term = ترجمه» (مثلاً Monica = مونیکا)\nیا فایل «بستهٔ مشترک مجموعه» برنامه (JSON یا CSV) را بفرستید.",
   paySupportSent: "پیام شما برای پشتیبانی فرستاده شد. پاسخ همین‌جا می‌آید.",
-  unknown: "برای ترجمه، فایل زیرنویس بفرستید. /help"
+  unknown: "برای ترجمه، فایل زیرنویس بفرستید؛ برای ساخت زیرنویس، ویدیو یا صدا. /help"
 };
 const TONE_ORDER = ["natural", "colloquial", "tehrani", "formal", "cinematic", "humor", "teen", "anime", "kids", "dub", "literary", "news", "edu"];
 function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
@@ -61,6 +64,8 @@ class App {
     this.billing = new Billing({ store: this.store, settings: this.settings, tg: this.tg, admins: cfg.admins, log: this.log });
     this.engine = new Engine({ store: this.store, settings: this.settings, fetch: this.fetch, log: this.log });
     this.uploader = new Uploader({ store: this.store, settings: this.settings, tg: this.tg, cfg, log: this.log });
+    this.stt = new SttEngine({ settings: this.settings, engine: this.engine, fetch: this.fetch, dataDir: cfg.dataDir, log: this.log });
+    this.media = new MediaFlow(this);
     this.admin = new Admin(this);
     this.me = null;
     this.queues = new Map();   // user id → promise chain
@@ -74,6 +79,10 @@ class App {
     this.me = await this.tg.call("getMe");
     this.uploader.username = this.me.username;
     this.recover();
+    /* nothing survives a restart in DATA_DIR/tmp (jobs were failed and refunded above) */
+    const n = cleanTmp(this.cfg.dataDir);
+    if (n) this.log("temp folders removed:", n);
+    this.stt.whisperAvailable().catch(() => {});
     return this.me;
   }
   /* jobs cut by a restart: marked failed and their credits returned (resuming is phase 2) */
@@ -87,6 +96,7 @@ class App {
       });
     }
     s.run("UPDATE batches SET status='failed' WHERE status='running'");
+    this.media.recover();
   }
   track(p) { this.bg.add(p); p.finally(() => this.bg.delete(p)); return p; }
   async idle() { while (this.bg.size) await Promise.allSettled([...this.bg]); }
@@ -97,7 +107,9 @@ class App {
   }
   priceText() {
     const s = this.settings;
-    return s.get("price_mode") === "kchar" ? fa(s.get("price_per_kchar")) + " اعتبار برای هر ۱۰۰۰ نویسهٔ متن اصلی" : fa(s.get("price_per_line")) + " اعتبار برای هر خط زیرنویس";
+    const sub = s.get("price_mode") === "kchar" ? fa(s.get("price_per_kchar")) + " اعتبار برای هر ۱۰۰۰ نویسهٔ متن اصلی" : fa(s.get("price_per_line")) + " اعتبار برای هر خط زیرنویس";
+    if (s.get("stt_enabled") === false) return sub;
+    return sub + "\nویدیو/صدا: " + fa(s.get("stt_price_min")) + " اعتبار برای هر دقیقه (فقط زبان اصلی)، " + fa(s.get("stt_tr_price_min")) + " اعتبار با ترجمهٔ فارسی";
   }
 
   /* ---------- updates ---------- */
@@ -145,6 +157,7 @@ class App {
     if (cmd === "/cancel") { this.state.delete(uid); return this.send(uid, T.cancelled); }
     const st = this.state.get(uid);
     if (st) return this.onState(m, st);
+    if (stt.mediaOf(m)) return this.media.onMedia(m);
     if (m.document) return this.onDocument(m);
     if (cmd) return this.send(uid, T.unknown);
     return this.send(uid, T.unknown);
@@ -246,6 +259,7 @@ class App {
     if (data.startsWith("dl:")) { await ans(); return this.redownload(uid, data.slice(3)); }
     if (data.startsWith("my:")) { await ans(); return this.showLibrary(uid, Number(data.slice(3)) || 0, msg); }
     if (data.startsWith("g:")) return this.onGlossCb(q, data.slice(2), ans);
+    if (data.startsWith("v:")) return this.media.onCallback(q, data, ans);
     if (data.startsWith("b:")) {
       const [, sid, act, val] = data.split(":"), id = Number(sid);
       const b = this.store.get("SELECT * FROM batches WHERE id=? AND user_id=?", id, uid);
@@ -349,7 +363,7 @@ class App {
 
   /* ---------- library ---------- */
   async showLibrary(uid, off, msg) {
-    const rows = this.store.all("SELECT id,name,status,lines,translated,created_at FROM jobs WHERE user_id=? AND source='bot' ORDER BY created_at DESC, rowid DESC LIMIT 11 OFFSET ?", uid, off);
+    const rows = this.store.all("SELECT id,name,status,lines,translated,created_at FROM jobs WHERE user_id=? AND source IN ('bot','stt') ORDER BY created_at DESC, rowid DESC LIMIT 11 OFFSET ?", uid, off);
     if (!rows.length && !off) return this.send(uid, T.libEmpty);
     const more = rows.length > 10, list = rows.slice(0, 10);
     const kb = list.map((j) => [{ text: (j.status === "done" ? "⬇️ " : j.status === "failed" ? "❌ " : "⏳ ") + j.name.slice(0, 40) + " · " + fa(j.lines) + " خط", callback_data: j.status === "done" ? "dl:" + j.id : "my:" + off }]);
@@ -363,6 +377,7 @@ class App {
   }
   async redownload(uid, id) {
     const j = this.store.get("SELECT * FROM jobs WHERE id=? AND user_id=?", id, uid);
+    if (j && j.source === "stt" && j.status === "done") return this.redownloadStt(uid, j);
     if (!j || j.status !== "done" || !j.result) return this.send(uid, T.gone);
     if (j.result_file_id) {
       try { return await this.tg.call("sendDocument", { chat_id: uid, document: j.result_file_id, caption: j.name }); } catch (e) { this.log("resend by file_id:", e.message); }
@@ -370,6 +385,19 @@ class App {
     const sent = await this.tg.upload("sendDocument", { chat_id: uid, caption: j.name }, { document: { buffer: Buffer.from("\ufeff" + j.result, "utf8"), name: subs.faName(j.name), type: "application/x-subrip" } });
     if (sent && sent.document) this.store.run("UPDATE jobs SET result_file_id=? WHERE id=?", sent.document.file_id, j.id);
     return sent;
+  }
+
+  /* a video/audio job: the Persian SRT (when there is one) and the source-language SRT */
+  async redownloadStt(uid, j) {
+    const base = stt.baseName(j.name), files = [];
+    if (j.result) files.push({ text: j.result, fid: j.result_file_id, col: "result_file_id", name: base + ".fa.srt" });
+    if (j.result_src) files.push({ text: j.result_src, fid: j.result_src_file_id, col: "result_src_file_id", name: base + ".src.srt" });
+    if (!files.length) return this.send(uid, T.gone);
+    for (const f of files) {
+      if (f.fid) { try { await this.tg.call("sendDocument", { chat_id: uid, document: f.fid, caption: j.name }); continue; } catch (e) { this.log("resend by file_id:", e.message); } }
+      const sent = await this.tg.upload("sendDocument", { chat_id: uid, caption: j.name }, { document: { buffer: Buffer.from("\ufeff" + f.text, "utf8"), name: f.name, type: "application/x-subrip" } });
+      if (sent && sent.document) this.store.run("UPDATE jobs SET " + f.col + "=? WHERE id=?", sent.document.file_id, j.id);
+    }
   }
 
   /* ---------- glossaries ---------- */

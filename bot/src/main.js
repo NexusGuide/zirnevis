@@ -47,7 +47,7 @@ async function main() {
       await sleep(next * 1000);
     }
   })();
-  setInterval(() => { try { const n = api.sweep(); if (n) log("expired uploads:", n); } catch (e) { log("sweep:", e.message); } }, 3600 * 1000).unref();
+  setInterval(() => { try { const n = api.sweep(); if (n) log("expired uploads:", n); } catch (e) { log("sweep:", e.message); } try { const n = app.media.sweep(); if (n) log("old temp folders:", n); } catch (e) { log("tmp sweep:", e.message); } }, 3600 * 1000).unref();
 
   const allowed = ["message", "callback_query", "pre_checkout_query"];
   if (cfg.webhook) {

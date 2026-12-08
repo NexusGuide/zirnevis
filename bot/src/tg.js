@@ -58,6 +58,35 @@ class Tg {
     if (maxBytes && buf.length > maxBytes) throw new TgError(413, "file too large");
     return buf;
   }
+  /* a file a user sent → {path, size, local}: with the local Bot API (--local) getFile gives an absolute path on the
+     shared volume and it is read in place (no copy, any size up to 2000 MB); otherwise it is streamed to `dest`.
+     413 = bigger than maxBytes or than what this Bot API serves (20 MB on api.telegram.org). */
+  async downloadTo(fileId, dest, maxBytes) {
+    let f;
+    try { f = await this.call("getFile", { file_id: fileId }, { timeout: 30 * 60 * 1000 }); }
+    catch (e) { if (e instanceof TgError && /too big/i.test(e.desc)) throw new TgError(413, "file is too big"); throw e; }
+    if (maxBytes && f.file_size && f.file_size > maxBytes) throw new TgError(413, "file too large");
+    const p = String(f.file_path || "");
+    if (p.startsWith("/")) {
+      try { fs.accessSync(p, fs.constants.R_OK); return { path: p, size: fs.statSync(p).size, local: true }; }
+      catch (e) { const err = new TgError(500, "local Bot API file not readable: " + p + " (" + (e.code || e.message) + ")"); err.localPath = true; throw err; }
+    }
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 2 * 3600 * 1000);
+    try {
+      const res = await this.fetch(this.base + "/file/bot" + this.token + "/" + p, { signal: ctl.signal });
+      if (!res.ok || !res.body) throw new TgError(res.status, "download failed");
+      const ws = fs.createWriteStream(dest);
+      let n = 0;
+      try {
+        for await (const chunk of res.body) {
+          n += chunk.length;
+          if (maxBytes && n > maxBytes) throw new TgError(413, "file too large");
+          if (!ws.write(chunk)) await new Promise((r) => ws.once("drain", r));
+        }
+      } finally { await new Promise((r) => ws.end(r)); }
+      return { path: dest, size: n, local: false };
+    } finally { clearTimeout(t); }
+  }
 }
 
 /* errors that are about the user, not the bot: blocked, deactivated, chat gone */
