@@ -15,4 +15,6 @@ for (const f of readdirSync(root)) {
   if (FILES.includes(f) || !statSync(p).isFile()) continue;
   if (/\.(js|css|png|svg|ico|webmanifest|wasm|woff2?)$/i.test(f) && !/^(capacitor\.config|package)/.test(f)) { cpSync(p, join(out, f)); n++; }
 }
+// data/ (Persian word list for «یکدست‌سازی», fetched on first use)
+if (existsSync(join(root, "data"))) { cpSync(join(root, "data"), join(out, "data"), { recursive: true }); n++; }
 console.log(`copy-web: ${n} files → www/`);

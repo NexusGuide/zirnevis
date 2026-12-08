@@ -17277,11 +17277,20 @@
           transcribe: transcribe, sttEff: sttEff, isSpeechModel: isSpeechModel, audioChatSplit: audioChatSplit, wavBlob: wavBlob, RATE: RATE,
           mode: function () { return $("mode").value; }, srcLang: function () { return $("lang").value || aiData().lang || ""; },
           liveAt: liveAt, video: function () { return $("prevVideo"); }, showTab: showTab, fmtUsd: fmtUsd, fileName: function () { return state.file ? state.file.name : state.subName || ""; } };
+        /* «همگام‌سازی بدون اینترنت» (zf-sync.js), «یکدست‌سازی» (zf-fa.js) and «بستهٔ مشترک مجموعه» (zf-gloss.js) work on the current subtitles and the library through this bridge */
+        window.ZSY_HOST = { state: state, lib: function () { return lib; }, toFa: toFa, srtTime: srtTime, parseTs: parseTs, latinNum: latinNum, logRun: logRun, toast: toast, showNote: showNote, showTab: showTab, jumpTo: jumpTo,
+          refresh: function () { renderList(); refreshSrt(); updateCap(); markDirty(); }, extractMono: extractMono, RATE: RATE, piRun: piRun, piStage: piStage, stopAsked: stopAsked, cancelErr: cancelErr, ApiError: ApiError,
+          tgt: tgt, uid: uid, download: download, csvParse: csvParse, csvCell: csvCell, cleanName: cleanName, curPair: curPair, effGlossary: effGlossary, charPrompt: function () { return charPrompt(null); },
+          glossLines: glossLines, glossParse: glossParse, glossFmt: glossFmt, glossKey: glossKey, normChars: normChars, normPairs: normPairs,
+          libChanged: function () { libChanged(); gloSyncUi(); gloScopes(); }, faNormalize: faNormalize };
         logRun("صفحه آماده است.");
         if (bootIssues.length) { var bi = bootIssues.slice(); bootIssues.length = 0; bi.forEach(function (m) { logRun(m); }); }
       })();
     </script>
     <script src="zf-telegram.js"></script>
     <script src="zf-learn.js"></script>
+    <script src="zf-sync.js"></script>
+    <script src="zf-fa.js"></script>
+    <script src="zf-gloss.js"></script>
   </body>
 </html>

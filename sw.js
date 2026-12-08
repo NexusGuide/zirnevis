@@ -4,8 +4,11 @@ const TESS = /^https:\/\/cdn\.jsdelivr\.net\/npm\/(tesseract\.js@|tesseract\.js-
 /* transformers.js + ONNX Runtime wasm for offline translation (model files themselves live in transformers.js's own 'transformers-cache') */
 const TFJS_CACHE = 'zf-tfjs';
 const TFJS = /^https:\/\/cdn\.jsdelivr\.net\/npm\/(@huggingface\/transformers@|onnxruntime-web@)/;
-const KEEP = ['share-target', TESS_CACHE, TFJS_CACHE, 'transformers-cache'];
-const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './of-worker.js', './app.css', './ui.js', './zf-native.js', './zf-bg.js', './zf-telegram.js', './zf-learn.js', './zf-learn.css'];
+/* Persian word list for «یکدست‌سازی» (zf-fa.js): fetched only when the spell check is first used, then served from this cache */
+const DICT_CACHE = 'zf-dict';
+const DICT = /\/data\/fa-words\.txt$/;
+const KEEP = ['share-target', TESS_CACHE, TFJS_CACHE, 'transformers-cache', DICT_CACHE];
+const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './of-worker.js', './app.css', './ui.js', './zf-native.js', './zf-bg.js', './zf-telegram.js', './zf-learn.js', './zf-learn.css', './zf-sync.js', './zf-fa.js', './zf-gloss.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && KEEP.indexOf(k) < 0).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
@@ -35,6 +38,10 @@ self.addEventListener('fetch', e => {
   }
   if (e.request.method === 'GET' && TFJS.test(e.request.url)) {
     e.respondWith(caches.open(TFJS_CACHE).then(c => c.match(e.request).then(m => m || fetch(e.request).then(r => { if (r.ok) c.put(e.request, r.clone()); return r; }))));
+    return;
+  }
+  if (e.request.method === 'GET' && url.origin === location.origin && DICT.test(url.pathname)) {
+    e.respondWith(caches.open(DICT_CACHE).then(c => c.match(e.request, { ignoreSearch: true }).then(m => m || fetch(e.request).then(r => { if (r.ok) c.put(e.request, r.clone()); return r; }))));
     return;
   }
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
