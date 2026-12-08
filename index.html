@@ -735,6 +735,15 @@
                   </div>
                   <p class="x-note" id="tgNote" aria-live="polite" hidden></p>
                   <div class="x-actions" id="tgRetryBox" hidden><button class="btn x-btn" id="tgRetry" type="button">ارسال دوباره (فقط بخش‌هایی که نرفت)</button></div>
+                  <div class="x-group" id="tgOutBox" hidden>
+                    <h3>صف ارسال</h3>
+                    <p class="x-help">ارسال‌هایی که تمام نشدند (اینترنت قطع شد، برنامه بسته شد، تلگرام خطا داد) اینجا روی همین دستگاه می‌مانند و با «ارسال دوباره» یا خودکار بعد از وصل شدن اینترنت از همان‌جا ادامه پیدا می‌کنند.</p>
+                    <div class="x-tmlist" id="tgOutList"></div>
+                    <div class="x-actions">
+                      <button class="btn x-btn" id="tgOutRun" type="button">ارسال همه</button>
+                      <button class="btn x-btn x-danger" id="tgOutClear" type="button">پاک کردن صف</button>
+                    </div>
+                  </div>
                   <div class="x-group" id="tgSeasonBox">
                     <h3>ارسال یکجای فصل</h3>
                     <p class="x-help">زیرنویس همهٔ قسمت‌های یک فصل از کتابخانه پشت سر هم فرستاده می‌شود، هر پست با دکمهٔ ربات خودش، و در آخر یک پست فهرست با دکمهٔ هر قسمت.</p>
@@ -983,6 +992,9 @@
                   <label class="x-field"><span>آدرس سرور Bot API</span><input class="x-input x-mono" id="tgServer" type="url" inputmode="url" autocomplete="off" spellcheck="false" dir="ltr" placeholder="https://api.telegram.org" /></label>
                   <p class="x-help">با سرور ابری تلگرام (api.telegram.org) هر فایل حداکثر ۵۰ مگابایت است. با سرور Bot API شخصی روی سرور خودتان (پوشهٔ server/telegram-bot-api در مخزن برنامه) تا ۲۰۰۰ مگابایت می‌شود فرستاد. آدرس سرور باید HTTPS باشد.</p>
                   <p class="x-count" id="tgLimitInfo" aria-live="polite"></p>
+                  <label class="x-check"><input id="tgResume" type="checkbox" checked /> آپلود تکه‌تکه و قابل ادامه برای فایل‌های بزرگ (سرور شخصی با سرویس آپلود «zfup»)</label>
+                  <span class="x-help">ویدیوی بزرگ تکه‌تکه به سرور خودتان می‌رود؛ اگر اتصال قطع شد یا برنامه بسته شد، از آخرین تکه ادامه پیدا می‌کند و بعد سرور آن را مستقیم به تلگرام می‌دهد. راه‌اندازی: پوشهٔ server/telegram-bot-api در مخزن (سرویس upload-relay). اگر سرور این سرویس را نداشته باشد، همان آپلود معمولی انجام می‌شود.</span>
+                  <label class="x-check"><input id="tgOutAuto" type="checkbox" checked /> ارسال‌های ناتمام بعد از وصل شدن اینترنت خودکار ادامه پیدا کنند</label>
                   <label class="x-field"><span>الگوی متن پیام (کپشن)</span><textarea class="x-textarea" id="tgTpl" rows="3" dir="auto" placeholder="{series} {episode}&#10;{title}&#10;زیرنویس {lang}"></textarea></label>
                   <span class="x-help">جای‌نگهدارها: ‎{series}‎ نام مجموعه، ‎{episode}‎ کد قسمت (مثل S01E02)، ‎{title}‎ عنوان قسمت یا نام فایل، ‎{lang}‎ زبان زیرنویس. خط‌هایی که خالی بمانند حذف می‌شوند؛ حداکثر ۱۰۲۴ نویسه.</span>
                   <label class="x-check"><input id="tgAuto" type="checkbox" /> ارسال خودکار بعد از ساخت (زیرنویس، وقتی ساخت زیرنویس تمام شد)</label>
@@ -1422,6 +1434,10 @@
               <span>Base URL</span>
               <input class="x-input x-mono" id="baseUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://api.example.com/v1" />
               <span class="x-help is-bad" id="baseHttpWarn" hidden>این آدرس http است: کلید API بدون رمزنگاری از اینترنت رد می‌شود و هر کسی در مسیر (وای‌فای عمومی، اپراتور) می‌تواند ببیندش. اگر سرویس https دارد همان را بگذارید. http فقط برای سرور روی همین شبکهٔ خانگی (مثل Ollama یا LM Studio) مناسب است.</span>
+            </label>
+            <label class="x-field" id="base2Box"><span>Base URL پشتیبان (اختیاری)</span>
+              <input class="x-input x-mono" id="profBase2" type="text" inputmode="url" autocomplete="off" spellcheck="false" dir="ltr" placeholder="https://my-proxy.workers.dev/v1" />
+              <span class="x-help">آدرس دیگری برای همین سرویس با همان کلید (مثلاً پراکسی یا Cloudflare Worker خودتان)؛ اگر اتصال به آدرس اصلی برقرار نشد یا صفحهٔ فیلترینگ برگشت، خودکار همین امتحان می‌شود. چند آدرس را با ویرگول جدا کنید.</span>
             </label>
             <label class="x-field">
               <span>کلید API</span>
@@ -2560,6 +2576,7 @@
       </dialog>
     </div>
     <script src="zf-core.js"></script>
+    <script src="zf-net.js"></script>
     <script src="ui.js"></script>
     <script src="zf-native.js"></script>
     <script src="zf-bg.js"></script>
@@ -2992,18 +3009,26 @@
            In the Android app a request the WebView cannot send at all (CORS, blocked preflight) is tried once from the phone;
            if the service answers that way, the profile keeps «درخواست مستقیم از گوشی» on. */
         async function provFetch(url, init, prof) {
-          if (natOf(prof)) return natFetch(url, init);
-          try { return await fetch(url, init); }
+          /* a deadline (ZFN.timeoutFor: 10 min for the answer + time to send the body): a request on a dead link
+             (VPN dropped mid-request) used to wait forever. It ends as a network error (retried), never as a cancel. */
+          init = init || {};
+          var ms = ZFN.timeoutFor(init), tw = ZFN.withTimeout(init.signal, ms), init2 = Object.assign({}, init, { signal: tw.signal });
+          var late = function (e) { if (tw.timedOut()) { logRun("درخواست به «" + hostOf(url) + "» بعد از " + toFa(Math.round(ms / 60000)) + " دقیقه پاسخی نگرفت؛ قطع و دوباره فرستاده می‌شود."); return ZFN.timeoutError(ms); } return e; };
+          if (natOf(prof)) { try { return await natFetch(url, init2); } catch (e) { tw.clear(); throw late(e); } }
+          try { return await fetch(url, init2); }
           catch (e) {
+            if (tw.timedOut()) { tw.clear(); throw late(e); }
             var em = String((e && e.message) || e);
-            if ((e && e.name === "AbortError") || !prof || !natHttp() || !natAutoOn() || !/^https?:\/\//i.test(url) || /ISO-8859-1|non ISO|Invalid value|Invalid URL|Failed to parse URL/i.test(em)) throw e;
+            if ((e && e.name === "AbortError") || !prof || !natHttp() || !natAutoOn() || !/^https?:\/\//i.test(url) || /ISO-8859-1|non ISO|Invalid value|Invalid URL|Failed to parse URL/i.test(em)) { tw.clear(); throw e; }
             var r;
-            try { r = await natFetch(url, init); }
-            catch (e2) { if (e2 && e2.name === "AbortError") throw e2; e2.message = String(e2.message || e2) + " · WebView: " + em; throw e2; }
+            try { r = await natFetch(url, init2); }
+            catch (e2) { tw.clear(); if (tw.timedOut()) throw late(e2); if (e2 && e2.name === "AbortError") throw e2; e2.message = String(e2.message || e2) + " · WebView: " + em; throw e2; }
             natRemember(prof);
             return r;
           }
         }
+        /* an AbortError that is not the job's own cancel (the request deadline on an old WebView that ignores abort reasons) */
+        function ownCancel(e, init) { return !!(e && e.name === "AbortError" && (!init || !init.signal || init.signal.aborted)); }
         function natRemember(prof) {
           if (!prof || prof.nat) return;
           prof.nat = true;
@@ -3119,29 +3144,50 @@
           if (init && !init.signal && progSignal()) init.signal = progSignal();
           if (/\/(audio\/transcriptions|chat\/completions|responses|tools\/asr)$/.test(path)) { costCheckBudget(true); capCheck(prof); }
           var rp = prof || curProf(), rid = rp ? rp.id : "", nk = keysOf(rawKeyOf(prof)).length, turns = 0, txt, data;
+          /* «Base URL پشتیبان»: the profile's other addresses, tried in turn on a dropped connection or the filter page;
+             the one that answered is kept for the rest of the session */
+          var bases = rp ? ZFN.baseList(cleanTok(rp.base), rp.base2) : [], bi = 0, bTurns = 0;
+          if (bases.length > 1) { bi = (baseAt[rid] || 0) % bases.length; url = ZFN.rebase(url, bases[0], bases[bi]); }
+          var nextBase = function (why) {
+            if (bases.length < 2 || bTurns >= bases.length - 1 || url.indexOf(bases[bi]) !== 0) return false;
+            var from = bases[bi]; bTurns++; bi = (bi + 1) % bases.length; baseAt[rid] = bi;
+            url = ZFN.rebase(url, from, bases[bi]);
+            logRun("«" + ((rp && rp.name) || hostOf(from)) + "»: " + why + " از " + hostOf(from) + "؛ Base URL پشتیبان " + hostOf(bases[bi]) + " امتحان می‌شود.");
+            switchToast(rid + "|b" + bi, "اتصال به " + hostOf(from) + " نشد؛ ادامه با Base URL پشتیبان.");
+            return true;
+          };
           while (true) {
             try { res = await provFetch(url, init || {}, rp); }
             catch (e) {
-              if (e && e.name === "AbortError") throw cancelErr();
+              if (ownCancel(e, init)) throw cancelErr();
               var em = String((e && e.message) || e), nat = e && e.name === "NativeHttpError";
               if (!nat && /ISO-8859-1|non ISO|Invalid value|header/i.test(em)) throw new ApiError("کلید API کاراکتر نامعتبر دارد (مثلاً حرف فارسی یا فاصله). کلید را دوباره از سایت سرویس‌دهنده کپی و جای‌گذاری کنید.", "Bad header: " + em, 400);
               if (/Invalid URL|Failed to parse URL|MalformedURL|no protocol/i.test(em)) throw new ApiError("Base URL درست نیست: " + url, "Bad URL: " + em, 400);
               if (nat && /Cleartext HTTP traffic/i.test(em)) throw new ApiError("اندروید اجازهٔ اتصال http (بدون رمزنگاری) به این آدرس را نمی‌دهد؛ اگر می‌شود آدرس https بدهید.", "Network error: " + em + " · " + url, 0);
+              if (nextBase("اتصال برقرار نشد")) continue;
               throw new ApiError(netFa(rp, e) + " (" + em.slice(0, 160) + ")", "Network error: " + em + " · " + url, 0);
             }
             data = null;
             /* the connection can drop while a slow model's answer is still arriving (VPN, mobile data): that is a network error too, so it is retried */
-            try { txt = await res.text(); } catch (e) { if (e && e.name === "AbortError") throw cancelErr(); throw new ApiError(NET_FA, "Network error while reading the answer: " + String((e && e.message) || e) + " · " + url, 0); }
+            try { txt = await res.text(); } catch (e) { if (ownCancel(e, init)) throw cancelErr(); throw new ApiError(NET_FA, "Network error while reading the answer: " + String((e && e.message) || e) + " · " + url, 0); }
+            /* the filter page (10.10.34.x) instead of the service: not retried as is, but a backup Base URL is tried */
+            if (ZFN.filterHit(res.status, txt, url)) {
+              if (nextBase("صفحهٔ فیلترینگ برگشت")) continue;
+              var fe = new ApiError(ZFN.FILTER_FA, "Filter page (10.10.34.x) instead of the answer · HTTP " + res.status + " · " + url, 451);
+              fe.filtered = true; throw fe;
+            }
             try { data = JSON.parse(txt); } catch (e) { zfQuiet(e); }
             /* another key of the same profile: on a rate limit, a dead key or no credit. A key that ran out (quota, credit, refused) is
                marked and skipped until the next job; a plain rate limit only moves on to the next key. */
-            if (!res.ok && nk > 1 && turns < nk - 1 && init && init.headers && init.headers.Authorization && !ovlHit(res.status, txt) && (res.status === 429 || quotaHit(res.status, txt) || CREDIT_RE.test(String(txt || "").slice(0, 600)))) {
-              var usedK = String(init.headers.Authorization).replace(/^Bearer\s+/, ""), ksAll = keysOf(rawKeyOf(prof)), qh = quotaHit(res.status, txt);
+            /* the key can sit in Authorization: Bearer, x-goog-api-key / x-api-key (Gemini native, Anthropic-style) or ?key= */
+            var kAt = init && init.headers ? ZFN.keyOf(url, init.headers) : ZFN.keyOf(url, null);
+            if (!res.ok && nk > 1 && turns < nk - 1 && kAt && !ovlHit(res.status, txt) && (res.status === 429 || quotaHit(res.status, txt) || CREDIT_RE.test(String(txt || "").slice(0, 600)))) {
+              var usedK = kAt.key, ksAll = keysOf(rawKeyOf(prof)), qh = quotaHit(res.status, txt);
               if (qh) keyDead[rid + "|" + usedK] = Date.now();
               var nx = nextKey(prof, usedK);
               if (nx) {
                 turns++;
-                init.headers.Authorization = "Bearer " + nx;
+                url = ZFN.swapKey(url, init && init.headers ? init.headers : {}, nx);
                 var kFrom = toFa(ksAll.indexOf(usedK) + 1), kTo = toFa(ksAll.indexOf(nx) + 1), pnm = (rp && rp.name) || "";
                 logRun("کلید " + kFrom + " پروفایل «" + pnm + "» خطای " + toFa(res.status) + " داد" + (qh ? " (اعتبار یا سهمیه تمام شده یا کلید رد شد؛ تا کار بعدی کنار گذاشته شد)" : " (محدودیت لحظه‌ای)") + "؛ کلید " + kTo + " از " + toFa(nk) + " به کار می‌رود.");
                 if (qh) switchToast(rid + "|k" + usedK, "کلید " + kFrom + " «" + pnm + "» تمام شد؛ ادامه با کلید " + kTo + ".");
@@ -3237,7 +3283,7 @@
           }
         }
         /* several keys in one field ("sk-a, sk-b"): the active one is used until it hits a limit or runs dry */
-        var keyIx = {};
+        var keyIx = {}, baseAt = {};
         function keysOf(raw) { return cleanTok(raw).split(/[\s,،;]+/).map(function (k) { return cleanTok(k); }).filter(Boolean); }
         function rawKeyOf(prof) { return prof ? profKeys[prof.id] || (prof.id === state.profId ? apiKey() : "") : apiKey(); }
         function activeKey(prof) {
@@ -5674,6 +5720,7 @@
           provSttHelp();
           var cp = curProf(); $("profCap").value = cp && cp.cap > 0 ? cp.cap : ""; $("profCapAct").value = (cp && cp.capAct) || "backup"; $("profNat").checked = !!(cp && cp.nat); $("profNatBox").hidden = !natHttp(); $("profApi").value = (cp && cp.api) || ""; $("natAuto").checked = natAutoOn();
           $("profFb").value = (cp && cp.fb) || ""; audUi(); fbHelpUi();
+          if ($("profBase2")) $("profBase2").value = (cp && cp.base2) || "";
           capNote();
         }
         function switchProf(id) {
@@ -5969,6 +6016,12 @@
         });
         $("profNat").addEventListener("change", function () { var p = curProf(); if (!p) return; p.nat = this.checked; markDirty(); if (typeof devSaveSoon === "function") devSaveSoon(); });
         $("profApi").addEventListener("change", function () { var p = curProf(); if (!p) return; p.api = this.value; markDirty(); if (typeof devSaveSoon === "function") devSaveSoon(); });
+        $("profBase2").addEventListener("change", function () {
+          var p = curProf(); if (!p) return;
+          var l = ZFN.baseList("", this.value).filter(function (b) { return b !== ZFN.cleanBase(cleanTok(p.base)); });
+          p.base2 = l.join(", "); this.value = p.base2; delete baseAt[p.id];
+          markDirty(); if (typeof devSaveSoon === "function") devSaveSoon();
+        });
         /* «مدل‌های جایگزین هنگام شلوغی» + «پذیرش صدا» */
         function fbClean(v) { var out = []; String(v || "").split(/[\s,،;]+/).map(bareModel).forEach(function (m) { if (m && out.indexOf(m) < 0) out.push(m); }); return out.join(", "); }
         function fbHelpUi() {
@@ -6999,7 +7052,7 @@
         $("newSeries").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); $("addSeries").click(); } });
 
         /* ---- library / episode files ---- */
-        function profilesNoKey() { syncProfFromUi(); return state.profiles.map(function (p) { return { id: p.id, name: p.name, base: p.base, stt: p.stt, tr: p.tr, cap: p.cap || 0, capAct: p.capAct || "", nat: !!p.nat, api: p.api || "", fb: p.fb || "", aud: p.aud || "" }; }); }
+        function profilesNoKey() { syncProfFromUi(); return state.profiles.map(function (p) { return { id: p.id, name: p.name, base: p.base, stt: p.stt, tr: p.tr, cap: p.cap || 0, capAct: p.capAct || "", nat: !!p.nat, api: p.api || "", fb: p.fb || "", aud: p.aud || "", base2: p.base2 || "" }; }); }
         function jsonDownload(obj, name) { download(new Blob([JSON.stringify(obj, null, 1)], { type: "application/json" }), name, $("libNote"), "اگر دانلود شروع نشد، مرورگر این صفحه اجازهٔ دانلود نمی‌دهد."); }
         $("libSave").addEventListener("click", function () {
           saveCurrent();
@@ -7024,7 +7077,7 @@
             if (first) { t = state.profiles[0]; t.name = p.name || hostOf(p.base); t.base = p.base; t.stt = p.stt || ""; t.tr = p.tr || ""; }
             else { t = { id: uid("p"), name: p.name || hostOf(p.base), base: p.base, stt: p.stt || "", tr: p.tr || "" }; state.profiles.push(t); }
             /* per-profile settings travel with it (daily cap, direct-from-phone, chat API) */
-            if (p.cap > 0) t.cap = +p.cap; if (p.capAct) t.capAct = String(p.capAct); if (p.nat) t.nat = true; if (p.api) t.api = String(p.api); if (p.fb) t.fb = String(p.fb); if (p.aud === "yes" || p.aud === "no") t.aud = p.aud;
+            if (p.cap > 0) t.cap = +p.cap; if (p.capAct) t.capAct = String(p.capAct); if (p.nat) t.nat = true; if (p.api) t.api = String(p.api); if (p.fb) t.fb = String(p.fb); if (p.aud === "yes" || p.aud === "no") t.aud = p.aud; if (p.base2) t.base2 = String(p.base2).slice(0, 600);
             if (first) loadProfToUi(t);
           });
           renderProfiles();
@@ -7158,6 +7211,8 @@
         $("queueStart").addEventListener("click", async function () {
           if (queueRunning || state.busy) return;
           queueRunning = true; state.queueCancel = false; state.queuePause = false; renderQueue();
+          /* the queue holds the Android foreground service from the first item to the last (and through each Telegram send) */
+          zfHook("hold", { tag: "queue", title: "صف پردازش" });
           logRun("شروع صف پردازش");
           for (var i = 0; i < queue.length; i++) {
             var q = queue[i];
@@ -7197,6 +7252,7 @@
           if (state.queueCancel) queue.forEach(function (q) { if (q.st === "wait" || q.st === "paused") q.st = "cancel"; });
           var qPaused = !!state.queuePause && !state.queueCancel;
           queueRunning = false; state.queueCancel = false; state.queuePause = false; renderQueue();
+          zfHook("release", { tag: "queue" });
           if (qPaused) {
             var left = queue.filter(function (q) { return q.st === "wait" || q.st === "paused"; }).length;
             showNote($("queueNote"), "صف متوقف شد؛ " + toFa(left) + " ویدیو مانده. پیشرفت قسمت نیمه‌کاره ذخیره شد؛ «ادامهٔ صف» را بزنید. (اگر برنامه را ببندید، خود صف پاک می‌شود ولی پیشرفت آن قسمت می‌ماند و از «ساخت» ادامه می‌دهید.)");
@@ -8448,6 +8504,8 @@
             if (op.ctl) { try { op.ctl.abort(); } catch (e) { zfQuiet(e); } }
             if (op.onCancel) op.onCancel();
           },
+          /* «لغو» in the notification between two queue items (no job on screen right then) */
+          cancelQueue: function () { if (!queueRunning) return; state.queueCancel = true; state.cancel = true; if (typeof SB !== "undefined" && SB.run) SB.stop = true; logRun("لغو صف از اعلان"); },
           stage: function (t) { progSet(null, t); },
           toast: function (m) { toast(m); },
           log: function (m) { logRun(m); },
@@ -8903,14 +8961,28 @@
           return ab;
         }
         async function ttsFetch(url, init, prof) {
-          var res;
-          try { res = await provFetch(url, Object.assign({ signal: progSignal() }, init), prof); }
-          catch (e) {
-            if (e && e.name === "AbortError") throw cancelErr();
-            throw new ApiError(netFa(prof, e), "Network error: " + String((e && e.message) || e), 0);
+          var res, ini = Object.assign({ signal: progSignal() }, init), turns = 0, nk = keysOf(rawKeyOf(prof)).length;
+          while (true) {
+            try { res = await provFetch(url, ini, prof); }
+            catch (e) {
+              if (ownCancel(e, ini)) throw cancelErr();
+              throw new ApiError(netFa(prof, e), "Network error: " + String((e && e.message) || e), 0);
+            }
+            /* another key of the profile on a rate limit / used-up key (Gemini TTS sends it as x-goog-api-key) */
+            if (!res.ok && nk > 1 && turns < nk - 1 && (res.status === 429 || res.status === 403 || res.status === 402)) {
+              var kAt = ZFN.keyOf(url, ini.headers), t0 = await res.clone().text().catch(function () { return ""; });
+              if (kAt && !ovlHit(res.status, t0) && (res.status === 429 || quotaHit(res.status, t0))) {
+                if (quotaHit(res.status, t0)) keyDead[(prof ? prof.id : state.profId) + "|" + kAt.key] = Date.now();
+                var nx = nextKey(prof, kAt.key);
+                if (nx) { turns++; ini.headers = Object.assign({}, ini.headers); url = ZFN.swapKey(url, ini.headers, nx); logRun("متن به گفتار: کلید بعدی پروفایل به کار رفت (خطای " + toFa(res.status) + ")."); continue; }
+              }
+            }
+            break;
           }
-          if (!res.ok) {
+          if (!res.ok || res.status === 200 && /text\/html/i.test(res.headers.get("content-type") || "")) {
             var txt = await res.text().catch(function () { return ""; }), data = null;
+            if (ZFN.filterHit(res.status, txt, url)) throw new ApiError(ZFN.FILTER_FA, "Filter page (10.10.34.x) · " + url, 451);
+            if (res.ok) throw new ApiError("سرویس‌دهنده به‌جای صدا یک صفحهٔ وب برگرداند؛ Base URL را بررسی کنید.", "HTML instead of audio · " + url, 502);
             try { data = JSON.parse(txt); } catch (e) { zfQuiet(e); }
             var he = new ApiError(res.status === 404 ? "این سرویس‌دهنده مسیر تبدیل متن به گفتار را ندارد یا مدل گفتار «" + ($("ttsModel").value.trim() || "?") + "» پیدا نشد (یا برای کلیدهای تازه بسته شده). مدل دیگری از فهرست، یا موتور و پروفایل صدای دیگری را امتحان کنید." : faForStatus(res.status), "HTTP " + res.status + ": " + errMsg(data, txt, res.statusText), res.status, (parseFloat(res.headers.get("retry-after") || "") || 0) * 1000);
             if (quotaHit(res.status, txt)) he.quota = true;
@@ -9479,7 +9551,7 @@
         }
         function devPayload() {
           var m = keyMap();
-          var profs = state.profiles.filter(function (p) { return p.base; }).map(function (p) { return { id: p.id, name: p.name, base: p.base, stt: p.stt || "", tr: p.tr || "", cap: p.cap || 0, capAct: p.capAct || "", nat: !!p.nat, api: p.api || "", fb: p.fb || "", aud: p.aud || "", audAuto: p.audAuto ? 1 : 0 }; });
+          var profs = state.profiles.filter(function (p) { return p.base; }).map(function (p) { return { id: p.id, name: p.name, base: p.base, stt: p.stt || "", tr: p.tr || "", cap: p.cap || 0, capAct: p.capAct || "", nat: !!p.nat, api: p.api || "", fb: p.fb || "", aud: p.aud || "", audAuto: p.audAuto ? 1 : 0, base2: p.base2 || "" }; });
           var cp = curProf(), sp = state.profiles.filter(function (p) { return p.id === state.sttProfId; })[0], bb = bkBases();
           return { v: 1, profiles: profs, keys: m, cur: cp ? normBase(cp.base) : "", backup: bb[0] || "", backups: bb, stt: sp ? normBase(sp.base) : "" };
         }
@@ -9542,6 +9614,7 @@
               p.id = sp.id;
             }
             if (sp.cap > 0) p.cap = +sp.cap; if (sp.capAct) p.capAct = sp.capAct; if (sp.nat) p.nat = true; if (sp.api && !p.api) p.api = String(sp.api);
+            if (sp.base2 && !p.base2) p.base2 = String(sp.base2).slice(0, 600);
             if (sp.fb && !p.fb) p.fb = String(sp.fb); if ((sp.aud === "yes" || sp.aud === "no") && !p.aud) { p.aud = sp.aud; if (sp.audAuto) p.audAuto = 1; }
           });
           var n = 0, m = o.keys || {};
@@ -16097,6 +16170,7 @@
           try { await prjSave(false); } catch (e) { zfQuiet(e); }
           SB.run = true; SB.stop = false; queueRunning = true; state.queueCancel = false; state.queuePause = false;
           renderQueue(); sbRender(); note.hidden = true;
+          zfHook("hold", { tag: "queue", title: "ترجمهٔ گروهی" });
           logRun("ترجمهٔ گروهی: شروع (" + toFa(SB.items.filter(function (x) { return x.st === "wait"; }).length) + " فایل)");
           var cur = null, tick = setInterval(function () {
             if (!cur) return;
@@ -16147,6 +16221,7 @@
             clearInterval(tick);
             if (state.queueCancel) SB.items.forEach(function (x) { if (x.st === "run") x.st = "cancel"; });
             queueRunning = false; state.queueCancel = false; state.queuePause = false; SB.run = false;
+            zfHook("release", { tag: "queue" });
             renderQueue(); sbRender(); try { subsRender(); } catch (e) { zfQuiet(e); }
           }
           var left = SB.items.filter(function (x) { return x.st === "wait"; }).length;

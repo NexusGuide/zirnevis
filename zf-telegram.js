@@ -2,7 +2,13 @@
    Settings page #/telegram (token, chat, Bot API server, caption template, auto-send) and the «ارسال به تلگرام» card in «خروجی».
    The token lives only in localStorage "zf-tg" on this device (not in zf-x6, so backups and Gist/Drive sync never carry it)
    and is only ever sent to the Bot API server the user entered (plus api.telegram.org for the one-time logOut button).
-   Uploads go through XMLHttpRequest + FormData so there is a real progress bar and a cancel button.
+   Uploads go through XMLHttpRequest + FormData so there is a real progress bar and a cancel button. A watchdog (ZFN.stallWatch)
+   aborts an upload that made no progress for 75 s, or got no answer long after its last byte, and it is tried again.
+   On a self-hosted server with the «zfup» upload relay (server/telegram-bot-api, service upload-relay), a big file goes up in
+   chunks that resume after a dropped link or an app restart, then the relay hands it to the local Bot API by path.
+   Every send is kept in the send queue (IndexedDB «zf-tg» › outbox) until it is through, so an unfinished one survives a
+   restart; it waits while the network is down and goes on by itself when it is back. On Android the foreground service
+   is held while a send runs (screen off, app in the background).
    Cloud Bot API (api.telegram.org): 50 MB per file; a self-hosted telegram-bot-api in --local mode: up to 2000 MB. */
 (function () {
   "use strict";
@@ -15,8 +21,9 @@
 
   var CLOUD = "https://api.telegram.org";
   var MB = 1048576, LIMIT_CLOUD = 50 * MB, LIMIT_LOCAL = 2000 * MB, CAP_MAX = 1024;
-  var DEF = { token: "", chat: "", server: CLOUD, tpl: "{series} {episode}\n{title}\nزیرنویس {lang}", auto: false, autoQueue: false, what: "sub", fmt: "srt", vsrc: "orig", secret: "", botLink: true, linkBtn: true, btnText: "📥 دریافت از ربات" };
-  var KEY = "zf-tg", HKEY = "zf-tg-sent", HMAX = 30, EKEY = "zf-tg-ep", TRIES = 3;
+  var DEF = { token: "", chat: "", server: CLOUD, tpl: "{series} {episode}\n{title}\nزیرنویس {lang}", auto: false, autoQueue: false, what: "sub", fmt: "srt", vsrc: "orig", secret: "", botLink: true, linkBtn: true, btnText: "📥 دریافت از ربات", resume: true, outAuto: true };
+  var KEY = "zf-tg", HKEY = "zf-tg-sent", HMAX = 30, EKEY = "zf-tg-ep", TRIES = 4;
+  var N = window.ZFN, RESUME_MIN = 20 * MB, OB_BLOB_MAX = 400 * MB;
 
   var cfg = (function () { var o = {}; try { o = JSON.parse(localStorage.getItem(KEY) || "null") || {}; } catch (e) { zfQuiet(e); } return Object.assign({}, DEF, o); })();
   /* Android: the bot token and the link secret go to the Keystore vault (window.zfVault) and are kept out of localStorage.
@@ -90,10 +97,12 @@
     if (code === 502 || code === 503 || code === 504) return "سرور در زمان مقرر پاسخ نداد (" + fa(code) + "). اگر فایل بزرگ است، timeout پروکسی سرور را بیشتر کنید و دوباره بفرستید.";
     return "تلگرام خطا داد (" + fa(code) + ")" + (d ? ": " + d : ".");
   }
+  var FILTER_TG = "سرور «{h}» از اینترنت ایران فیلتر است: به‌جای پاسخ تلگرام، صفحهٔ فیلترینگ (10.10.34.x) برگشت. فیلترشکن را روشن کنید یا سرور Bot API شخصی خودتان را در «تنظیمات › تلگرام» وارد کنید.";
   function parseResp(status, text, srv) {
     var j = null;
     try { j = JSON.parse(text); } catch (e) { zfQuiet(e); }
     if (j && j.ok) return j.result;
+    if (!j && N.filterHit(status, text)) throw new TgError(FILTER_TG.replace("{h}", hostOf(srv || server())), 451, "filter page (10.10.34.x)");
     var code = (j && j.error_code) || status || 0, desc = (j && j.description) || (status ? String(text || "").slice(0, 160) : "");
     var retry = j && j.parameters && j.parameters.retry_after;
     throw new TgError(errFa(code, desc, srv, retry), code, desc, retry);
@@ -115,25 +124,116 @@
     });
   }
 
-  /* upload with progress; returns { promise, abort } */
-  function upload(method, fields, field, blob, name, onProg) {
-    var srv = server(), x = new XMLHttpRequest(), aborted = false;
+  /* one XMLHttpRequest with a watchdog instead of x.timeout = 0 (which waited forever when a VPN dropped mid-upload):
+     no upload progress for N.STALL_MS → aborted as "stall"; no answer o.respMs after the last byte → "resp". Both reject
+     with code 0 (a network error), so the caller retries. Returns { promise (resolves with the xhr), abort, pause }. */
+  function xhrSend(verb, url, headers, body, size, o) {
+    o = o || {};
+    var x = new XMLHttpRequest(), why = "", wd = null;
     var p = new Promise(function (res, rej) {
-      x.open("POST", apiUrl(method, srv));
-      x.timeout = 0; /* large files through a slow link can take an hour */
-      var fd = new FormData();
-      Object.keys(fields).forEach(function (k) { if (fields[k] != null && fields[k] !== "") fd.append(k, typeof fields[k] === "object" ? JSON.stringify(fields[k]) : String(fields[k])); });
-      fd.append(field, blob, name);
+      x.open(verb, url);
+      Object.keys(headers || {}).forEach(function (k) { x.setRequestHeader(k, headers[k]); });
+      wd = N.stallWatch({ stallMs: o.stallMs == null ? N.STALL_MS : o.stallMs, respMs: o.respMs || 0, onStall: function (k) { why = k; try { x.abort(); } catch (e) { zfQuiet(e); } } });
       if (x.upload) {
-        x.upload.onprogress = function (e) { if (onProg) onProg(e.loaded, e.lengthComputable ? e.total : blob.size, false); };
-        x.upload.onload = function () { if (onProg) onProg(blob.size, blob.size, true); };
+        x.upload.onprogress = function (e) { wd.progress(e.loaded); if (o.onProg) o.onProg(e.loaded, e.lengthComputable ? e.total : size, false); if (e.lengthComputable && e.loaded >= e.total) wd.sent(); };
+        x.upload.onload = function () { wd.sent(); if (o.onProg) o.onProg(size, size, true); };
       }
-      x.onload = function () { try { res(parseResp(x.status, x.responseText, srv)); } catch (e) { rej(e); } };
-      x.onerror = function () { rej(aborted ? new TgError(errFa(-1), -1) : new TgError(errFa(0, "", srv), 0, "network")); };
-      x.onabort = function () { rej(new TgError(errFa(-1), -1)); };
-      x.send(fd);
+      if (!x.upload || body == null || !size) wd.sent(); /* nothing (or a few bytes) to send: only the answer is waited for */
+      x.onload = function () { wd.stop(); res(x); };
+      x.onerror = function () { wd.stop(); rej(why === "cancel" ? new TgError(errFa(-1), -1) : new TgError(errFa(0, "", o.srv), 0, "network")); };
+      x.onabort = function () {
+        wd.stop();
+        if (why === "stall") rej(new TgError("اتصال بیش از " + fa(Math.round(N.STALL_MS / 1000)) + " ثانیه هیچ پیشرفتی نداشت (احتمالاً فیلترشکن یا اینترنت قطع شد)؛ دوباره تلاش می‌شود.", 0, "stall"));
+        else if (why === "resp") rej(new TgError("فایل رسید ولی سرور در زمان مقرر جواب نداد؛ دوباره تلاش می‌شود.", 0, "no answer after upload"));
+        else if (why === "offline") rej(new TgError("اینترنت قطع شد؛ ارسال مکث کرد و با وصل شدن ادامه پیدا می‌کند.", 0, "offline"));
+        else rej(new TgError(errFa(-1), -1));
+      };
+      x.send(body);
     });
-    return { promise: p, abort: function () { aborted = true; try { x.abort(); } catch (e) { zfQuiet(e); } } };
+    return {
+      promise: p,
+      abort: function () { why = "cancel"; try { x.abort(); } catch (e) { zfQuiet(e); } },
+      /* the network went away: drop this request now (it would only stall); the send loop waits and goes on */
+      pause: function () { if (!why) why = "offline"; try { x.abort(); } catch (e) { zfQuiet(e); } }
+    };
+  }
+
+  /* upload with progress; returns { promise, abort, pause } */
+  function upload(method, fields, field, blob, name, onProg) {
+    var srv = server();
+    var fd = new FormData();
+    Object.keys(fields).forEach(function (k) { if (fields[k] != null && fields[k] !== "") fd.append(k, typeof fields[k] === "object" ? JSON.stringify(fields[k]) : String(fields[k])); });
+    fd.append(field, blob, name);
+    var r = xhrSend("POST", apiUrl(method, srv), null, fd, blob.size, { srv: srv, onProg: onProg, respMs: N.respWaitMs(blob.size, isCloud(srv)) });
+    return { promise: r.promise.then(function (x) { return parseResp(x.status, x.responseText, srv); }), abort: r.abort, pause: r.pause };
+  }
+
+  /* ---------- resumable upload through the «zfup» relay on the user's own server ----------
+     GET  /zfup/v1/ping                         → {"ok":true,"zfup":1}
+     POST /zfup/v1/uploads  {name,size,key}     → {"id","offset","chunk"}      (same key → same upload: resumes)
+     PUT  /zfup/v1/uploads/<id>  X-Offset: n    → {"offset"}  (409 + {"offset"} when n is not where the server is)
+     POST /zfup/v1/uploads/<id>/send {method, field, params} → the Bot API's own answer; the relay calls the local
+                                                  Bot API with field = file:///… and deletes the file once it went through
+     The bot token travels in X-Bot-Token; the relay checks it with getMe on its own Bot API server. */
+  var relayAt = {};
+  function relayUrl(srv, path) { return srv + "/zfup/v1" + path; }
+  async function relayOk(srv) {
+    if (isCloud(srv) || cfg.resume === false || !N) return false;
+    var c = relayAt[srv];
+    if (c && Date.now() - c.at < 10 * 60000) return c.ok;
+    var ok = false;
+    try {
+      var r = xhrSend("GET", relayUrl(srv, "/ping"), null, null, 0, { srv: srv, stallMs: 0, respMs: 15000 });
+      var x = await r.promise, j = null;
+      try { j = JSON.parse(x.responseText); } catch (e) { zfQuiet(e); }
+      ok = x.status === 200 && !!(j && j.ok && j.zfup);
+    } catch (e) { ok = false; }
+    relayAt[srv] = { ok: ok, at: Date.now() };
+    return ok;
+  }
+  function relayJson(x, srv) {
+    var j = null;
+    try { j = JSON.parse(x.responseText); } catch (e) { zfQuiet(e); }
+    if (x.status >= 200 && x.status < 300 && j) return j;
+    if (!j && N.filterHit(x.status, x.responseText)) throw new TgError(FILTER_TG.replace("{h}", hostOf(srv)), 451, "filter page");
+    var d = (j && (j.description || j.error)) || String(x.responseText || "").slice(0, 160);
+    if (x.status === 401 || x.status === 403) throw new TgError("سرویس آپلود سرور توکن ربات را نپذیرفت (" + fa(x.status) + "). توکن را بررسی کنید؛ اگر ALLOWED_BOT_IDS روی سرور تنظیم شده، شناسهٔ این ربات باید در آن باشد.", x.status, d);
+    if (x.status === 413 || x.status === 507) throw new TgError("سرور جای کافی برای این فایل ندارد یا فایل از حد سرویس آپلود بزرگ‌تر است (" + fa(x.status) + ").", x.status, d);
+    throw new TgError(errFa(x.status, d, srv), x.status, d);
+  }
+  /* sends it.blob in chunks (resuming from what the server already has), then asks the relay to send it */
+  function relayUpload(method, fields, field, it, onProg, ctl) {
+    var srv = server(), tok = String(cfg.token).trim(), H0 = { "X-Bot-Token": tok }, cur = null, cancelled = false;
+    /* no mtime in the key: after a restart the same video may come back as the project's saved copy, with another date */
+    var size = it.blob.size, key = N.uploadKey(it.name, size, 0, normChat(cfg.chat) + "|" + it.kind);
+    ctl.relay = true;
+    var p = (async function () {
+      var r = xhrSend("POST", relayUrl(srv, "/uploads"), Object.assign({ "Content-Type": "application/json" }, H0), JSON.stringify({ name: it.name, size: size, key: key }), 0, { srv: srv, stallMs: 0, respMs: 30000 });
+      cur = r; var j = relayJson(await r.promise, srv);
+      var id = String(j.id || ""), off = N.reconcile(j.offset, size), chunk = Math.max(256 * 1024, Math.min(+j.chunk || N.chunkSize(size), 64 * MB));
+      if (!/^[A-Za-z0-9_-]{8,80}$/.test(id)) throw new TgError("سرویس آپلود سرور پاسخ نامعتبر داد.", 502, "bad id");
+      if (off > 0) H.logRun("تلگرام: آپلود «" + it.name + "» از " + mb(off) + " مگابایت ادامه پیدا کرد.");
+      onProg(off, size, false);
+      for (var c; (c = N.nextChunk(off, size, chunk));) {
+        if (cancelled) throw new TgError(errFa(-1), -1);
+        var base = c.start;
+        r = xhrSend("PUT", relayUrl(srv, "/uploads/" + encodeURIComponent(id)), Object.assign({ "X-Offset": String(c.start), "Content-Type": "application/octet-stream" }, H0), it.blob.slice(c.start, c.end), c.end - c.start,
+          { srv: srv, respMs: 120000, onProg: function (l) { onProg(base + l, size, false); } });
+        cur = r;
+        var x = await r.promise;
+        if (x.status === 409) { var jj = null; try { jj = JSON.parse(x.responseText); } catch (e) { zfQuiet(e); } off = N.reconcile(jj && jj.offset, size); continue; }
+        off = N.reconcile(relayJson(x, srv).offset, size);
+        if (off < c.end) off = Math.max(off, c.start); /* the server took less: go on from what it has */
+        ctl.offset = off;
+      }
+      onProg(size, size, true);
+      r = xhrSend("POST", relayUrl(srv, "/uploads/" + encodeURIComponent(id) + "/send"), Object.assign({ "Content-Type": "application/json" }, H0), JSON.stringify({ method: method, field: field, params: fields }), 0,
+        { srv: srv, stallMs: 0, respMs: N.respWaitMs(size, false) });
+      cur = r;
+      var sx = await r.promise;
+      return parseResp(sx.status, sx.responseText, srv);
+    })();
+    return { promise: p, abort: function () { cancelled = true; if (cur) cur.abort(); }, pause: function () { if (cur) cur.pause(); } };
   }
 
   /* ---------- what is being sent ---------- */
@@ -207,8 +307,8 @@
 
   /* ---------- history («ارسال‌شده», per project, this device only) ---------- */
   function histAll() { try { return JSON.parse(localStorage.getItem(HKEY) || "null") || {}; } catch (e) { return {}; } }
-  function histAdd(e) {
-    var all = histAll(), k = projectKey(), l = all[k] = all[k] || [];
+  function histAdd(e, pkey) {
+    var all = histAll(), k = pkey || projectKey(), l = all[k] = all[k] || [];
     l.unshift(e); if (l.length > HMAX) l.length = HMAX;
     try { localStorage.setItem(HKEY, JSON.stringify(all)); } catch (x) { zfQuiet(x); }
     histRender();
@@ -248,6 +348,7 @@
       while (samples.length > 2 && now - samples[0][0] > 4000) samples.shift();
       var dt = (now - samples[0][0]) / 1000, sp = dt > 0.3 ? (loaded - samples[0][1]) / dt : 0;
       $("tgPct").textContent = fa(pct) + "٪"; $("tgBar").style.width = pct + "%"; $("tgBarBox").setAttribute("aria-valuenow", String(pct));
+      bgShow(label + " · " + fa(pct) + "٪", pct);
       if (done || pct >= 100) {
         $("tgStage").textContent = label + " · فایل رسید؛ تلگرام در حال پردازش…";
         $("tgMeta").textContent = mb(total) + " مگابایت فرستاده شد";
@@ -260,6 +361,10 @@
     };
   }
   function progEnd() { $("tgProg").hidden = true; $("tgSend").disabled = false; job = null; }
+  /* Android: the foreground service (and its wake lock) stays up while a send runs */
+  function bgHold(tag, text) { try { if (window.zfBg && window.zfBg.hold) window.zfBg.hold(tag, { title: "ارسال به تلگرام", text: text || "در حال ارسال…" }); } catch (e) { zfQuiet(e); } }
+  function bgRel(tag) { try { if (window.zfBg && window.zfBg.release) window.zfBg.release(tag); } catch (e) { zfQuiet(e); } }
+  function bgShow(text, pct) { try { if (window.zfBg && window.zfBg.holdUpdate) window.zfBg.holdUpdate("tg", { text: text, pct: pct }); } catch (e) { zfQuiet(e); } }
 
   /* ---------- send ---------- */
   function sizeErr(name, size, kind) {
@@ -277,8 +382,23 @@
   }
   function chatName(m) { var c = m && m.chat; return c ? (c.title || (c.username ? "@" + c.username : String(c.id))) : normChat(cfg.chat); }
 
-  /* a dropped connection, a 5xx from the proxy or a 429 is retried by itself (up to TRIES times) before the send fails */
+  /* a dropped connection, a 5xx from the proxy or a 429 is retried by itself (up to TRIES times) before the send fails;
+     while the device is offline the send just waits (that does not use up a try) */
   function transient(e) { return e instanceof TgError && (e.code === 0 || e.code === 429 || (e.code >= 500 && e.code <= 504)); }
+  function online() { return navigator.onLine !== false; }
+  function waitOnline(label) {
+    return new Promise(function (res, rej) {
+      if (online()) { res(false); return; }
+      H.logRun("تلگرام: اینترنت قطع شد؛ ارسال مکث کرد.");
+      bgShow(label + " · منتظر اتصال اینترنت", -1);
+      (function tick() {
+        if (job && job.cancelled) { rej(new TgError(errFa(-1), -1)); return; }
+        if (online()) { H.logRun("تلگرام: اینترنت وصل شد؛ ارسال ادامه پیدا می‌کند."); setTimeout(function () { res(true); }, 1500); return; }
+        $("tgStage").textContent = label + " · اینترنت قطع است؛ ارسال مکث کرده و با وصل شدن خودکار ادامه پیدا می‌کند";
+        setTimeout(tick, 1000);
+      })();
+    });
+  }
   function waitSec(sec, label) {
     return new Promise(function (res, rej) {
       var end = Date.now() + sec * 1000;
@@ -292,50 +412,183 @@
     });
   }
   async function sendItem(method, fields, field, it, label) {
+    var useRelay = it.blob.size >= RESUME_MIN && await relayOk(server());
     for (var a = 1; ; a++) {
-      var lab = label + (a > 1 ? " · تلاش " + fa(a) + " از " + fa(TRIES) : "");
+      var lab = label + (useRelay ? " (تکه‌تکه)" : "") + (a > 1 ? " · تلاش " + fa(a) + " از " + fa(TRIES) : "");
+      if (await waitOnline(lab)) a = Math.max(1, a - 1);
       progStart(lab);
-      job.cur = upload(method, fields, field, it.blob, it.name, progMaker(lab));
+      job.cur = useRelay ? relayUpload(method, fields, field, it, progMaker(lab), job) : upload(method, fields, field, it.blob, it.name, progMaker(lab));
       try { return await job.cur.promise; }
       catch (e) {
-        if (!transient(e) || a >= TRIES || job.cancelled) throw e;
-        var w = e.code === 429 ? Math.max(1, e.retry || 5) : [3, 10, 30][a - 1];
-        H.logRun("تلگرام: " + (e.desc || e.fa) + " · تلاش دوباره بعد از " + w + " ثانیه");
+        if (job.cancelled) throw new TgError(errFa(-1), -1);
+        /* the relay itself failed in a way chunks cannot fix (old server, refused): the plain upload once */
+        if (useRelay && e instanceof TgError && (e.code === 404 || e.code === 405)) { useRelay = false; relayAt[server()] = { ok: false, at: Date.now() }; H.logRun("تلگرام: سرویس آپلود تکه‌تکه جواب نداد؛ آپلود معمولی."); a--; continue; }
+        if (e instanceof TgError && e.desc === "offline") { a--; continue; } /* waitOnline() at the top of the loop */
+        if (!transient(e) || a >= TRIES) throw e;
+        var w = e.code === 429 ? Math.max(1, e.retry || 5) : [3, 10, 30, 60][a - 1] || 60;
+        H.logRun("تلگرام: " + (e.desc || e.fa) + " · تلاش دوباره بعد از " + w + " ثانیه" + (useRelay ? " (از آخرین تکه)" : ""));
         await waitSec(w, lab);
       }
     }
   }
+  window.addEventListener("offline", function () { if (job && job.cur && job.cur.pause) job.cur.pause(); });
   var lastFail = null, lastSent = null;
   function retryUi() { var b = $("tgRetryBox"); if (b) b.hidden = !lastFail; }
 
+  /* ---------- send queue (outbox) in IndexedDB ----------
+     record: { id, at, st: "wait" | "run" | "fail" | "hold", tries, at2, err, net, pkey, title, auto, what,
+               items: [{ kind, name, size, cap, blob | null, ref: { pid, vid } | null }], sent: [{ kind, name, size, msg }], replyTo }
+     A record is written when a send starts and deleted when it is through (or cancelled). A video picked from the phone
+     is stored in the record only up to OB_BLOB_MAX (the project's saved copy is referenced instead when there is one);
+     a bigger one can still be resent in this session, and after a restart the record says the file has to be chosen again. */
+  var OB = { db: null, list: [], live: {}, running: false, timer: 0 };
+  function obOpen() {
+    if (OB.db) return Promise.resolve(OB.db);
+    return new Promise(function (res, rej) {
+      if (!window.indexedDB) { rej(new Error("no indexedDB")); return; }
+      var rq = indexedDB.open("zf-tg", 1);
+      rq.onupgradeneeded = function () {
+        var d = rq.result;
+        if (!d.objectStoreNames.contains("outbox")) d.createObjectStore("outbox", { keyPath: "id" });
+        if (!d.objectStoreNames.contains("blobs")) d.createObjectStore("blobs"); /* "<record id>|<kind>" → Blob, written once */
+      };
+      rq.onsuccess = function () { OB.db = rq.result; res(OB.db); };
+      rq.onerror = function () { rej(rq.error); };
+    });
+  }
+  function obTx(mode, fn, store) {
+    return obOpen().then(function (d) {
+      return new Promise(function (res, rej) {
+        var t = d.transaction(store || "outbox", mode), st = t.objectStore(store || "outbox"), out = fn(st);
+        t.oncomplete = function () { res(out && out.result !== undefined ? out.result : out); };
+        t.onerror = t.onabort = function () { rej(t.error); };
+      });
+    });
+  }
+  /* the record without its files (written often); the files go once into "blobs" (obKeep) */
+  function obPut(rec) {
+    var i = OB.list.findIndex(function (r) { return r.id === rec.id; });
+    if (i >= 0) OB.list[i] = rec; else OB.list.push(rec);
+    var row = Object.assign({}, rec, { items: rec.items.map(function (x) { return Object.assign({}, x, { blob: null }); }) });
+    return obTx("readwrite", function (st) { st.put(row); }).catch(function (e) { zfQuiet(e); }).then(obRender);
+  }
+  function obKeep(rec) {
+    var l = rec.items.filter(function (x) { return x.keep && x.blob; });
+    if (!l.length) return Promise.resolve();
+    return obTx("readwrite", function (st) { l.forEach(function (x) { st.put(x.blob, rec.id + "|" + x.kind); }); }, "blobs")
+      .catch(function (e) { zfQuiet(e); rec.items.forEach(function (x) { x.keep = false; }); });
+  }
+  function obDel(id) {
+    var rec = OB.list.filter(function (r) { return r.id === id; })[0];
+    OB.list = OB.list.filter(function (r) { return r.id !== id; }); delete OB.live[id];
+    var kinds = rec ? rec.items.map(function (x) { return x.kind; }) : ["video", "sub"];
+    return obTx("readwrite", function (st) { st.delete(id); }).then(function () {
+      return obTx("readwrite", function (st) { kinds.forEach(function (k) { st.delete(id + "|" + k); }); }, "blobs");
+    }).catch(function (e) { zfQuiet(e); }).then(obRender);
+  }
+  function obBlobGet(k) { return obTx("readonly", function (st) { return st.get(k); }, "blobs").catch(function () { return null; }); }
+  function obLoad() {
+    return obTx("readonly", function (st) { return st.getAll(); }).then(function (rows) {
+      OB.list = (rows || []).map(function (r) { if (r.st === "run") r.st = "wait"; return r; }).sort(function (a, b) { return a.at - b.at; });
+      obRender();
+    }).catch(function (e) { zfQuiet(e); });
+  }
+  /* the blobs of a record: kept in it, in memory from this session, or the project's saved video */
+  async function obBlobs(rec) {
+    var live = OB.live[rec.id] || {};
+    for (var i = 0; i < rec.items.length; i++) {
+      var x = rec.items[i];
+      if (x.blob || rec.sent.some(function (s) { return s.kind === x.kind; })) continue;
+      if (live[x.kind]) { x.blob = live[x.kind]; continue; }
+      if (x.keep) { var kb = await obBlobGet(rec.id + "|" + x.kind); if (kb) { x.blob = kb; continue; } }
+      if (x.ref && x.ref.vid && H.prjVideoFile) { try { x.blob = await H.prjVideoFile(x.ref.vid); } catch (e) { zfQuiet(e); } }
+      if (!x.blob) return false;
+    }
+    return true;
+  }
+  function obRender() {
+    var box = $("tgOutBox"), l = $("tgOutList"); if (!box || !l) return;
+    box.hidden = !OB.list.length;
+    l.innerHTML = OB.list.map(function (r) {
+      var stt = r.st === "run" ? "در حال ارسال" : r.st === "hold" ? "فایل باید دوباره انتخاب شود" : r.net ? "منتظر اینترنت" : r.tries ? "ناموفق (" + fa(r.tries) + " بار)" : "در صف";
+      var what = r.items.map(function (x) { return x.kind === "video" ? "ویدیو" : "زیرنویس"; }).join(" + ");
+      return '<div class="x-tmrow"><div class="x-tmrow__top"><span class="x-badge' + (r.st === "fail" || r.st === "hold" ? " x-badge--bad" : "") + '">' + esc(stt) + '</span><span class="x-tmrow__src">' + esc(r.title || r.items[0].name) + "</span></div>" +
+        '<div class="x-tmrow__acts"><span class="x-count">' + esc(what) + " · " + esc(H.faTime(r.at)) + (r.err ? " · " + esc(String(r.err).slice(0, 120)) : "") + "</span>" +
+        (r.st !== "run" ? '<button class="btn x-btn" type="button" data-ob-go="' + esc(r.id) + '">ارسال دوباره</button><button class="btn x-btn x-danger" type="button" data-ob-del="' + esc(r.id) + '">حذف</button>' : "") + "</div></div>";
+    }).join("");
+  }
+  /* one waiting record, sent again from where it stopped */
+  async function obRun(rec, manual) {
+    if (job || season.run) return false;
+    if (!(await obBlobs(rec))) { rec.st = "hold"; rec.err = "فایل ویدیو دیگر در دسترس نیست؛ آن را دوباره باز کنید و بفرستید."; await obPut(rec); return false; }
+    rec.st = "wait"; rec.net = false;
+    return sendNow(rec.what, { rec: rec, auto: !manual && rec.auto });
+  }
+  async function obPump() {
+    if (OB.running || job || season.run || !ready() || cfg.outAuto === false || !online()) return;
+    OB.running = true;
+    try {
+      var now = Date.now();
+      for (var i = 0; i < OB.list.length; i++) {
+        var r = OB.list[i];
+        if (!N.outboxDue(r, now, online()) || r.st === "hold") continue;
+        if (r.tries >= 8 && !r.net) continue; /* gave up by itself; «ارسال دوباره» still works */
+        try { await obRun(r, false); } catch (e) { zfQuiet(e); }
+        if (!online()) break;
+      }
+    } finally { OB.running = false; }
+  }
+  window.addEventListener("online", function () { setTimeout(obPump, 3000); });
+
+  /* opt: caption, skip, replyTo, prev (old in-session retry), auto, season, rec (a send-queue record to resume) */
   async function sendNow(what, opt) {
     opt = opt || {};
     var note = $("tgNote");
     if (job) return false;
     lastSent = null;
     if (!ready()) { setNote(note, "اول توکن ربات و کانال را در «تنظیمات › تلگرام» وارد کنید.", true); return false; }
-    var items = [], cap = opt.caption != null ? opt.caption : render(cfg.tpl, info());
-    var skip = opt.skip || [];
-    if ((what === "video" || what === "both") && skip.indexOf("video") < 0) {
-      var v = await videoFile();
-      if (!v) { setNote(note, cfg.vsrc === "burn" ? "هنوز ویدیوی با زیرنویس ساخته نشده؛ در «خروجی › ویدیو با زیرنویس» بسازید یا «ویدیوی اصلی پروژه» را انتخاب کنید." : "این پروژه ویدیو ندارد؛ در «ساخت» ویدیو را انتخاب کنید.", true); return false; }
-      items.push({ kind: "video", blob: v.blob, name: v.name, v: v });
-    }
-    if ((what === "sub" || what === "both") && skip.indexOf("sub") < 0) {
-      var s = subBlob();
-      if (!s) { setNote(note, "زیرنویسی برای فرستادن نیست؛ اول زیرنویس بسازید یا وارد کنید.", true); return false; }
-      items.push({ kind: "sub", blob: s.blob, name: s.name });
+    var rec = opt.rec || null, items = [];
+    if (rec) {
+      items = rec.items.filter(function (x) { return !rec.sent.some(function (s) { return s.kind === x.kind; }); }).map(function (x) { return { kind: x.kind, blob: x.blob, name: x.name, c: x.cap, v: { orig: false } }; });
+    } else {
+      var cap = opt.caption != null ? opt.caption : render(cfg.tpl, info()), skip = opt.skip || [], vref = null;
+      if ((what === "video" || what === "both") && skip.indexOf("video") < 0) {
+        var v = await videoFile();
+        if (!v) { setNote(note, cfg.vsrc === "burn" ? "هنوز ویدیوی با زیرنویس ساخته نشده؛ در «خروجی › ویدیو با زیرنویس» بسازید یا «ویدیوی اصلی پروژه» را انتخاب کنید." : "این پروژه ویدیو ندارد؛ در «ساخت» ویدیو را انتخاب کنید.", true); return false; }
+        var PP = H.prj, pp = PP && PP.cur && PP.list ? PP.list.filter(function (x) { return x.id === PP.cur; })[0] : null;
+        if (v.orig && pp && pp.vid) vref = { pid: pp.id, vid: pp.vid };
+        items.push({ kind: "video", blob: v.blob, name: v.name, v: v, ref: vref });
+      }
+      if ((what === "sub" || what === "both") && skip.indexOf("sub") < 0) {
+        var s = subBlob();
+        if (!s) { setNote(note, "زیرنویسی برای فرستادن نیست؛ اول زیرنویس بسازید یا وارد کنید.", true); return false; }
+        items.push({ kind: "sub", blob: s.blob, name: s.name });
+      }
+      var tot0 = (opt.prev || []).length + items.length;
+      items.forEach(function (it) { it.c = it.kind === "sub" && tot0 > 1 ? render("زیرنویس {lang}", info()) : cap; });
     }
     for (var i = 0; i < items.length; i++) if (items[i].blob.size > limit()) { setNote(note, sizeErr(items[i].name, items[i].blob.size, items[i].kind), true); return false; }
     setNote(note, ""); lastFail = null; retryUi();
     job = { cancelled: false, cur: null };
-    var chat = normChat(cfg.chat), replyTo = opt.replyTo || 0, sent = (opt.prev || []).slice(), total = sent.length + items.length;
+    var chat = normChat(cfg.chat), replyTo = rec ? rec.replyTo || 0 : opt.replyTo || 0;
+    var sent = rec ? rec.sent.map(function (x) { return { it: { kind: x.kind, name: x.name, blob: { size: x.size } }, msg: x.msg, link: msgLink(x.msg), at: x.at || Date.now() }; }) : (opt.prev || []).slice();
+    var total = sent.length + items.length;
+    /* into the send queue first, so a crash or a closed app leaves it there (season sends are tracked by the season itself) */
+    if (!rec && !opt.season) {
+      var inf0 = info();
+      rec = { id: "ob" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: Date.now(), st: "run", tries: 0, at2: 0, err: "", net: false, pkey: projectKey(), auto: !!opt.auto, what: what,
+        title: [inf0.series, inf0.episode].filter(Boolean).join(" ") || items[0].name, replyTo: replyTo,
+        items: items.map(function (it) { return { kind: it.kind, name: it.name, size: it.blob.size, cap: it.c, blob: it.blob, keep: it.kind === "sub" || (!it.ref && it.blob.size <= OB_BLOB_MAX), ref: it.ref || null }; }),
+        sent: sent.map(function (x) { return { kind: x.it.kind, name: x.it.name, size: x.it.blob.size, msg: x.msg, at: x.at }; }) };
+      var lv = OB.live[rec.id] = {}; items.forEach(function (it) { lv[it.kind] = it.blob; });
+    }
+    if (rec) { var fresh = !OB.list.some(function (r) { return r.id === rec.id; }); rec.st = "run"; await obPut(rec); if (fresh) await obKeep(rec); }
+    bgHold("tg", items.length ? (items[0].kind === "video" ? "ارسال ویدیو" : "ارسال زیرنویس") : "");
     try {
       for (var k = 0; k < items.length; k++) {
         if (job.cancelled) throw new TgError(errFa(-1), -1);
         var it = items[k], label = (total > 1 ? fa(sent.length + 1) + " از " + fa(total) + " · " : "") + (it.kind === "video" ? "ارسال ویدیو" : "ارسال زیرنویس");
-        var c = it.kind === "sub" && total > 1 ? render("زیرنویس {lang}", info()) : cap;
-        var base = { chat_id: chat, caption: c };
+        var base = { chat_id: chat, caption: it.c };
         if (replyTo) base.reply_parameters = { message_id: replyTo, allow_sending_without_reply: true };
         var msg;
         if (it.kind === "video") {
@@ -354,6 +607,10 @@
         if (it.kind === "video" && msg) replyTo = msg.message_id;
         var ln = msgLink(msg);
         sent.push({ it: it, msg: msg, link: ln, at: Date.now() });
+        if (rec) {
+          rec.sent.push({ kind: it.kind, name: it.name, size: it.blob.size, msg: { message_id: msg.message_id, chat: msg.chat ? { id: msg.chat.id, username: msg.chat.username, title: msg.chat.title } : null }, at: Date.now() });
+          rec.replyTo = replyTo; await obPut(rec);
+        }
       }
       progEnd();
       var blink = "", bErr = "";
@@ -363,8 +620,9 @@
         catch (e) { H.logRun("تلگرام: دکمهٔ لینک ربات به پست اضافه نشد: " + ((e && e.desc) || e)); }
       }
       sent.slice().reverse().forEach(function (x) {
-        histAdd({ at: x.at, kind: x.it.kind, name: x.it.name, size: x.it.blob.size, chat: chatName(x.msg), link: x.link.url, priv: !!x.link.priv, auto: !!opt.auto, blink: blink, cid: x.msg.chat.id, mid: x.msg.message_id });
+        histAdd({ at: x.at, kind: x.it.kind, name: x.it.name, size: x.it.blob.size, chat: chatName(x.msg), link: x.link.url, priv: !!x.link.priv, auto: !!opt.auto, blink: blink, cid: x.msg.chat.id, mid: x.msg.message_id }, rec && rec.pkey);
       });
+      if (rec) await obDel(rec.id);
       var last = sent[sent.length - 1], l0 = sent[0].link;
       var txt = (sent.length > 1 ? "ویدیو و زیرنویس" : sent[0].it.kind === "video" ? "ویدیو" : "زیرنویس") + " به «" + esc(chatName(last.msg)) + "» فرستاده شد.";
       if (l0.url) txt += ' <a href="' + esc(l0.url) + '" target="_blank" rel="noopener">دیدن پیام' + (l0.priv ? " (فقط اعضا)" : "") + "</a>";
@@ -377,16 +635,26 @@
       return true;
     } catch (e) {
       progEnd();
+      var cancelled = e instanceof TgError && e.code === -1;
       var fa0 = e instanceof TgError ? e.fa : "ارسال ممکن نشد: " + String((e && e.message) || e);
       if (sent.length) fa0 = "بخش اول فرستاده شد، ولی بقیه نه: " + fa0;
-      setNote(note, fa0, !(e instanceof TgError && e.code === -1));
-      if (!opt.auto && !opt.season) {
+      if (rec) {
+        if (cancelled) await obDel(rec.id);
+        else { rec.st = "fail"; rec.tries = (rec.tries || 0) + 1; rec.at2 = Date.now(); rec.err = fa0; rec.net = N.netLost(e); rec.replyTo = replyTo; await obPut(rec); }
+        if (!cancelled) fa0 += cfg.outAuto !== false && rec.net ? " (در «صف ارسال» ماند و با وصل شدن اینترنت خودکار ادامه پیدا می‌کند)" : " (در «صف ارسال» ماند)";
+      }
+      setNote(note, fa0, !cancelled);
+      if (!opt.auto && !opt.season && !rec) {
         lastFail = { what: what, opt: Object.assign({}, opt, { prev: sent.slice(), skip: sent.map(function (x) { return x.it.kind; }), replyTo: replyTo }) };
         retryUi();
       }
+      if (rec && !cancelled && !opt.auto) { lastFail = { rec: rec.id }; retryUi(); }
       H.logRun("تلگرام: " + fa0 + (e && e.desc ? " · " + e.desc : ""));
       if (opt.auto) throw e;
       return false;
+    } finally {
+      bgRel("tg");
+      if (job) job = null;
     }
   }
 
@@ -441,7 +709,28 @@
       el.addEventListener("click", function (e) { var b = e.target.closest ? e.target.closest("[data-copy]") : null; if (b) copyText(b.getAttribute("data-copy")); });
     });
     $("tgCancel").addEventListener("click", function () { if (!job) return; job.cancelled = true; this.disabled = true; if (job.cur) job.cur.abort(); });
-    $("tgRetry").addEventListener("click", function () { if (!lastFail || job) return; var f = lastFail; sendNow(f.what, f.opt); });
+    $("tgRetry").addEventListener("click", function () {
+      if (!lastFail || job) return;
+      var f = lastFail;
+      if (f.rec) { var r = OB.list.filter(function (x) { return x.id === f.rec; })[0]; if (r) obRun(r, true); return; }
+      sendNow(f.what, f.opt);
+    });
+    $("tgOutList").addEventListener("click", function (e) {
+      var g = e.target.closest ? e.target.closest("[data-ob-go]") : null, d = e.target.closest ? e.target.closest("[data-ob-del]") : null;
+      if (g) { var r = OB.list.filter(function (x) { return x.id === g.getAttribute("data-ob-go"); })[0]; if (r && !job) { r.tries = Math.min(r.tries || 0, 7); obRun(r, true); } }
+      if (d) obDel(d.getAttribute("data-ob-del"));
+    });
+    $("tgOutRun").addEventListener("click", async function () {
+      if (job) return;
+      var l = OB.list.slice();
+      for (var i = 0; i < l.length; i++) { if (job || !online()) break; if (l[i].st !== "run") await obRun(l[i], true); }
+    });
+    $("tgOutClear").addEventListener("click", async function () {
+      if (!OB.list.length) return;
+      if (!(await (window.uiConfirm ? window.uiConfirm("همهٔ ارسال‌های ناتمام از صف پاک شوند؟ آنچه قبلاً به کانال رفته سر جایش می‌ماند.", { title: "پاک کردن صف ارسال", ok: "پاک کن", danger: true }) : Promise.resolve(confirm("?"))))) return;
+      var ids = OB.list.filter(function (r) { return r.st !== "run"; }).map(function (r) { return r.id; });
+      for (var i = 0; i < ids.length; i++) await obDel(ids[i]);
+    });
     seasonInit();
   }
 
@@ -471,6 +760,8 @@
     bind("tgAuto", "auto"); bind("tgAutoQueue", "autoQueue");
     bind("tgSecret", "secret", function (v) { return String(v).trim(); });
     bind("tgBotLink", "botLink"); bind("tgLinkBtn", "linkBtn"); bind("tgBtnText", "btnText");
+    $("tgResume").checked = cfg.resume !== false; $("tgOutAuto").checked = cfg.outAuto !== false;
+    bind("tgResume", "resume"); bind("tgOutAuto", "outAuto");
     bind("tgLinkDays", "linkDays", function (v) { var n = Math.floor(+String(v).replace(/[۰-۹]/g, function (d) { return "۰۱۲۳۴۵۶۷۸۹".indexOf(d); }) || 0); return n > 0 ? Math.min(n, 3650) : 0; });
     $("tgSecretNew").addEventListener("click", async function () {
       if (secretOk(cfg.secret) && !(await (window.uiConfirm ? window.uiConfirm("کلید تازه همهٔ لینک‌های ربات قبلی را باطل می‌کند (تا وقتی LINK_SECRET سرور را هم عوض کنید). ادامه می‌دهید؟", { title: "کلید امضای تازه", ok: "ساختن کلید تازه", danger: true }) : Promise.resolve(confirm("?"))))) return;
@@ -598,6 +889,7 @@
     var res = x.eps.filter(function (e) { return done[e.id] && eps.indexOf(e) < 0; }).map(function (e) { return { e: e, url: done[e.id].blink || done[e.id].link || "" }; });
     if (!eps.length) { setNote(note, res.length ? "همهٔ قسمت‌های این فصل قبلاً فرستاده شده‌اند؛ برای ارسال دوباره، تیک «دوباره نروند» را بردارید." : "قسمتی برای فرستادن نیست.", !res.length); return; }
     season.run = true; season.stop = false; $("tgSeasonStop").hidden = false; seasonUi();
+    bgHold("tgseason", "ارسال فصل");
     var title = x.s.name + (x.season ? " · فصل " + fa(x.season) : ""), err = "";
     try {
       await H.forEachEp(eps.map(function (e) { return e.id; }), async function (pair, i) {
@@ -632,6 +924,8 @@
     setNote(note, (err ? "ارسال فصل نیمه‌کاره ماند: " + err + " " : season.stop ? "متوقف شد. " : "") + fa(sentN) + " قسمت فرستاده شد." + idxMsg, !!err);
     H.logRun("تلگرام · فصل «" + title + "»: " + sentN + " قسمت" + (err ? " · " + err : ""));
     season.run = false; $("tgSeasonStop").hidden = true; seasonUi();
+    bgRel("tgseason");
+    setTimeout(obPump, 2000);
   }
   function seasonInit() {
     if (!$("tgSeason")) return;
@@ -644,10 +938,16 @@
   function init() {
     if (!$("tgCard") || !$("tgSetCard")) return;
     setInit(); cardInit();
-    doc.addEventListener("zf:page", function (e) { var p = e.detail && e.detail.page; if (p === "export" || p === "tgsend") cardUi(); if (p === "telegram") limitUi(); });
+    doc.addEventListener("zf:page", function (e) { var p = e.detail && e.detail.page; if (p === "export" || p === "tgsend") { cardUi(); obRender(); } if (p === "telegram") limitUi(); });
     cardUi();
+    /* unfinished sends from before (closed app, lost network) */
+    obLoad().then(function () {
+      if (OB.list.length) H.logRun("تلگرام: " + fa(OB.list.length) + " ارسال ناتمام در «صف ارسال» است.");
+      setTimeout(obPump, 8000);
+    });
+    OB.timer = setInterval(obPump, 60000);
   }
   vaultLoad();
   try { init(); } catch (e) { try { H.logRun("«ارسال به تلگرام» راه نیفتاد: " + String((e && e.message) || e)); } catch (x) { zfQuiet(x); } }
-  window.ZTG = { buildDone: buildDone, queueItemDone: queueItemDone, seasonRun: seasonRun, send: sendNow, linkCode: linkCode, botLinkFor: botLinkFor, cfg: function () { return cfg; }, limit: limit, render: render, info: info, _errFa: errFa };
+  window.ZTG = { buildDone: buildDone, queueItemDone: queueItemDone, seasonRun: seasonRun, send: sendNow, outbox: function () { return OB.list.slice(); }, linkCode: linkCode, botLinkFor: botLinkFor, cfg: function () { return cfg; }, limit: limit, render: render, info: info, _errFa: errFa };
 })();

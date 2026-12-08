@@ -60,8 +60,13 @@
     } catch (e) { return false; }
   }
 
-  /* ---------- job ↔ foreground service ---------- */
+  /* ---------- job ↔ foreground service ----------
+     The service is held by tags (ZFN.holdSet, mirrored on the native side): "op" = the job on screen (progStart…progEnd),
+     "queue" = a batch queue from its first item to its last, "tg" / "tgseason" = Telegram uploads. It starts with the
+     first tag and stops only after the last one goes, so a queue keeps it between items: Android 12+ refuses to start a
+     foreground service again while the app is in the background (screen off), which used to stop the queue after item one. */
   var S = { op: null, svc: false, last: 0, sig: "", endedAt: 0, endedName: "", offlineSaid: false, errSaid: 0, dl: null };
+  var HS = window.ZFN ? window.ZFN.holdSet() : null, holdInfo = {}, holdOrder = [];
   function opPct(op) { return Math.max(0, Math.min(100, Math.round((op.frac || 0) * 100))); }
   function opSub(op) {
     var f = op.frac || 0, el = (Date.now() - op.t0) / 1000;
@@ -69,31 +74,50 @@
     return fa(opPct(op)) + "٪" + (eta != null ? " · مانده حدود " + durFa(eta) : "");
   }
   function kindOf(name) { return /OCR|چسبیده|تصویر|ویدیو|آفلاین|صدا|دوبله/.test(name || "") ? "media" : "net"; }
-  function svcStart(op) {
+  function svcLog(m) { try { if (app()) app().log(m); } catch (e) { zfQuiet(e); } }
+  /* take a tag; the native side starts the service on the first one (and only refreshes it after that) */
+  function holdAdd(tag, info) {
+    if (!HS) return;
+    HS.add(tag);
+    holdInfo[tag] = Object.assign({}, holdInfo[tag] || {}, info || {});
+    holdOrder = holdOrder.filter(function (t) { return t !== tag; }); holdOrder.push(tag);
     if (!P || !keepOn()) return;
+    var first = !S.svc;
     S.svc = true; S.last = 0; S.sig = "";
-    P.start({ title: op.name, text: op.stage || "در حال آماده‌سازی…", sub: "", pct: -1, kind: kindOf(op.name), cancellable: true }).then(function (r) {
-      if (r && r.ok === false) { S.svc = false; try { app() && app().log("سرویس پس‌زمینهٔ اندروید شروع نشد؛ کار ادامه دارد ولی با خاموش شدن صفحه ممکن است متوقف شود."); } catch (e) { zfQuiet(e); } }
-    }).catch(function () { S.svc = false; });
-    firstJobPrompts();
+    var o = shown();
+    P.start({ tag: tag, title: o.title, text: o.text, sub: o.sub, pct: o.pct, kind: o.kind, cancellable: o.cancellable }).then(function (r) {
+      if (r && r.ok === false) { svcLog("سرویس پس‌زمینهٔ اندروید شروع نشد؛ کار ادامه دارد ولی با خاموش شدن صفحه ممکن است متوقف شود."); if (!HS.has()) S.svc = false; }
+    }).catch(function () { if (!HS.has()) S.svc = false; });
+    if (first) firstJobPrompts();
   }
-  function svcPaint(op, force) {
-    if (!S.svc || !P || !op) return;
+  function holdDel(tag) {
+    if (!HS) return;
+    var last = HS.del(tag);
+    if (!HS.has(tag)) { delete holdInfo[tag]; holdOrder = holdOrder.filter(function (t) { return t !== tag; }); }
+    if (!P || !S.svc) return;
+    if (last) { S.svc = false; P.stop({ tag: tag, grace: 2500 }).catch(function () {}); return; }
+    P.stop({ tag: tag, grace: 2500 }).catch(function () {});
+    svcPaint(true); /* the next holder's text (e.g. «صف پردازش · مورد بعدی…») */
+  }
+  /* what the notification shows: the job on screen, else the newest other holder */
+  function shown() {
+    var op = S.op;
+    if (op) return { title: op.name, text: op.stage || "در حال انجام…", sub: op.frac > 0 ? opSub(op) : "", pct: op.frac > 0 ? opPct(op) : -1, kind: kindOf(op.name), cancellable: !op.stopping };
+    var t = holdOrder[holdOrder.length - 1], h = (t && holdInfo[t]) || {};
+    return { title: h.title || "زیرنویس", text: h.text || (t === "queue" ? "در حال رفتن به مورد بعدی صف…" : "در حال انجام…"), sub: h.sub || "", pct: h.pct == null ? -1 : h.pct, kind: h.kind || "net", cancellable: t === "queue" };
+  }
+  function svcPaint(force) {
+    if (!S.svc || !P) return;
     var now = Date.now();
     if (!force && now - S.last < 1000) return;
-    var pct = op.frac > 0 ? opPct(op) : -1, text = op.stage || "در حال انجام…", sub = op.frac > 0 ? opSub(op) : "";
-    var sig = op.name + "|" + text + "|" + pct + "|" + sub;
+    var o = shown();
+    if (!navigator.onLine) o.text = "منتظر اتصال اینترنت… · " + o.text;
+    var sig = o.title + "|" + o.text + "|" + o.pct + "|" + o.sub + "|" + o.cancellable;
     if (!force && sig === S.sig) return;
     S.last = now; S.sig = sig;
-    P.update({ title: op.name, text: text, sub: sub, pct: pct, cancellable: !op.stopping }).catch(function () {});
+    P.update({ title: o.title, text: o.text, sub: o.sub, pct: o.pct, cancellable: o.cancellable }).catch(function () {});
   }
-  function svcStop() {
-    if (!S.svc || !P) return;
-    if (S.dl) { P.update({ title: "دانلود مدل گفتار آفلاین", text: S.dl, sub: "", pct: -1, cancellable: false }).catch(function () {}); return; }
-    S.svc = false;
-    P.stop({ grace: 2500 }).catch(function () {});
-  }
-  window.zfBgTick = function () { if (S.op) svcPaint(S.op, true); };
+  window.zfBgTick = function () { svcPaint(true); };
 
   async function firstJobPrompts() {
     if (!P) return;
@@ -116,9 +140,11 @@
   }
 
   function hook(kind, d) {
-    if (kind === "start") { S.op = d; S.offlineSaid = false; if (native) svcStart(d); return; }
-    if (kind === "paint") { if (S.op) svcPaint(S.op, false); return; }
-    if (kind === "end") { S.endedAt = Date.now(); S.endedName = (d && d.name) || ""; S.op = null; svcStop(); return; }
+    if (kind === "start") { S.op = d; S.offlineSaid = false; if (native) holdAdd("op", {}); return; }
+    if (kind === "paint") { if (S.op) svcPaint(false); return; }
+    if (kind === "end") { S.endedAt = Date.now(); S.endedName = (d && d.name) || ""; S.op = null; if (native) holdDel("op"); return; }
+    if (kind === "hold") { if (native && d && d.tag) holdAdd(d.tag, { title: d.title, text: d.text }); return; }
+    if (kind === "release") { if (native && d && d.tag) holdDel(d.tag); return; }
     if (kind === "done") {
       if (native && notifOn() && hidden() && P) P.notify({ type: "done", title: d.title || "کار تمام شد", body: d.body || "برای دیدن نتیجه بزنید.", page: curPage() }).catch(function () {});
       return;
@@ -131,7 +157,9 @@
     }
     if (kind === "sttprof") { wdShow(d === "@device"); return; }
   }
+  window.addEventListener("online", function () { svcPaint(true); });
   window.addEventListener("offline", function () {
+    svcPaint(true);
     if (!S.op || S.offlineSaid || !hidden()) return;
     S.offlineSaid = true;
     notifyError("اینترنت قطع شد", "«" + S.op.name + "» منتظر اتصال است و بعد از وصل شدن دوباره تلاش می‌کند. اگر متوقف شد، پیشرفت ذخیره شده و از همان‌جا ادامه می‌دهید.");
@@ -139,7 +167,15 @@
 
   if (P) {
     try {
-      P.addListener("cancel", function () { if (app()) app().cancel(); });
+      /* «لغو» in the notification: the job on screen, or (between items) the queue itself */
+      P.addListener("cancel", function () { if (app() && S.op) app().cancel(); else if (app() && app().cancelQueue) app().cancelQueue(); });
+      /* the WebView's renderer died (out of memory on a big video): the app reloaded the page instead of closing */
+      P.addListener("renderGone", function (e) {
+        var why = e && e.crashed ? "از کار افتاد" : "به‌خاطر کمبود حافظهٔ گوشی بسته شد";
+        var m = "صفحهٔ برنامه" + (e && e.job ? " وسط «" + e.job + "»" : "") + " " + why + " و دوباره باز شد. پیشرفت ذخیره شده؛ با «ادامه از جای قطع‌شده» از همان‌جا ادامه دهید. برای ویدیوهای خیلی بزرگ، برنامه‌های دیگر را ببندید.";
+        svcLog(m);
+        setTimeout(function () { try { if (app()) app().toast(m); } catch (x) { zfQuiet(x); } }, 1500);
+      });
       P.addListener("open", function (e) { var pg = e && e.page; if (pg && /^[a-z0-9-]+$/.test(pg)) location.hash = "#/" + pg; });
       P.addListener("fg", function (e) {
         fg = !!(e && e.on);
@@ -277,7 +313,7 @@
     WMODELS.forEach(function (m) { sel.appendChild(new Option(m.fa + " · " + fa(m.mb) + " مگابایت", m.id)); });
     sel.value = wModelId();
     sel.addEventListener("change", function () { lsSet(LS_WMODEL, sel.value); wdRender(); });
-    $("wdGet").addEventListener("click", wdDownload);
+    $("wdGet").addEventListener("click", function () { wdDownload(); });
     $("wdStop").addEventListener("click", function () { P.wCancelDownload().catch(function () {}); });
     $("wdDel").addEventListener("click", async function () {
       var m = sel.value;
@@ -292,7 +328,7 @@
     wdInit();
     var p = $("wdPanel"); if (!p) return;
     p.hidden = !on;
-    if (on) wInfo(true).then(wdRender);
+    if (on) wInfo(true).then(function (i) { wdRender(); if (i && i.downloading && !S.dl) wdDownload(String(i.downloading)); });
   }
   function wdRender() {
     var sel = $("wdModel"); if (!sel) return;
@@ -318,28 +354,32 @@
     $("wdBarBox").hidden = !dl;
     sel.disabled = dl;
   }
-  async function wdDownload() {
-    var id = $("wdModel").value, meta = WMODELS.filter(function (m) { return m.id === id; })[0];
+  /* the download runs in WorkManager (ModelDownloadWorker, its own foreground notification): it goes on with the screen
+     off, survives the app being closed, waits for the network and is checked against the model's SHA-256 at the end.
+     wDownload resolves when that work ends; calling it again while it runs just re-attaches (after a reload). */
+  async function wdDownload(reattach) {
+    var id = typeof reattach === "string" ? reattach : $("wdModel").value, meta = WMODELS.filter(function (m) { return m.id === id; })[0];
     if (S.dl) return;
     S.dl = "در حال دانلود «" + id + "»…";
-    var ownSvc = false;
-    if (!S.op && keepOn()) { ownSvc = true; S.svc = true; P.start({ title: "دانلود مدل گفتار آفلاین", text: S.dl, sub: "", pct: -1, kind: "net", cancellable: false }).catch(function () {}); }
+    if (typeof reattach === "string") $("wdModel").value = id;
     wdRender();
     var h = await P.addListener("wdl", function (e) {
       if (!e || e.id !== id) return;
       var f = e.total ? e.got / e.total : 0;
       $("wdBar").style.width = (f * 100).toFixed(1) + "%";
       S.dl = "«" + id + "»: " + mbFa(e.got) + " از " + mbFa(e.total) + " (" + fa(Math.round(f * 100)) + "٪)";
-      $("wdState").textContent = "در حال دانلود " + S.dl;
-      if (ownSvc && S.svc && !S.op) P.update({ title: "دانلود مدل گفتار آفلاین", text: S.dl, sub: "", pct: Math.round(f * 100), cancellable: false }).catch(function () {});
+      $("wdState").textContent = "در حال دانلود " + S.dl + (e.waiting ? " · منتظر اتصال اینترنت" : "");
     });
     var msg = "";
     try { await P.wDownload({ id: id }); msg = "مدل «" + id + "» دانلود شد و آماده است ✓"; if (hidden()) hook("done", { title: "مدل گفتار آفلاین آماده شد", body: (meta ? meta.fa : id) }); }
-    catch (e) { msg = e && e.code === "CANCELLED" ? "دانلود متوقف شد؛ بعداً از همان‌جا ادامه پیدا می‌کند." : "دانلود ممکن نشد: " + errMsg(e) + " — اتصال را بررسی کنید و دوباره «ادامهٔ دانلود» را بزنید، یا فایل مدل را جداگانه دانلود و با «وارد کردن فایل مدل» اضافه کنید."; }
+    catch (e) {
+      msg = e && e.code === "CANCELLED" ? "دانلود متوقف شد؛ بعداً از همان‌جا ادامه پیدا می‌کند."
+        : e && e.code === "BAD_HASH" ? "فایل دانلودشده با امضای SHA-256 مدل «" + id + "» نخواند (فایل خراب یا دست‌کاری‌شده) و پاک شد. دوباره «دانلود مدل» را بزنید؛ اگر باز تکرار شد، شبکه یا فیلترشکن فایل را عوض می‌کند."
+        : "دانلود ممکن نشد: " + errMsg(e) + " — اتصال را بررسی کنید و دوباره «ادامهٔ دانلود» را بزنید، یا فایل مدل را جداگانه دانلود و با «وارد کردن فایل مدل» اضافه کنید.";
+    }
     finally {
       try { h.remove(); } catch (e) { zfQuiet(e); }
       S.dl = null;
-      if (ownSvc && !S.op) { S.svc = false; P.stop({ grace: 500 }).catch(function () {}); }
     }
     await wInfo(true); wdRender();
     $("wdState").textContent = msg + " · " + $("wdState").textContent;
@@ -360,10 +400,16 @@
 
   window.zfBg = {
     hook: hook, notifOff: function () { return !notifOn(); }, native: native,
+    /* other scripts (zf-telegram.js) keep the service up for their own work: hold(tag, {title, text}) … release(tag) */
+    hold: function (tag, info) { if (native) holdAdd(tag, info); },
+    holdUpdate: function (tag, info) { if (!HS || !HS.has(tag)) return; holdInfo[tag] = Object.assign(holdInfo[tag] || {}, info || {}); if (!S.op) svcPaint(false); },
+    release: function (tag) { if (native) holdDel(tag); },
     devAvailable: devAvailable, devModelName: devModelName, isDevModel: isDevModel, transcribe: transcribe
   };
   function init() {
     bgInit();
+    /* a fresh page: tags the native side still holds belong to the page that was there before (reload, renderer crash) */
+    if (P && P.reset) { try { P.reset({}).catch(function () {}); } catch (e) { zfQuiet(e); } }
     if (P) {
       wdInit();
       try { var app0 = app(); if (app0 && app0.sttProfId() === "@device") wdShow(true); } catch (e) { zfQuiet(e); }
