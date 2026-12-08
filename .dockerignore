@@ -6,6 +6,7 @@
 !zf-jobs.js
 !zf-fa.js
 !zf-llm.js
+!zf-models.js
 !bot/package.json
 !bot/package-lock.json
 !bot/src/**

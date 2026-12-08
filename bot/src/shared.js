@@ -11,6 +11,7 @@ const ZFC = require(path.join(ROOT, "zf-core.js"));
 const ZTR = require(path.join(ROOT, "zf-tr.js"));
 const ZFJ = require(path.join(ROOT, "zf-jobs.js"));
 const ZLLM = require(path.join(ROOT, "zf-llm.js"));
+const ZMOD = require(path.join(ROOT, "zf-models.js")); // the model-list rules the app uses (fetchModels / parseModels)
 
 let ZFA = null;
 function zfa() {
@@ -22,4 +23,4 @@ function zfa() {
   return ZFA;
 }
 
-module.exports = { ROOT, ZFC, ZTR, ZFJ, ZLLM, zfa };
+module.exports = { ROOT, ZFC, ZTR, ZFJ, ZLLM, ZMOD, zfa };

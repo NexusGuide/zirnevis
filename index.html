@@ -2657,6 +2657,7 @@
     <script src="zf-native.js"></script>
     <script src="zf-bg.js"></script>
     <script src="zf-botapi.js"></script>
+    <script src="zf-models.js"></script>
     <script>
       (function () {
         "use strict";
@@ -3261,17 +3262,9 @@
           try { costRecord(path, init, data, txt, prof); } catch (e) { zfQuiet(e); }
           return { data: data, text: txt };
         }
-        /* model list: some OpenAI-compatible providers serve it outside <base>/models (e.g. /api/v1/models) */
-        function modelUrls(base) {
-          base = cleanTok(base).replace(/\/+$/, "");
-          var out = [base + "/models"], origin = "";
-          try { origin = new URL(base).origin; } catch (e) { zfQuiet(e); }
-          var root = base.replace(/\/(api\/)?v\d+$/i, "");
-          [root + "/v1/models", origin + "/api/v1/models", origin + "/v1/models", root + "/models"].forEach(function (u) {
-            if (origin && out.indexOf(u) < 0) out.push(u);
-          });
-          return out;
-        }
+        /* model list: some OpenAI-compatible providers serve it outside <base>/models (e.g. /api/v1/models); the rule is in
+           zf-models.js (window.ZMOD), shared with the Telegram bot's panel */
+        function modelUrls(base) { return ZMOD.modelUrls(cleanTok(base)); }
         async function fetchModels(prof) {
           var urls = modelUrls(prof ? prof.base : baseUrl()), first = null;
           for (var i = 0; i < urls.length; i++) {
@@ -3401,15 +3394,8 @@
 
         /* models list */
         var models = [];
-        function parseModels(d) {
-          var arr = Array.isArray(d) ? d : d && Array.isArray(d.data) ? d.data : d && Array.isArray(d.models) ? d.models : [];
-          var seen = {}, out = [];
-          arr.forEach(function (m) {
-            var id = typeof m === "string" ? m : m && (m.id || m.name || m.model);
-            if (id && !seen[id]) { seen[id] = 1; out.push(String(id)); }
-          });
-          return out.sort(function (a, b) { return a.toLowerCase().localeCompare(b.toLowerCase()); });
-        }
+        /* data[] (OpenAI, Anthropic, Groq, OpenRouter…), models[] (Gemini, Ollama) or an array; one copy in zf-models.js */
+        function parseModels(d) { return ZMOD.parseModels(d); }
         var pickers = [{ sel: "sttSelect", inp: "sttModel" }, { sel: "trSelect", inp: "trModel" }];
         /* what a model is good for, from its name and price: «گفتار»، «صوتی»، «ارزان»، «گران»، «مناسب نیست» */
         var NOT_CHAT_RE = /whisper|transcri|tts|embed|image|dall|moderation|realtime|rerank|search|guard|vision-preview|-audio-preview-tts/i;
