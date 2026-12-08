@@ -1,0 +1,16 @@
+{
+  "name": "zirnevis-bot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ربات تلگرام «زیرنویس فارسی»: ترجمهٔ زیرنویس با اعتبار و Telegram Stars، پنل مدیریت، لینک امضاشدهٔ فایل و API اتصال برنامه",
+  "main": "src/main.js",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/main.js",
+    "test": "cd .. && node --test tests/bot-*.test.js tests/llm.test.js"
+  },
+  "dependencies": {
+    "qrcode-generator": "^1.4.4"
+  },
+  "license": "MIT"
+}

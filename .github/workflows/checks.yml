@@ -26,7 +26,8 @@ jobs:
 
       - name: Syntax (every .js file and the scripts inside index.html)
         run: |
-          for f in *.js proxy/*.js scripts/*.mjs tests/*.mjs tests/*.js; do node --check "$f"; done
+          for f in *.js proxy/*.js scripts/*.mjs tests/*.mjs tests/*.js bot/src/*.js; do node --check "$f"; done
+          bash -n deploy/install.sh
           node scripts/check-inline.mjs index.html --keep .inline
           python -m py_compile server/uploader-bot/bot.py server/upload-relay/relay.py
 
@@ -36,7 +37,10 @@ jobs:
       - name: Service worker version is in step with the precached files
         run: node scripts/sw-version.mjs --check
 
-      - name: Unit tests (subtitle parsing and export, sync merge and Drive compare-and-swap, audio auto-sync, Persian normalizer and spell check, provider error rules, network helpers, bot links JS ↔ Python, upload relay)
+      - name: Telegram bot dependencies (bot/, for its QR test)
+        run: npm ci --prefix bot --no-audit --no-fund
+
+      - name: Unit tests (subtitle parsing and export, sync merge and Drive compare-and-swap, audio auto-sync, Persian normalizer and spell check, provider error rules, network helpers, bot links JS ↔ Python, upload relay, model calls (zf-llm), Telegram bot (billing, Stars, API, flows, installer))
         run: |
           # every tests/*.test.mjs (ES modules) and tests/*.test.js (CommonJS); a new test file is picked up without editing this line
           node --test tests/*.test.mjs tests/*.test.js

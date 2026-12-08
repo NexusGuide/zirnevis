@@ -1,0 +1,10 @@
+# Only what bot/Dockerfile copies (the build context is the repository root)
+*
+!zf-core.js
+!zf-tr.js
+!zf-jobs.js
+!zf-fa.js
+!zf-llm.js
+!bot/package.json
+!bot/package-lock.json
+!bot/src/**

@@ -9,7 +9,7 @@ const bugRules = {
   "for-direction": "error", "no-constant-binary-expression": "error", "no-async-promise-executor": "error"
 };
 export default [
-  { ignores: ["node_modules/**", "www/**", "android/**", "**/*.min.js"] },
+  { ignores: ["node_modules/**", "**/node_modules/**", "www/**", "android/**", "**/*.min.js"] },
   { files: ["**/*.js"], languageOptions: { ecmaVersion: 2023, sourceType: "script" }, rules: bugRules },
   { files: ["proxy/**/*.js", "**/*.mjs"], languageOptions: { ecmaVersion: 2023, sourceType: "module" }, rules: bugRules },
   { files: ["of-worker.js"], languageOptions: { sourceType: "module" } }

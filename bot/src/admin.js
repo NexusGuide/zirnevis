@@ -1,0 +1,320 @@
+/* /panel: the owner runs the whole service from Telegram (ADMIN_IDS only).
+   Stats · payments and refunds · prices and packages · models and provider keys (stored in SQLite, used at once) ·
+   broadcast (rate-limited copyMessage) · credits and bans · «اتصال برنامه» keys (connection code + QR) · file-link tools ·
+   other settings. A setting button asks for one message with the new value. */
+"use strict";
+const { fa } = require("./billing");
+const { ZLLM } = require("./shared");
+const connect = require("./connect");
+const links = require("./links");
+const { qrPng } = require("./qr");
+const { userGone, TgError } = require("./tg");
+
+const num = (v) => { const n = Number(String(v).replace(/[۰-۹]/g, (d) => "۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/[٬,]/g, "").trim()); if (!Number.isFinite(n)) throw new Error("عدد بفرستید."); return n; };
+const int0 = (v) => { const n = Math.round(num(v)); if (n < 0) throw new Error("عدد منفی نمی‌شود."); return n; };
+const boolv = (v) => /^(1|on|yes|true|بله|روشن|فعال)$/i.test(String(v).trim());
+const linesOf = (v) => String(v).split("\n").map((l) => l.trim()).filter(Boolean);
+
+/* key → [title, group, parse(text) → value, show(value) → text, help] */
+const EDIT = {
+  price_mode: ["روش محاسبهٔ هزینه", "price", (v) => { if (/line|خط/.test(v)) return "line"; if (/char|نویسه|1000|۱۰۰۰/.test(v)) return "kchar"; throw new Error("«خط» یا «۱۰۰۰ نویسه» بفرستید."); }, (v) => (v === "kchar" ? "هر ۱۰۰۰ نویسه" : "هر خط"), "«خط» یا «۱۰۰۰ نویسه»"],
+  price_per_line: ["اعتبار برای هر خط", "price", (v) => { const n = num(v); if (n < 0) throw new Error("عدد منفی نمی‌شود."); return n; }, (v) => fa(v), "مثلاً 1 یا 0.5"],
+  price_per_kchar: ["اعتبار برای هر ۱۰۰۰ نویسه", "price", (v) => { const n = num(v); if (n < 0) throw new Error("عدد منفی نمی‌شود."); return n; }, (v) => fa(v), "مثلاً 20"],
+  min_cost: ["کمترین هزینهٔ هر فایل", "price", int0, (v) => fa(v), "اعتبار"],
+  trial_credits: ["اعتبار هدیهٔ کاربر تازه", "price", int0, (v) => fa(v), "اعتبار"],
+  ref_bonus: ["پاداش دعوت‌کننده (با اولین خرید دوست)", "price", int0, (v) => fa(v), "اعتبار"],
+  ref_bonus_new: ["هدیهٔ اضافهٔ کاربر دعوت‌شده", "price", int0, (v) => fa(v), "اعتبار"],
+  packages: ["بسته‌های Stars", "price", (v) => linesOf(v).map((l, i) => {
+    const p = l.split(/\s+/), stars = int0(p[0]), credits = int0(p[1]);
+    if (!stars || !credits) throw new Error("هر خط: «تعداد Stars  تعداد اعتبار  عنوان»");
+    return { id: "p" + (i + 1) + "_" + stars, stars, credits, title: p.slice(2).join(" ").slice(0, 30) };
+  }), (v) => (v || []).map((p) => fa(p.stars) + "⭐ → " + fa(p.credits) + " " + (p.title || "")).join("\n"), "هر خط یک بسته: «Stars  اعتبار  عنوان»، مثلاً\n50 1000 بستهٔ کوچک\n200 4500 بستهٔ متوسط"],
+  models: ["مدل‌های قابل انتخاب", "models", (v) => linesOf(v).map((l) => {
+    const p = l.split("|").map((x) => x.trim());
+    if (p.length < 4 || !/^[a-z0-9_-]{1,16}$/i.test(p[0])) throw new Error("هر خط: «شناسه | عنوان | سرویس | نام مدل | ضریب»");
+    if (!ZLLM.PRESETS[p[2]] && p[2] !== "custom") throw new Error("سرویس یکی از: " + Object.keys(ZLLM.PRESETS).join("، ") + "، custom");
+    const fb = p[5] ? p[5].split(/[\s,]+/).filter(Boolean) : undefined;
+    return { id: p[0], title: p[1], provider: p[2], model: p[3], mult: p[4] ? num(p[4]) : 1, fb };
+  }), (v) => (v || []).map((m) => m.id + " | " + m.title + " | " + m.provider + " | " + m.model + " | " + m.mult + (m.fb ? " | " + m.fb.join(",") : "")).join("\n"), "هر خط یک مدل: «شناسه | عنوان | سرویس | نام مدل | ضریب قیمت | مدل‌های جایگزین هنگام شلوغی (اختیاری)»\nسرویس: deepseek، openai، gemini، groq، openrouter یا custom\nمثلاً\neco | اقتصادی | deepseek | deepseek-flash | 1\npro | باکیفیت | gemini | gemini-3.5-flash | 2"],
+  default_model: ["مدل پیش‌فرض", "models", (v) => String(v).trim(), (v) => v, "شناسهٔ یکی از مدل‌ها"],
+  model_prices: ["قیمت توکن مدل‌ها (برای آمار هزینه)", "models", (v) => linesOf(v).map((l) => { const p = l.split(/\s+/); return [p[0], num(p[1]), num(p[2])]; }), (v) => (v || []).map((x) => x.join(" ")).join("\n") || "(جدول پیش‌فرض)", "هر خط: «بخشی از نام مدل  دلار برای میلیون توکن ورودی  خروجی»، مثلاً\ndeepseek-flash 0.28 0.42"],
+  batch_parallel: ["فایل هم‌زمان در یک فصل", "other", int0, (v) => fa(v), "مثلاً 2"],
+  max_parallel: ["فایل هم‌زمان در کل ربات", "other", int0, (v) => fa(v), "مثلاً 4"],
+  max_file_kb: ["بیشترین حجم فایل زیرنویس (KB)", "other", int0, (v) => fa(v), ""],
+  max_lines: ["بیشترین خط یک فایل", "other", int0, (v) => fa(v), ""],
+  terms: ["متن /terms", "other", (v) => String(v).slice(0, 3500), (v) => v, "متن کامل شرایط"],
+  support: ["متن /paysupport", "other", (v) => String(v).slice(0, 3500), (v) => v, "متن راهنمای پشتیبانی پرداخت"],
+  welcome: ["متن خوش‌آمد /start", "other", (v) => (String(v).trim() === "-" ? "" : String(v).slice(0, 3500)), (v) => v || "(پیش‌فرض)", "متن تازه، یا - برای پیش‌فرض"],
+  force_join: ["کانال‌های عضویت اجباری (لینک فایل)", "links", (v) => (String(v).trim() === "-" ? [] : String(v).split(/[\s,،]+/).filter(Boolean)), (v) => (v || []).join("، ") || "—", "@channel یا -100…، با فاصله؛ - برای خالی"],
+  auto_delete: ["حذف خودکار فایل (ثانیه، ۰ = هرگز)", "links", int0, (v) => fa(v), "مثلاً 600"],
+  protect: ["جلوگیری از فوروارد/ذخیره", "links", boolv, (v) => (v ? "روشن" : "خاموش"), "روشن یا خاموش"],
+  link_ttl_days: ["مهلت لینک‌های تازه (روز، ۰ = همیشگی)", "links", int0, (v) => fa(v), ""],
+  api_translate: ["ترجمه از راه API برنامه", "links", boolv, (v) => (v ? "روشن" : "خاموش"), "روشن یا خاموش"],
+  broadcast_rate: ["سرعت پیام همگانی (پیام در ثانیه)", "other", int0, (v) => fa(v), "حداکثر ۲۵"]
+};
+const GROUPS = { price: "💰 قیمت‌ها و بسته‌ها", models: "🤖 مدل‌ها و کلیدها", links: "📥 لینک فایل و API", other: "⚙️ تنظیمات دیگر" };
+
+function nowS() { return Math.floor(Date.now() / 1000); }
+function mask(k) { k = String(k || ""); return k ? k.slice(0, 4) + "…" + k.slice(-4) + (ZLLM.keysOf(k).length > 1 ? " (" + fa(ZLLM.keysOf(k).length) + " کلید)" : "") : "—"; }
+
+class Admin {
+  constructor(app) { this.app = app; this.bcRunning = false; }
+  get s() { return this.app.store; }
+  get st() { return this.app.settings; }
+  send(...a) { return this.app.send(...a); }
+
+  /* → true when the message was an admin command or an answer the panel was waiting for */
+  async onMessage(m, cmd, arg) {
+    const uid = m.from.id, app = this.app;
+    if (cmd === "/panel") { await this.main(uid); return true; }
+    if (cmd === "/stats") { await this.send(uid, this.statsText() + "\n\n" + app.uploader.statsText()); return true; }
+    if (cmd === "/revoke" || cmd === "/unrevoke") {
+      const code = links.codeFromText(arg);
+      if (!code || !links.parseCode(app.cfg.linkSecret, code, 0)) { await this.send(uid, "لینک یا کد معتبر بفرستید: " + cmd + " https://t.me/…?start=…"); return true; }
+      app.uploader.setRevoked(code, cmd === "/revoke", uid);
+      { await this.send(uid, cmd === "/revoke" ? "این لینک باطل شد." : "این لینک دوباره فعال شد."); return true; }
+    }
+    if (cmd === "/reply") {
+      const mm = /^(\d+)\s+([\s\S]+)$/.exec(arg);
+      if (!mm) { await this.send(uid, "/reply <شناسهٔ کاربر> <متن>"); return true; }
+      await this.send(Number(mm[1]), "💬 پاسخ پشتیبانی:\n" + mm[2]);
+      { await this.send(uid, "فرستاده شد."); return true; }
+    }
+    if (cmd === "/refund") { await this.refund(uid, arg.trim()); return true; }
+    if (cmd === "/credit") { await this.credit(uid, arg); return true; }
+    if (cmd === "/ban" || cmd === "/unban") { await this.ban(uid, arg, cmd === "/ban"); return true; }
+    if (cmd === "/user") { await this.userInfo(uid, arg); return true; }
+    const st = app.state.get(uid);
+    if (!st || !String(st.kind).startsWith("adm_")) return false;
+    const text = String(m.text || "").trim();
+    try {
+      if (st.kind === "adm_set") {
+        const E = EDIT[st.key], v = E[2](text);
+        if (st.key === "default_model" && !app.engine.models().some((x) => x.id === v)) throw new Error("چنین مدلی در فهرست نیست.");
+        this.st.set(st.key, v);
+        app.state.delete(uid);
+        await this.send(uid, "✅ «" + E[0] + "» ذخیره شد:\n" + E[3](v));
+        { await this.group(uid, E[1]); return true; }
+      }
+      if (st.kind === "adm_key") {
+        const P = this.st.get("providers") || {};
+        if (text === "-") delete P[st.provider];
+        else if (st.provider === "custom") { const p = text.split(/\s+/); if (!/^https?:\/\//.test(p[0]) || !p[1]) throw new Error("«BASE_URL کلید» بفرستید."); P.custom = { base: p[0].replace(/\/+$/, ""), key: p.slice(1).join(",") }; }
+        else P[st.provider] = Object.assign({}, P[st.provider], { key: text.replace(/\s+/g, ",") });
+        this.st.set("providers", P);
+        app.state.delete(uid);
+        try { await app.tg.call("deleteMessage", { chat_id: uid, message_id: m.message_id }); } catch { /* keep going */ }
+        await this.send(uid, "✅ کلید «" + st.provider + "» ذخیره شد (پیام حاوی کلید پاک شد).");
+        { await this.group(uid, "models"); return true; }
+      }
+      if (st.kind === "adm_credit") { app.state.delete(uid); await this.credit(uid, text); return true; }
+      if (st.kind === "adm_ban") { app.state.delete(uid); await this.ban(uid, text, true); return true; }
+      if (st.kind === "adm_user") { app.state.delete(uid); await this.userInfo(uid, text); return true; }
+      if (st.kind === "adm_bc") {
+        app.state.delete(uid);
+        const n = this.s.get("SELECT COUNT(*) AS n FROM users WHERE blocked=0 AND banned=0").n;
+        app.state.set(uid, { kind: "adm_bc_ok", from: m.chat.id, mid: m.message_id });
+        await this.send(uid, "این پیام برای " + fa(n) + " کاربر فرستاده شود؟", { reply_markup: { inline_keyboard: [[{ text: "✅ ارسال", callback_data: "a:bcgo" }, { text: "✖️ لغو", callback_data: "a:main" }]] } });
+        return true;
+      }
+      if (st.kind === "adm_newkey") { app.state.delete(uid); await this.newKey(uid, text === "-" ? "" : text); return true; }
+    } catch (e) {
+      await this.send(uid, "⚠️ " + (e.message || e) + "\nدوباره بفرستید یا /panel");
+      return true;
+    }
+    return false;
+  }
+
+  async onCallback(q, ans) {
+    const uid = q.from.id, msg = q.message, d = q.data.slice(2), [act, a1] = d.split(":");
+    const app = this.app;
+    const edit = (text, kb) => app.edit(msg.chat.id, msg.message_id, text, Object.assign({ disable_web_page_preview: true }, kb ? { reply_markup: { inline_keyboard: kb } } : {}));
+    await ans();
+    if (act === "main") { app.state.delete(uid); return this.main(uid, msg); }
+    if (act === "stats") return edit(this.statsText(), [[{ text: "↩️ پنل", callback_data: "a:main" }]]);
+    if (act === "g") return this.group(uid, a1, msg);
+    if (act === "e" && EDIT[a1]) {
+      const E = EDIT[a1];
+      app.state.set(uid, { kind: "adm_set", key: a1 });
+      return this.send(uid, "✏️ " + E[0] + "\nمقدار فعلی:\n" + (E[3](this.st.get(a1)) || "—") + "\n\nمقدار تازه را بفرستید" + (E[4] ? " (" + E[4] + ")" : "") + ". /cancel برای انصراف.");
+    }
+    if (act === "k") {
+      app.state.set(uid, { kind: "adm_key", provider: a1 });
+      return this.send(uid, a1 === "custom" ? "سرویس سازگار با OpenAI: «BASE_URL کلید» بفرستید، مثلاً\nhttps://api.example.com/v1 sk-…\n(- برای حذف)" : "کلید API «" + ((ZLLM.PRESETS[a1] || {}).name || a1) + "» را بفرستید (چند کلید را با ویرگول جدا کنید؛ - برای حذف). پیام شما بعد از ذخیره پاک می‌شود.");
+    }
+    if (act === "pay") return this.payments(uid, msg);
+    if (act === "rf") return edit("بازپرداخت این پرداخت؟ Stars به کاربر برمی‌گردد و همان مقدار اعتبار از حسابش کم می‌شود.", [[{ text: "✅ بازپرداخت", callback_data: "a:rfok:" + a1 }, { text: "✖️", callback_data: "a:pay" }]]);
+    if (act === "rfok") { const p = this.s.get("SELECT charge_id FROM payments WHERE id=?", Number(a1)); if (p) await this.refund(uid, p.charge_id); return this.payments(uid); }
+    if (act === "users") return edit("👤 کاربران", [[{ text: "🔎 اطلاعات کاربر", callback_data: "a:uinfo" }], [{ text: "➕➖ دادن/گرفتن اعتبار", callback_data: "a:cr" }], [{ text: "⛔ مسدود کردن", callback_data: "a:ban" }], [{ text: "↩️ پنل", callback_data: "a:main" }]]);
+    if (act === "uinfo") { app.state.set(uid, { kind: "adm_user" }); return this.send(uid, "شناسهٔ عددی یا @username کاربر را بفرستید:"); }
+    if (act === "cr") { app.state.set(uid, { kind: "adm_credit" }); return this.send(uid, "«شناسهٔ کاربر  مقدار» بفرستید؛ مقدار منفی یعنی کم کردن. مثلاً\n123456789 500"); }
+    if (act === "ban") { app.state.set(uid, { kind: "adm_ban" }); return this.send(uid, "شناسهٔ کاربری که باید مسدود شود را بفرستید (برای رفع: /unban شناسه):"); }
+    if (act === "ub") { await this.ban(uid, a1, false); return; }
+    if (act === "bb") { await this.ban(uid, a1, true); return; }
+    if (act === "bc") { app.state.set(uid, { kind: "adm_bc" }); return this.send(uid, "📣 پیام همگانی را بفرستید (متن، عکس، فایل… همان‌طور که هست کپی می‌شود). /cancel برای انصراف."); }
+    if (act === "bcgo") {
+      const st = app.state.get(uid);
+      if (!st || st.kind !== "adm_bc_ok") return this.send(uid, "پیامی در انتظار نیست.");
+      app.state.delete(uid);
+      app.track(this.broadcast(uid, st.from, st.mid));
+      return edit("📣 ارسال شروع شد؛ گزارش پایانش می‌آید.");
+    }
+    if (act === "keys") return this.keys(uid, msg);
+    if (act === "nk") { app.state.set(uid, { kind: "adm_newkey" }); return this.send(uid, "یک نام برای این اتصال بفرستید (مثلاً «گوشی من»)، یا - برای نام پیش‌فرض:"); }
+    if (act === "kr") { this.s.run("UPDATE api_keys SET revoked=1 WHERE id=?", Number(a1)); return this.keys(uid, msg); }
+    if (act === "lnk") return edit(app.uploader.statsText() + "\n\nباطل کردن یک لینک: /revoke لینک\nفعال کردن دوباره: /unrevoke لینک", [[{ text: "⚙️ تنظیمات لینک", callback_data: "a:g:links" }], [{ text: "↩️ پنل", callback_data: "a:main" }]]);
+  }
+
+  main(uid, msg) {
+    const kb = [
+      [{ text: "📊 آمار", callback_data: "a:stats" }, { text: "💳 پرداخت‌ها", callback_data: "a:pay" }],
+      [{ text: GROUPS.price, callback_data: "a:g:price" }, { text: GROUPS.models, callback_data: "a:g:models" }],
+      [{ text: "📣 پیام همگانی", callback_data: "a:bc" }, { text: "👤 کاربران", callback_data: "a:users" }],
+      [{ text: "🔗 اتصال برنامه", callback_data: "a:keys" }, { text: "📥 لینک‌های فایل", callback_data: "a:lnk" }],
+      [{ text: GROUPS.other, callback_data: "a:g:other" }]
+    ];
+    const text = "🛠 پنل مدیریت «زیرنویس»\n\n" + this.short();
+    return msg ? this.app.edit(msg.chat.id, msg.message_id, text, { reply_markup: { inline_keyboard: kb } }) : this.send(uid, text, { reply_markup: { inline_keyboard: kb } });
+  }
+  short() {
+    const s = this.s, day = nowS() - 86400;
+    const u = s.get("SELECT COUNT(*) AS n FROM users").n, nu = s.get("SELECT COUNT(*) AS n FROM users WHERE created_at>?", day).n;
+    const rev = s.get("SELECT COALESCE(SUM(stars),0) AS n FROM payments WHERE status='paid'").n;
+    const jobs = s.get("SELECT COUNT(*) AS n FROM jobs WHERE created_at>?", day).n;
+    const ready = this.app.engine.ready() ? "آماده" : "⚠️ کلید مدل پیش‌فرض تنظیم نشده";
+    return "کاربران: " + fa(u) + " (+" + fa(nu) + " امروز) · درآمد: " + fa(rev) + "⭐ · کار ۲۴ ساعت: " + fa(jobs) + "\nترجمه: " + ready;
+  }
+  statsText() {
+    const s = this.s, day = nowS() - 86400, week = nowS() - 7 * 86400;
+    const g = (sql, ...a) => s.get(sql, ...a).n;
+    const paid = s.get("SELECT COUNT(*) AS c, COALESCE(SUM(stars),0) AS st, COALESCE(SUM(credits),0) AS cr FROM payments WHERE status='paid'");
+    const ref = s.get("SELECT COUNT(*) AS c, COALESCE(SUM(stars),0) AS st FROM payments WHERE status='refunded'");
+    const j = s.get("SELECT COUNT(*) AS c, COALESCE(SUM(CASE WHEN status='done' THEN 1 ELSE 0 END),0) AS ok, COALESCE(SUM(CASE WHEN status='failed' THEN 1 ELSE 0 END),0) AS bad, COALESCE(SUM(translated),0) AS lines, COALESCE(SUM(tokens_in),0) AS ti, COALESCE(SUM(tokens_out),0) AS tout, COALESCE(SUM(usd),0) AS usd, COALESCE(SUM(cost-refunded),0) AS spent FROM jobs");
+    const j7 = s.get("SELECT COUNT(*) AS c, COALESCE(SUM(usd),0) AS usd FROM jobs WHERE created_at>?", week);
+    const byModel = s.all("SELECT model, COUNT(*) AS c, COALESCE(SUM(usd),0) AS usd, COALESCE(SUM(tokens_in+tokens_out),0) AS tok FROM jobs GROUP BY model ORDER BY usd DESC LIMIT 6");
+    const lines = [
+      "📊 آمار",
+      "",
+      "👤 کاربران: " + fa(g("SELECT COUNT(*) AS n FROM users")) + " · تازه امروز: " + fa(g("SELECT COUNT(*) AS n FROM users WHERE created_at>?", day)) + " · فعال ۷ روز: " + fa(g("SELECT COUNT(*) AS n FROM users WHERE last_seen>?", week)),
+      "مسدود: " + fa(g("SELECT COUNT(*) AS n FROM users WHERE banned=1")) + " · ربات را بسته‌اند: " + fa(g("SELECT COUNT(*) AS n FROM users WHERE blocked=1")),
+      "",
+      "⭐ درآمد: " + fa(paid.st) + " Stars از " + fa(paid.c) + " پرداخت · بازپرداخت: " + fa(ref.st) + " Stars (" + fa(ref.c) + ")",
+      "اعتبار فروخته‌شده: " + fa(paid.cr) + " · اعتبار مصرف‌شده: " + fa(j.spent) + " · مانده در حساب‌ها: " + fa(g("SELECT COALESCE(SUM(credits),0) AS n FROM users")),
+      "",
+      "🎬 کارها: " + fa(j.c) + " (موفق " + fa(j.ok) + "، ناموفق " + fa(j.bad) + ") · خط ترجمه‌شده: " + fa(j.lines),
+      "🔢 توکن: " + fa(j.ti) + " ورودی / " + fa(j.tout) + " خروجی",
+      "💵 هزینهٔ تقریبی مدل: $" + j.usd.toFixed(2) + " (۷ روز: $" + j7.usd.toFixed(2) + " برای " + fa(j7.c) + " کار)"
+    ];
+    if (byModel.length) { lines.push("", "به تفکیک مدل:"); byModel.forEach((x) => lines.push("• " + (x.model || "?") + ": " + fa(x.c) + " کار، " + fa(x.tok) + " توکن، $" + x.usd.toFixed(2))); }
+    lines.push("", "🔗 کلیدهای اتصال فعال: " + fa(g("SELECT COUNT(*) AS n FROM api_keys WHERE revoked=0")) + " · آپلود از برنامه: " + fa(g("SELECT COUNT(*) AS n FROM uploads WHERE status='done'")));
+    return lines.join("\n");
+  }
+  group(uid, gname, msg) {
+    const keys = Object.keys(EDIT).filter((k) => EDIT[k][1] === gname);
+    const lines = [GROUPS[gname] || "", ""];
+    keys.forEach((k) => { const v = EDIT[k][3](this.st.get(k)); lines.push("• " + EDIT[k][0] + ": " + (String(v).includes("\n") ? "\n" + v : v)); });
+    const kb = keys.map((k) => [{ text: "✏️ " + EDIT[k][0], callback_data: "a:e:" + k }]);
+    if (gname === "models") {
+      const P = this.app.settings.providers();
+      lines.push("", "کلیدهای سرویس‌ها:");
+      Object.keys(ZLLM.PRESETS).concat(["custom"]).forEach((p) => lines.push("• " + ((ZLLM.PRESETS[p] || {}).name || "سازگار با OpenAI") + ": " + mask(P[p] && P[p].key) + (p === "custom" && P.custom ? " (" + P.custom.base + ")" : "")));
+      const row = [];
+      Object.keys(ZLLM.PRESETS).concat(["custom"]).forEach((p) => row.push({ text: "🔑 " + ((ZLLM.PRESETS[p] || {}).name || "Custom"), callback_data: "a:k:" + p }));
+      for (let i = 0; i < row.length; i += 3) kb.push(row.slice(i, i + 3));
+      lines.push("", this.app.engine.ready() ? "✅ مدل پیش‌فرض آماده است." : "⚠️ مدل پیش‌فرض کلید ندارد؛ ترجمه کار نمی‌کند.");
+    }
+    kb.push([{ text: "↩️ پنل", callback_data: "a:main" }]);
+    const text = lines.join("\n").slice(0, 4000);
+    return msg ? this.app.edit(msg.chat.id, msg.message_id, text, { reply_markup: { inline_keyboard: kb } }) : this.send(uid, text, { reply_markup: { inline_keyboard: kb } });
+  }
+  payments(uid, msg) {
+    const rows = this.s.all("SELECT p.*, u.username FROM payments p LEFT JOIN users u ON u.id=p.user_id ORDER BY p.id DESC LIMIT 10");
+    const text = "💳 آخرین پرداخت‌ها\n\n" + (rows.map((p) => (p.status === "refunded" ? "↩️ " : "✅ ") + fa(p.stars) + "⭐ · " + fa(p.credits) + " اعتبار · " + (p.username ? "@" + p.username : p.user_id) + " · " + new Date(p.created_at * 1000).toISOString().slice(0, 10)).join("\n") || "هنوز پرداختی نیست.") + "\n\nبازپرداخت با شناسه: /refund شناسهٔ_پرداخت";
+    const kb = rows.filter((p) => p.status === "paid").map((p) => [{ text: "↩️ بازپرداخت " + fa(p.stars) + "⭐ " + (p.username ? "@" + p.username : p.user_id), callback_data: "a:rf:" + p.id }]);
+    kb.push([{ text: "↩️ پنل", callback_data: "a:main" }]);
+    return msg ? this.app.edit(msg.chat.id, msg.message_id, text, { reply_markup: { inline_keyboard: kb } }) : this.send(uid, text, { reply_markup: { inline_keyboard: kb } });
+  }
+  async refund(uid, chargeId) {
+    if (!chargeId) return this.send(uid, "/refund <شناسهٔ پرداخت>");
+    try {
+      const p = await this.app.billing.refund(chargeId, uid);
+      await this.send(uid, "✅ بازپرداخت شد: " + fa(p.stars) + "⭐ به کاربر " + p.user_id + " برگشت و " + fa(p.credits) + " اعتبار کم شد.");
+      try { await this.send(p.user_id, "↩️ " + fa(p.stars) + " Stars به شما برگشت داده شد و " + fa(p.credits) + " اعتبار از حسابتان کم شد."); } catch { /* user left */ }
+    } catch (e) {
+      await this.send(uid, "⚠️ بازپرداخت نشد: " + (e.code === "NOT_FOUND" ? "چنین پرداختی نیست." : e.code === "DONE" ? "قبلاً بازپرداخت شده." : e.desc || e.message));
+    }
+  }
+  findUser(t) {
+    t = String(t || "").trim();
+    if (/^@?[A-Za-z]\w{3,}$/.test(t)) return this.s.get("SELECT * FROM users WHERE lower(username)=lower(?)", t.replace(/^@/, ""));
+    return /^\d+$/.test(t) ? this.s.user(Number(t)) : null;
+  }
+  async credit(uid, arg) {
+    const m = /^(@?\w+)\s+(-?[\d۰-۹]+)$/.exec(String(arg || "").trim());
+    const u = m && this.findUser(m[1]);
+    if (!u) return this.send(uid, "«شناسهٔ کاربر  مقدار» بفرستید؛ کاربر باید یک بار ربات را باز کرده باشد. مثلاً /credit 123456789 500");
+    const n = Math.round(num(m[2])), b = this.s.addCredits(u.id, n, "admin", uid, true);
+    await this.send(uid, "✅ " + (n >= 0 ? fa(n) + " اعتبار به" : fa(-n) + " اعتبار از") + " " + (u.username ? "@" + u.username : u.id) + (n >= 0 ? " داده شد" : " کم شد") + ". اعتبار فعلی: " + fa(b));
+    if (n > 0) { try { await this.send(u.id, "🎁 " + fa(n) + " اعتبار به حساب شما اضافه شد. اعتبار فعلی: " + fa(b)); } catch { /* ok */ } }
+  }
+  async ban(uid, arg, on) {
+    const u = this.findUser(arg);
+    if (!u) return this.send(uid, "کاربر پیدا نشد.");
+    if (this.app.isAdmin(u.id)) return this.send(uid, "ادمین را نمی‌شود مسدود کرد.");
+    this.s.run("UPDATE users SET banned=? WHERE id=?", on ? 1 : 0, u.id);
+    return this.send(uid, (on ? "⛔ مسدود شد: " : "✅ رفع مسدودیت: ") + (u.username ? "@" + u.username : u.id), { reply_markup: { inline_keyboard: [[on ? { text: "رفع مسدودیت", callback_data: "a:ub:" + u.id } : { text: "مسدود کردن", callback_data: "a:bb:" + u.id }]] } });
+  }
+  async userInfo(uid, arg) {
+    const u = this.findUser(arg);
+    if (!u) return this.send(uid, "کاربر پیدا نشد.");
+    const s = this.s, j = s.get("SELECT COUNT(*) AS c, COALESCE(SUM(translated),0) AS l FROM jobs WHERE user_id=?", u.id), p = s.get("SELECT COUNT(*) AS c, COALESCE(SUM(stars),0) AS st FROM payments WHERE user_id=? AND status='paid'", u.id);
+    const text = "👤 " + (u.first_name || "") + (u.username ? " @" + u.username : "") + "\nشناسه: " + u.id + "\nاعتبار: " + fa(u.credits) + "\nعضویت: " + new Date(u.created_at * 1000).toISOString().slice(0, 10) + " · آخرین بازدید: " + new Date(u.last_seen * 1000).toISOString().slice(0, 10) + "\nکارها: " + fa(j.c) + " (" + fa(j.l) + " خط) · خرید: " + fa(p.c) + " (" + fa(p.st) + "⭐)" + (u.ref_by ? "\nدعوت‌شده توسط: " + u.ref_by : "") + (u.banned ? "\n⛔ مسدود" : "") + (u.blocked ? "\n🚫 ربات را بسته" : "");
+    return this.send(uid, text, { reply_markup: { inline_keyboard: [[u.banned ? { text: "رفع مسدودیت", callback_data: "a:ub:" + u.id } : { text: "⛔ مسدود کردن", callback_data: "a:bb:" + u.id }]] } });
+  }
+  /* copyMessage to every user, `broadcast_rate` a second; 429 waits retry_after; a user who blocked the bot is marked */
+  async broadcast(uid, fromChat, mid) {
+    if (this.bcRunning) return this.send(uid, "یک پیام همگانی در حال ارسال است.");
+    this.bcRunning = true;
+    const rate = Math.max(1, Math.min(25, Number(this.st.get("broadcast_rate")) || 20)), gap = 1000 / rate;
+    let ok = 0, gone = 0, fail = 0, last = 0;
+    try {
+      const ids = this.s.all("SELECT id FROM users WHERE blocked=0 AND banned=0 ORDER BY id").map((r) => r.id);
+      for (const id of ids) {
+        const wait = last + gap - Date.now(); if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+        last = Date.now();
+        for (let tries = 0; tries < 3; tries++) {
+          try { await this.app.tg.call("copyMessage", { chat_id: id, from_chat_id: fromChat, message_id: mid }); ok++; break; }
+          catch (e) {
+            if (e instanceof TgError && e.code === 429 && tries < 2) { await new Promise((r) => setTimeout(r, (e.retry || 5) * 1000)); continue; }
+            if (userGone(e)) { this.s.run("UPDATE users SET blocked=1 WHERE id=?", id); gone++; } else fail++;
+            break;
+          }
+        }
+      }
+    } finally { this.bcRunning = false; }
+    return this.send(uid, "📣 پیام همگانی تمام شد: " + fa(ok) + " رسید · " + fa(gone) + " ربات را بسته بودند · " + fa(fail) + " خطا");
+  }
+  keys(uid, msg) {
+    const rows = this.s.all("SELECT * FROM api_keys ORDER BY id DESC LIMIT 15");
+    const pub = this.app.cfg.publicUrl;
+    const text = "🔗 اتصال برنامه\n\nبا «کلید تازه» یک کد اتصال ساخته می‌شود؛ آن را در برنامه (تنظیمات › تلگرام › اتصال به ربات) بچسبانید.\nآدرس API: " + (pub || "⚠️ تنظیم نشده (PUBLIC_URL یا DOMAIN در .env)") + "\n\n" +
+      (rows.map((k) => (k.revoked ? "⛔ " : "✅ ") + (k.label || "بی‌نام") + " · ساخت " + new Date(k.created_at * 1000).toISOString().slice(0, 10) + " · آخرین استفاده " + (k.last_used ? new Date(k.last_used * 1000).toISOString().slice(0, 16).replace("T", " ") : "—")).join("\n") || "هنوز کلیدی ساخته نشده.");
+    const kb = [[{ text: "➕ کلید تازه", callback_data: "a:nk" }]].concat(rows.filter((k) => !k.revoked).map((k) => [{ text: "⛔ باطل کردن «" + (k.label || k.id) + "»", callback_data: "a:kr:" + k.id }]));
+    kb.push([{ text: "↩️ پنل", callback_data: "a:main" }]);
+    return msg ? this.app.edit(msg.chat.id, msg.message_id, text, { reply_markup: { inline_keyboard: kb } }) : this.send(uid, text, { reply_markup: { inline_keyboard: kb } });
+  }
+  async newKey(uid, label) {
+    const pub = this.app.cfg.publicUrl;
+    if (!pub) return this.send(uid, "⚠️ آدرس عمومی API تنظیم نشده. در .env مقدار DOMAIN (یا PUBLIC_URL) را بگذارید و ربات را با zbot restart دوباره روشن کنید.");
+    label = (label || "برنامه " + new Date().toISOString().slice(0, 10)).slice(0, 40);
+    const key = connect.newKey();
+    this.s.run("INSERT INTO api_keys(hash,label,owner_id,created_at) VALUES(?,?,?,?)", connect.hashKey(key), label, uid, nowS());
+    const code = connect.encodeConn(pub, key, label);
+    await this.send(uid, "✅ کلید «" + label + "» ساخته شد.\n\nکد اتصال (یک‌جا):\n<code>" + code + "</code>\n\nیا جدا:\nBase URL: <code>" + pub + "</code>\nAPI key: <code>" + key + "</code>\n\nاین کلید فقط همین یک بار نشان داده می‌شود؛ هر وقت لازم شد از پنل باطلش کنید.", { parse_mode: "HTML" });
+    const png = qrPng(code);
+    if (png) { try { await this.app.tg.upload("sendPhoto", { chat_id: uid, caption: "QR کد اتصال «" + label + "»" }, { photo: { buffer: png, name: "zirnevis-connect.png", type: "image/png" } }); } catch (e) { this.app.log("qr:", e.message); } }
+    return this.keys(uid);
+  }
+}
+
+module.exports = { Admin, EDIT };
