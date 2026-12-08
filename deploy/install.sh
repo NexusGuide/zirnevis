@@ -318,7 +318,7 @@ wait_ready() {
 print_link() {
   local domain="$1" link=""
   if [ -n "$DRY" ]; then return 0; fi
-  link="$(docker compose exec -T bot node --disable-warning=ExperimentalWarning bot/src/web/setup-link.js ${2:-} 2>/dev/null | tr -d '\\r' || true)"
+  link="$(docker compose exec -T bot node --disable-warning=ExperimentalWarning bot/src/web/setup-link.js ${2:-} 2>/dev/null | tr -d '\r' || true)"
   if [ -n "$link" ]; then
     say ""
     say "🔐 لینک یک‌بارمصرف ساخت حساب مدیر (۲۴ ساعت اعتبار دارد؛ به کسی ندهید):"
