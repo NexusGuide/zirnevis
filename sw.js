@@ -1,12 +1,22 @@
-const CACHE = 'zirnevis-v39';
+const CACHE = 'zirnevis-v45';
+/* core-hash: f3345f62 (scripts/sw-version.mjs keeps this in step with the CORE files; CI fails when it is stale) */
 const TESS_CACHE = 'zf-tess';
 const TESS = /^https:\/\/cdn\.jsdelivr\.net\/npm\/(tesseract\.js@|tesseract\.js-core@|@tesseract\.js-data\/)/;
 /* transformers.js + ONNX Runtime wasm for offline translation (model files themselves live in transformers.js's own 'transformers-cache') */
 const TFJS_CACHE = 'zf-tfjs';
 const TFJS = /^https:\/\/cdn\.jsdelivr\.net\/npm\/(@huggingface\/transformers@|onnxruntime-web@)/;
 const KEEP = ['share-target', TESS_CACHE, TFJS_CACHE, 'transformers-cache'];
-const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './of-worker.js', './app.css', './ui.js', './zf-native.js', './zf-bg.js', './zf-telegram.js', './zf-learn.js', './zf-learn.css', './zf-opensubs.js', './zf-backup.js', './zf-cast.js'];
-self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting())); });
+const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './of-worker.js', './app.css', './zf-core.js', './zf-tr.js', './zf-edit.js', './zf-sync.js', './zf-media.js', './zf-net.js', './ui.js', './zf-native.js', './zf-bg.js', './zf-telegram.js', './zf-learn.js', './zf-learn.css', './zf-opensubs.js', './zf-backup.js', './zf-cast.js'];
+/* Version lock: the files of one version (CORE) are served together from that version's cache, so a page never runs
+   index.html of one version with zf-core.js of another. A new version installs in the background (fresh copies, not
+   the HTTP cache) and waits; the page shows «نسخهٔ جدید» and only on the user's tap sends SKIP_WAITING, then reloads. */
+const CORE_PATHS = new Set(CORE.map(p => new URL(p, self.registration.scope).pathname));
+self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE.map(p => new Request(p, { cache: 'reload' }))))); });
+self.addEventListener('message', e => {
+  const m = e.data || {};
+  if (m.type === 'SKIP_WAITING') self.skipWaiting();
+  else if (m.type === 'VERSION' && e.ports && e.ports[0]) e.ports[0].postMessage({ version: CACHE });
+});
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && KEEP.indexOf(k) < 0).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
@@ -38,8 +48,33 @@ self.addEventListener('fetch', e => {
     return;
   }
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  e.respondWith(fetch(e.request).then(r => { /* only good same-origin answers: a 404 or a captive-portal page must never replace the offline copy */ if (r.ok && r.type === 'basic') { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); } return r; }).catch(() => caches.match(e.request).then(m => m || caches.match('./index.html'))));
+  if (CORE_PATHS.has(url.pathname)) { e.respondWith(locked(e, url)); return; }
+  e.respondWith(sameOrigin(e));
 });
+/* a CORE file (the app page itself included): this version's own copy; only if it is missing (cache evicted) the network */
+function locked(e, url) {
+  return caches.open(CACHE).then(c => c.match(url.pathname, { ignoreSearch: true })).then(m => m || sameOrigin(e));
+}
+/* Same-origin GET: the network first, but never wait on it for long. On a connection that neither answers nor fails
+   (a filtered or very slow network), the cached copy is served after NET_WAIT and the network answer, when it comes,
+   still refreshes the cache for next time. Only a page navigation falls back to index.html, never a script or a style. */
+const NET_WAIT = 3500;
+function sameOrigin(e) {
+  const req = e.request, nav = req.mode === 'navigate';
+  const net = fetch(req).then(r => {
+    /* only good same-origin answers: a 404 or a captive-portal page must never replace the offline copy */
+    if (r.ok && r.type === 'basic') { const copy = r.clone(); e.waitUntil(caches.open(CACHE).then(c => c.put(req, copy))); }
+    return r;
+  });
+  e.waitUntil(net.catch(() => {}));
+  const cached = () => caches.match(req, { ignoreSearch: nav }).then(m => m || (nav ? caches.match('./index.html') : undefined));
+  return new Promise(resolve => {
+    let done = false;
+    const give = r => { if (!done && r) { done = true; resolve(r); return true; } return false; };
+    const t = setTimeout(() => { cached().then(m => { if (!give(m)) net.then(give, () => give(Response.error())); }); }, NET_WAIT);
+    net.then(r => { clearTimeout(t); give(r); }, () => { clearTimeout(t); cached().then(m => { if (!give(m)) give(Response.error()); }); });
+  });
+}
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {

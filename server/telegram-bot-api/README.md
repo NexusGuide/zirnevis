@@ -120,6 +120,10 @@ curl -F chat_id=@my_channel -F document=@test.txt "https://$DOMAIN/bot$TOKEN/sen
 
 ---
 
+## آپلود قابل ادامه و پاک‌سازی خودکار
+
+سرویس `upload-relay` در همین `docker-compose.yml` ویدیوهای بزرگ را تکه‌تکه می‌گیرد (اگر اتصال قطع شد از آخرین تکه ادامه می‌دهد) و بعد با مسیر محلی به Bot API می‌دهد. همین سرویس فایل‌هایی را که Bot API دانلود کرده بعد از `FILE_RETENTION_HOURS` ساعت (پیش‌فرض ۲۴) پاک می‌کند تا دیسک سرور پر نشود. راهنما: [../upload-relay/README.md](../upload-relay/README.md).
+
 ## حالت بدون دامنه: Cloudflare Tunnel
 
 اگر نمی‌خواهید پورت 80/443 باز کنید یا دامنه را مستقیم به سرور وصل کنید:

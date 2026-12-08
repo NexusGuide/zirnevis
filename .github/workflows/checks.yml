@@ -1,0 +1,48 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Syntax (every .js file and the scripts inside index.html)
+        run: |
+          for f in *.js proxy/*.js scripts/*.mjs tests/*.mjs; do node --check "$f"; done
+          node scripts/check-inline.mjs index.html --keep .inline
+          python -m py_compile server/uploader-bot/bot.py server/upload-relay/relay.py
+
+      - name: Lint (errors only)
+        run: npx --yes eslint@9 --no-config-lookup -c eslint.config.mjs . .inline
+
+      - name: Service worker version is in step with the precached files
+        run: node scripts/sw-version.mjs --check
+
+      - name: Unit tests (subtitle parsing and export, provider error rules, network helpers, bot links JS ↔ Python, upload relay)
+        run: |
+          node --test tests/*.test.mjs
+          python -m unittest discover -s tests -v
+
+      - name: Browser smoke test (headless Chromium, no network)
+        run: |
+          npm i --no-save --no-audit --no-fund playwright@1
+          npx playwright install --with-deps chromium
+          node tests/smoke.mjs

@@ -144,8 +144,10 @@
   ["gist", "gdrive"].forEach(function (k) {
     var b = H.ds.B[k]; if (!b || b.zfWrapped) return;
     var put = b.put, get = b.get;
-    b.put = async function (o) { return put.call(b, await seal(o)); };
-    b.get = async function () { return open(await get.call(b)); };
+    /* keep every other argument (the version read before a conditional write, see dsPut) */
+    b.put = async function (o) { var a = Array.prototype.slice.call(arguments); a[0] = await seal(o); return put.apply(b, a); };
+    b.get = async function () { return open(await get.apply(b, arguments)); };
+    if (b.getAt) { var getAt = b.getAt; b.getAt = async function () { return open(await getAt.apply(b, arguments)); }; }
     b.zfWrapped = true;
   });
 
