@@ -18,7 +18,9 @@ const { TgError, Tg } = require("../tg");
 const { WebAuth, rnd, eq, sha } = require("./auth");
 const V = require("./views");
 const D = require("./data");
-const { EDIT, GROUPS, mask } = require("../admin");
+const { EDIT, GROUPS, mask, hhmm } = require("../admin");
+const { sealFile } = require("../secrets");
+const { latest } = require("../migrate");
 const { ZLLM } = require("../shared");
 const runtime = require("../runtime");
 const connect = require("../connect");
@@ -48,7 +50,8 @@ const SECTIONS = {
   models: [
     { id: "default", title: "مدل پیش‌فرض", icon: "cpu", desc: "مدلی که ترجمه‌ها با آن انجام می‌شود مگر کاربر مدل دیگری انتخاب کند.", keys: ["default_model"] },
     { id: "list", title: "مدل‌های قابل انتخاب", icon: "layers", desc: "فهرست مدل‌ها، سرویس هر کدام و ضریب قیمت.", keys: ["models"] },
-    { id: "cost", title: "قیمت توکن (برای آمار هزینه)", icon: "coins", desc: "فقط برای محاسبهٔ هزینهٔ تقریبی در گزارش‌ها.", keys: ["model_prices"] }],
+    { id: "cost", title: "قیمت توکن (برای آمار هزینه)", icon: "coins", desc: "فقط برای محاسبهٔ هزینهٔ تقریبی در گزارش‌ها.", keys: ["model_prices"] },
+    { id: "keys", title: "کلیدهای تمام‌شده", icon: "key", desc: "کلیدی که سهمیه‌اش تمام شده، پس از این مدت دوباره امتحان می‌شود؛ وضعیت هر کلید در «کلیدهای سرویس».", keys: ["key_cooldown_min"] }],
   stt: [
     { id: "general", title: "رفتار کلی", icon: "mic", desc: "ساخت زیرنویس از ویدیو و صدا.", keys: ["stt_enabled", "stt_lang", "stt_words", "stt_vad", "stt_proofread"] },
     { id: "chain", title: "موتورها", icon: "layers", desc: "ترتیب موتورهای گفتار به متن؛ وضعیت هر کدام در زبانهٔ «موتورها و مدل‌های محلی».", keys: ["stt_chain"] },
@@ -108,6 +111,11 @@ function fieldText(k, v) {
   return String(v);
 }
 
+/* "METHOD /api/admin/…" → handler(ctx) → the JSON answer (ok:true is added) */
+const ADMIN_API = {
+  "GET /api/admin/health": function () { return this.health(); }
+};
+
 class Panel {
   constructor(app, opt = {}) {
     this.app = app; this.cfg = app.cfg; this.s = app.store;
@@ -128,7 +136,7 @@ class Panel {
     res.setHeader("Referrer-Policy", "same-origin");
     res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
     if (this.secure) res.setHeader("Strict-Transport-Security", "max-age=31536000");
-    res.setHeader("Content-Security-Policy", "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; script-src 'self'" + (extra && extra.tgWidget ? " https://telegram.org; frame-src https://oauth.telegram.org" : ""));
+    res.setHeader("Content-Security-Policy", "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; connect-src 'self'; script-src 'self'" + (extra && extra.tgWidget ? " https://telegram.org; frame-src https://oauth.telegram.org" : ""));
   }
   html(res, status, body, extra) {
     this.headers(res, extra);
@@ -207,6 +215,55 @@ class Panel {
       if (!res.headersSent) this.html(res, 500, layout({ title: "خطا", theme, body: card("", empty("error", "خطای داخلی سرور", "گزارش ربات (<span class=\"mono\">zbot logs</span>) جزئیات را دارد.", btn("بازگشت به داشبورد", { href: "/admin", kind: "secondary" }))), path: p }));
     }
   }
+  /* ---------- JSON routes for the panel's own scripts: /api/admin/* ----------
+     Every call needs the panel session cookie and X-CSRF equal to that session's CSRF token (the page carries it in
+     <meta name="zb-csrf">; client.js › zbApi sends it); a write also needs a same-origin Origin. Answers are JSON
+     {ok:true, …} or {ok:false, error, message}. Add a route to ADMIN_API below. */
+  jsonOut(res, status, obj) {
+    if (res.headersSent) return;
+    const b = Buffer.from(JSON.stringify(obj));
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
+    res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Content-Length": b.length });
+    res.end(b);
+  }
+  async jsonBody(req, limit = 256 * 1024) {
+    if (!/^application\/json/i.test(String(req.headers["content-type"] || ""))) { req.resume(); throw Object.assign(new Error("bad content type"), { status: 415 }); }
+    const parts = []; let n = 0;
+    for await (const c of req) { n += c.length; if (n > limit) throw Object.assign(new Error("too large"), { status: 413 }); parts.push(c); }
+    if (!n) return {};
+    try { return JSON.parse(Buffer.concat(parts).toString("utf8")); } catch { throw Object.assign(new Error("bad json"), { status: 400 }); }
+  }
+  async adminApi(req, res, url) {
+    const p = url.pathname.replace(/\/+$/, "");
+    const no = (status, error, message) => this.jsonOut(res, status, { ok: false, error, message });
+    try {
+      const sess = this.auth.session(cookies(req)[COOKIE]);
+      if (!sess) { req.resume(); return no(401, "unauthorized", "وارد پنل نشده‌اید."); }
+      const tok = String(req.headers["x-csrf"] || "");
+      if (!tok || !eq(tok, sess.csrf) || (req.method !== "GET" && !this.sameOrigin(req))) { req.resume(); return no(403, "csrf", "درخواست از همین پنل فرستاده نشده (CSRF)."); }
+      const h = ADMIN_API[req.method + " " + p];
+      if (!h) { req.resume(); return no(404, "not_found", "پیدا نشد."); }
+      const body = req.method === "GET" ? null : await this.jsonBody(req);
+      const out = await h.call(this, { req, res, url, p, sess, body });
+      return this.jsonOut(res, 200, Object.assign({ ok: true }, out));
+    } catch (e) {
+      if (e && e.status) return no(e.status, "bad_request", "درخواست درست نیست.");
+      this.app.log("admin api", req.method, p, "error:", e && (e.stack || e.message));
+      return no(500, "internal", "خطای داخلی سرور.");
+    }
+  }
+  health() {
+    const st = this.runner ? this.runner.status() : { state: this.cfg.token ? "running" : "no_token" };
+    let schema = 0;
+    try { schema = this.s.get("SELECT MAX(version) AS v FROM schema_version").v || 0; } catch { /* no table */ }
+    return {
+      version: process.env.ZBOT_VERSION || "unknown", schema, schema_latest: latest(), bot: st.state,
+      keys: this.app.engine.keyStates().map((k) => ({ provider: k.provider, n: k.n, mask: k.mask, state: k.state, until: k.until || null, error: k.error ? { at: k.error.at, status: k.error.status, message: k.error.msg } : null }))
+    };
+  }
+
   route(c) {
     const p = c.p, get = c.req.method === "GET";
     if (p === "/admin" && get) return this.home(c);
@@ -530,7 +587,7 @@ class Panel {
 
   /* ---------- provider keys ---------- */
   keysPage(c, error) {
-    const P = this.app.settings.providers(), sc = this.app.settings.get("stt_custom") || {};
+    const P = this.app.settings.providers(), sc = this.app.settings.sttCustom();
     const names = Object.keys(ZLLM.PRESETS), engineOk = this.app.engine.ready(), sttOk = this.app.stt.ready();
     const row = (p, label, note) => {
       const has = P[p] && P[p].key;
@@ -546,9 +603,20 @@ class Panel {
       field("key_sttcustom", "کلید (اختیاری)", { dir: "ltr", type: "password", placeholder: sc.key ? "••••••••" : "", icon: "key", help: sc.key ? "فعلی: " + mask(sc.key) : "" })), { icon: "mic" });
     const top = '<div class="stats">' + stat({ label: "ترجمه با مدل پیش‌فرض", value: engineOk ? "آماده" : "آماده نیست", icon: "cpu", tone: engineOk ? "good" : "bad", sub: engineOk ? "کلید سرویس مدل پیش‌فرض هست" : "کلید سرویس مدل پیش‌فرض نیست" }) +
       stat({ label: "گفتار به متن", value: sttOk ? "آماده" : "آماده نیست", icon: "mic", tone: sttOk ? "good" : "warn", sub: '<a href="/admin/stt">وضعیت موتورها</a>' }) + "</div>";
-    const html = top + '<form method="post" action="/admin/keys">' + V.csrf(c.sess) + inner +
-      '<div class="save-bar"><span class="hint">کلیدها در پایگاه دادهٔ ربات می‌مانند و بلافاصله به کار می‌روند؛ فقط به شکل پوشیده نمایش داده می‌شوند.</span>' + btn("ذخیرهٔ کلیدها", { icon: "check" }) + "</div></form>";
+    const html = top + (this.s.vault && this.s.vault.failed ? alert("bad", "یک یا چند کلید با کلید اصلی فعلی (ZBOT_MASTER_KEY) باز نشد؛ آن کلیدها را دوباره وارد کنید.", { compact: true }) : "") +
+      this.keyStatesCard() + '<form method="post" action="/admin/keys">' + V.csrf(c.sess) + inner +
+      '<div class="save-bar"><span class="hint">کلیدها رمزگذاری‌شده (AES-256-GCM) در پایگاه دادهٔ ربات می‌مانند و بلافاصله به کار می‌روند؛ فقط چهار نویسهٔ آخرشان نمایش داده می‌شود.</span>' + btn("ذخیرهٔ کلیدها", { icon: "check" }) + "</div></form>";
     return { title: "کلیدهای سرویس", desc: 'کلید API سرویس‌های ترجمه و گفتار به متن. کدام سرویس برای ترجمه به کار برود: <a href="/admin/settings/models">مدل‌ها</a>.', body: html, error };
+  }
+  /* each key: ok / resting until HH:MM after it ran out (key_cooldown_min), and the last error its service answered */
+  keyStatesCard() {
+    const ks = this.app.engine.keyStates();
+    if (!ks.length) return "";
+    const name = (p) => (ZLLM.PRESETS[p] && ZLLM.PRESETS[p].name) || p;
+    return card("وضعیت کلیدها", table(["سرویس", "کلید", "وضعیت", "آخرین خطا"], ks.map((k) => [esc(name(k.provider)) + (k.n > 1 ? ' <span class="muted small">#' + faNum(k.n) + "</span>" : ""), '<span class="mono" dir="ltr">' + esc(k.mask) + "</span>",
+      k.state === "cooling" ? badge(false, "در استراحت تا " + hhmm(k.until), "warn") : badge(true, "سالم"),
+      k.error ? '<span class="small">' + (k.error.status ? '<span class="mono">' + esc(k.error.status) + "</span> · " : "") + esc(k.error.msg || "") + '</span><span class="cell-sub">' + when(Math.floor(k.error.at / 1000)) + "</span>" : '<span class="muted">—</span>']),
+    { empty: "" }), { icon: "activity", flush: true, desc: "کلیدی که سهمیه‌اش تمام شود " + faNum(Number(this.app.settings.get("key_cooldown_min")) || 60) + " دقیقه کنار گذاشته می‌شود و بعد دوباره امتحان می‌شود (تنظیم در «مدل‌ها»)." });
   }
   keysSave(c) {
     const f = c.form, st = this.app.settings, P = Object.assign({}, st.get("providers") || {});
@@ -815,9 +883,12 @@ class Panel {
   apiKeysPage(c, extra) {
     const rows = this.s.all("SELECT * FROM api_keys ORDER BY id DESC LIMIT 100"), active = rows.filter((k) => !k.revoked).length;
     let html = extra || "";
-    html += card("ساخت کلید تازه", this.cfg.publicUrl ? form("/admin/apikeys/new", c.sess, field("label", "نام اتصال", { placeholder: "مثلاً گوشی من", icon: "monitor", help: "برای شناختن کلید در این فهرست؛ کلید فقط یک بار نشان داده می‌شود." }), "ساخت کلید", { icon: "plus" }) : alert("bad", "آدرس عمومی (DOMAIN در ‎.env‎) تنظیم نشده.", { compact: true }),
+    const owners = this.ownerChoices();
+    html += card("ساخت کلید تازه", this.cfg.publicUrl ? form("/admin/apikeys/new", c.sess, grid(field("label", "نام اتصال", { placeholder: "مثلاً گوشی من", icon: "monitor", help: "برای شناختن کلید در این فهرست؛ کلید فقط یک بار نشان داده می‌شود." }) +
+      (owners.length ? field("owner", "صاحب کلید (اعتبار از او کم می‌شود)", { type: "select", value: owners[0][0], options: owners, help: "ترجمه از راه این کلید از اعتبار همین کاربر کم می‌شود." })
+        : field("owner", "شناسهٔ عددی تلگرام صاحب کلید", { dir: "ltr", inputmode: "numeric", required: true, help: "هنوز کاربر یا ادمینی نیست؛ شناسهٔ عددی کسی که اعتبارش خرج می‌شود." }))), "ساخت کلید", { icon: "plus" }) : alert("bad", "آدرس عمومی (DOMAIN در ‎.env‎) تنظیم نشده.", { compact: true }),
       { icon: "plus", desc: "برنامهٔ «زیرنویس فارسی» با این کلید به ربات وصل می‌شود: ترجمه از راه API و آپلود فایل." });
-    html += card("کلیدها", table(["نام", "وضعیت", "ساخت", "آخرین استفاده", { t: "", cls: "act" }], rows.map((k) => ['<span class="cell-title">' + esc(k.label || "بی‌نام") + "</span>", k.revoked ? badge(false, "باطل", "bad") : badge(true, "فعال"), when(k.created_at), when(k.last_used),
+    html += card("کلیدها", table(["نام", "صاحب", "وضعیت", "ساخت", "آخرین استفاده", { t: "", cls: "act" }], rows.map((k) => ['<span class="cell-title">' + esc(k.label || "بی‌نام") + "</span>", this.userLink(k.owner_id), k.revoked ? badge(false, "باطل", "bad") : badge(true, "فعال"), when(k.created_at), when(k.last_used),
       k.revoked ? "" : confirmBtn({ label: "باطل کردن", icon: "ban", size: "sm", title: "کلید «" + (k.label || "بی‌نام") + "» باطل شود؟", text: "برنامه‌ای که با این کلید وصل است دیگر به ربات دسترسی ندارد. این کار برگشت‌پذیر نیست.", action: "/admin/apikeys/revoke", sess: c.sess, hidden: { id: k.id }, confirm: "باطل کن" })]),
     { empty: empty("plug", "هنوز کلیدی ساخته نشده", "با فرم بالا اولین کلید اتصال برنامه را بسازید.") }), { icon: "key", flush: true, desc: faNum(active) + " کلید فعال" });
     return { title: "اتصال برنامه (API)", desc: "کلیدهای اتصال برنامهٔ زیرنویس فارسی به این ربات.", body: html };
@@ -826,17 +897,29 @@ class Panel {
     const pub = this.cfg.publicUrl;
     if (!pub) return new Redirect("/admin/apikeys");
     const label = (String(c.form.label || "").trim() || "برنامه " + new Date().toISOString().slice(0, 10)).slice(0, 40);
+    const owner = Number(String(c.form.owner || "").trim());
+    const allowed = this.ownerChoices().map((x) => Number(x[0]));
+    if (!Number.isSafeInteger(owner) || owner <= 0 || (allowed.length && !allowed.includes(owner) && !this.s.user(owner)))
+      return Object.assign(this.apiKeysPage(c), { status: 400, error: "صاحب کلید را از فهرست انتخاب کنید (یک ادمین یا کاربر ربات)." });
     const key = connect.newKey();
-    const owner = this.cfg.admins[0] || (c.sess.tg_id || 0);
-    if (owner && !this.s.user(owner)) this.s.touchUser({ id: owner });
+    if (!this.s.user(owner)) this.s.touchUser({ id: owner });
     this.s.run("INSERT INTO api_keys(hash,label,owner_id,created_at) VALUES(?,?,?,?)", connect.hashKey(key), label, owner, nowS());
     const code = connect.encodeConn(pub, key, label), png = qrPng(code);
     const shown = card("کلید «" + label + "» ساخته شد", alert("warn", "این کلید فقط همین یک بار نشان داده می‌شود. کد اتصال را در برنامه (تنظیمات › تلگرام › اتصال به ربات) بچسبانید یا QR را اسکن کنید.", { compact: true }) +
       '<div class="grid g-main"><div><span class="label">کد اتصال</span>' + copyable(code, "k-code") + '<span class="label mt-4">Base URL</span>' + copyable(pub, "k-url") + '<span class="label mt-4">API key</span>' + copyable(key, "k-key") + "</div>" +
       (png ? '<div><span class="label">QR</span><img class="qr" alt="QR کد اتصال" src="data:image/png;base64,' + png.toString("base64") + '"></div>' : "") + "</div>" +
-      (owner ? "" : '<div class="mt-4">' + alert("bad", "هنوز ادمینی تعریف نشده؛ ترجمه از راه API از اعتبار ادمین اول کم می‌شود.", { compact: true }) + "</div>"), { icon: "ok", cls: "new-key" });
+      '<p class="help mt-4">ترجمه از راه این کلید از اعتبار ' + this.userLink(owner) + " کم می‌شود.</p>", { icon: "ok", cls: "new-key" });
     return Object.assign(this.apiKeysPage(c, shown), { title: "اتصال برنامه (API)", flash: "کلید ساخته شد." });
   }
+  /* who an app key can bill: the admins first (the default), then the 30 users seen last → [[id, label]] */
+  ownerChoices() {
+    const name = (u, id) => (u && (u.username ? "@" + u.username : u.first_name)) || String(id);
+    const out = [], seen = new Set();
+    for (const a of this.cfg.admins) { if (seen.has(a)) continue; seen.add(a); out.push([String(a), "ادمین · " + name(this.s.user(a), a) + " (" + a + ")"]); }
+    for (const u of this.s.all("SELECT id, username, first_name FROM users WHERE banned=0 ORDER BY last_seen DESC LIMIT 30")) { if (seen.has(u.id)) continue; seen.add(u.id); out.push([String(u.id), name(u, u.id) + " (" + u.id + ")"]); }
+    return out;
+  }
+  userLink(id) { const u = this.s.user(id); return '<a href="/admin/users/' + esc(id) + '">' + esc((u && (u.username ? "@" + u.username : u.first_name)) || id) + "</a>"; }
   apiKeyRevoke(c) { this.s.run("UPDATE api_keys SET revoked=1 WHERE id=?", Number(c.form.id)); return new Redirect("/admin/apikeys?m=revoked"); }
 
   /* ---------- file links ---------- */
@@ -866,7 +949,7 @@ class Panel {
       stat({ label: "آخرین پشتیبان", value: list[0] ? '<span class="small">' + esc(V.ago(list[0].at)) + "</span>" : "—", icon: "clock", tone: list[0] && list[0].at > nowS() - 7 * 86400 ? "good" : "warn" }) +
       stat({ label: "پایگاه داده", value: '<span class="small">' + bytes(D.dbSize(this.dataDir)) + "</span>", icon: "server", tone: "info" }) +
       (disk ? stat({ label: "فضای آزاد دیسک", value: '<span class="small">' + bytes(disk.free) + "</span>", icon: "disk", tone: disk.free / disk.total < 0.1 ? "bad" : "good", sub: meter(disk.total - disk.free, disk.total) }) : "") + "</div>";
-    html += alert("info", 'پشتیبان همهٔ کاربران، اعتبارها، پرداخت‌ها، تنظیمات و کلیدها را دارد؛ جای امنی نگهش دارید. بازگردانی روی سرور: <span class="mono">zbot restore</span> (پشتیبان کامل با ‎.env‎: <span class="mono">zbot backup</span>).', { raw: true });
+    html += alert("info", 'پشتیبان همهٔ کاربران، اعتبارها، پرداخت‌ها و تنظیمات را دارد؛ جای امنی نگهش دارید. کلیدهای سرویس‌ها در آن رمزگذاری‌شده‌اند: بازگردانی فقط با <b>همان کلید اصلی</b> (ZBOT_MASTER_KEY در ‎.env‎ یا فایل ‎master.key‎) کلیدها را برمی‌گرداند؛ بدون آن باید کلیدها را دوباره وارد کنید. بازگردانی روی سرور: <span class="mono">zbot restore</span> (پشتیبان کامل با ‎.env‎: <span class="mono">zbot backup</span>).', { raw: true });
     html += card("فایل‌های پشتیبان", table(["فایل", { t: "حجم", cls: "num" }, "زمان", { t: "", cls: "act" }], list.map((b) => ['<span class="mono small">' + esc(b.name) + "</span>", fa((b.size / 1048576).toFixed(1)) + " MB", '<span title="' + esc(date(b.at)) + '">' + esc(date(b.at)) + "</span>",
       '<div class="btn-row">' + btn("دانلود", { href: "/admin/backups/dl/" + encodeURIComponent(b.name), kind: "secondary", size: "sm", icon: "download" }) +
       confirmBtn({ label: "", icon: "trash", size: "sm", title: "پشتیبان حذف شود؟", text: "فایل <span class=\"mono\">" + esc(b.name) + "</span> برای همیشه از سرور پاک می‌شود.", action: "/admin/backups/delete", sess: c.sess, hidden: { name: b.name }, confirm: "حذف" }) + "</div>"]),
@@ -886,6 +969,8 @@ class Panel {
   backupDownload(c, name) {
     const f = this.backupFile(name);
     if (!f || !fs.existsSync(f)) return null;
+    /* a backup made before the keys were encrypted (or copied in by hand) is sealed before it leaves the server */
+    try { sealFile(f, this.s.vault); } catch (e) { this.app.log("backup seal:", e.message); return Object.assign(this.backupsPage(c, "این پشتیبان آماده‌سازی نشد (" + e.message + ")."), { status: 500 }); }
     this.headers(c.res);
     c.res.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": fs.statSync(f).size, "Content-Disposition": "attachment; filename=\"" + name + "\"" });
     fs.createReadStream(f).pipe(c.res);

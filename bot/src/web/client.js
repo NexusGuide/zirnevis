@@ -1,6 +1,8 @@
 /* The panel's only script, served from /admin/static/panel.js (CSP script-src 'self'). Everything works without it;
    it adds: the theme switch (a cookie the server reads, so there is no flash), closing toasts / dialogs / the drawer,
-   Escape to close, a spinner on submit (no double posts), copy buttons, and auto-submit for filter selects. */
+   Escape to close, a spinner on submit (no double posts), copy buttons, and auto-submit for filter selects.
+   window.zbApi(path, {method, body}) calls the JSON routes under /api/admin/* with the session's CSRF token (from
+   <meta name="zb-csrf">) in the X-CSRF header; CSP connect-src 'self' allows it. */
 "use strict";
 
 const JS = `(function(){
@@ -34,6 +36,8 @@ d.addEventListener("submit",function(e){
 });
 d.addEventListener("change",function(e){var s=closest(e.target,"[data-autosubmit]");if(s&&s.form)s.form.submit()});
 d.addEventListener("DOMContentLoaded",function(){var on=d.querySelector(".nav-item.on");if(on&&on.scrollIntoView)on.scrollIntoView({block:"nearest"})});
+window.zbApi=function(path,o){o=o||{};var m=d.querySelector('meta[name="zb-csrf"]'),h={"X-CSRF":m?m.content:""};if(o.body!==undefined)h["Content-Type"]="application/json";
+  return fetch(path,{method:o.method||"GET",headers:h,credentials:"same-origin",body:o.body!==undefined?JSON.stringify(o.body):undefined}).then(function(r){return r.json().then(function(j){if(!r.ok){var er=new Error(j&&j.message||r.status);er.status=r.status;er.body=j;throw er}return j})})};
 setTimeout(function(){d.querySelectorAll(".toast:not(.bad)").forEach(function(t){t.remove()})},7600);
 })();`;
 
