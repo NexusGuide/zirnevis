@@ -84,6 +84,8 @@ dependencies {
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
     implementation "androidx.core:core:$rootProject.ext.androidxCoreVersion"
+    // offline speech-to-text model download in the background (resumable, waits for the network, survives the app closing)
+    implementation "androidx.work:work-runtime:2.10.1"
     // on-device OCR: ML Kit Text Recognition v2 (bundled models) + Tesseract 5 for Persian/Arabic and other scripts
     implementation 'com.google.mlkit:text-recognition:16.0.1'
     implementation 'com.google.mlkit:text-recognition-chinese:16.0.1'
