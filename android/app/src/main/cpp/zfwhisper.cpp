@@ -16,7 +16,22 @@ namespace {
 struct Handle {
     whisper_context * ctx = nullptr;
     std::atomic<bool> abort{false};
+    std::string vad; // Silero VAD model next to the whisper model, when present (whisper.cpp >= 1.7.6 runs it inside whisper_full)
 };
+
+// whisper.cpp's own VAD needs its Silero model file; the app does not download it yet, so this stays off unless
+// ggml-silero-v5.1.2.bin (from huggingface.co/ggml-org/whisper-vad) sits in the same folder as the whisper model.
+std::string vad_model_beside(const char * model_path) {
+    std::string p = model_path ? model_path : "";
+    size_t slash = p.find_last_of('/');
+    std::string f = (slash == std::string::npos ? std::string() : p.substr(0, slash + 1)) + "ggml-silero-v5.1.2.bin";
+    FILE * fp = fopen(f.c_str(), "rb");
+    if (!fp) return std::string();
+    fseek(fp, 0, SEEK_END);
+    long n = ftell(fp);
+    fclose(fp);
+    return n > 100000 ? f : std::string();
+}
 
 struct CbData {
     JNIEnv * env;
@@ -73,10 +88,13 @@ Java_ir_nexusguide_zirnevis_whisper_WhisperLib_nInit(JNIEnv * env, jclass, jstri
     cp.use_gpu = false;
     cp.flash_attn = false;
     whisper_context * ctx = whisper_init_from_file_with_params(path, cp);
+    std::string vad = ctx ? vad_model_beside(path) : std::string();
     env->ReleaseStringUTFChars(jpath, path);
     if (!ctx) return 0;
     auto * h = new Handle();
     h->ctx = ctx;
+    h->vad = vad;
+    if (!vad.empty()) LOGI("Silero VAD model found: %s", vad.c_str());
     return (jlong) (intptr_t) h;
 }
 
@@ -99,7 +117,8 @@ Java_ir_nexusguide_zirnevis_whisper_WhisperLib_nSystemInfo(JNIEnv * env, jclass)
     return env->NewStringUTF(whisper_print_system_info());
 }
 
-/* samples: 16 kHz mono float. Returns UTF-8 JSON {"lang":"en","segments":[{"s":0.0,"e":1.2,"t":"…"}]}, or null when aborted/failed. */
+/* samples: 16 kHz mono float. Returns UTF-8 JSON {"vad":false,"lang":"en","segments":[{"s":0.0,"e":1.2,"ns":0.02,"t":"…"}]}
+   (ns = no-speech probability), or null when aborted/failed. */
 JNIEXPORT jbyteArray JNICALL
 Java_ir_nexusguide_zirnevis_whisper_WhisperLib_nFull(JNIEnv * env, jclass, jlong ptr, jfloatArray jsamples,
                                                      jstring jlang, jint threads, jboolean translate, jstring jprompt, jobject cb) {
@@ -127,6 +146,16 @@ Java_ir_nexusguide_zirnevis_whisper_WhisperLib_nFull(JNIEnv * env, jclass, jlong
     p.suppress_blank = true;
     p.suppress_nst = true;
     p.initial_prompt = promptS.empty() ? nullptr : promptS.c_str();
+    // OpenAI's fallback thresholds (whisper.cpp defaults, set explicitly): a window that looks like a loop or like no speech
+    // is decoded again at a higher temperature or dropped
+    p.entropy_thold = 2.4f;
+    p.logprob_thold = -1.0f;
+    p.no_speech_thold = 0.6f;
+    if (!h->vad.empty()) {
+        p.vad = true;
+        p.vad_model_path = h->vad.c_str();
+        p.vad_params = whisper_vad_default_params();
+    }
 
     CbData d{env, cb, nullptr, h, -1};
     if (cb) {
@@ -147,16 +176,17 @@ Java_ir_nexusguide_zirnevis_whisper_WhisperLib_nFull(JNIEnv * env, jclass, jlong
     env->ReleaseFloatArrayElements(jsamples, samples, JNI_ABORT);
     if (rc != 0 || h->abort.load()) { LOGI("whisper_full rc=%d abort=%d", rc, (int) h->abort.load()); return nullptr; }
 
-    std::string out = "{\"lang\":";
+    std::string out = h->vad.empty() ? "{\"vad\":false,\"lang\":" : "{\"vad\":true,\"lang\":";
     int lid = whisper_full_lang_id(h->ctx);
     json_str(out, lid >= 0 ? whisper_lang_str(lid) : "");
     out += ",\"segments\":[";
     int ns = whisper_full_n_segments(h->ctx);
     for (int i = 0; i < ns; ++i) {
         if (i) out.push_back(',');
-        char b[96];
-        snprintf(b, sizeof b, "{\"s\":%.2f,\"e\":%.2f,\"t\":",
-                 whisper_full_get_segment_t0(h->ctx, i) / 100.0, whisper_full_get_segment_t1(h->ctx, i) / 100.0);
+        char b[128];
+        snprintf(b, sizeof b, "{\"s\":%.2f,\"e\":%.2f,\"ns\":%.3f,\"t\":",
+                 whisper_full_get_segment_t0(h->ctx, i) / 100.0, whisper_full_get_segment_t1(h->ctx, i) / 100.0,
+                 (double) whisper_full_get_segment_no_speech_prob(h->ctx, i));
         out += b;
         json_str(out, whisper_full_get_segment_text(h->ctx, i));
         out.push_back('}');
