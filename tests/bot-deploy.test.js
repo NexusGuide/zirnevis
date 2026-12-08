@@ -23,7 +23,7 @@ test("install.sh is valid bash and embeds the repo's compose file and Caddyfile 
 
 test("install.sh fetches nothing from this repository (it must work when the repo is private)", () => {
   const urls = sh.match(/https?:\/\/[^\s"'<>)]+/g) || [];
-  assert.ok(!urls.some((u) => /github(usercontent)?\.com\/NexusGuide\/zirnevis\b/i.test(u)), urls.join(" "));
+  assert.ok(!urls.some((u) => /github(usercontent)?\.com\/NexusGuide\/zirnevis(?![\w-])/i.test(u)), urls.join(" "));
   assert.ok(urls.some((u) => /get\.docker\.com/.test(u)));
   assert.match(sh, /ghcr\.io\/nexusguide\/zirnevis-bot/);
 });
