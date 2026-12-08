@@ -6,9 +6,12 @@
 را از کانال برای کاربر کپی می‌کند (copyMessages) — بدون پایگاه داده، فقط با کتابخانهٔ استاندارد پایتون.
 
 قالب کد (base64url بدون =):
-  payload = ver(1)=1 | chat_id(int64, big-endian, signed) | n(1) | message_id(uint32) * n
+  v1: payload = ver(1)=1 | chat_id(int64, big-endian, signed) | n(1) | message_id(uint32) * n          (بدون انقضا)
+  v2: payload = ver(1)=2 | chat_id(int64) | exp(uint32, ثانیهٔ یونیکس؛ ۰ = هرگز) | n(1) | message_id * n
   sig     = HMAC-SHA256(LINK_SECRET, b"zf1" + payload)[:12]
   code    = b64url(payload) + b64url(sig)   (۱۶ نویسهٔ آخر امضاست)
+
+دستورهای ادمین (فقط ADMIN_IDS): /stats · /revoke <لینک یا کد> (باطل کردن یک لینک) · /unrevoke <لینک یا کد>
 
 متغیرهای محیطی:
   BOT_TOKEN        توکن ربات (همانی که در برنامه وارد کرده‌اید)                 — لازم
@@ -19,13 +22,17 @@
   AUTO_DELETE      حذف فایل از گفتگوی کاربر بعد از این چند ثانیه (۰ = هرگز)
   PROTECT_CONTENT  1 = کاربر نتواند فایل را فوروارد یا ذخیره کند
   WELCOME          متن /start بدون کد
-  ADMIN_IDS        شناسهٔ عددی ادمین‌ها، با ویرگول؛ فقط آن‌ها /stats را می‌بینند
+  ADMIN_IDS        شناسهٔ عددی ادمین‌ها، با ویرگول؛ فقط آن‌ها /stats، /revoke و /unrevoke را دارند
+  WORKERS          چند درخواست هم‌زمان (پیش‌فرض ۸)؛ یک کاربر کند یا محدودیت تلگرام بقیه را معطل نمی‌کند
   DATA_DIR         پوشهٔ ذخیرهٔ آمار و زمان‌بندی حذف خودکار؛ پیش‌فرض /data (یا ./data)
 
 آمار (state.json در DATA_DIR) فقط شمارش است: چند بار هر فایل گرفته شده و شناسهٔ کاربرانی که چیزی گرفته‌اند.
 حذف‌های زمان‌بندی‌شده هم همان‌جا نوشته می‌شوند تا بعد از ری‌استارت ربات از قلم نیفتند.
+offset آخرین پیام گرفته‌شده (getUpdates) هم همان‌جا می‌ماند: بعد از ری‌استارت، پیام‌های قبلی دوباره پردازش نمی‌شوند
+و پیامی هم که وسط ری‌استارت رسیده گم نمی‌شود.
 """
 import base64
+import concurrent.futures
 import hashlib
 import hmac
 import json
@@ -39,7 +46,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VER = 1
+VER = 1  # make_code without exp keeps writing v1, which older bots read too
 SIG_LEN = 12  # bytes → 16 base64url chars
 
 
@@ -55,14 +62,26 @@ def sign(secret: str, payload: bytes) -> bytes:
     return hmac.new(secret.encode(), b"zf1" + payload, hashlib.sha256).digest()[:SIG_LEN]
 
 
-def make_code(secret: str, chat_id: int, ids) -> str:
+def make_code(secret: str, chat_id: int, ids, exp: int = 0) -> str:
     ids = list(ids)
-    payload = struct.pack(">Bqb", VER, int(chat_id), len(ids)) + b"".join(struct.pack(">I", int(i)) for i in ids)
-    return b64e(payload) + b64e(sign(secret, payload))
+    if exp:
+        head = struct.pack(">BqIb", 2, int(chat_id), int(exp), len(ids))
+    else:
+        head = struct.pack(">Bqb", 1, int(chat_id), len(ids))
+    payload = head + b"".join(struct.pack(">I", int(i)) for i in ids)
+    code = b64e(payload) + b64e(sign(secret, payload))
+    if len(code) > 64:
+        raise ValueError("too many messages for one link")
+    return code
 
 
-def parse_code(secret: str, code: str):
-    """returns (chat_id, [message_ids]) or None when the code is malformed or forged"""
+def code_sig(code: str) -> str:
+    """the signature part of a code: what /revoke stores"""
+    return code[-16:]
+
+
+def parse_code(secret: str, code: str, now=None):
+    """returns (chat_id, [message_ids], exp) or None when the code is malformed, forged or expired"""
     if not code or len(code) > 64 or len(code) <= 16:
         return None
     try:
@@ -71,13 +90,30 @@ def parse_code(secret: str, code: str):
         return None
     if len(sig) != SIG_LEN or not hmac.compare_digest(sig, sign(secret, payload)):
         return None
-    if len(payload) < 10 or payload[0] != VER:
+    if len(payload) < 10 or payload[0] not in (1, 2):
         return None
-    _, chat_id, n = struct.unpack(">Bqb", payload[:10])
-    if n < 1 or n > 10 or len(payload) != 10 + 4 * n:
+    if payload[0] == 1:
+        _, chat_id, n = struct.unpack(">Bqb", payload[:10])
+        head, exp = 10, 0
+    else:
+        if len(payload) < 14:
+            return None
+        _, chat_id, exp, n = struct.unpack(">BqIb", payload[:14])
+        head = 14
+    if n < 1 or n > 10 or len(payload) != head + 4 * n:
         return None
-    ids = [struct.unpack(">I", payload[10 + 4 * k:14 + 4 * k])[0] for k in range(n)]
-    return chat_id, ids
+    if exp and (now if now is not None else time.time()) > exp:
+        return None
+    ids = [struct.unpack(">I", payload[head + 4 * k:head + 4 + 4 * k])[0] for k in range(n)]
+    return chat_id, ids, exp
+
+
+def code_from_text(text: str) -> str:
+    """a code, or a t.me/…?start=<code> link → the code"""
+    t = (text or "").strip()
+    if "start=" in t:
+        t = t.split("start=", 1)[1]
+    return t.split("&", 1)[0].split()[0] if t else ""
 
 
 class TgError(Exception):
@@ -113,6 +149,7 @@ def env_list(name):
 TXT = {
     "welcome": "سلام! برای گرفتن فایل، لینکی را که در کانال گذاشته شده باز کنید.",
     "bad": "این لینک درست نیست یا باطل شده.",
+    "expired": "مهلت این لینک تمام شده.",
     "gone": "این فایل دیگر در کانال نیست.",
     "join": "برای دریافت فایل، اول عضو کانال زیر شوید و بعد «دریافت فایل» را بزنید.",
     "join_btn": "عضویت",
@@ -124,12 +161,13 @@ TXT = {
 
 
 class Store:
-    """state.json: {"files": {"chat:msg": {"n": count, "last": ts}}, "users": [uid…], "days": {"YYYY-MM-DD": count}, "deletes": [[due, uid, [mids]]]}"""
+    """state.json: {"files": {"chat:msg": {"n": count, "last": ts}}, "users": [uid…], "days": {"YYYY-MM-DD": count},
+    "deletes": [[due, uid, [mids]]], "revoked": [sig…], "offset": next getUpdates offset}"""
 
     def __init__(self, path):
         self.path = path
         self.lock = threading.Lock()
-        self.d = {"files": {}, "users": [], "days": {}, "deletes": []}
+        self.d = {"files": {}, "users": [], "days": {}, "deletes": [], "revoked": []}
         self._users = set()
         self.dirty = False
         try:
@@ -171,9 +209,39 @@ class Store:
             self._users.add(uid)
             self.dirty = True
 
+    def is_revoked(self, sig):
+        with self.lock:
+            return sig in (self.d.get("revoked") or [])
+
+    def set_revoked(self, sig, on):
+        with self.lock:
+            r = self.d.setdefault("revoked", [])
+            if on and sig not in r:
+                r.append(sig)
+            elif not on and sig in r:
+                r.remove(sig)
+            self.dirty = True
+        self.save()
+
     def add_delete(self, due, uid, mids):
         with self.lock:
             self.d["deletes"].append([due, uid, mids])
+            self.dirty = True
+        self.save()
+
+    def get_offset(self):
+        with self.lock:
+            try:
+                return max(0, int(self.d.get("offset") or 0))
+            except (TypeError, ValueError):
+                return 0
+
+    def set_offset(self, offset):
+        """the next update to ask for; written at once so a restart neither repeats nor drops updates"""
+        with self.lock:
+            if int(offset) == int(self.d.get("offset") or 0):
+                return
+            self.d["offset"] = int(offset)
             self.dirty = True
         self.save()
 
@@ -216,7 +284,9 @@ class Uploader:
         self.auto_delete = int(os.environ.get("AUTO_DELETE", "0") or 0)
         self.protect = os.environ.get("PROTECT_CONTENT", "0").strip() in ("1", "true", "yes")
         self.welcome = os.environ.get("WELCOME", "").replace("\\n", "\n") or TXT["welcome"]
-        self.last = {}  # user_id → time of last delivery (simple flood guard)
+        self.last = {}  # user_id → time of last request with a code (simple flood guard)
+        self.last_lock = threading.Lock()
+        self.workers = max(1, int(os.environ.get("WORKERS", "8") or 8))
         self.username = ""
         self.join_links = {}
         self.admins = {int(x) for x in env_list("ADMIN_IDS")}
@@ -257,13 +327,28 @@ class Uploader:
         return miss
 
     # ---------- delivery ----------
+    def too_fast(self, uid):
+        """flood guard, checked before any Telegram call a code costs (getChatMember, copyMessages)"""
+        now = time.time()
+        with self.last_lock:
+            if len(self.last) > 5000:  # keep the flood guard small on a busy bot
+                self.last = {u: t for u, t in self.last.items() if now - t < 60}
+            if now - self.last.get(uid, 0) < 3:
+                return True
+            self.last[uid] = now
+            return False
+
     def deliver(self, uid, code):
+        if self.too_fast(uid):
+            self.bot.call("sendMessage", chat_id=uid, text=TXT["slow"])
+            return
         got = parse_code(self.secret, code)
         if not got:
-            self.bot.call("sendMessage", chat_id=uid, text=TXT["bad"])
+            expired = parse_code(self.secret, code, now=0)
+            self.bot.call("sendMessage", chat_id=uid, text=TXT["expired"] if expired else TXT["bad"])
             return
-        chat_id, ids = got
-        if self.allowed and chat_id not in self.allowed:
+        chat_id, ids, _exp = got
+        if (self.allowed and chat_id not in self.allowed) or self.store.is_revoked(code_sig(code)):
             self.bot.call("sendMessage", chat_id=uid, text=TXT["bad"])
             return
         miss = self.missing_joins(uid)
@@ -272,13 +357,6 @@ class Uploader:
             rows.append([{"text": TXT["retry_btn"], "url": f"https://t.me/{self.username}?start={code}"}])
             self.bot.call("sendMessage", chat_id=uid, text=TXT["join"], reply_markup={"inline_keyboard": rows})
             return
-        now = time.time()
-        if len(self.last) > 5000:  # keep the flood guard small on a busy bot
-            self.last = {u: t for u, t in self.last.items() if now - t < 60}
-        if now - self.last.get(uid, 0) < 3:
-            self.bot.call("sendMessage", chat_id=uid, text=TXT["slow"])
-            return
-        self.last[uid] = now
         try:
             res = self.bot.call("copyMessages", chat_id=uid, from_chat_id=chat_id, message_ids=ids, protect_content=self.protect or None)
             sent = [m["message_id"] for m in res]
@@ -322,6 +400,7 @@ class Uploader:
             f"کاربران: {fa_num(len(self.store._users))}",
             f"فایل‌ها: {fa_num(len(files))}",
             f"در صف حذف خودکار: {fa_num(len(d.get('deletes', [])))}",
+            f"لینک‌های باطل‌شده: {fa_num(len(d.get('revoked', [])))}",
         ]
         top = sorted(files.items(), key=lambda kv: -kv[1]["n"])[:10]
         if top:
@@ -353,8 +432,20 @@ class Uploader:
             return
         text = (m.get("text") or "").strip()
         uid = m["chat"]["id"]
-        if text.split("@")[0] == "/stats" and uid in self.admins:
+        cmd = text.split(maxsplit=1)[0].split("@")[0] if text else ""
+        if cmd == "/stats" and uid in self.admins:
             self.bot.call("sendMessage", chat_id=uid, text=self.stats_text(), disable_web_page_preview=True)
+            return
+        if cmd in ("/revoke", "/unrevoke") and uid in self.admins:
+            parts = text.split(maxsplit=1)
+            code = code_from_text(parts[1]) if len(parts) == 2 else ""
+            if not code or not parse_code(self.secret, code, now=0):
+                self.bot.call("sendMessage", chat_id=uid, text="لینک یا کد معتبر بفرستید: " + cmd + " https://t.me/…?start=…")
+                return
+            on = cmd == "/revoke"
+            self.store.set_revoked(code_sig(code), on)
+            self.log("revoke" if on else "unrevoke", code_sig(code), "by", uid)
+            self.bot.call("sendMessage", chat_id=uid, text="این لینک باطل شد." if on else "این لینک دوباره فعال شد.")
             return
         if text.startswith("/start"):
             parts = text.split(maxsplit=1)
@@ -364,6 +455,38 @@ class Uploader:
                 self.bot.call("sendMessage", chat_id=uid, text=self.welcome)
         elif text:
             self.bot.call("sendMessage", chat_id=uid, text=self.welcome)
+
+    def check_force(self, bot_id):
+        """FORCE_JOIN only works when the bot is an admin of each channel; otherwise getChatMember fails and the check is skipped.
+        Say so at startup (log + admins) instead of letting force-join silently do nothing."""
+        bad = []
+        for ch in self.force:
+            try:
+                st = self.bot.call("getChatMember", chat_id=ch, user_id=bot_id)["status"]
+                if st not in ("administrator", "creator"):
+                    bad.append(ch)
+            except TgError as e:
+                self.log("FORCE_JOIN", ch, "check failed:", e)
+                bad.append(ch)
+        if not bad:
+            return
+        msg = "⚠️ عضویت اجباری برای این کانال‌ها کار نمی‌کند چون ربات ادمینشان نیست: " + "، ".join(bad) + "\nتا ربات ادمین نشود، کاربران بدون عضویت هم فایل می‌گیرند."
+        self.log(msg)
+        for a in self.admins:
+            try:
+                self.bot.call("sendMessage", chat_id=a, text=msg)
+            except TgError:
+                pass
+
+    def handle_safe(self, u):
+        try:
+            self.handle(u)
+        except TgError as e:
+            self.log("update", u.get("update_id"), "failed:", e)
+            if e.retry:
+                time.sleep(e.retry)  # only this worker waits; the others keep answering
+        except Exception as e:
+            self.log("update", u.get("update_id"), "error:", repr(e))
 
     def run(self):
         while True:
@@ -377,8 +500,12 @@ class Uploader:
             except Exception as e:
                 self.log("getMe network:", e); time.sleep(5)
         self.username = me.get("username", "")
+        self.check_force(me.get("id"))
         self.log(f"@{self.username} ready (force_join={self.force or '-'}, auto_delete={self.auto_delete}s, protect={self.protect}, admins={len(self.admins)}, state={self.store.path})")
-        offset = 0
+        offset = self.store.get_offset()
+        if offset:
+            self.log(f"ادامه از update {offset}")
+        pool = concurrent.futures.ThreadPoolExecutor(max_workers=self.workers)
         while True:
             try:
                 self.run_deletes()
@@ -402,20 +529,21 @@ class Uploader:
                 time.sleep(3)
                 continue
             for u in ups:
-                offset = u["update_id"] + 1
-                try:
-                    self.handle(u)
-                except TgError as e:
-                    self.log("update", u.get("update_id"), "failed:", e)
-                    if e.retry:
-                        time.sleep(e.retry)
-                except Exception as e:
-                    self.log("update", u.get("update_id"), "error:", repr(e))
+                offset = max(offset, u["update_id"] + 1)
+                pool.submit(self.handle_safe, u)
+            if ups:
+                self.store.set_offset(offset)
 
 
 if __name__ == "__main__":
     if len(sys.argv) >= 2 and sys.argv[1] == "code":
-        # آزمایش: python3 bot.py code <chat_id> <msg_id> [msg_id…]   (LINK_SECRET از محیط)
-        print(make_code(os.environ["LINK_SECRET"], int(sys.argv[2]), [int(x) for x in sys.argv[3:]]))
+        # آزمایش: python3 bot.py code <chat_id> <msg_id> [msg_id…] [--days N]   (LINK_SECRET از محیط)
+        args = sys.argv[2:]
+        exp = 0
+        if "--days" in args:
+            k = args.index("--days")
+            exp = int(time.time() + float(args[k + 1]) * 86400)
+            args = args[:k] + args[k + 2:]
+        print(make_code(os.environ["LINK_SECRET"], int(args[0]), [int(x) for x in args[1:]], exp))
     else:
         Uploader().run()

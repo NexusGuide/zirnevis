@@ -1055,3 +1055,19 @@ body:not(.x-nosubs) .x-onlynosubs { display: none !important; }
 .x-chaplist button { border-inline-start-color: var(--accent, var(--fill-system-orange)); }
 .x-chaplist b { font-variant-numeric: tabular-nums; }
 #spkList .x-queue__row > span:first-child { flex: 1 0 100%; }
+
+/* app-wide notice with actions: another tab owns the autosave, a new version is ready */
+.x-topbar {
+  position: fixed; z-index: 91; inset-inline: 12px; bottom: calc(var(--x-navh, 0px) + 12px + env(safe-area-inset-bottom, 0px)); margin-inline: auto;
+  max-width: min(560px, calc(100vw - 24px)); display: grid; gap: 8px; padding: 12px 14px; border-radius: var(--r-lg);
+  background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-lg); font-size: var(--fs-sm); line-height: 1.75;
+}
+.x-topbar[hidden] { display: none; }
+.x-topbar .x-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+/* sync: what differs between this device and the cloud copy */
+.x-dsdiff { display: grid; gap: 6px; max-height: 320px; overflow: auto; font-size: var(--fs-sm); }
+.x-dsdiff__row { padding: 6px 8px; border-radius: var(--r-sm, 6px); background: var(--surface); border: 1px solid var(--border); }
+.x-dsdiff__row b { font-weight: 600; }
+.x-dsdiff__s { display: block; color: var(--text-2); overflow-wrap: anywhere; }
+.x-dsdiff__s del { color: var(--danger, #c33); }
+.x-dsdiff__s ins { text-decoration: none; color: var(--ok, #2a7); }
