@@ -41,7 +41,9 @@ export default {
       "Vary": "Origin",
     };
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
-    if (!allowOrigin) return new Response("Origin not allowed: " + (origin || "(none)") + ". Add it to the Worker's ALLOW_ORIGIN variable.", { status: 403, headers: cors });
+    // No Origin header = not a browser page (the Android app's native HTTP, curl). CORS can't protect
+    // those anyway, so let them through; only browser pages from unlisted origins are refused.
+    if (!allowOrigin && origin) return new Response("Origin not allowed: " + (origin || "(none)") + ". Add it to the Worker's ALLOW_ORIGIN variable.", { status: 403, headers: cors });
 
     const url = new URL(request.url);
     const headers = new Headers(request.headers);
