@@ -794,7 +794,7 @@
           freeCancel();
           var prev = L.ctx.slice(-3).map(function (c) { return { source: c.src, persian: c.fa }; });
           var tr = await H.translateBatch([srcT], rd.tr, null, prev);
-          faT = flat(tr.arr ? tr.arr[0] : String(tr.raw || "").replace(/```(?:json)?/gi, "").replace(/^\s*\[\s*"?|"?\s*\]\s*$/g, ""));
+          faT = tr.arr ? flat(tr.arr[0]) : ""; /* never the model's raw text */
         }
       } else {
         var arr = await H.audioChatSplit(x, rd.tr, lang, null, null, SR);
