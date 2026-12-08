@@ -40,7 +40,7 @@ jobs:
       - name: Telegram bot dependencies (bot/, for its QR test)
         run: npm ci --prefix bot --no-audit --no-fund
 
-      - name: Unit tests (subtitle parsing and export, sync merge and Drive compare-and-swap, audio auto-sync, Persian normalizer and spell check, provider error rules, network helpers, bot links JS ↔ Python, upload relay, model calls (zf-llm), Telegram bot: billing, Stars, API, flows, installer)
+      - name: Unit tests (subtitle parsing and export, sync merge and Drive compare-and-swap, audio auto-sync, Persian normalizer and spell check, provider error rules, network helpers, bot links JS ↔ Python, upload relay, model calls (zf-llm), Telegram bot (billing, Stars, API, flows, installer))
         run: |
           # every tests/*.test.mjs (ES modules) and tests/*.test.js (CommonJS); a new test file is picked up without editing this line
           node --test tests/*.test.mjs tests/*.test.js
