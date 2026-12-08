@@ -810,6 +810,11 @@
               </div>
             </div>
           </section>
+          <section class="x-screen" id="scr-cast" data-screen="cast" data-group="out" hidden>
+            <div class="x-page">
+              <div class="x-page__body" id="castBody"></div>
+            </div>
+          </section>
           <section class="x-screen" id="scr-ai" data-screen="assist" data-group="ai" data-head-id="h-ai" hidden>
             <div class="x-page">
               <div class="x-page__body">
@@ -8426,7 +8431,7 @@
         /* ---- 10. unified progress ---- */
         var progOp = null, progTimer = 0;
         /* Android / PWA background glue (zf-bg.js): progress → foreground-service notification, done/error notifications, checkpoints */
-        function zfHook(k, d) { try { if (window.zfBg && window.zfBg.hook) window.zfBg.hook(k, d); } catch (e) {} }
+        function zfHook(k, d) { try { if (window.zfBg && window.zfBg.hook) window.zfBg.hook(k, d); } catch (e) {} if (k === "start" || k === "end" || k === "error") try { document.dispatchEvent(new CustomEvent("zf:job", { detail: { k: k, op: d } })); } catch (e) {} }
         function progPaint() {
           if (!progOp) return;
           var el = (Date.now() - progOp.t0) / 1000, f = progOp.frac;
@@ -13998,6 +14003,8 @@
         }
         /* fetch through the browser; on a CORS/network failure (or always, if set) through the optional proxy Worker */
         async function fsFetch(url, init, kind) {
+          /* zf-opensubs.js: native HTTP inside the Android app (no CORS), and a known-empty OpenSubtitles download quota answered locally */
+          if (window.zfOpenSubs && window.zfOpenSubs.fetch) { var nr = await window.zfOpenSubs.fetch(url, init); if (nr) return nr; }
           /* the no-key OpenSubtitles hosts already allow browsers (and challenge proxies), so they always go direct first */
           var px = $("fsProxy").value.trim().replace(/\/+$/, ""), always = $("fsProxyAlways").checked && px && !/^https:\/\/(rest|dl)\.opensubtitles\.org\//.test(url);
           var via = function (u) { return px + "/x?url=" + encodeURIComponent(u); };
@@ -14197,6 +14204,7 @@
                 }
                 throw e;
               });
+              try { if (window.zfOpenSubs && window.zfOpenSubs.quota) window.zfOpenSubs.quota(d); } catch (x) {}
               if (d && d.remaining != null) $("osInfo").textContent = "دانلود باقی‌ماندهٔ امروز در OpenSubtitles.com: " + toFa(d.remaining) + (d.reset_time ? " · تازه می‌شود تا " + d.reset_time : "");
               if (!d || !d.link) throw new ApiError("OpenSubtitles.com لینک دانلود نداد.", JSON.stringify(d || {}).slice(0, 300), 200);
               name = d.file_name || name;
@@ -14246,7 +14254,8 @@
           logRun("زیرنویس آنلاین بارگذاری شد: " + name + " (" + r.provName + "، " + (FS_LFA[r.lang] || r.lang) + "، " + toFa(segs.length) + " خط)");
           $("fsStatus").textContent = "«" + name + "» با " + toFa(segs.length) + " زیرنویس در ویرایشگر باز شد.";
           toast("زیرنویس باز شد: " + toFa(segs.length) + " خط");
-          /* optional follow-ups: sync to the audio, then translate */
+          /* optional follow-ups: sync to the audio, then translate (zf-opensubs.js takes them over: window.zfSync when it exists, «فقط ترجمه») */
+          if (window.zfOpenSubs && window.zfOpenSubs.after) { await window.zfOpenSubs.after({ name: name, lang: r.lang, prov: r.provName, isTgt: isTgt, lines: segs.length }); return; }
           if ($("fsAfterSync").checked && state.file) {
             var okS = await piRun("هماهنگ‌سازی خودکار", $("sncStatus"), $("sncError"), sncRun, { api: false });
             if (okS && snc.res) { $("sncApply").click(); $("fsStatus").textContent += " هماهنگ شد."; }
@@ -14928,6 +14937,7 @@
           try { var f = JSON.parse(localStorage.getItem("zf-fs") || "null"); if (f) { if (!withKeys) { delete f.osKey; delete f.sdKey; delete f.token; } ls["zf-fs"] = JSON.stringify(f); } } catch (e) {}
           var o = { app: "zirnevis-farsi", kind: "sync", version: 1, savedAt: new Date(Math.max(ds.localAt || 0, 1)).toISOString(), pushedAt: new Date().toISOString(), device: ds.dev, lib: libPayload(), x6: x6, ls: ls, hasKeys: !!withKeys };
           if (withKeys) o.keys = keyMap();
+          try { if (window.zfBackup && window.zfBackup.out) window.zfBackup.out(o, withKeys); } catch (e) {}
           return o;
         }
         function dsApply(d) {
@@ -14949,6 +14959,7 @@
             var cp = curProf(); if (cp && profKeys[cp.id]) $("apiKey").value = profKeys[cp.id];
           }
           try { if (dualSrcOptions) dualSrcOptions(); rsRender(); } catch (e) {}
+          try { if (window.zfBackup && window.zfBackup.inp) window.zfBackup.inp(d); } catch (e) {}
           return nk;
         }
         /* --- backends --- */
@@ -15047,7 +15058,7 @@
           var rAt = remote ? Date.parse(remote.savedAt) || 0 : 0;
           if (remote && rAt > (ds.remoteAt || 0) && remote.device !== ds.dev) return dsConflict(remote, "push");
           var o = dsPayload(ds.keys); await b.put(o);
-          dsDone(Date.parse(o.savedAt)); return "به " + b.name + " فرستاده شد (" + toFa(o.lib.series.length) + " مجموعه" + (o.hasKeys ? "، با کلیدها" : "، بدون کلیدهای API") + ").";
+          dsDone(Date.parse(o.savedAt)); return "به " + b.name + " فرستاده شد (" + toFa(o.lib.series.length) + " مجموعه" + (o.hasKeys ? "، با کلیدها" : o.keysEnc ? "، با کلیدهای رمزگذاری‌شده" : "، بدون کلیدهای API") + ").";
         }
         async function dsPull(force) {
           var b = dsB(), remote = await b.get();
@@ -17277,11 +17288,21 @@
           transcribe: transcribe, sttEff: sttEff, isSpeechModel: isSpeechModel, audioChatSplit: audioChatSplit, wavBlob: wavBlob, RATE: RATE,
           mode: function () { return $("mode").value; }, srcLang: function () { return $("lang").value || aiData().lang || ""; },
           liveAt: liveAt, video: function () { return $("prevVideo"); }, showTab: showTab, fmtUsd: fmtUsd, fileName: function () { return state.file ? state.file.name : state.subName || ""; } };
+        /* «زیرنویس آماده» (zf-opensubs.js), «پشتیبان ابری» (zf-backup.js) and «پخش روی تلویزیون» (zf-cast.js) reach the app through this bridge */
+        window.ZCLOUD_HOST = { state: state, toast: toast, logRun: logRun, toFa: toFa, faTime: faTime, download: download, baseName: baseName, buildVtt: buildVtt, buildSrt: buildSrt,
+          ApiError: ApiError, errOf: errOf, showError: showError, showNote: showNote, showTab: showTab, tgt: tgt, generate: function (o) { return generate(o || {}); },
+          sync: async function () { var ok = await piRun("هماهنگ‌سازی خودکار", $("sncStatus"), $("sncError"), sncRun, { api: false }); if (ok && snc.res) { $("sncApply").click(); return true; } return false; },
+          fs: { json: fsJson, base: osBase, headers: osHeaders, token: function () { return fs.token; }, cfg: fsCfg },
+          ds: { cfg: function () { return ds; }, B: DSB, payload: dsPayload, apply: dsApply, run: dsRun, ui: dsUi, sync: dsSyncNow, save: x6Save },
+          keyMap: keyMap, prj: function () { return prj; }, prjPut: prjPut, prjRender: prjRender };
         logRun("صفحه آماده است.");
         if (bootIssues.length) { var bi = bootIssues.slice(); bootIssues.length = 0; bi.forEach(function (m) { logRun(m); }); }
       })();
     </script>
     <script src="zf-telegram.js"></script>
     <script src="zf-learn.js"></script>
+    <script src="zf-opensubs.js"></script>
+    <script src="zf-backup.js"></script>
+    <script src="zf-cast.js"></script>
   </body>
 </html>
