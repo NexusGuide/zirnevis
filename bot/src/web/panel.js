@@ -4,8 +4,9 @@
 
    Information architecture (views.js NAV): overview (dashboard, reports) · users and sales (users → user detail,
    payments, jobs, broadcast) · bot (connection/token, admins, storage channel and link secret) · translation and AI
-   (service keys, models, speech to text → engines, prices and packages) · links and connection (file links → link
-   settings, app API keys) · system (general settings, backups, update, security and sessions).
+   (providers and keys → quick key form, model catalog → model settings, usage and key health, speech to text → engines,
+   prices and packages) · links and connection (file links → link settings, app API keys) · system (general settings,
+   audit log, backups, update, security and sessions). The phase-1 pages live in pages-p1.js.
 
    Security: a one-time setup link (24 h) creates the only account; passwords are scrypt hashes; the session cookie is
    __Host-, HttpOnly, Secure, SameSite=Strict; every POST needs the session's CSRF token and a same-origin Origin; login
@@ -27,6 +28,8 @@ const connect = require("../connect");
 const links = require("../links");
 const { qrPng } = require("../qr");
 const S = require("../stt");
+const { fromSession } = require("../audit");
+const P1 = require("./pages-p1");
 
 const { esc, fa, faNum, faShort, usd, date, when, bytes, layout, card, stat, btn, form, confirmBtn, field, toggle, grid, table, empty, alert, badge, pre, copyable, kv, toolbar, pager, barChart, meter, icon, initial, hidden } = V;
 const COOKIE = "__Host-zb_s", PRE = "__Host-zb_pre", THEME = "zb_theme";
@@ -86,7 +89,7 @@ function clientIp(req) {
   const xf = String(req.headers["x-forwarded-for"] || "").split(",").map((x) => x.trim()).filter(Boolean);
   return isPrivate(ra) && xf.length ? xf[xf.length - 1] : ra;
 }
-class Redirect { constructor(to) { this.to = to; } }
+const { Redirect } = P1; // one class, so pages-p1.js redirects too
 function faDigits(s) { return String(s || "").replace(/[۰-۹]/g, (d) => "۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d)); }
 function pageOf(url) { const n = parseInt(url.searchParams.get("page"), 10); return Number.isFinite(n) && n > 0 ? Math.min(n, 100000) : 1; }
 function qs(base, params) { const u = new URLSearchParams(); Object.entries(params).forEach(([k, v]) => { if (v != null && v !== "" && !(k === "page" && Number(v) === 1)) u.set(k, v); }); const s = u.toString(); return base + (s ? "?" + s : ""); }
@@ -112,9 +115,9 @@ function fieldText(k, v) {
 }
 
 /* "METHOD /api/admin/…" → handler(ctx) → the JSON answer (ok:true is added) */
-const ADMIN_API = {
+const ADMIN_API = Object.assign({
   "GET /api/admin/health": function () { return this.health(); }
-};
+}, P1.API);
 
 class Panel {
   constructor(app, opt = {}) {
@@ -246,10 +249,11 @@ class Panel {
       const h = ADMIN_API[req.method + " " + p];
       if (!h) { req.resume(); return no(404, "not_found", "پیدا نشد."); }
       const body = req.method === "GET" ? null : await this.jsonBody(req);
-      const out = await h.call(this, { req, res, url, p, sess, body });
+      const out = await h.call(this, { req, res, url, p, sess, body, ip: clientIp(req) });
       return this.jsonOut(res, 200, Object.assign({ ok: true }, out));
     } catch (e) {
       if (e && e.status) return no(e.status, "bad_request", "درخواست درست نیست.");
+      if (e && e.user) return no(400, "invalid", e.message);
       this.app.log("admin api", req.method, p, "error:", e && (e.stack || e.message));
       return no(500, "internal", "خطای داخلی سرور.");
     }
@@ -260,7 +264,7 @@ class Panel {
     try { schema = this.s.get("SELECT MAX(version) AS v FROM schema_version").v || 0; } catch { /* no table */ }
     return {
       version: process.env.ZBOT_VERSION || "unknown", schema, schema_latest: latest(), bot: st.state,
-      keys: this.app.engine.keyStates().map((k) => ({ provider: k.provider, n: k.n, mask: k.mask, state: k.state, until: k.until || null, error: k.error ? { at: k.error.at, status: k.error.status, message: k.error.msg } : null }))
+      keys: this.app.engine.keyStates().map((k) => ({ id: k.id, provider: k.provider, n: k.n, label: k.label, mask: k.mask, enabled: k.enabled, state: k.state, until: k.until || null, reason: k.reason || null, error: k.error ? { at: k.error.at, status: k.error.status, message: k.error.msg } : null }))
     };
   }
 
@@ -275,6 +279,8 @@ class Panel {
     if (p === "/admin/bot/admin-add" && !get) return this.adminAdd(c);
     if (p === "/admin/bot/admin-remove" && !get) return this.adminRemove(c);
     if (p === "/admin/keys") return get ? this.keysPage(c) : this.keysSave(c);
+    const p1 = this.routeP1(c);
+    if (p1 !== null) return p1;
     const g = /^\/admin\/settings\/(\w+)$/.exec(p);
     if (g && GROUPS[g[1]]) return get ? this.groupPage(c, g[1]) : this.groupSave(c, g[1]);
     if (p === "/admin/stt" && get) return this.sttPage(c);
@@ -528,14 +534,14 @@ class Panel {
         let me;
         try { me = await new Tg({ token: t, base: this.cfg.botApi, fetch: this.app.tg.fetch }).call("getMe", {}, { timeout: 15000 }); }
         catch (e) { throw new Error(e instanceof TgError && e.code === 401 ? "تلگرام این توکن را نپذیرفت (401)." : "تلگرام جواب نداد: " + e.message); }
-        runtime.setServer(this.cfg, this.s, "bot_token", t);
+        this.setServer(c, "bot_token", t);
         this.app.log("web panel: bot token set (@" + me.username + ")");
         if (this.runner) this.runner.restart();
         return new Redirect("/admin/bot?m=token");
       }
-      if (f.what === "admins") { runtime.setServer(this.cfg, this.s, "admin_ids", f.admins); this.afterAdmins(); return new Redirect("/admin/bot/admins?m=admin"); }
-      if (f.what === "channels") { runtime.setServer(this.cfg, this.s, "storage_channels", f.channels); return new Redirect("/admin/bot/storage?m=saved"); }
-      if (f.what === "secret") { if (!String(f.secret || "").trim()) return new Redirect("/admin/bot/storage"); runtime.setServer(this.cfg, this.s, "link_secret", f.secret); return new Redirect("/admin/bot/storage?m=saved"); }
+      if (f.what === "admins") { this.setServer(c, "admin_ids", f.admins); this.afterAdmins(); return new Redirect("/admin/bot/admins?m=admin"); }
+      if (f.what === "channels") { this.setServer(c, "storage_channels", f.channels); return new Redirect("/admin/bot/storage?m=saved"); }
+      if (f.what === "secret") { if (!String(f.secret || "").trim()) return new Redirect("/admin/bot/storage"); this.setServer(c, "link_secret", f.secret); return new Redirect("/admin/bot/storage?m=saved"); }
     } catch (e) {
       const page = f.what === "admins" ? this.adminsPage(c, e.message, f) : f.what === "channels" || f.what === "secret" ? this.storagePage(c, e.message, f) : this.botPage(c, e.message, f);
       return Object.assign(page, { status: 400 });
@@ -561,16 +567,24 @@ class Panel {
   adminAdd(c) {
     const id = Number(c.form.id);
     if (!this.s.user(id)) return new Redirect("/admin/bot/admins");
-    if (!this.cfg.admins.includes(id)) runtime.setServer(this.cfg, this.s, "admin_ids", this.cfg.admins.concat([id]));
+    if (!this.cfg.admins.includes(id)) this.setServer(c, "admin_ids", this.cfg.admins.concat([id]));
     this.afterAdmins();
     return new Redirect("/admin/bot/admins?m=admin");
   }
   adminRemove(c) {
     const id = Number(c.form.id);
     if (!this.cfg.admins.includes(id)) return new Redirect("/admin/bot/admins");
-    runtime.setServer(this.cfg, this.s, "admin_ids", this.cfg.admins.filter((x) => x !== id).join(", ") || "");
+    this.setServer(c, "admin_ids", this.cfg.admins.filter((x) => x !== id).join(", ") || "");
     this.afterAdmins();
     return new Redirect("/admin/bot/admins?m=unadmin");
+  }
+  /* the admin making this request, for the audit log */
+  who(c) { return fromSession(c.sess, c.ip); }
+  /* a server setting (token, admins, channels, link secret) from the panel, audited (secrets masked) */
+  setServer(c, k, v) {
+    const before = runtime.source(this.cfg, this.s, k) === "panel" ? this.s.kvGet("srv:" + k, null) : null;
+    runtime.setServer(this.cfg, this.s, k, v);
+    if (this.app.settings.audit) this.app.settings.audit.log(this.who(c), "server.set", k, { [k]: before }, { [k]: this.s.kvGet("srv:" + k, null) });
   }
   afterAdmins() { if (this.app.me) this.app.setCommands().catch((e) => this.app.log("setMyCommands:", e.message)); }
   /* ---------- bot: storage channels and the link secret ---------- */
@@ -606,7 +620,7 @@ class Panel {
     const html = top + (this.s.vault && this.s.vault.failed ? alert("bad", "یک یا چند کلید با کلید اصلی فعلی (ZBOT_MASTER_KEY) باز نشد؛ آن کلیدها را دوباره وارد کنید.", { compact: true }) : "") +
       this.keyStatesCard() + '<form method="post" action="/admin/keys">' + V.csrf(c.sess) + inner +
       '<div class="save-bar"><span class="hint">کلیدها رمزگذاری‌شده (AES-256-GCM) در پایگاه دادهٔ ربات می‌مانند و بلافاصله به کار می‌روند؛ فقط چهار نویسهٔ آخرشان نمایش داده می‌شود.</span>' + btn("ذخیرهٔ کلیدها", { icon: "check" }) + "</div></form>";
-    return { title: "کلیدهای سرویس", desc: 'کلید API سرویس‌های ترجمه و گفتار به متن. کدام سرویس برای ترجمه به کار برود: <a href="/admin/settings/models">مدل‌ها</a>.', body: html, error };
+    return { title: "ورود سریع کلید", desc: 'کلید API سرویس‌های ترجمه و گفتار به متن در یک فرم. برچسب، اولویت، سقف روزانه، تست اتصال و سرویس‌های سفارشی بیشتر: <a href="/admin/providers">سرویس‌ها و کلیدها</a>.', tabs: P1.PROV_TABS, body: html, error };
   }
   /* each key: ok / resting until HH:MM after it ran out (key_cooldown_min), and the last error its service answered */
   keyStatesCard() {
@@ -614,7 +628,7 @@ class Panel {
     if (!ks.length) return "";
     const name = (p) => (ZLLM.PRESETS[p] && ZLLM.PRESETS[p].name) || p;
     return card("وضعیت کلیدها", table(["سرویس", "کلید", "وضعیت", "آخرین خطا"], ks.map((k) => [esc(name(k.provider)) + (k.n > 1 ? ' <span class="muted small">#' + faNum(k.n) + "</span>" : ""), '<span class="mono" dir="ltr">' + esc(k.mask) + "</span>",
-      k.state === "cooling" ? badge(false, "در استراحت تا " + hhmm(k.until), "warn") : badge(true, "سالم"),
+      k.state === "cooling" ? badge(false, "در استراحت تا " + hhmm(k.until), "warn") : k.state === "disabled" ? badge(false, "غیرفعال (خطا)", "bad") : !k.enabled ? badge(false, "خاموش", "plain") : badge(true, "سالم"),
       k.error ? '<span class="small">' + (k.error.status ? '<span class="mono">' + esc(k.error.status) + "</span> · " : "") + esc(k.error.msg || "") + '</span><span class="cell-sub">' + when(Math.floor(k.error.at / 1000)) + "</span>" : '<span class="muted">—</span>']),
     { empty: "" }), { icon: "activity", flush: true, desc: "کلیدی که سهمیه‌اش تمام شود " + faNum(Number(this.app.settings.get("key_cooldown_min")) || 60) + " دقیقه کنار گذاشته می‌شود و بعد دوباره امتحان می‌شود (تنظیم در «مدل‌ها»)." });
   }
@@ -630,10 +644,10 @@ class Panel {
       if (cb && !/^https?:\/\/[^\s]+$/.test(cb)) throw new Error("آدرس custom باید با http(s):// شروع شود.");
       if (!cb) delete P.custom; else P.custom = { base: cb, key: ck || (P.custom && P.custom.key) || "" };
       if (P.custom && !P.custom.key) throw new Error("سرویس custom کلید لازم دارد.");
-      st.set("providers", P);
+      st.set("providers", P, this.who(c));
       const sb = String(f.sttcustom_base || "").trim().replace(/\/+$/, ""), old = st.get("stt_custom") || {};
       if (sb && !/^https?:\/\/[^\s]+$/.test(sb)) throw new Error("آدرس sttcustom باید با http(s):// شروع شود.");
-      st.set("stt_custom", sb ? { base: sb, key: clean(f.key_sttcustom) || old.key || "" } : {});
+      st.set("stt_custom", sb ? { base: sb, key: clean(f.key_sttcustom) || old.key || "" } : {}, this.who(c));
     } catch (e) { return Object.assign(this.keysPage(c, e.message), { status: 400 }); }
     return new Redirect("/admin/keys?m=keys");
   }
@@ -658,7 +672,7 @@ class Panel {
   groupPage(c, g, error, vals) {
     const meta = GROUP_META[g] || { title: GROUPS[g].replace(/^\S+\s/, "") }, secs = this.sections(g);
     let html = "";
-    if (g === "models") html += alert("info", 'کلید سرویس‌ها در صفحهٔ <a href="/admin/keys">کلیدهای سرویس</a> است.', { raw: true, compact: true });
+    if (g === "models") html += alert("info", 'ویرایش کامل مدل‌ها (توضیح، دسترسی، جایگزین روی سرویس دیگر) در <a href="/admin/catalog">کاتالوگ مدل‌ها</a> است؛ فهرست متنی پایین همان کاتالوگ است. کلیدها: <a href="/admin/providers">سرویس‌ها و کلیدها</a>.', { raw: true, compact: true });
     for (const sec of secs) {
       let pre1 = "";
       if (sec.id === "packages" && g === "price") {
@@ -668,7 +682,7 @@ class Panel {
       html += '<form method="post" action="/admin/settings/' + g + '">' + V.csrf(c.sess) + hidden({ _sec: sec.id }) +
         card(sec.title, pre1 + grid(sec.keys.map((k) => this.settingField(k, vals)).join("")), { icon: sec.icon, desc: sec.desc, id: "sec-" + sec.id, foot: btn("ذخیره", { icon: "check" }) }) + "</form>";
     }
-    const tabs = g === "stt" ? STT_TABS : g === "links" ? LINK_TABS : null;
+    const tabs = g === "stt" ? STT_TABS : g === "links" ? LINK_TABS : g === "models" ? P1.CAT_TABS : null;
     return { title: meta.title, desc: meta.desc, tabs, body: html, error };
   }
   groupSave(c, g) {
@@ -680,11 +694,12 @@ class Panel {
       if (k === "welcome" && !raw.trim()) raw = "-";
       if (k === "force_join" && !raw.trim()) raw = "-";
       if (k === "model_prices" && !raw.trim()) { put[k] = []; continue; }
-      try { put[k] = EDIT[k][2](raw); } catch (e) { errs.push("«" + EDIT[k][0] + "»: " + e.message); }
+      try { put[k] = EDIT[k][2](raw, this.app.admin.ctx()); } catch (e) { errs.push("«" + EDIT[k][0] + "»: " + e.message); }
     }
     if (put.default_model && !this.app.engine.models().concat(put.models || []).some((x) => x.id === put.default_model)) errs.push("مدل پیش‌فرض در فهرست مدل‌ها نیست.");
     if (errs.length) return Object.assign(this.groupPage(c, g, errs.join(" · "), f), { status: 400 });
-    for (const [k, v] of Object.entries(put)) if (JSON.stringify(v) !== JSON.stringify(st.get(k))) st.set(k, v);
+    try { for (const [k, v] of Object.entries(put)) if (JSON.stringify(v) !== JSON.stringify(st.get(k))) st.set(k, v, this.who(c)); }
+    catch (e) { return Object.assign(this.groupPage(c, g, e.message, f), { status: 400 }); }
     const sec = /^[a-z]{1,12}$/.test(String(f._sec || "")) ? "#sec-" + f._sec : "";
     return new Redirect("/admin/settings/" + g + "?m=saved" + sec);
   }
@@ -903,7 +918,8 @@ class Panel {
       return Object.assign(this.apiKeysPage(c), { status: 400, error: "صاحب کلید را از فهرست انتخاب کنید (یک ادمین یا کاربر ربات)." });
     const key = connect.newKey();
     if (!this.s.user(owner)) this.s.touchUser({ id: owner });
-    this.s.run("INSERT INTO api_keys(hash,label,owner_id,created_at) VALUES(?,?,?,?)", connect.hashKey(key), label, owner, nowS());
+    const kid = Number(this.s.run("INSERT INTO api_keys(hash,label,owner_id,created_at) VALUES(?,?,?,?)", connect.hashKey(key), label, owner, nowS()).lastInsertRowid);
+    if (this.app.settings.audit) this.app.settings.audit.log(this.who(c), "apikey.add", String(kid), undefined, { label, owner });
     const code = connect.encodeConn(pub, key, label), png = qrPng(code);
     const shown = card("کلید «" + label + "» ساخته شد", alert("warn", "این کلید فقط همین یک بار نشان داده می‌شود. کد اتصال را در برنامه (تنظیمات › تلگرام › اتصال به ربات) بچسبانید یا QR را اسکن کنید.", { compact: true }) +
       '<div class="grid g-main"><div><span class="label">کد اتصال</span>' + copyable(code, "k-code") + '<span class="label mt-4">Base URL</span>' + copyable(pub, "k-url") + '<span class="label mt-4">API key</span>' + copyable(key, "k-key") + "</div>" +
@@ -920,7 +936,11 @@ class Panel {
     return out;
   }
   userLink(id) { const u = this.s.user(id); return '<a href="/admin/users/' + esc(id) + '">' + esc((u && (u.username ? "@" + u.username : u.first_name)) || id) + "</a>"; }
-  apiKeyRevoke(c) { this.s.run("UPDATE api_keys SET revoked=1 WHERE id=?", Number(c.form.id)); return new Redirect("/admin/apikeys?m=revoked"); }
+  apiKeyRevoke(c) {
+    const r = this.s.run("UPDATE api_keys SET revoked=1 WHERE id=? AND revoked=0", Number(c.form.id));
+    if (r.changes && this.app.settings.audit) this.app.settings.audit.log(this.who(c), "apikey.revoke", String(Number(c.form.id)), { revoked: false }, { revoked: true });
+    return new Redirect("/admin/apikeys?m=revoked");
+  }
 
   /* ---------- file links ---------- */
   linksPage(c, error) {
@@ -1027,7 +1047,7 @@ class Panel {
       try { await this.auth.changePassword(c.sess.user.id, f.old, f.pw, f.pw2); } catch (e) { return Object.assign(this.securityPage(c, e.message), { status: 400 }); }
       return this.redirect(c.res, "/admin/login", [this.cookie(COOKIE, "", 0)]);
     }
-    if (f.what === "tg") { this.s.kvSet("web:tg_login", f.tg === "on"); return new Redirect("/admin/security?m=sec"); }
+    if (f.what === "tg") { const before = !!this.s.kvGet("web:tg_login", false); this.s.kvSet("web:tg_login", f.tg === "on"); if (this.app.settings.audit) this.app.settings.audit.log(this.who(c), "security.tg_login", "web:tg_login", before, f.tg === "on"); return new Redirect("/admin/security?m=sec"); }
     if (f.what === "out") { this.auth.destroyAll(); return this.redirect(c.res, "/admin/login", [this.cookie(COOKIE, "", 0)]); }
     if (f.what === "kill" && /^[0-9a-f]{64}$/.test(String(f.id || ""))) {
       this.s.run("DELETE FROM web_sessions WHERE id_hash=?", f.id);
@@ -1038,5 +1058,7 @@ class Panel {
   }
 }
 void sha;
+
+Object.defineProperties(Panel.prototype, Object.getOwnPropertyDescriptors(P1.methods));
 
 module.exports = { Panel, fieldText, clientIp, COOKIE, PRE, SECTIONS };

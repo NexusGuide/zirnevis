@@ -69,8 +69,9 @@ const NAV = [
     { href: "/admin/bot/admins", label: "ادمین‌ها", icon: "shield" },
     { href: "/admin/bot/storage", label: "کانال و امضای لینک", icon: "hash" }] },
   { title: "ترجمه و هوش مصنوعی", items: [
-    { href: "/admin/keys", label: "کلیدهای سرویس", icon: "key" },
-    { href: "/admin/settings/models", label: "مدل‌های ترجمه", icon: "cpu" },
+    { href: "/admin/providers", label: "سرویس‌ها و کلیدها", icon: "plug", also: ["/admin/keys"] },
+    { href: "/admin/catalog", label: "کاتالوگ مدل‌ها", icon: "cpu", also: ["/admin/settings/models"] },
+    { href: "/admin/usage", label: "مصرف و سلامت کلیدها", icon: "activity" },
     { href: "/admin/settings/stt", label: "گفتار به متن", icon: "mic", also: ["/admin/stt"] },
     { href: "/admin/settings/price", label: "قیمت‌ها و بسته‌ها", icon: "tag" }] },
   { title: "لینک و اتصال", items: [
@@ -78,6 +79,7 @@ const NAV = [
     { href: "/admin/apikeys", label: "اتصال برنامه (API)", icon: "plug" }] },
   { title: "سیستم", items: [
     { href: "/admin/settings/other", label: "تنظیمات عمومی", icon: "sliders" },
+    { href: "/admin/audit", label: "گزارش تغییرات", icon: "file" },
     { href: "/admin/backups", label: "پشتیبان‌گیری", icon: "database" },
     { href: "/admin/update", label: "به‌روزرسانی", icon: "upgrade" },
     { href: "/admin/security", label: "امنیت و نشست‌ها", icon: "lock" }] }
