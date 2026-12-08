@@ -37,6 +37,27 @@ await page.fill("#baseUrl", "http://api.example.com/v1");
 const warnPublic = await page.isVisible("#baseHttpWarn");
 await page.fill("#baseUrl", "http://192.168.1.5:11434/v1");
 const warnLan = await page.isVisible("#baseHttpWarn");
+// «اتصال به ربات»: a connection code against a mocked bot API (GET /api/v1/info), then «قطع اتصال»
+const KEY = "zfk_" + "S".repeat(43);
+await page.route("https://bot.test/api/v1/**", (r) => {
+  const ok = r.request().headers()["authorization"] === "Bearer " + KEY;
+  r.fulfill({ status: ok ? 200 : 401, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" },
+    body: JSON.stringify(ok ? { ok: true, version: "1", bot: { id: 1, username: "ZirSmokeBot" }, channels: [{ id: -1001, title: "Main" }, { id: -1002, title: "Archive" }], default_channel: -1001, link_ttl_days: 0, max_upload_mb: 1500, features: { upload: true, links: true, translate: true } } : { ok: false, error: "bad_key", message: "کلید نامعتبر" }) });
+});
+await page.evaluate(() => { location.hash = "#/telegram"; });
+await page.waitForTimeout(300);
+const code = await page.evaluate((k) => window.ZBA.encodeCode({ u: "https://bot.test", k, n: "smoke" }), KEY);
+await page.fill("#tgBotCode", code);
+await page.click("#tgBotConnect");
+await page.waitForFunction(() => !document.getElementById("tgBotOn").hidden, null, { timeout: 5000 }).catch(() => {});
+const bot = await page.evaluate(() => ({ on: !document.getElementById("tgBotOn").hidden, status: document.getElementById("tgBotStatus").textContent,
+  chans: document.getElementById("tgBotChan").options.length, trOpt: !document.getElementById("trEngineBot").disabled, ztg: !!(window.ZTG.bot() && window.ZTG.bot().translate),
+  stored: !!JSON.parse(localStorage.getItem("zf-tg") || "{}").bot }));
+page.once("dialog", (d) => d.accept());
+await page.evaluate(() => { window.uiConfirm = () => Promise.resolve(true); });
+await page.click("#tgBotOff");
+await page.waitForTimeout(300);
+bot.offOk = await page.evaluate(() => !document.getElementById("tgBotForm").hidden && document.getElementById("trEngineBot").disabled && !window.ZTG.bot());
 await browser.close();
 srv.close();
 
@@ -49,6 +70,8 @@ if (!checks.base2 || !checks.outbox) fail.push("backup Base URL field or Telegra
 if (!checks.days || !checks.warn) fail.push("new settings fields missing");
 if (!warnPublic) fail.push("http warning not shown for a public host");
 if (warnLan) fail.push("http warning shown for a LAN host");
-console.log(JSON.stringify({ checks, warnPublic, warnLan, errors }, null, 2));
+if (!bot.on || !/ZirSmokeBot/.test(bot.status) || bot.chans !== 2 || !bot.trOpt || !bot.ztg || !bot.stored) fail.push("bot connection code did not connect: " + JSON.stringify(bot));
+if (!bot.offOk) fail.push("«قطع اتصال» did not disconnect");
+console.log(JSON.stringify({ checks, warnPublic, warnLan, bot, errors }, null, 2));
 if (errors.length || fail.length) { console.error("smoke test failed:", fail.concat(errors).join("\n")); process.exit(1); }
 console.log("smoke test ok");

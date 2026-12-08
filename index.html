@@ -1002,59 +1002,97 @@
           <section class="x-screen" id="scr-telegram" data-screen="telegram" data-group="set" hidden>
             <div class="x-page">
               <div class="x-page__body">
-                <section class="x-card x-solo" id="tgSetCard" aria-labelledby="h-tgset">
-                  <h2 class="x-card__title" id="h-tgset">ربات و کانال تلگرام</h2>
-                  <p class="x-help">زیرنویس و ویدیو از «خروجی › ارسال به تلگرام» با ربات خودتان به کانال یا گروه شما فرستاده می‌شود. ربات را با ‎@BotFather‎ بسازید و در کانال «ادمین» با اجازهٔ «ارسال پیام» کنید.</p>
-                  <div class="x-field">
-                    <span id="tgTokenLab">توکن ربات</span>
-                    <div class="x-urlrow">
-                      <input class="x-input x-mono" id="tgToken" type="password" autocomplete="off" spellcheck="false" dir="ltr" placeholder="123456789:AA…" aria-labelledby="tgTokenLab" />
-                      <button class="btn x-btn" id="tgTokenShow" type="button" aria-pressed="false" aria-controls="tgToken">نمایش</button>
+                <section class="x-card x-solo" id="tgBotCard" aria-labelledby="h-tgbot">
+                  <h2 class="x-card__title" id="h-tgbot">اتصال به ربات</h2>
+                  <p class="x-help" id="tgBotHelp">ساده‌ترین راه: در ربات خودتان ‎/panel‎ › «اتصال برنامه» › «کلید تازه» را بزنید، «کد اتصال» را کپی کنید و این‌جا بچسبانید و «اتصال» را بزنید. ربات، کانال‌ها و حد حجم خودکار گرفته می‌شود و توکن ربات روی این دستگاه نمی‌ماند.</p>
+                  <div class="x-stack" id="tgBotForm">
+                    <label class="x-field"><span>کد اتصال</span><textarea class="x-textarea x-mono" id="tgBotCode" rows="2" dir="ltr" spellcheck="false" autocomplete="off" placeholder="zfb1.…"></textarea></label>
+                    <details class="x-fold" id="tgBotTwo">
+                      <summary>یا آدرس سرور و کلید API جداگانه</summary>
+                      <div class="x-fold__body">
+                        <label class="x-field"><span>آدرس سرور ربات (Base URL)</span><input class="x-input x-mono" id="tgBotBase" type="url" inputmode="url" autocomplete="off" spellcheck="false" dir="ltr" placeholder="https://bot.example.com" /></label>
+                        <label class="x-field"><span>کلید API</span><input class="x-input x-mono" id="tgBotKey" type="password" autocomplete="off" spellcheck="false" dir="ltr" placeholder="zfk_…" /></label>
+                      </div>
+                    </details>
+                    <div class="x-actions">
+                      <button class="btn x-btn" id="tgBotConnect" type="button">اتصال</button>
+                      <button class="btn x-btn" id="tgBotPaste" type="button" hidden>چسباندن کد</button>
+                      <label class="btn x-btn x-file" id="tgBotQrBox" hidden>اسکن QR<input id="tgBotQr" type="file" accept="image/*" capture="environment" /></label>
                     </div>
-                    <span class="x-help">توکن فقط روی همین دستگاه می‌ماند و فقط به سرور Bot API که پایین‌تر وارد می‌کنید فرستاده می‌شود؛ در پشتیبان، Gist و Drive نمی‌رود.</span>
                   </div>
-                  <label class="x-field"><span>کانال یا گروه</span><input class="x-input x-mono" id="tgChat" type="text" autocomplete="off" spellcheck="false" dir="ltr" placeholder="@my_channel یا ‎-1001234567890" /></label>
-                  <label class="x-field"><span>آدرس سرور Bot API</span><input class="x-input x-mono" id="tgServer" type="url" inputmode="url" autocomplete="off" spellcheck="false" dir="ltr" placeholder="https://api.telegram.org" /></label>
-                  <p class="x-help">با سرور ابری تلگرام (api.telegram.org) هر فایل حداکثر ۵۰ مگابایت است. با سرور Bot API شخصی روی سرور خودتان (پوشهٔ server/telegram-bot-api در مخزن برنامه) تا ۲۰۰۰ مگابایت می‌شود فرستاد. آدرس سرور باید HTTPS باشد.</p>
-                  <p class="x-count" id="tgLimitInfo" aria-live="polite"></p>
-                  <label class="x-check"><input id="tgResume" type="checkbox" checked /> آپلود تکه‌تکه و قابل ادامه برای فایل‌های بزرگ (سرور شخصی با سرویس آپلود «zfup»)</label>
-                  <span class="x-help">ویدیوی بزرگ تکه‌تکه به سرور خودتان می‌رود؛ اگر اتصال قطع شد یا برنامه بسته شد، از آخرین تکه ادامه پیدا می‌کند و بعد سرور آن را مستقیم به تلگرام می‌دهد. راه‌اندازی: پوشهٔ server/telegram-bot-api در مخزن (سرویس upload-relay). اگر سرور این سرویس را نداشته باشد، همان آپلود معمولی انجام می‌شود.</span>
+                  <div class="x-stack" id="tgBotOn" hidden>
+                    <p class="x-count" id="tgBotStatus" aria-live="polite"></p>
+                    <label class="x-field" id="tgBotChanRow"><span>کانال مقصد</span><select class="x-select" id="tgBotChan"></select></label>
+                    <div class="x-actions">
+                      <button class="btn x-btn" id="tgBotCheck" type="button">بررسی دوباره</button>
+                      <button class="btn x-btn x-danger" id="tgBotOff" type="button">قطع اتصال</button>
+                    </div>
+                    <span class="x-help">کلید API فقط روی همین دستگاه می‌ماند (در اندروید در گاوصندوق امن سیستم) و در پشتیبان، Gist و Drive نمی‌رود. برای باطل کردنش، در پنل ربات کلید را حذف کنید.</span>
+                  </div>
+                  <p class="x-note" id="tgBotNote" aria-live="polite" hidden></p>
+                </section>
+                <section class="x-card x-solo" id="tgPrefCard" aria-labelledby="h-tgpref">
+                  <h2 class="x-card__title" id="h-tgpref">ارسال</h2>
                   <label class="x-check"><input id="tgOutAuto" type="checkbox" checked /> ارسال‌های ناتمام بعد از وصل شدن اینترنت خودکار ادامه پیدا کنند</label>
                   <label class="x-field"><span>الگوی متن پیام (کپشن)</span><textarea class="x-textarea" id="tgTpl" rows="3" dir="auto" placeholder="{series} {episode}&#10;{title}&#10;زیرنویس {lang}"></textarea></label>
                   <span class="x-help">جای‌نگهدارها: ‎{series}‎ نام مجموعه، ‎{episode}‎ کد قسمت (مثل S01E02)، ‎{title}‎ عنوان قسمت یا نام فایل، ‎{lang}‎ زبان زیرنویس. خط‌هایی که خالی بمانند حذف می‌شوند؛ حداکثر ۱۰۲۴ نویسه.</span>
                   <label class="x-check"><input id="tgAuto" type="checkbox" /> ارسال خودکار بعد از ساخت (زیرنویس، وقتی ساخت زیرنویس تمام شد)</label>
                   <label class="x-check"><input id="tgAutoQueue" type="checkbox" /> در «صف پردازش» هم هر قسمت همان لحظه که تمام شد فرستاده شود</label>
-                  <div class="x-actions">
-                    <button class="btn x-btn" id="tgTest" type="button">آزمایش اتصال</button>
-                  </div>
-                  <p class="x-note" id="tgTestNote" aria-live="polite" hidden></p>
                 </section>
-                <section class="x-card x-solo" id="tgLinkCard" aria-labelledby="h-tglink">
-                  <h2 class="x-card__title" id="h-tglink">لینک اختصاصی ربات</h2>
-                  <p class="x-help">بعد از هر ارسال، یک لینک مثل ‎t.me/YourBot?start=…‎ ساخته می‌شود. کاربر با باز کردنش فایل را داخل خود ربات می‌گیرد، بدون اینکه عضو کانال ذخیره باشد. برای این کار «ربات آپلودر» (پوشهٔ server/uploader-bot در مخزن) باید روی سرور شما روشن باشد و همین کلید را داشته باشد.</p>
-                  <label class="x-check"><input id="tgBotLink" type="checkbox" /> بعد از ارسال، لینک ربات ساخته شود</label>
-                  <div class="x-field">
-                    <span id="tgSecretLab">کلید امضای لینک</span>
-                    <div class="x-urlrow">
-                      <input class="x-input x-mono" id="tgSecret" type="text" autocomplete="off" spellcheck="false" dir="ltr" placeholder="کلید را بسازید" aria-labelledby="tgSecretLab" />
-                      <button class="btn x-btn" id="tgSecretNew" type="button">ساختن کلید</button>
-                      <button class="btn x-btn" id="tgSecretCopy" type="button">کپی برای .env</button>
+                <details class="x-fold" id="tgAdv">
+                  <summary>تنظیمات پیشرفته (توکن ربات، سرور Bot API، لینک امضاشده)</summary>
+                  <div class="x-fold__body">
+                    <p class="x-help" id="tgAdvNote" hidden>به ربات وصل هستید؛ ارسال از راه سرور ربات انجام می‌شود و این تنظیمات تا «قطع اتصال» به کار نمی‌روند.</p>
+                  <section class="x-card x-solo" id="tgSetCard" aria-labelledby="h-tgset">
+                    <h2 class="x-card__title" id="h-tgset">ربات و کانال تلگرام</h2>
+                    <p class="x-help">زیرنویس و ویدیو از «خروجی › ارسال به تلگرام» با ربات خودتان به کانال یا گروه شما فرستاده می‌شود. ربات را با ‎@BotFather‎ بسازید و در کانال «ادمین» با اجازهٔ «ارسال پیام» کنید.</p>
+                    <div class="x-field">
+                      <span id="tgTokenLab">توکن ربات</span>
+                      <div class="x-urlrow">
+                        <input class="x-input x-mono" id="tgToken" type="password" autocomplete="off" spellcheck="false" dir="ltr" placeholder="123456789:AA…" aria-labelledby="tgTokenLab" />
+                        <button class="btn x-btn" id="tgTokenShow" type="button" aria-pressed="false" aria-controls="tgToken">نمایش</button>
+                      </div>
+                      <span class="x-help">توکن فقط روی همین دستگاه می‌ماند و فقط به سرور Bot API که پایین‌تر وارد می‌کنید فرستاده می‌شود؛ در پشتیبان، Gist و Drive نمی‌رود.</span>
                     </div>
-                    <span class="x-help">لینک‌ها با این کلید امضا می‌شوند تا کسی نتواند با حدس زدن شماره، فایل‌های دیگر کانال را از ربات بگیرد. کلید فقط روی همین دستگاه می‌ماند. اگر عوضش کنید، لینک‌های قبلی باطل می‌شوند.</span>
-                    <p class="x-count" id="tgSecretInfo" aria-live="polite"></p>
+                    <label class="x-field"><span>کانال یا گروه</span><input class="x-input x-mono" id="tgChat" type="text" autocomplete="off" spellcheck="false" dir="ltr" placeholder="@my_channel یا ‎-1001234567890" /></label>
+                    <label class="x-field"><span>آدرس سرور Bot API</span><input class="x-input x-mono" id="tgServer" type="url" inputmode="url" autocomplete="off" spellcheck="false" dir="ltr" placeholder="https://api.telegram.org" /></label>
+                    <p class="x-help">با سرور ابری تلگرام (api.telegram.org) هر فایل حداکثر ۵۰ مگابایت است. با سرور Bot API شخصی روی سرور خودتان (پوشهٔ server/telegram-bot-api در مخزن برنامه) تا ۲۰۰۰ مگابایت می‌شود فرستاد. آدرس سرور باید HTTPS باشد.</p>
+                    <p class="x-count" id="tgLimitInfo" aria-live="polite"></p>
+                    <label class="x-check"><input id="tgResume" type="checkbox" checked /> آپلود تکه‌تکه و قابل ادامه برای فایل‌های بزرگ (سرور شخصی با سرویس آپلود «zfup»)</label>
+                    <span class="x-help">ویدیوی بزرگ تکه‌تکه به سرور خودتان می‌رود؛ اگر اتصال قطع شد یا برنامه بسته شد، از آخرین تکه ادامه پیدا می‌کند و بعد سرور آن را مستقیم به تلگرام می‌دهد. راه‌اندازی: پوشهٔ server/telegram-bot-api در مخزن (سرویس upload-relay). اگر سرور این سرویس را نداشته باشد، همان آپلود معمولی انجام می‌شود.</span>
+                    <div class="x-actions">
+                      <button class="btn x-btn" id="tgTest" type="button">آزمایش اتصال</button>
+                    </div>
+                    <p class="x-note" id="tgTestNote" aria-live="polite" hidden></p>
+                  </section>
+                  <section class="x-card x-solo" id="tgLinkCard" aria-labelledby="h-tglink">
+                    <h2 class="x-card__title" id="h-tglink">لینک اختصاصی ربات</h2>
+                    <p class="x-help">بعد از هر ارسال، یک لینک مثل ‎t.me/YourBot?start=…‎ ساخته می‌شود. کاربر با باز کردنش فایل را داخل خود ربات می‌گیرد، بدون اینکه عضو کانال ذخیره باشد. برای این کار «ربات آپلودر» (پوشهٔ server/uploader-bot در مخزن) باید روی سرور شما روشن باشد و همین کلید را داشته باشد.</p>
+                    <label class="x-check"><input id="tgBotLink" type="checkbox" /> بعد از ارسال، لینک ربات ساخته شود</label>
+                    <div class="x-field">
+                      <span id="tgSecretLab">کلید امضای لینک</span>
+                      <div class="x-urlrow">
+                        <input class="x-input x-mono" id="tgSecret" type="text" autocomplete="off" spellcheck="false" dir="ltr" placeholder="کلید را بسازید" aria-labelledby="tgSecretLab" />
+                        <button class="btn x-btn" id="tgSecretNew" type="button">ساختن کلید</button>
+                        <button class="btn x-btn" id="tgSecretCopy" type="button">کپی برای .env</button>
+                      </div>
+                      <span class="x-help">لینک‌ها با این کلید امضا می‌شوند تا کسی نتواند با حدس زدن شماره، فایل‌های دیگر کانال را از ربات بگیرد. کلید فقط روی همین دستگاه می‌ماند. اگر عوضش کنید، لینک‌های قبلی باطل می‌شوند.</span>
+                      <p class="x-count" id="tgSecretInfo" aria-live="polite"></p>
+                    </div>
+                    <label class="x-check"><input id="tgLinkBtn" type="checkbox" /> دکمهٔ لینک ربات زیر پست کانال گذاشته شود</label>
+                    <label class="x-field"><span>متن دکمه</span><input class="x-input" id="tgBtnText" type="text" maxlength="64" dir="auto" placeholder="📥 دریافت از ربات" /></label>
+                    <label class="x-field"><span>اعتبار لینک (روز)</span><input class="x-input" id="tgLinkDays" type="number" min="0" max="3650" step="1" inputmode="numeric" placeholder="۰ = همیشه" /><span class="x-help">بعد از این مدت لینک کار نمی‌کند. برای لینک‌های با مهلت، ربات آپلودر باید نسخهٔ تازه باشد. یک لینک را هم می‌شود با فرستادن <code dir="ltr">/revoke لینک</code> به ربات (از حساب ادمین) باطل کرد.</span></label>
+                  </section>
+                  <section class="x-card x-solo" id="tgMoveCard" aria-labelledby="h-tgmove">
+                    <h2 class="x-card__title" id="h-tgmove">انتقال ربات به سرور شخصی</h2>
+                    <p class="x-help">اگر این ربات قبلاً با api.telegram.org کار کرده، پیش از اولین استفاده از سرور شخصی یک بار باید از سرور ابری «خارج» شود (logOut). بعد از آن تا ۱۰ دقیقه نمی‌شود ربات را به سرور ابری برگرداند. این دکمه درخواست logOut را مستقیم به api.telegram.org می‌فرستد.</p>
+                    <div class="x-actions">
+                      <button class="btn x-btn x-danger" id="tgLogout" type="button">انتقال ربات به سرور شخصی</button>
+                    </div>
+                    <p class="x-note" id="tgMoveNote" aria-live="polite" hidden></p>
+                  </section>
                   </div>
-                  <label class="x-check"><input id="tgLinkBtn" type="checkbox" /> دکمهٔ لینک ربات زیر پست کانال گذاشته شود</label>
-                  <label class="x-field"><span>متن دکمه</span><input class="x-input" id="tgBtnText" type="text" maxlength="64" dir="auto" placeholder="📥 دریافت از ربات" /></label>
-                  <label class="x-field"><span>اعتبار لینک (روز)</span><input class="x-input" id="tgLinkDays" type="number" min="0" max="3650" step="1" inputmode="numeric" placeholder="۰ = همیشه" /><span class="x-help">بعد از این مدت لینک کار نمی‌کند. برای لینک‌های با مهلت، ربات آپلودر باید نسخهٔ تازه باشد. یک لینک را هم می‌شود با فرستادن <code dir="ltr">/revoke لینک</code> به ربات (از حساب ادمین) باطل کرد.</span></label>
-                </section>
-                <section class="x-card x-solo" id="tgMoveCard" aria-labelledby="h-tgmove">
-                  <h2 class="x-card__title" id="h-tgmove">انتقال ربات به سرور شخصی</h2>
-                  <p class="x-help">اگر این ربات قبلاً با api.telegram.org کار کرده، پیش از اولین استفاده از سرور شخصی یک بار باید از سرور ابری «خارج» شود (logOut). بعد از آن تا ۱۰ دقیقه نمی‌شود ربات را به سرور ابری برگرداند. این دکمه درخواست logOut را مستقیم به api.telegram.org می‌فرستد.</p>
-                  <div class="x-actions">
-                    <button class="btn x-btn x-danger" id="tgLogout" type="button">انتقال ربات به سرور شخصی</button>
-                  </div>
-                  <p class="x-note" id="tgMoveNote" aria-live="polite" hidden></p>
-                </section>
+                </details>
               </div>
             </div>
           </section>
@@ -1554,7 +1592,9 @@
                 <option value="online" selected>آنلاین: مدل ترجمهٔ همین پروفایل</option>
                 <option value="chrome">آفلاین: مترجم داخلی Chrome (روی دستگاه)</option>
                 <option value="local">آفلاین: مدل داخل مرورگر (NLLB / M2M100)</option>
+                <option value="bot" id="trEngineBot" hidden disabled>ترجمه با اعتبار ربات</option>
               </select>
+              <p class="x-note" id="botTrNote" hidden>ترجمه روی سرور ربات و با اعتبار حساب شما در ربات انجام می‌شود (کلید و مدل این پروفایل لازم نیست). گفتار به متن (Whisper) همچنان با سرویس‌دهندهٔ همین پروفایل است؛ برای کار فقط با ربات، یک فایل زیرنویس وارد کنید.</p>
               <div class="x-stack" id="ofPanel" hidden>
                 <p class="x-note">ترجمهٔ آفلاین بدون اینترنت و بدون کلید کار می‌کند، اما کیفیتش معمولاً از مدل‌های آنلاین (GPT، Gemini…) پایین‌تر است: لحن، محاوره و اصطلاح را کمتر درست درمی‌آورد و واژه‌نامه، سبک ترجمه و قاعدهٔ طول خط روی آن اعمال نمی‌شود. گفتار به متن (Whisper) همچنان آنلاین است؛ برای کار کاملاً آفلاین یک فایل زیرنویس وارد کنید.</p>
                 <div class="x-row">
@@ -2615,6 +2655,7 @@
     <script src="ui.js"></script>
     <script src="zf-native.js"></script>
     <script src="zf-bg.js"></script>
+    <script src="zf-botapi.js"></script>
     <script>
       (function () {
         "use strict";
@@ -14332,8 +14373,26 @@
         };
         var NLLB = { fa: "pes_Arab", en: "eng_Latn", ar: "arb_Arab", tr: "tur_Latn", fr: "fra_Latn", de: "deu_Latn", es: "spa_Latn", ru: "rus_Cyrl", it: "ita_Latn", pt: "por_Latn", ko: "kor_Hang", ja: "jpn_Jpan", zh: "zho_Hans", hi: "hin_Deva", nl: "nld_Latn", pl: "pol_Latn", sv: "swe_Latn", uk: "ukr_Cyrl", id: "ind_Latn", ur: "urd_Arab", he: "heb_Hebr", ku: "ckb_Arab", ps: "pbt_Arab" };
         var of = { worker: null, ready: "", seq: 0, jobs: {}, chrome: null, chromeKey: "", busy: false };
-        function offEng() { var v = $("trEngine").value; return v === "chrome" || v === "local" ? v : ""; }
-        function ofLabel() { return offEng() === "chrome" ? "مترجم Chrome" : OF_MODELS[$("ofModel").value].name; }
+        /* "bot": «ترجمه با اعتبار ربات» (zf-telegram.js › ZTG.botTranslate): no provider key, like the offline engines */
+        function offEng() { var v = $("trEngine").value; return v === "chrome" || v === "local" || v === "bot" ? v : ""; }
+        function ofLabel() { var e = offEng(); if (e === "bot") { var b = window.ZTG && window.ZTG.bot ? window.ZTG.bot() : null; return "ربات" + (b && b.username ? " ‎@" + b.username + "‎" : ""); } return e === "chrome" ? "مترجم Chrome" : OF_MODELS[$("ofModel").value].name; }
+        /* the whole list through the bot's /api/v1/translate jobs; the server's Persian message (e.g. not enough credit) is shown as is */
+        async function botTranslateAll(texts, onProgress, cache) {
+          var Z = window.ZTG;
+          if (!Z || !Z.botTranslate || !Z.bot() || !Z.bot().translate) throw new ApiError("«ترجمه با اعتبار ربات» در دسترس نیست: اول در «تنظیمات › تلگرام» به ربات وصل شوید (ربات باید ترجمه را فعال کرده باشد) یا موتور ترجمهٔ دیگری انتخاب کنید.", "bot translate unavailable", 0);
+          var pair = null; try { pair = curPair(); } catch (e) { zfQuiet(e); }
+          var settings = { glossary: effGlossary().join("\n") };
+          if (pair && pair.s && pair.s.name) settings.series = pair.s.name;
+          logRun("ترجمه با اعتبار " + ofLabel() + " · " + toFa(texts.length) + " خط");
+          try {
+            return await Z.botTranslate(texts, { src: ofSrcLang(texts), settings: settings, cache: cache || null, onProgress: onProgress,
+              cancelled: function () { return !!(state.cancel || stopAsked()); } });
+          } catch (e) {
+            if (e instanceof ApiError) throw e;
+            var st = e && e.status === -1 ? -1 : 0;
+            throw new ApiError((e && e.fa) || "ترجمه با ربات ممکن نشد.", String((e && (e.code || e.message)) || e), st);
+          }
+        }
         function ofSay(t) { $("ofStatus").textContent = t; }
         /* source language: the panel's choice, then «زبان گفتار», then the detected language, then the script of the text */
         function ofSrcLang(texts) {
@@ -14476,6 +14535,7 @@
         /* one block of cues for the offline engine: a sentence split over several cues is translated whole and cut back by length;
            glossary names become numeric placeholders the engine copies through, then the glossary's spelling goes back in */
         async function ofTranslateUnits(block, onLine, single) {
+          if (offEng() === "bot") return botTranslateAll(block, function (n) { if (onLine && n > 0) onLine(n - 1); }, null);
           var groups = single ? block.map(function (_, i) { return [i]; }) : ZTR.sentGroups(block), G = ofGloss(), units = [], maps = [];
           groups.forEach(function (g) {
             var L = ZTR.lockNames(g.map(function (i) { return flat(block[i]); }).join(" "), G);
@@ -14518,7 +14578,7 @@
         }
         function ofPanel() {
           var e = offEng();
-          $("ofPanel").hidden = !e; $("ofModelRow").hidden = e !== "local"; $("ofGpuRow").hidden = e !== "local"; $("ofDelete").hidden = e !== "local";
+          $("ofPanel").hidden = !e || e === "bot"; $("botTrNote").hidden = e !== "bot"; $("ofModelRow").hidden = e !== "local"; $("ofGpuRow").hidden = e !== "local"; $("ofDelete").hidden = e !== "local";
           try { localStorage.setItem("zf-of", JSON.stringify({ eng: $("trEngine").value, model: $("ofModel").value, src: $("ofSrc").value, gpu: $("ofGpu").checked })); } catch (x) { zfQuiet(x); }
           if (e === "chrome") {
             var src = ofSrcLang(state.segments.map(function (x) { return x.original || x.text; }));
@@ -15461,6 +15521,7 @@
         function hyModelName() { return String(hy.model || "").trim() || trM(); }
         /* the translate flow calls this when an offline engine is selected */
         async function hyTranslateAll(texts, onProgress, onRetry, cache) {
+          if (offEng() === "bot") return botTranslateAll(texts, onProgress, cache);
           var out = hyTestOf ? await hyTestOf(texts) : await ofTranslateAll(texts, onProgress, cache);
           if (!hy.on) return out;
           var sc = texts.map(function (t, i) { return hyScore(t, out[i]); }), idx = texts.map(function (_, i) { return i; }).filter(function (i) { return flat(texts[i]); });

@@ -9,7 +9,12 @@
    Every send is kept in the send queue (IndexedDB «zf-tg» › outbox) until it is through, so an unfinished one survives a
    restart; it waits while the network is down and goes on by itself when it is back. On Android the foreground service
    is held while a send runs (screen off, app in the background).
-   Cloud Bot API (api.telegram.org): 50 MB per file; a self-hosted telegram-bot-api in --local mode: up to 2000 MB. */
+   Cloud Bot API (api.telegram.org): 50 MB per file; a self-hosted telegram-bot-api in --local mode: up to 2000 MB.
+   «اتصال به ربات» (connected mode, zf-botapi.js): the owner's bot hands out one connection code (or Base URL + API key);
+   then there is no bot token on this device at all: /api/v1/info gives the bot, its channels and limits, a send is a
+   resumable chunked upload to the bot's server (its place is kept in the send-queue record, so it goes on after a dropped
+   VPN, a retry or a restart) and the deep link comes from the server. The API key is kept like the token (Keystore vault
+   on Android). The manual mode above stays under «تنظیمات پیشرفته» and is used only while no bot is connected. */
 (function () {
   "use strict";
   var H = window.ZTG_HOST;
@@ -21,19 +26,20 @@
 
   var CLOUD = "https://api.telegram.org";
   var MB = 1048576, LIMIT_CLOUD = 50 * MB, LIMIT_LOCAL = 2000 * MB, CAP_MAX = 1024;
-  var DEF = { token: "", chat: "", server: CLOUD, tpl: "{series} {episode}\n{title}\nزیرنویس {lang}", auto: false, autoQueue: false, what: "sub", fmt: "srt", vsrc: "orig", secret: "", botLink: true, linkBtn: true, btnText: "📥 دریافت از ربات", resume: true, outAuto: true };
+  var DEF = { token: "", chat: "", server: CLOUD, tpl: "{series} {episode}\n{title}\nزیرنویس {lang}", auto: false, autoQueue: false, what: "sub", fmt: "srt", vsrc: "orig", secret: "", botLink: true, linkBtn: true, btnText: "📥 دریافت از ربات", resume: true, outAuto: true, bot: null, botKey: "" };
   var KEY = "zf-tg", HKEY = "zf-tg-sent", HMAX = 30, EKEY = "zf-tg-ep", TRIES = 4;
   var N = window.ZFN, RESUME_MIN = 20 * MB, OB_BLOB_MAX = 400 * MB;
 
   var cfg = (function () { var o = {}; try { o = JSON.parse(localStorage.getItem(KEY) || "null") || {}; } catch (e) { zfQuiet(e); } return Object.assign({}, DEF, o); })();
   /* Android: the bot token and the link secret go to the Keystore vault (window.zfVault) and are kept out of localStorage.
      Until the vault has been read (a moment after start) saves keep the old full copy, so nothing is lost on the way. */
-  var SECRET = ["token", "secret"], vaultReady = false;
+  var SECRET = ["token", "secret", "botKey"], vaultReady = false;
   function save() {
     var o = cfg;
     if (window.zfVault && vaultReady) {
       o = Object.assign({}, cfg); SECRET.forEach(function (k) { delete o[k]; });
-      window.zfVault.set(KEY, JSON.stringify({ token: cfg.token || "", secret: cfg.secret || "" })).catch(function (e) { zfQuiet(e); });
+      var v = {}; SECRET.forEach(function (k) { v[k] = cfg[k] || ""; });
+      window.zfVault.set(KEY, JSON.stringify(v)).catch(function (e) { zfQuiet(e); });
     }
     try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { zfQuiet(e); }
   }
@@ -46,7 +52,8 @@
       save(); /* moves a token still in localStorage into the vault */
       if ($("tgToken") && !$("tgToken").value) $("tgToken").value = cfg.token || "";
       if ($("tgSecret") && !$("tgSecret").value) $("tgSecret").value = cfg.secret || "";
-      try { secretUi(); cardUi(); } catch (e) { zfQuiet(e); }
+      try { secretUi(); botUi(); cardUi(); } catch (e) { zfQuiet(e); }
+      if (botOn()) setTimeout(function () { botCheck(true); }, 4000);
     }, function (e) { zfQuiet(e); });
   }
 
@@ -61,7 +68,11 @@
   }
   function server() { return normServer(cfg.server); }
   function isCloud(s) { try { return new URL(s || server()).hostname.toLowerCase() === "api.telegram.org"; } catch (e) { return false; } }
-  function limit() { return isCloud() ? LIMIT_CLOUD : LIMIT_LOCAL; }
+  function limit() {
+    if (botOn()) { var m = botInfo() && botInfo().max_upload_mb; return m > 0 ? m * MB : LIMIT_LOCAL; }
+    return isCloud() ? LIMIT_CLOUD : LIMIT_LOCAL;
+  }
+  function limitFa() { return fa(Math.round(limit() / MB)) + " مگابایت"; }
   function hostOf(s) { try { return new URL(s).host; } catch (e) { return s; } }
   function normChat(v) {
     v = String(v || "").trim();
@@ -71,7 +82,20 @@
     return v.charAt(0) === "@" ? v : "@" + v;
   }
   function tokenOk(t) { return /^\d{4,}:[A-Za-z0-9_-]{30,}$/.test(String(t || "").trim()); }
-  function ready() { return tokenOk(cfg.token) && !!normChat(cfg.chat); }
+  function ready() { return botOn() || (tokenOk(cfg.token) && !!normChat(cfg.chat)); }
+  var NEED_SET = "اول در «تنظیمات › تلگرام» با کد اتصال به ربات وصل شوید (یا در «تنظیمات پیشرفته» توکن ربات و کانال را وارد کنید).";
+
+  /* ---------- connected mode (zf-botapi.js) ---------- */
+  var Z = window.ZBA;
+  function botOn() { return !!(Z && cfg.bot && cfg.bot.u && Z.keyOk(cfg.botKey || "")); }
+  function botInfo() { return (cfg.bot && cfg.bot.info) || null; }
+  function botName() { var i = botInfo(); return (i && i.bot && i.bot.username) || ""; }
+  function botChan() { return Z.pickChannel(botInfo(), cfg.bot && cfg.bot.chan); }
+  function botChanTitle(id) {
+    var l = (botInfo() && botInfo().channels) || [];
+    for (var i = 0; i < l.length; i++) if (String(l[i].id) === String(id)) return l[i].title;
+    return id == null ? "" : String(id);
+  }
   function setNote(el, text, bad, html) {
     if (!el) return;
     if (html) el.innerHTML = text; else el.textContent = text;
@@ -236,6 +260,61 @@
     return { promise: p, abort: function () { cancelled = true; if (cur) cur.abort(); }, pause: function () { if (cur) cur.pause(); } };
   }
 
+  /* ---------- upload through the bot's API (connected mode) ----------
+     ZBA.client talks through this transport: XMLHttpRequest with the same stall watchdog and progress as the other uploads.
+     holder.cur is the request in flight, so «لغو» and going offline reach it. */
+  function botTransport(holder) {
+    return function (req) {
+      var big = !!(req.size && req.body && typeof req.body !== "string");
+      var r = xhrSend(req.method, req.url, req.headers, req.body, big ? req.size : 0,
+        { srv: cfg.bot ? cfg.bot.u : "", stallMs: big ? N.STALL_MS : 0, respMs: big ? Math.max(120000, N.respWaitMs(req.size, false)) : (req.timeoutMs || 30000),
+          onProg: big && req.onProgress ? function (l) { req.onProgress(l); } : null });
+      if (holder) holder.cur = r;
+      return r.promise.then(function (x) { return { status: x.status, text: x.responseText }; }, function (e) {
+        if (e instanceof TgError && e.code === -1) throw new Z.BotApiError(-1, "cancelled", errFa(-1));
+        throw new Z.BotApiError(0, e instanceof TgError && e.desc === "offline" ? "offline" : "network", e instanceof TgError && e.code === 0 && e.desc !== "network" ? e.fa : Z.FA.network);
+      });
+    };
+  }
+  function botApi(holder, c) { return Z.client({ base: c ? c.u : cfg.bot.u, key: c ? c.k : cfg.botKey, transport: botTransport(holder) }); }
+  /* a BotApiError as the TgError the send loop knows (same retry rules: 0 / 429 / 5xx are tried again) */
+  function tgOf(e) {
+    if (e instanceof TgError) return e;
+    if (e && e.name === "BotApiError") return new TgError(e.status === -1 ? errFa(-1) : e.fa || errFa(0, "", cfg.bot && cfg.bot.u), e.status === 451 ? 451 : e.status, e.code === "offline" ? "offline" : e.code || "", e.retry || 0);
+    return new TgError("ارسال ممکن نشد: " + String((e && e.message) || e), 0, String((e && e.message) || e));
+  }
+  function mimeOf(it) {
+    if (it.blob && it.blob.type) return it.blob.type;
+    var x = String(it.name || "").split(".").pop().toLowerCase();
+    return { srt: "application/x-subrip", ass: "text/x-ssa", vtt: "text/vtt", mp4: "video/mp4", mkv: "video/x-matroska", webm: "video/webm", mov: "video/quicktime" }[x] || "application/octet-stream";
+  }
+  /* it.up keeps the upload's place on the server ({id, chunk, offset, size}); ctl.onUp writes it into the send-queue record */
+  function botUpload(it, onProg, ctl) {
+    var holder = { cur: null }, cancelled = false, api = botApi(holder), chan = botChan();
+    if (!it.up || it.up.size !== it.blob.size) it.up = {};
+    var meta = { name: it.name, size: it.blob.size, mime: mimeOf(it), kind: it.kind === "video" ? "video" : it.kind === "sub" ? "subtitle" : "document" };
+    if (it.c) meta.caption = it.c;
+    if (chan != null) meta.channel = chan;
+    var p = Z.uploadFile(api, it.blob, meta, {
+      state: it.up, retries: 2,
+      onState: function (st) { it.up = st; if (ctl && ctl.onUp) ctl.onUp(it); },
+      onResume: function (off) { H.logRun("تلگرام (ربات): آپلود «" + it.name + "» از " + mb(off) + " مگابایت ادامه پیدا کرد."); },
+      onProgress: function (l, t, done) { onProg(l, t, done); },
+      cancelled: function () { return cancelled || !!(job && job.cancelled); }
+    }).then(function (r) {
+      var cid = r.chat_id != null ? r.chat_id : chan;
+      return { message_id: r.message_id, chat: { id: cid, title: botChanTitle(cid) }, zfLink: r.link || "", post_url: r.post_url || "" };
+    }, function (e) { throw tgOf(e); });
+    return { promise: p, abort: function () { cancelled = true; if (holder.cur) holder.cur.abort(); }, pause: function () { if (holder.cur) holder.cur.pause(); } };
+  }
+  /* «ترجمه با اعتبار ربات» (index.html › botTranslateAll): texts → array of translations */
+  async function botTranslate(texts, o) {
+    o = o || {};
+    if (!botOn() || !botInfo() || !botInfo().features.translate) throw new Z.BotApiError(0, "no_translate", "ربات وصل نیست یا ترجمه را فعال نکرده است.");
+    return Z.translateAll(botApi(null), texts, o.src || "en", o.settings || {}, { cache: o.cache || {}, onProgress: o.onProgress, cancelled: o.cancelled,
+      onCost: function (c) { H.logRun("ترجمه با اعتبار ربات: هزینهٔ این بخش " + c); } });
+  }
+
   /* ---------- what is being sent ---------- */
   function info() {
     var st = H.state, pair = null;
@@ -295,6 +374,13 @@
     var me = await call("getMe"); cfg.botName = me.username || ""; save(); return cfg.botName;
   }
   async function botLinkFor(msgs) {
+    if (botOn()) {
+      if (!msgs.length) return "";
+      if (msgs.length === 1 && msgs[0].zfLink) return msgs[0].zfLink;
+      try { var r = await botApi(null).links(msgs[0].chat.id, msgs.map(function (m) { return m.message_id; }), +cfg.linkDays || 0); if (r && r.link) return r.link; }
+      catch (e) { if (!msgs[0].zfLink) throw tgOf(e); }
+      return msgs[0].zfLink || "";
+    }
     if (!cfg.botLink || !secretOk(cfg.secret) || !msgs.length || !window.crypto || !crypto.subtle) return "";
     var u = await botUser(); if (!u) return "";
     return "https://t.me/" + u + "?start=" + await linkCode(msgs[0].chat.id, msgs.map(function (m) { return m.message_id; }));
@@ -314,6 +400,7 @@
     histRender();
   }
   function msgLink(m) {
+    if (m && m.post_url) return { url: m.post_url };
     var c = m && m.chat; if (!c) return { url: "" };
     if (c.username) return { url: "https://t.me/" + c.username + "/" + m.message_id };
     var id = String(c.id || "");
@@ -369,7 +456,7 @@
   /* ---------- send ---------- */
   function sizeErr(name, size, kind) {
     return (kind === "video" ? "حجم ویدیو" : "حجم فایل") + " «" + name + "» " + mb(size) + " مگابایت است؛ " +
-      (isCloud() ? "سرور ابری تلگرام (api.telegram.org) حداکثر ۵۰ مگابایت می‌پذیرد. برای فایل‌های بزرگ‌تر (تا ۲۰۰۰ مگابایت) سرور Bot API شخصی را در «تنظیمات › تلگرام» وارد کنید."
+      (botOn() ? "سرور ربات حداکثر " + limitFa() + " می‌پذیرد." : isCloud() ? "سرور ابری تلگرام (api.telegram.org) حداکثر ۵۰ مگابایت می‌پذیرد. برای فایل‌های بزرگ‌تر (تا ۲۰۰۰ مگابایت) سرور Bot API شخصی را در «تنظیمات › تلگرام» وارد کنید."
         : "سرور Bot API شخصی حداکثر ۲۰۰۰ مگابایت می‌پذیرد.");
   }
   function videoFields(v) {
@@ -380,7 +467,7 @@
     }
     return f;
   }
-  function chatName(m) { var c = m && m.chat; return c ? (c.title || (c.username ? "@" + c.username : String(c.id))) : normChat(cfg.chat); }
+  function chatName(m) { var c = m && m.chat; return c ? (c.title || (c.username ? "@" + c.username : String(c.id))) : botOn() ? botChanTitle(botChan()) : normChat(cfg.chat); }
 
   /* a dropped connection, a 5xx from the proxy or a 429 is retried by itself (up to TRIES times) before the send fails;
      while the device is offline the send just waits (that does not use up a try) */
@@ -412,12 +499,12 @@
     });
   }
   async function sendItem(method, fields, field, it, label) {
-    var useRelay = it.blob.size >= RESUME_MIN && await relayOk(server());
+    var useBot = botOn(), useRelay = !useBot && it.blob.size >= RESUME_MIN && await relayOk(server());
     for (var a = 1; ; a++) {
-      var lab = label + (useRelay ? " (تکه‌تکه)" : "") + (a > 1 ? " · تلاش " + fa(a) + " از " + fa(TRIES) : "");
+      var lab = label + (useBot ? " (ربات" + (botName() ? " ‎@" + botName() + "‎" : "") + ")" : useRelay ? " (تکه‌تکه)" : "") + (a > 1 ? " · تلاش " + fa(a) + " از " + fa(TRIES) : "");
       if (await waitOnline(lab)) a = Math.max(1, a - 1);
       progStart(lab);
-      job.cur = useRelay ? relayUpload(method, fields, field, it, progMaker(lab), job) : upload(method, fields, field, it.blob, it.name, progMaker(lab));
+      job.cur = useBot ? botUpload(it, progMaker(lab), job) : useRelay ? relayUpload(method, fields, field, it, progMaker(lab), job) : upload(method, fields, field, it.blob, it.name, progMaker(lab));
       try { return await job.cur.promise; }
       catch (e) {
         if (job.cancelled) throw new TgError(errFa(-1), -1);
@@ -426,7 +513,7 @@
         if (e instanceof TgError && e.desc === "offline") { a--; continue; } /* waitOnline() at the top of the loop */
         if (!transient(e) || a >= TRIES) throw e;
         var w = e.code === 429 ? Math.max(1, e.retry || 5) : [3, 10, 30, 60][a - 1] || 60;
-        H.logRun("تلگرام: " + (e.desc || e.fa) + " · تلاش دوباره بعد از " + w + " ثانیه" + (useRelay ? " (از آخرین تکه)" : ""));
+        H.logRun("تلگرام: " + (e.desc || e.fa) + " · تلاش دوباره بعد از " + w + " ثانیه" + (useRelay || useBot ? " (از آخرین تکه)" : ""));
         await waitSec(w, lab);
       }
     }
@@ -546,10 +633,10 @@
     var note = $("tgNote");
     if (job) return false;
     lastSent = null;
-    if (!ready()) { setNote(note, "اول توکن ربات و کانال را در «تنظیمات › تلگرام» وارد کنید.", true); return false; }
+    if (!ready()) { setNote(note, NEED_SET, true); return false; }
     var rec = opt.rec || null, items = [];
     if (rec) {
-      items = rec.items.filter(function (x) { return !rec.sent.some(function (s) { return s.kind === x.kind; }); }).map(function (x) { return { kind: x.kind, blob: x.blob, name: x.name, c: x.cap, v: { orig: false } }; });
+      items = rec.items.filter(function (x) { return !rec.sent.some(function (s) { return s.kind === x.kind; }); }).map(function (x) { return { kind: x.kind, blob: x.blob, name: x.name, c: x.cap, v: { orig: false }, up: x.up || null }; });
     } else {
       var cap = opt.caption != null ? opt.caption : render(cfg.tpl, info()), skip = opt.skip || [], vref = null;
       if ((what === "video" || what === "both") && skip.indexOf("video") < 0) {
@@ -570,7 +657,7 @@
     for (var i = 0; i < items.length; i++) if (items[i].blob.size > limit()) { setNote(note, sizeErr(items[i].name, items[i].blob.size, items[i].kind), true); return false; }
     setNote(note, ""); lastFail = null; retryUi();
     job = { cancelled: false, cur: null };
-    var chat = normChat(cfg.chat), replyTo = rec ? rec.replyTo || 0 : opt.replyTo || 0;
+    var chat = botOn() ? botChan() : normChat(cfg.chat), replyTo = rec ? rec.replyTo || 0 : opt.replyTo || 0;
     var sent = rec ? rec.sent.map(function (x) { return { it: { kind: x.kind, name: x.name, blob: { size: x.size } }, msg: x.msg, link: msgLink(x.msg), at: x.at || Date.now() }; }) : (opt.prev || []).slice();
     var total = sent.length + items.length;
     /* into the send queue first, so a crash or a closed app leaves it there (season sends are tracked by the season itself) */
@@ -583,6 +670,13 @@
       var lv = OB.live[rec.id] = {}; items.forEach(function (it) { lv[it.kind] = it.blob; });
     }
     if (rec) { var fresh = !OB.list.some(function (r) { return r.id === rec.id; }); rec.st = "run"; await obPut(rec); if (fresh) await obKeep(rec); }
+    /* connected mode: each chunk's progress on the server goes into the record, so a restart resumes the same upload */
+    var upAt = 0;
+    job.onUp = function (it) {
+      if (!rec) return;
+      rec.items.forEach(function (x) { if (x.kind === it.kind) x.up = it.up ? { id: it.up.id, chunk: it.up.chunk, offset: it.up.offset, size: it.up.size } : null; });
+      var now = Date.now(); if (now - upAt > 3000 || (it.up && it.up.done)) { upAt = now; obPut(rec); }
+    };
     bgHold("tg", items.length ? (items[0].kind === "video" ? "ارسال ویدیو" : "ارسال زیرنویس") : "");
     try {
       for (var k = 0; k < items.length; k++) {
@@ -595,8 +689,8 @@
           try {
             msg = await sendItem("sendVideo", Object.assign({}, base, videoFields(it.v)), "video", it, label);
           } catch (e) {
-            /* sendVideo refused the file itself (codec, container): the same file as a plain document */
-            if (!(e instanceof TgError) || e.code !== 400 || /chat|rights|member|admin|caption|reply/i.test(e.desc)) throw e;
+            /* sendVideo refused the file itself (codec, container): the same file as a plain document (the bot's server does this itself) */
+            if (!(e instanceof TgError) || botOn() || e.code !== 400 || /chat|rights|member|admin|caption|reply/i.test(e.desc)) throw e;
             H.logRun("تلگرام ویدیو را به‌صورت «ویدیو» نپذیرفت (" + e.desc + ")؛ به‌صورت فایل فرستاده می‌شود.");
             label += " (به‌صورت فایل)";
             msg = await sendItem("sendDocument", base, "document", it, label);
@@ -608,14 +702,15 @@
         var ln = msgLink(msg);
         sent.push({ it: it, msg: msg, link: ln, at: Date.now() });
         if (rec) {
-          rec.sent.push({ kind: it.kind, name: it.name, size: it.blob.size, msg: { message_id: msg.message_id, chat: msg.chat ? { id: msg.chat.id, username: msg.chat.username, title: msg.chat.title } : null }, at: Date.now() });
+          rec.sent.push({ kind: it.kind, name: it.name, size: it.blob.size, msg: { message_id: msg.message_id, chat: msg.chat ? { id: msg.chat.id, username: msg.chat.username, title: msg.chat.title } : null, zfLink: msg.zfLink || "", post_url: msg.post_url || "" }, at: Date.now() });
+          rec.items.forEach(function (x) { if (x.kind === it.kind) x.up = null; });
           rec.replyTo = replyTo; await obPut(rec);
         }
       }
       progEnd();
       var blink = "", bErr = "";
       try { blink = await botLinkFor(sent.map(function (x) { return x.msg; })); } catch (e) { bErr = (e && e.fa) || String((e && e.message) || e); }
-      if (blink && cfg.linkBtn) {
+      if (blink && cfg.linkBtn && !botOn()) {
         try { await call("editMessageReplyMarkup", { chat_id: sent[0].msg.chat.id, message_id: sent[0].msg.message_id, reply_markup: { inline_keyboard: [[{ text: String(cfg.btnText || DEF.btnText).slice(0, 64), url: blink }]] } }); }
         catch (e) { H.logRun("تلگرام: دکمهٔ لینک ربات به پست اضافه نشد: " + ((e && e.desc) || e)); }
       }
@@ -628,7 +723,7 @@
       if (l0.url) txt += ' <a href="' + esc(l0.url) + '" target="_blank" rel="noopener">دیدن پیام' + (l0.priv ? " (فقط اعضا)" : "") + "</a>";
       if (blink) txt += '<br>لینک ربات: <a href="' + esc(blink) + '" target="_blank" rel="noopener" dir="ltr">' + esc(blink) + '</a> <button class="btn x-btn" type="button" data-copy="' + esc(blink) + '">کپی لینک</button>';
       else if (bErr) txt += "<br>لینک ربات ساخته نشد: " + esc(bErr);
-      else if (cfg.botLink && !secretOk(cfg.secret)) txt += '<br><span class="x-count">برای لینک اختصاصی ربات، «کلید امضای لینک» را در <a href="#/telegram" data-page="telegram">تنظیمات › تلگرام</a> بسازید.</span>';
+      else if (!botOn() && cfg.botLink && !secretOk(cfg.secret)) txt += '<br><span class="x-count">برای لینک اختصاصی ربات، «کلید امضای لینک» را در <a href="#/telegram" data-page="telegram">تنظیمات › تلگرام</a> بسازید.</span>';
       setNote(note, txt, false, true);
       H.logRun("تلگرام: " + sent.map(function (s) { return s.it.name; }).join(" + ") + " → " + chatName(last.msg));
       lastSent = { blink: blink, link: l0.url, msg: sent[0].msg };
@@ -674,15 +769,17 @@
       else parts.push(cfg.vsrc === "burn" ? "ویدیوی با زیرنویس هنوز ساخته نشده" : "ویدیویی در پروژه نیست");
     }
     var el = $("tgSize");
-    el.textContent = parts.join(" · ") + " · حد این سرور: " + (isCloud() ? "۵۰ مگابایت" : "۲۰۰۰ مگابایت") + (over ? " — ویدیو از حد سرور بزرگ‌تر است" : "");
+    el.textContent = parts.join(" · ") + " · حد این سرور: " + (botOn() || !isCloud() ? limitFa() : "۵۰ مگابایت") + (over ? " — ویدیو از حد سرور بزرگ‌تر است" : "");
     el.classList.toggle("is-bad", over);
   }
   function cardUi() {
     var ok = ready();
     $("tgNeedSet").hidden = ok;
-    $("tgPill").textContent = ok ? (isCloud() ? "سرور ابری" : "سرور شخصی") : "تنظیم نشده";
+    $("tgPill").textContent = ok ? (botOn() ? "متصل به ربات" : isCloud() ? "سرور ابری" : "سرور شخصی") : "تنظیم نشده";
     $("tgPill").classList.toggle("is-ok", ok);
-    $("tgDest").textContent = ok ? "به «" + (cfg.chatTitle || normChat(cfg.chat)) + "» با ربات " + (cfg.botName ? "‎@" + cfg.botName + "‎" : "شما") + " از طریق " + hostOf(server()) + "." : "زیرنویس یا ویدیوی همین پروژه را با ربات خودتان به کانال بفرستید.";
+    $("tgDest").textContent = !ok ? "زیرنویس یا ویدیوی همین پروژه را با ربات خودتان به کانال بفرستید."
+      : botOn() ? "به «" + botChanTitle(botChan()) + "» با ربات " + (botName() ? "‎@" + botName() + "‎" : "شما") + " (اتصال با کلید API، از طریق " + hostOf(cfg.bot.u) + ")."
+      : "به «" + (cfg.chatTitle || normChat(cfg.chat)) + "» با ربات " + (cfg.botName ? "‎@" + cfg.botName + "‎" : "شما") + " از طریق " + hostOf(server()) + ".";
     $("tgFmt").value = cfg.fmt; $("tgVidSrc").value = cfg.vsrc;
     var o = $("tgVidSrc").querySelector('option[value="burn"]'); if (o) o.disabled = !H.state.outBlob;
     if (cfg.vsrc === "burn" && !H.state.outBlob) { cfg.vsrc = "orig"; $("tgVidSrc").value = "orig"; }
@@ -830,6 +927,118 @@
     finally { $("tgLogout").disabled = false; }
   }
 
+  /* ---------- «اتصال به ربات» (settings) ---------- */
+  function botNote(t, bad) { setNote($("tgBotNote"), t, bad); }
+  function botUi() {
+    if (!$("tgBotCard")) return;
+    var on = botOn(), inf = botInfo();
+    $("tgBotForm").hidden = on; $("tgBotOn").hidden = !on;
+    if ($("tgAdvNote")) $("tgAdvNote").hidden = !on;
+    if (on) {
+      var parts = ["متصل به ربات " + (botName() ? "‎@" + botName() + "‎" : "") + (cfg.bot.n ? " («" + cfg.bot.n + "»)" : "") + " روی " + hostOf(cfg.bot.u)];
+      if (inf) parts.push("حد هر فایل " + limitFa() + (inf.features.translate ? " · ترجمه با اعتبار ربات فعال است" : ""));
+      parts.push(cfg.bot.at ? "آخرین بررسی: " + H.faTime(cfg.bot.at) + (cfg.bot.err ? " — " + cfg.bot.err : " ✓") : "هنوز بررسی نشده");
+      var st = $("tgBotStatus"); st.textContent = parts.join(" · "); st.classList.toggle("is-bad", !!cfg.bot.err);
+      var sel = $("tgBotChan"), l = (inf && inf.channels) || [], cur = botChan();
+      sel.innerHTML = "";
+      l.forEach(function (c) { sel.appendChild(new Option(c.title + " (" + c.id + ")", String(c.id))); });
+      if (!l.length) sel.appendChild(new Option(cur != null ? String(cur) : "ربات کانالی معرفی نکرده", cur != null ? String(cur) : ""));
+      sel.value = cur != null ? String(cur) : "";
+      sel.disabled = l.length < 2;
+    }
+    trOpt();
+  }
+  /* the «ترجمه با اعتبار ربات» choice in «موتور ترجمه» (index.html) only while a bot that offers it is connected */
+  function trOpt() {
+    var o = $("trEngineBot"), sel = $("trEngine"); if (!o || !sel) return;
+    var ok = botOn() && !!(botInfo() && botInfo().features.translate);
+    o.hidden = !ok; o.disabled = !ok;
+    o.textContent = "ترجمه با اعتبار ربات" + (botName() ? " ‎@" + botName() + "‎" : "");
+    /* on Android the API key is read from the vault a moment after start: the saved choice is kept until then */
+    if (!ok && sel.value === "bot" && !(window.zfVault && !vaultReady)) { sel.value = "online"; sel.dispatchEvent(new Event("change")); }
+  }
+  async function botCheck(quiet) {
+    if (!botOn()) return false;
+    var b = $("tgBotCheck"); if (b) b.disabled = true;
+    try {
+      var inf = await botApi(null).info();
+      cfg.bot.info = inf; cfg.bot.at = Date.now(); cfg.bot.err = ""; save();
+      if (!quiet) botNote("✓ اتصال برقرار است: ربات ‎@" + inf.bot.username + "‎ با " + fa(inf.channels.length) + " کانال.");
+      return true;
+    } catch (e) {
+      var be = e && e.name === "BotApiError";
+      /* a network problem keeps the last known info; a refused key is shown as it is */
+      cfg.bot.at = Date.now(); cfg.bot.err = be ? e.fa : String((e && e.message) || e); save();
+      if (!quiet) botNote(cfg.bot.err, true);
+      return false;
+    } finally { if (b) b.disabled = false; botUi(); try { cardUi(); } catch (x) { zfQuiet(x); } }
+  }
+  async function botConnect() {
+    var code = $("tgBotCode").value, base = $("tgBotBase").value, key = $("tgBotKey").value, c, btn = $("tgBotConnect");
+    try { c = String(code).trim() ? Z.parseAny(code) : Z.parseFields(base, key); }
+    catch (e) { botNote(e.fa || String(e), true); return; }
+    btn.disabled = true; botNote("در حال اتصال به " + hostOf(c.u) + "…");
+    try {
+      var inf = await botApi(null, c).info();
+      cfg.bot = { u: c.u, n: c.n || "", info: inf, chan: Z.pickChannel(inf, null), at: Date.now(), err: "" };
+      cfg.botKey = c.k; save();
+      $("tgBotCode").value = ""; $("tgBotBase").value = ""; $("tgBotKey").value = "";
+      botNote("✓ به ربات ‎@" + inf.bot.username + "‎ وصل شد" + (inf.channels.length ? "؛ کانال‌ها: " + inf.channels.map(function (x) { return x.title; }).join("، ") : "") + ". حالا «خروجی › ارسال به تلگرام» از راه ربات می‌فرستد.");
+      H.logRun("تلگرام: به ربات ‎@" + inf.bot.username + "‎ روی " + hostOf(c.u) + " وصل شد.");
+      setTimeout(obPump, 1500);
+    } catch (e) {
+      botNote((e && e.fa) || "اتصال ممکن نشد: " + String((e && e.message) || e), true);
+    } finally { btn.disabled = false; botUi(); try { cardUi(); } catch (x) { zfQuiet(x); } }
+  }
+  async function botOff() {
+    if (!botOn()) return;
+    if (!(await (window.uiConfirm ? window.uiConfirm("اتصال برنامه به ربات ‎@" + botName() + "‎ قطع شود؟ کلید API از این دستگاه پاک می‌شود (برای باطل کردنش روی سرور، آن را در پنل ربات حذف کنید). ارسال‌های ناتمام در «صف ارسال» می‌مانند.", { title: "قطع اتصال", ok: "قطع اتصال", danger: true }) : Promise.resolve(confirm("?"))))) return;
+    var who = botName();
+    cfg.bot = null; cfg.botKey = ""; save();
+    if (window.zfVault && !vaultReady) window.zfVault.set(KEY, JSON.stringify({ token: cfg.token || "", secret: cfg.secret || "", botKey: "" })).catch(function (e) { zfQuiet(e); });
+    botNote("اتصال قطع شد.");
+    H.logRun("تلگرام: اتصال به ربات" + (who ? " ‎@" + who + "‎" : "") + " قطع شد.");
+    botUi(); try { cardUi(); } catch (x) { zfQuiet(x); }
+  }
+  /* a photo of the QR code from the bot's panel (the camera through the file picker; BarcodeDetector reads it) */
+  async function botQr(file) {
+    if (!file) return;
+    try {
+      var bmp = await createImageBitmap(file);
+      var got = await new window.BarcodeDetector({ formats: ["qr_code"] }).detect(bmp);
+      var t = got && got[0] && got[0].rawValue;
+      if (!t) { botNote("در این عکس کد QR پیدا نشد؛ دوباره و نزدیک‌تر عکس بگیرید یا کد را کپی کنید.", true); return; }
+      $("tgBotCode").value = t; botConnect();
+    } catch (e) { botNote("خواندن QR ممکن نشد: " + String((e && e.message) || e), true); }
+  }
+  function botInit() {
+    if (!$("tgBotCard")) return;
+    if (!Z) { botNote("ماژول اتصال (zf-botapi.js) بار نشد؛ صفحه را دوباره باز کنید.", true); $("tgBotConnect").disabled = true; return; }
+    $("tgBotConnect").addEventListener("click", botConnect);
+    $("tgBotCode").addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); botConnect(); } });
+    $("tgBotCheck").addEventListener("click", function () { botCheck(false); });
+    $("tgBotOff").addEventListener("click", botOff);
+    $("tgBotChan").addEventListener("change", function () {
+      var v = this.value, l = (botInfo() && botInfo().channels) || [];
+      var hit = l.filter(function (c) { return String(c.id) === v; })[0];
+      if (cfg.bot) { cfg.bot.chan = hit ? hit.id : v; save(); try { cardUi(); } catch (x) { zfQuiet(x); } }
+    });
+    if (navigator.clipboard && navigator.clipboard.readText) {
+      $("tgBotPaste").hidden = false;
+      $("tgBotPaste").addEventListener("click", function () {
+        navigator.clipboard.readText().then(function (t) { if (t && t.trim()) { $("tgBotCode").value = t.trim(); botConnect(); } else botNote("کلیپ‌بورد خالی است.", true); },
+          function () { botNote("اجازهٔ خواندن کلیپ‌بورد داده نشد؛ کد را در کادر بچسبانید.", true); });
+      });
+    }
+    if ("BarcodeDetector" in window && window.createImageBitmap) {
+      $("tgBotQrBox").hidden = false;
+      $("tgBotQr").addEventListener("change", function () { var f = this.files && this.files[0]; this.value = ""; botQr(f); });
+    }
+    /* the manual settings open by themselves only for someone who already uses them */
+    if ($("tgAdv") && !botOn() && tokenOk(cfg.token)) $("tgAdv").open = true;
+    botUi();
+  }
+
   /* ---------- auto-send after a subtitle build ---------- */
   function buildDone(o) {
     if (!cfg.auto || (o && o.queue) || !ready()) return;
@@ -884,7 +1093,7 @@
     var custom = ov && ov.eps && ov.s;
     var note = custom && noteEl ? noteEl : $("tgSeasonNote"), x = custom ? { key: ov.key, s: ov.s, season: ov.season || 0, eps: ov.eps.filter(hasSubs) } : seasonList().filter(function (y) { return y.key === $("tgSeason").value; })[0];
     if (!x || season.run || job) return;
-    if (!ready()) { setNote(note, "اول توکن ربات و کانال را در «تنظیمات › تلگرام» وارد کنید.", true); return; }
+    if (!ready()) { setNote(note, NEED_SET, true); return; }
     var done = epSent(), eps = $("tgSeasonSkip").checked ? x.eps.filter(function (e) { return !done[e.id]; }) : x.eps;
     var res = x.eps.filter(function (e) { return done[e.id] && eps.indexOf(e) < 0; }).map(function (e) { return { e: e, url: done[e.id].blink || done[e.id].link || "" }; });
     if (!eps.length) { setNote(note, res.length ? "همهٔ قسمت‌های این فصل قبلاً فرستاده شده‌اند؛ برای ارسال دوباره، تیک «دوباره نروند» را بردارید." : "قسمتی برای فرستادن نیست.", !res.length); return; }
@@ -912,7 +1121,8 @@
       err = m === "busy" ? "تا پایان کار فعلی (ساخت یا استخراج) صبر کنید." : m === "loose" ? "کار فعلی در هیچ قسمتی ذخیره نشده؛ اول در «کتابخانه» آن را در یک قسمت بگذارید تا گم نشود." : m;
     }
     var idxMsg = "", sentN = res.length - x.eps.filter(function (e) { return done[e.id] && eps.indexOf(e) < 0; }).length;
-    if (sentN > 0 && $("tgSeasonIdx").checked && !err) {
+    if (sentN > 0 && $("tgSeasonIdx").checked && !err && botOn()) idxMsg = " (در حالت اتصال به ربات، پست فهرست از برنامه فرستاده نمی‌شود.)";
+    else if (sentN > 0 && $("tgSeasonIdx").checked && !err) {
       res.sort(function (a, b) { return (a.e.num || 0) - (b.e.num || 0); });
       var btns = res.filter(function (r) { return r.url; }).slice(0, 99).map(function (r) { return { text: H.epCode(r.e), url: r.url }; }), rows = [];
       for (var k = 0; k < btns.length; k += 4) rows.push(btns.slice(k, k + 4));
@@ -937,8 +1147,13 @@
 
   function init() {
     if (!$("tgCard") || !$("tgSetCard")) return;
-    setInit(); cardInit();
-    doc.addEventListener("zf:page", function (e) { var p = e.detail && e.detail.page; if (p === "export" || p === "tgsend") { cardUi(); obRender(); } if (p === "telegram") limitUi(); });
+    setInit(); cardInit(); botInit();
+    doc.addEventListener("zf:page", function (e) {
+      var p = e.detail && e.detail.page;
+      if (p === "export" || p === "tgsend") { cardUi(); obRender(); }
+      if (p === "telegram") { limitUi(); botUi(); if (botOn() && Date.now() - (cfg.bot.at || 0) > 5 * 60000) botCheck(true); }
+    });
+    if (botOn()) setTimeout(function () { botCheck(true); }, 6000);
     cardUi();
     /* unfinished sends from before (closed app, lost network) */
     obLoad().then(function () {
@@ -949,5 +1164,6 @@
   }
   vaultLoad();
   try { init(); } catch (e) { try { H.logRun("«ارسال به تلگرام» راه نیفتاد: " + String((e && e.message) || e)); } catch (x) { zfQuiet(x); } }
-  window.ZTG = { buildDone: buildDone, queueItemDone: queueItemDone, seasonRun: seasonRun, send: sendNow, outbox: function () { return OB.list.slice(); }, linkCode: linkCode, botLinkFor: botLinkFor, cfg: function () { return cfg; }, limit: limit, render: render, info: info, _errFa: errFa };
+  window.ZTG = { bot: function () { return botOn() ? { username: botName(), translate: !!(botInfo() && botInfo().features.translate), channel: botChan() } : null; }, botTranslate: botTranslate, botCheck: botCheck,
+    buildDone: buildDone, queueItemDone: queueItemDone, seasonRun: seasonRun, send: sendNow, outbox: function () { return OB.list.slice(); }, linkCode: linkCode, botLinkFor: botLinkFor, cfg: function () { return cfg; }, limit: limit, render: render, info: info, _errFa: errFa };
 })();
