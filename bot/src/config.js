@@ -4,6 +4,7 @@
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
+const { SECRET_SETTINGS } = require("./secrets");
 
 function list(v) { return String(v || "").split(",").map((x) => x.trim()).filter(Boolean); }
 function bool(v) { return /^(1|true|yes|on)$/i.test(String(v || "").trim()); }
@@ -97,7 +98,8 @@ const DEFAULTS = {
   stt_max_min: 240,              // longest file, minutes
   stt_parallel: 1,               // files transcribing at once on the whole bot
   stt_queue_max: 10,             // files waiting or running; more → «busy, try later»
-  stt_local_threads: 0           // whisper.cpp threads (0 = every CPU core)
+  stt_local_threads: 0,          // whisper.cpp threads (0 = every CPU core)
+  key_cooldown_min: 60           // a provider key that ran out of quota is tried again after this many minutes
 };
 
 /* setting k: the admin's value, else the env value for the uploader options, else the default */
@@ -113,12 +115,16 @@ class Settings {
     const d = DEFAULTS[k];
     return d && typeof d === "object" ? JSON.parse(JSON.stringify(d)) : d;
   }
-  set(k, v) { this.store.settingSet(k, v); }
+  /* provider keys (providers, stt_custom) are encrypted on the way in (secrets.js); get() returns them encrypted */
+  set(k, v) { this.store.settingSet(k, this.store.vault && SECRET_SETTINGS.includes(k) ? this.store.vault.seal(k, v) : v); }
+  /* decrypted provider keys, for the moment a key is used (and for masking); the .env seeds fill empty ones */
   providers() {
-    const p = Object.assign({}, this.get("providers"));
-    for (const [k, v] of Object.entries(this.cfg.seedKeys || {})) if (v && !(p[k] && p[k].key)) p[k] = Object.assign({}, p[k], { key: v });
+    const v = this.store.vault, raw = this.get("providers") || {};
+    const p = v ? v.open("providers", raw) : Object.assign({}, raw);
+    for (const [k, val] of Object.entries(this.cfg.seedKeys || {})) if (val && !(p[k] && p[k].key)) p[k] = Object.assign({}, p[k], { key: val });
     return p;
   }
+  sttCustom() { const v = this.store.vault, raw = this.get("stt_custom") || {}; return v ? v.open("stt_custom", raw) : raw; }
 }
 
 module.exports = { loadConfig, Settings, DEFAULTS, list, bool, int };

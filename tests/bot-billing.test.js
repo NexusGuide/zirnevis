@@ -141,7 +141,9 @@ test("admin: give/take credits, ban, settings from the panel (no restart)", asyn
   assert.equal(app.settings.get("price_per_line"), 2);
   await app.handleUpdate(cb(ADMIN, "a:k:openai"));
   await app.handleUpdate(msg(ADMIN, "sk-openai-1"));
-  assert.equal(app.settings.get("providers").openai.key, "sk-openai-1");
+  assert.equal(app.settings.providers().openai.key, "sk-openai-1");
+  assert.match(app.settings.get("providers").openai.key, /^enc:v1:/, "stored encrypted");
+  assert.ok(!tg.of("sendMessage").some((c) => String(c.params.text).includes("sk-openai-1")), "the key is never echoed back");
   assert.ok(tg.of("deleteMessage").length >= 1, "the message holding the key is deleted");
   // a non-admin pressing panel buttons does nothing
   await app.handleUpdate(cb(USER, "a:e:price_per_line"));

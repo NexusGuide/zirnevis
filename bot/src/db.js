@@ -5,6 +5,8 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { DatabaseSync } = require("node:sqlite");
+const { migrate } = require("./migrate");
+const { Vault, keyring } = require("./secrets");
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
@@ -73,18 +75,21 @@ CREATE TABLE IF NOT EXISTS web_sessions (
   expires_at INTEGER NOT NULL, ip TEXT, ua TEXT
 );
 `;
-/* columns added after the first release (CREATE TABLE IF NOT EXISTS does not add them to an existing file) */
-const MIGRATE = [["jobs", "result_src", "TEXT"], ["jobs", "secs", "REAL NOT NULL DEFAULT 0"], ["jobs", "result_src_file_id", "TEXT"]];
-
 function now() { return Math.floor(Date.now() / 1000); }
 
 class Store {
-  constructor(file) {
-    if (file !== ":memory:") fs.mkdirSync(path.dirname(file), { recursive: true });
+  /* o: { env (for ZBOT_MASTER_KEY), log, migrations (tests) } — the tables of the first release, then the versioned
+     migrations of migrate.js (with a backup before any that is pending on an existing file) */
+  constructor(file, o = {}) {
+    const mem = file === ":memory:", dataDir = mem ? null : path.dirname(file), log = o.log || ((m) => console.warn(m));
+    if (!mem) fs.mkdirSync(dataDir, { recursive: true });
     this.db = new DatabaseSync(file);
-    this.db.exec("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;");
+    /* secure_delete: a replaced value (a plaintext key encrypted by migration 2) is zeroed, not left in a free page */
+    this.db.exec("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON;");
+    const fresh = !this.db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table'").get().n;
+    this.vault = new Vault(keyring({ dataDir, env: o.env || process.env, log }), log);
     this.db.exec(SCHEMA);
-    for (const [t, c, d] of MIGRATE) if (!this.db.prepare("PRAGMA table_info(" + t + ")").all().some((r) => r.name === c)) this.db.exec("ALTER TABLE " + t + " ADD COLUMN " + c + " " + d);
+    this.migration = migrate(this.db, { dataDir, fresh, vault: this.vault, log, list: o.migrations });
     this.st = new Map();
   }
   q(sql) { let s = this.st.get(sql); if (!s) { s = this.db.prepare(sql); this.st.set(sql, s); } return s; }
@@ -137,6 +142,15 @@ class Store {
       return u.credits + delta;
     });
   }
+
+  /* ---------- support (payment support today; a panel inbox reads these) ---------- */
+  /* direction "in" = from the user, "out" = an admin's reply · o: { adminId, topic, tgMessageId } */
+  supportAdd(userId, direction, text, o = {}) {
+    const r = this.run("INSERT INTO support_messages(user_id,direction,admin_id,topic,text,tg_message_id,created_at) VALUES(?,?,?,?,?,?,?)",
+      userId, direction, o.adminId == null ? null : o.adminId, o.topic || "payment", String(text || "").slice(0, 4000), o.tgMessageId == null ? null : o.tgMessageId, now());
+    return Number(r.lastInsertRowid);
+  }
+  supportThread(userId, limit = 50) { return this.all("SELECT * FROM support_messages WHERE user_id=? ORDER BY id DESC LIMIT ?", userId, limit).reverse(); }
 }
 
-module.exports = { Store, now };
+module.exports = { Store, now, SCHEMA };

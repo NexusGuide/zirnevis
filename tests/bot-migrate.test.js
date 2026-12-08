@@ -1,0 +1,173 @@
+// node --test tests/bot-migrate.test.js — versioned migrations (bot/src/migrate.js: a fresh database, an existing one from
+// before versioning, a backup before pending migrations and only the last 5 kept, a failed migration rolls back) and
+// provider keys at rest (bot/src/secrets.js: AES-256-GCM round trip, the master key from ZBOT_MASTER_KEY or a generated
+// DATA_DIR/master.key, plaintext keys of an older database and its backups encrypted, masking …last4).
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const { DatabaseSync } = require("node:sqlite");
+
+const { Store, SCHEMA } = require("../bot/src/db");
+const M = require("../bot/src/migrate");
+const SEC = require("../bot/src/secrets");
+const { Settings } = require("../bot/src/config");
+
+const KEY = crypto.randomBytes(32).toString("base64");
+const ENV = { ZBOT_MASTER_KEY: KEY };
+const quiet = () => {};
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "zfmig-"));
+const cols = (db, t) => db.prepare("PRAGMA table_info(" + t + ")").all().map((r) => r.name);
+const versions = (db) => db.prepare("SELECT version FROM schema_version ORDER BY version").all().map((r) => r.version);
+const backups = (dir) => { try { return fs.readdirSync(path.join(dir, "backups")).filter((f) => M.PRE_RE.test(f)); } catch { return []; } };
+
+/* a database as the release before versioning left it: the first tables, no schema_version, plaintext keys */
+function oldDb(dir, { altered = false } = {}) {
+  const db = new DatabaseSync(path.join(dir, "bot.db"));
+  db.exec(SCHEMA);
+  if (altered) db.exec("ALTER TABLE jobs ADD COLUMN result_src TEXT; ALTER TABLE jobs ADD COLUMN secs REAL NOT NULL DEFAULT 0; ALTER TABLE jobs ADD COLUMN result_src_file_id TEXT;");
+  db.prepare("INSERT INTO settings(key,value) VALUES(?,?)").run("providers", JSON.stringify({ deepseek: { key: "sk-plain-deepseek-1234" }, custom: { base: "https://x.example/v1", key: "ck-plain-9876" } }));
+  db.prepare("INSERT INTO settings(key,value) VALUES(?,?)").run("stt_custom", JSON.stringify({ base: "http://whisper:8000/v1", key: "stt-plain-5555" }));
+  db.prepare("INSERT INTO users(id,credits,created_at,last_seen) VALUES(1,10,0,0)").run();
+  db.close();
+}
+
+test("migrations: a fresh database gets every version, the new columns and tables, and no backup", () => {
+  const dir = tmp();
+  const s = new Store(path.join(dir, "bot.db"), { env: ENV, log: quiet });
+  assert.deepEqual(versions(s.db), M.MIGRATIONS.map((m) => m.v));
+  assert.equal(s.migration.from, 0); assert.equal(s.migration.to, M.latest()); assert.equal(s.migration.backup, null);
+  for (const c of ["result_src", "secs", "result_src_file_id"]) assert.ok(cols(s.db, "jobs").includes(c), c);
+  assert.ok(cols(s.db, "support_messages").includes("direction"));
+  assert.deepEqual(backups(dir), [], "nothing to back up on a fresh file");
+  s.close();
+  /* opened again: nothing pending, nothing done */
+  const s2 = new Store(path.join(dir, "bot.db"), { env: ENV, log: quiet });
+  assert.deepEqual(s2.migration.applied, []); assert.deepEqual(backups(dir), []);
+  s2.close();
+  /* :memory: works too (tests, setup scripts) */
+  const m = new Store(":memory:", { env: ENV, log: quiet });
+  assert.equal(M.current(m.db), M.latest()); m.close();
+});
+
+test("migrations: an existing database (with or without the old ad-hoc ALTERs) is migrated after a backup; keys get encrypted, the backup too", () => {
+  for (const altered of [false, true]) {
+    const dir = tmp();
+    oldDb(dir, { altered });
+    const logs = [];
+    const s = new Store(path.join(dir, "bot.db"), { env: ENV, log: (m) => logs.push(m) });
+    assert.deepEqual(s.migration.applied, M.MIGRATIONS.map((m) => m.v));
+    assert.ok(s.migration.backup && fs.existsSync(s.migration.backup), "backup made before migrating");
+    assert.match(path.basename(s.migration.backup), /^bot-pre-v\d+-/);
+    assert.ok(logs.some((l) => /پشتیبان/.test(l)), "the backup is logged");
+    for (const c of ["result_src", "secs", "result_src_file_id"]) assert.ok(cols(s.db, "jobs").includes(c));
+    assert.equal(s.user(1).credits, 10, "data kept");
+    /* keys: encrypted in the table, plaintext only through Settings */
+    const raw = s.get("SELECT value FROM settings WHERE key='providers'").value;
+    assert.ok(!raw.includes("sk-plain-deepseek-1234") && !raw.includes("ck-plain-9876")); assert.match(raw, /enc:v1:/);
+    assert.ok(!s.get("SELECT value FROM settings WHERE key='stt_custom'").value.includes("stt-plain-5555"));
+    const st = new Settings(s, {});
+    assert.equal(st.providers().deepseek.key, "sk-plain-deepseek-1234");
+    assert.equal(st.providers().custom.base, "https://x.example/v1");
+    assert.equal(st.sttCustom().key, "stt-plain-5555");
+    /* the pre-migration copy is a working database without plaintext keys */
+    const bytes = fs.readFileSync(s.migration.backup);
+    assert.equal(bytes.subarray(0, 15).toString(), "SQLite format 3");
+    assert.ok(!bytes.includes("sk-plain-deepseek-1234") && !bytes.includes("stt-plain-5555"), "no plaintext key in the backup");
+    const b = new DatabaseSync(s.migration.backup);
+    assert.equal(b.prepare("SELECT credits FROM users WHERE id=1").get().credits, 10);
+    b.close();
+    s.close();
+    const live = fs.readFileSync(path.join(dir, "bot.db"));
+    assert.ok(!live.includes("sk-plain-deepseek-1234") && !live.includes("stt-plain-5555"), "no plaintext left in a free page of bot.db");
+  }
+});
+
+test("migrations: only the last 5 pre-migration backups are kept", () => {
+  const dir = tmp();
+  const s = new Store(path.join(dir, "bot.db"), { env: ENV, log: quiet });
+  fs.mkdirSync(path.join(dir, "backups"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "backups", "bot-2026-01-01-00-00-00.db"), "a manual backup");
+  for (let i = 0; i < 7; i++) {
+    const f = M.backup(s.db, dir, 9);
+    const t = new Date(Date.now() - (10 - i) * 60000); fs.utimesSync(f, t, t);
+  }
+  assert.equal(backups(dir).length, M.KEEP_BACKUPS);
+  assert.ok(fs.existsSync(path.join(dir, "backups", "bot-2026-01-01-00-00-00.db")), "other backups are not touched");
+  s.close();
+});
+
+test("migrations: a failing migration rolls back and leaves the version where it was", () => {
+  const dir = tmp();
+  const s = new Store(path.join(dir, "bot.db"), { env: ENV, log: quiet });
+  const v = M.current(s.db);
+  const list = M.MIGRATIONS.concat([{ v: v + 1, name: "broken", up(db) { db.exec("CREATE TABLE half_done (x)"); throw new Error("boom"); } }]);
+  assert.throws(() => M.migrate(s.db, { dataDir: dir, list, log: quiet, vault: s.vault }), /migration \d+ \(broken\) failed: boom/);
+  assert.equal(M.current(s.db), v);
+  assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name='half_done'").get().n, 0, "rolled back");
+  assert.equal(backups(dir).length, 1, "the backup made before it stays for a restore");
+  s.close();
+});
+
+test("secrets: AES-256-GCM round trip, a fresh IV each time, tamper and wrong key detected, keyring fallback", () => {
+  const ring = [crypto.randomBytes(32)], v = new SEC.Vault(ring, quiet);
+  const a = v.encrypt("sk-abc,sk-def"), b = v.encrypt("sk-abc,sk-def");
+  assert.match(a, /^enc:v1:[A-Za-z0-9_-]+$/); assert.notEqual(a, b);
+  assert.equal(v.decrypt(a), "sk-abc,sk-def");
+  assert.equal(v.encrypt(a), a, "never encrypted twice");
+  assert.equal(v.encrypt(""), ""); assert.equal(v.decrypt("plain-key"), "plain-key", "an unmigrated value passes through");
+  const bad = a.slice(0, -2) + (a.slice(-2) === "AA" ? "BB" : "AA");
+  assert.equal(v.decrypt(bad), ""); assert.ok(v.failed >= 1);
+  const other = new SEC.Vault([crypto.randomBytes(32)], quiet);
+  assert.equal(other.decrypt(a), "", "another master key cannot open it");
+  const both = new SEC.Vault([crypto.randomBytes(32), ring[0]], quiet);
+  assert.equal(both.decrypt(a), "sk-abc,sk-def", "an older key in the ring still opens old values");
+  assert.throws(() => SEC.parseKey("c2hvcnQ="), /۳۲ بایتی/);
+});
+
+test("secrets: no ZBOT_MASTER_KEY → DATA_DIR/master.key (0600) is made once, with a Persian warning; ZBOT_MASTER_KEY wins", () => {
+  const dir = tmp(), logs = [];
+  const ring = SEC.keyring({ dataDir: dir, env: {}, log: (m) => logs.push(m) });
+  const f = path.join(dir, SEC.KEY_FILE);
+  assert.ok(fs.existsSync(f)); assert.equal(fs.statSync(f).mode & 0o777, 0o600);
+  assert.equal(Buffer.from(fs.readFileSync(f, "utf8").trim(), "base64").length, 32);
+  assert.ok(logs.some((m) => /ZBOT_MASTER_KEY تنظیم نشده/.test(m)));
+  assert.ok(ring[0].equals(Buffer.from(fs.readFileSync(f, "utf8").trim(), "base64")));
+  /* a Store in that dir without the env var uses the file; with the env var the file stays a fallback */
+  const s = new Store(path.join(dir, "bot.db"), { env: {}, log: quiet });
+  new Settings(s, {}).set("providers", { openai: { key: "sk-file-key-0001" } });
+  s.close();
+  const s2 = new Store(path.join(dir, "bot.db"), { env: ENV, log: quiet });
+  assert.equal(new Settings(s2, {}).providers().openai.key, "sk-file-key-0001", "old values open with master.key");
+  new Settings(s2, {}).set("providers", { openai: { key: "sk-env-key-0002" } });
+  const enc = s2.settingGet("providers").openai.key;
+  assert.equal(new SEC.Vault([Buffer.from(KEY, "base64")]).decrypt(enc), "sk-env-key-0002", "new values use ZBOT_MASTER_KEY");
+  s2.close();
+});
+
+test("settings: keys stored encrypted, read decrypted, masked as …last4; backups sealed in place", () => {
+  const dir = tmp(), s = new Store(path.join(dir, "bot.db"), { env: ENV, log: quiet }), st = new Settings(s, { seedKeys: { groq: "gsk-from-env-7777" } });
+  st.set("providers", { deepseek: { key: "sk-one-1111,sk-two-2222" } });
+  st.set("stt_custom", { base: "http://w:8000/v1", key: "" });
+  assert.match(st.get("providers").deepseek.key, /^enc:v1:/);
+  assert.equal(st.providers().deepseek.key, "sk-one-1111,sk-two-2222");
+  assert.equal(st.providers().groq.key, "gsk-from-env-7777", ".env seeds still fill empty providers");
+  assert.deepEqual(st.sttCustom(), { base: "http://w:8000/v1", key: "" });
+  /* a read-modify-write of the stored (encrypted) value keeps it intact */
+  const P = st.get("providers"); P.openai = { key: "sk-openai-3333" }; st.set("providers", P);
+  assert.equal(st.providers().deepseek.key, "sk-one-1111,sk-two-2222"); assert.equal(st.providers().openai.key, "sk-openai-3333");
+  assert.equal(SEC.mask("sk-openai-3333"), "…3333");
+  assert.match(SEC.mask("sk-one-1111,sk-two-2222"), /^…1111 \(۲ کلید: …1111، …2222\)$/);
+  assert.equal(SEC.mask("abcd"), "…cd", "a short key shows less"); assert.equal(SEC.mask(""), "—");
+  /* a database file with plaintext keys (an old backup) is sealed */
+  const b = path.join(dir, "old.db"), db = new DatabaseSync(b);
+  db.exec("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
+  db.prepare("INSERT INTO settings VALUES('providers', ?)").run(JSON.stringify({ openai: { key: "sk-in-backup-4444" } }));
+  db.close();
+  assert.equal(SEC.sealFile(b, s.vault), 1); assert.equal(SEC.sealFile(b, s.vault), 0, "idempotent");
+  const d2 = new DatabaseSync(b), v = JSON.parse(d2.prepare("SELECT value FROM settings").get().value); d2.close();
+  assert.equal(s.vault.decrypt(v.openai.key), "sk-in-backup-4444");
+  s.close();
+});
