@@ -1166,9 +1166,11 @@
                   <div class="x-error" id="dsError" role="alert" hidden></div>
                   <div class="x-note" id="dsConflict" hidden>
                     <p id="dsConflictText"></p>
+                    <details class="x-fold" id="dsDiffFold"><summary>تفاوت‌ها <span class="x-badge" id="dsDiffBadge">۰</span></summary><div class="x-dsdiff" id="dsDiff"></div></details>
                     <div class="x-btns">
                       <button class="btn x-btn" id="dsUseNewer" type="button">جدیدتر بماند</button>
                       <button class="btn x-btn" id="dsUseBoth" type="button">هر دو (ادغام)</button>
+                      <button class="btn x-btn" id="dsUseLines" type="button">ادغام خط‌به‌خط</button>
                       <button class="btn x-btn" id="dsUseLocal" type="button">نسخهٔ این دستگاه</button>
                       <button class="btn x-btn" id="dsUseCloud" type="button">نسخهٔ ابری</button>
                     </div>
@@ -1183,7 +1185,7 @@
                         <label class="x-field" id="dsEveryRow"><span>فاصله (دقیقه)</span><input class="x-input x-mono" id="dsEvery" type="number" min="1" max="1440" step="1" inputmode="numeric" /></label>
                       </div>
                       <label class="x-field"><span>وقتی هر دو طرف تغییر کرده‌اند</span>
-                        <select class="x-select" id="dsPolicy"><option value="ask">بپرس</option><option value="newer">جدیدتر برنده</option><option value="both">هر دو نگه داشته شود (ادغام)</option></select>
+                        <select class="x-select" id="dsPolicy"><option value="ask">بپرس</option><option value="newer">جدیدتر برنده</option><option value="both">هر دو نگه داشته شود (ادغام)</option><option value="lines">ادغام خط‌به‌خط</option></select>
                       </label>
                       <label class="x-check"><input id="dsKeys" type="checkbox" /> کلیدهای API هم همگام شوند</label>
                       <p class="x-note is-bad" id="dsKeysWarn" hidden>هشدار: کلیدهای API (سرویس‌دهنده‌ها، OpenSubtitles، SubDL) بدون رمزگذاری در Gist یا Drive و فایل پشتیبان قرار می‌گیرند. هر کس به آن دسترسی پیدا کند می‌تواند با هزینهٔ شما از سرویس استفاده کند.</p>
@@ -6335,7 +6337,9 @@
 
         /* ---- library model ---- */
         var STATUSES = ["در انتظار", "در حال کار", "ترجمه‌شده", "بازبینی‌شده", "تمام‌شده"];
-        var lib = { series: [] }, openSer = {};
+        /* lib.tomb: { "s:<id>" | "e:<id>": time deleted } so a sync or merge does not bring deleted items back (zf-sync.js) */
+        var lib = { series: [], tomb: {} }, openSer = {};
+        function libTomb(kind, id) { lib.tomb = lib.tomb || {}; ZFS.tombAdd(lib.tomb, kind, id, Date.now()); }
         state.cur = null; state.styleOwn = false;
         function findEp(id) {
           for (var i = 0; i < lib.series.length; i++) for (var j = 0; j < lib.series[i].episodes.length; j++) if (lib.series[i].episodes[j].id === id) return { s: lib.series[i], e: lib.series[i].episodes[j] };
@@ -6669,6 +6673,7 @@
           no.addEventListener("input", function () { e.notes = no.value; markDirty(); });
           edit.appendChild(r1); edit.appendChild(fld("عنوان", ti)); edit.appendChild(fld("یادداشت", no));
           edit.appendChild(confirmBtn("حذف قسمت", function () {
+            libTomb("e", e.id);
             s.episodes = s.episodes.filter(function (x) { return x !== e; });
             if (state.cur === e.id) { state.cur = null; logRun("قسمت باز حذف شد؛ کار فعلی بدون قسمت ماند."); }
             libChanged();
@@ -6776,13 +6781,13 @@
         /* the full series form (name, glossary, about, tags, cover, characters) behind «⋯ تنظیمات مجموعه» */
         function seriesSettings(s, body) {
           var nm = el("input", "x-input"); nm.type = "text"; nm.value = s.name; nm.dir = "auto"; nm.setAttribute("aria-label", "نام مجموعه");
-          nm.addEventListener("change", function () { var v = nm.value.trim(); if (v) { s.name = v; libChanged(); } else nm.value = s.name; });
+          nm.addEventListener("change", function () { var v = nm.value.trim(); if (v) { s.name = v; s.mt = Date.now(); libChanged(); } else nm.value = s.name; });
           var nl = el("label", "x-field"); nl.appendChild(el("span", null, "نام مجموعه")); nl.appendChild(nm); body.appendChild(nl);
           var gl = el("textarea", "x-textarea"); gl.rows = 3; gl.dir = "auto"; gl.value = s.glossary || ""; gl.placeholder = "واژه‌نامهٔ مشترک همهٔ قسمت‌ها: Walter White = والتر وایت";
-          gl.addEventListener("input", function () { s.glossary = gl.value; markDirty(); updateInheritHelp(); });
+          gl.addEventListener("input", function () { s.glossary = gl.value; s.mt = Date.now(); markDirty(); updateInheritHelp(); });
           var gL = el("label", "x-field"); gL.appendChild(el("span", null, "واژه‌نامهٔ مجموعه")); gL.appendChild(gl); body.appendChild(gL);
           var cx = el("textarea", "x-textarea"); cx.rows = 2; cx.dir = "auto"; cx.value = s.context || ""; cx.placeholder = "دربارهٔ مجموعه: ژانر، شخصیت‌ها، لحن";
-          cx.addEventListener("input", function () { s.context = cx.value; markDirty(); updateInheritHelp(); });
+          cx.addEventListener("input", function () { s.context = cx.value; s.mt = Date.now(); markDirty(); updateInheritHelp(); });
           var cL = el("label", "x-field"); cL.appendChild(el("span", null, "توضیح مجموعه")); cL.appendChild(cx); body.appendChild(cL);
           try { seriesExtras(s, body); } catch (e) { bootLog("برچسب و جلد مجموعه نمایش داده نشد: " + String((e && e.message) || e)); }
           try { charsUi(s, body); } catch (e) { bootLog("شخصیت‌های مجموعه نمایش داده نشد: " + String((e && e.message) || e)); }
@@ -6790,6 +6795,7 @@
           var bar = el("div", "x-btns");
           bar.appendChild(confirmBtn("حذف مجموعه", function () {
             if (s.episodes.some(function (e) { return e.id === state.cur; })) state.cur = null;
+            libTomb("s", s.id); s.episodes.forEach(function (e) { libTomb("e", e.id); });
             lib.series = lib.series.filter(function (x) { return x !== s; }); LV.ser = null; libChanged();
           }));
           body.appendChild(bar);
@@ -6816,6 +6822,7 @@
           var i = epInfo(e);
           if (i.n) b.appendChild(btn("دانلود SRT", function () { download(new Blob(["\ufeff" + srtOfData(i.d.segments)], { type: "application/x-subrip" }), libEpFile(s, e, i), $("libNote"), "مرورگر دانلود را اجازه نداد."); }));
           b.appendChild(confirmBtn("حذف قسمت", function () {
+            libTomb("e", e.id);
             s.episodes = s.episodes.filter(function (x) { return x !== e; });
             if (state.cur === e.id) { state.cur = null; logRun("قسمت باز حذف شد؛ کار فعلی بدون قسمت ماند."); }
             LV.openEp = null; libChanged();
@@ -6882,6 +6889,7 @@
           }));
           acts.appendChild(confirmBtn("حذف", function () {
             if (eps.some(function (e) { return e.id === state.cur; })) state.cur = null;
+            s.episodes.forEach(function (e) { if (LV.sel[e.id]) libTomb("e", e.id); });
             s.episodes = s.episodes.filter(function (e) { return !LV.sel[e.id]; }); LV.sel = {}; LV.selOn = false; libChanged();
           }, "حذف قسمت‌های انتخاب‌شده"));
           acts.appendChild(btn("لغو", function () { LV.sel = {}; LV.selOn = false; renderLib(); }));
@@ -6960,6 +6968,7 @@
             tb.appendChild(confirmBtn("حذف فصل " + toFa(sn), function () {
               var eps0 = s.episodes.filter(function (e) { return (e.season || 0) === sn; });
               if (eps0.some(function (e) { return e.id === state.cur; })) state.cur = null;
+              eps0.forEach(function (e) { libTomb("e", e.id); });
               s.seasons = s.seasons.filter(function (x) { return x !== sn; });
               s.episodes = s.episodes.filter(function (e) { return (e.season || 0) !== sn; }); LV.season = "all"; libChanged();
             }, "حذف فصل " + toFa(sn) + " و قسمت‌هایش"));
@@ -7034,11 +7043,11 @@
         $("libSave").addEventListener("click", function () {
           saveCurrent();
           var stamp = new Date().toISOString().slice(0, 10);
-          jsonDownload({ app: "zirnevis-farsi", kind: "library", version: 1, savedAt: new Date().toISOString(), current: state.cur, profiles: profilesNoKey(), backup: state.backups[0] || "", backups: bkBases(), stylePresets: state.userPresets, series: lib.series, glossaryGlobal: lib.glossary || "", learn: lib.learn || {}, looseStats: lib.looseStats || null, tm: tmPack() }, "library-" + stamp + ".json");
+          jsonDownload({ app: "zirnevis-farsi", kind: "library", version: 1, savedAt: new Date().toISOString(), current: state.cur, profiles: profilesNoKey(), backup: state.backups[0] || "", backups: bkBases(), stylePresets: state.userPresets, series: lib.series, tomb: lib.tomb || {}, glossaryGlobal: lib.glossary || "", learn: lib.learn || {}, looseStats: lib.looseStats || null, tm: tmPack() }, "library-" + stamp + ".json");
           markClean(); logRun("کتابخانه ذخیره شد (" + toFa(lib.series.length) + " مجموعه).");
         });
         function normSeries(s) {
-          return { id: s.id || uid("s"), name: String(s.name || "بی‌نام"), glossary: String(s.glossary || ""), context: String(s.context || ""), style: s.style || null, styleSample: String(s.styleSample || ""),
+          return { id: s.id || uid("s"), mt: +s.mt || 0, name: String(s.name || "بی‌نام"), glossary: String(s.glossary || ""), context: String(s.context || ""), style: s.style || null, styleSample: String(s.styleSample || ""),
             tags: normTags(s.tags), cover: typeof s.cover === "string" && /^data:image\//.test(s.cover) ? s.cover : "", stats: normStats(s.stats),
             chars: normChars(s.chars), pairs: normPairs(s.pairs, normChars(s.chars)),
             seasons: (s.seasons || []).map(Number).filter(function (n) { return n > 0; }),
@@ -7059,27 +7068,27 @@
           });
           renderProfiles();
         }
-        function applyLib(data, merge) {
+        /* merge: by id first, then name / season+number (zf-sync.js mergeLib); deleted items stay deleted (tombstones);
+           mopts.lines: an episode changed on both sides is merged cue by cue against mopts.base (the last synced copy) */
+        function applyLib(data, merge, mopts) {
+          mopts = mopts || {};
           saveCurrent();
-          var inc = (data.series || []).map(normSeries);
+          var inc = (data.series || []).map(normSeries), rep = null;
           mergePresets(data.stylePresets);
-          if (!merge) { lib.series = inc; state.cur = null; lib.glossary = String(data.glossaryGlobal || ""); lib.learn = data.learn && typeof data.learn === "object" ? data.learn : {}; lib.looseStats = normStats(data.looseStats); }
+          if (!merge) { lib.series = inc; lib.tomb = ZFS.tombPrune(data.tomb || {}); state.cur = null; lib.glossary = String(data.glossaryGlobal || ""); lib.learn = data.learn && typeof data.learn === "object" ? data.learn : {}; lib.looseStats = normStats(data.looseStats); }
           else if (data.glossaryGlobal && !lib.glossary) lib.glossary = String(data.glossaryGlobal);
           try { gloSyncUi(); } catch (e) { zfQuiet(e); }
-          if (merge) inc.forEach(function (s) {
-            var ex = lib.series.filter(function (x) { return x.name.toLowerCase() === s.name.toLowerCase(); })[0];
-            if (!ex) { lib.series.push(s); return; }
-            if (!ex.glossary) ex.glossary = s.glossary; if (!ex.context) ex.context = s.context; if (!ex.style) ex.style = s.style; if (!ex.styleSample) ex.styleSample = s.styleSample;
-            if (!ex.cover) ex.cover = s.cover; if (!ex.tags) ex.tags = s.tags;
-            if (!(ex.chars && ex.chars.length) && s.chars.length) { ex.chars = s.chars; ex.pairs = s.pairs; }
-            s.seasons.forEach(function (n) { if (ex.seasons.indexOf(n) < 0) ex.seasons.push(n); }); ex.seasons.sort(function (a, b) { return a - b; });
-            s.episodes.forEach(function (e) {
-              var m = ex.episodes.filter(function (x) { return x.season === e.season && x.num === e.num; })[0];
-              if (!m) ex.episodes.push(e);
-              else if (e.updated > m.updated && m.id !== state.cur) ex.episodes[ex.episodes.indexOf(m)] = e;
-            });
-            sortEps(ex);
-          });
+          if (merge) {
+            /* line by line, the open episode is merged too (and reloaded into the editor below); otherwise it stays as it is here */
+            var mr = ZFS.mergeLib({ series: lib.series, tomb: lib.tomb || {} }, { series: inc, tomb: data.tomb || {} }, { keep: mopts.lines ? [] : [state.cur], base: mopts.base || null, lines: !!mopts.lines, prefer: mopts.prefer });
+            lib.series = mr.series.map(function (s) { var n = normSeries(s); sortEps(n); return n; });
+            lib.tomb = mr.tomb; rep = mr.report;
+            if (state.cur && !findEp(state.cur)) state.cur = null;
+            else if (state.cur && mopts.lines) { var cp0 = findEp(state.cur); if (cp0 && cp0.e.data && rep.merged.some(function (m) { return m.id === state.cur; })) applyProject(cp0.e.data, cp0.s); }
+            if (rep.removed.length) logRun("ادغام · حذف‌شده‌ها حذف ماندند: " + rep.removed.slice(0, 8).join("، ") + (rep.removed.length > 8 ? " …" : ""));
+            if (rep.merged.length) logRun("ادغام خط‌به‌خط · " + rep.merged.map(function (m) { return m.name + " (" + toFa(m.stats.local) + " از اینجا، " + toFa(m.stats.remote) + " از ابر" + (m.stats.conflicts ? "، " + toFa(m.stats.conflicts) + " تعارض" : "") + ")"; }).join(" · "));
+            if (rep.kept.length) logRun("ادغام · قسمت باز در این دستگاه دست نخورد (نسخهٔ دیگر جدیدتر بود): " + rep.kept.join("، "));
+          }
           if (data.tm && typeof data.tm === "object") { try { tmLoad(data.tm, !merge); } catch (e) { bootLog("حافظهٔ ترجمه از این داده خوانده نشد: " + String((e && e.message) || e)); } }
           importProfiles(data.profiles);
           if (Array.isArray(data.backups)) bkApply(data);
@@ -9313,7 +9322,7 @@
         function libPayload() {
           var p = curPair();
           if (p) { var d = captureProject(); if (JSON.stringify(d) !== JSON.stringify(p.e.data)) { p.e.data = d; p.e.updated = Date.now(); } }
-          return { app: "zirnevis-farsi", kind: "library", version: 1, current: state.cur, profiles: profilesNoKey(), backup: state.backups[0] || "", backups: bkBases(), stylePresets: state.userPresets, series: lib.series, glossaryGlobal: lib.glossary || "", learn: lib.learn || {}, looseStats: lib.looseStats || null, tm: tmPack(),
+          return { app: "zirnevis-farsi", kind: "library", version: 1, current: state.cur, profiles: profilesNoKey(), backup: state.backups[0] || "", backups: bkBases(), stylePresets: state.userPresets, series: lib.series, tomb: lib.tomb || {}, glossaryGlobal: lib.glossary || "", learn: lib.learn || {}, looseStats: lib.looseStats || null, tm: tmPack(),
             loose: !p && (state.segments.length || state.subName) ? captureProject() : null };
         }
         function payloadMeta(o) { return { n: o.series.length, e: o.series.reduce(function (a, s) { return a + s.episodes.length; }, 0), c: o.loose ? (o.loose.segments || []).length : 0 }; }
@@ -15006,7 +15015,7 @@
         function hyUi() { $("hyThrRow").hidden = hy.pick !== "thr"; $("hyPctRow").hidden = hy.pick !== "pct"; $("hyModel").placeholder = "خالی = " + (trM() || "مدل ترجمهٔ پروفایل"); }
         function hyInit() { x6Bind(hy, HY_MAP, hyUi); hyUi(); hyReport(); $("trModel").addEventListener("change", hyUi); }
         /* ==== 5. sync between devices: GitHub Gist (secret gist), Google Drive appDataFolder, plain .json backup ==== */
-        var DS_DEF = { prov: "none", token: "", gistId: "", gClient: "", keys: false, auto: "off", every: 10, policy: "ask", lastSync: 0, remoteAt: 0, localAt: 0, dev: "" };
+        var DS_DEF = { prov: "none", token: "", gistId: "", gClient: "", keys: false, auto: "off", every: 10, policy: "ask", lastSync: 0, remoteAt: 0, localAt: 0, dev: "", rev: 0, ver: "" };
         var ds = x6Get("ds", DS_DEF), dsBusy = false, dsPending = null, dsAutoT = 0, dsTimer = 0, dsG = { token: "", exp: 0, client: null, fileId: "" };
         var DS_MAP = { prov: "dsProv", token: "dsToken", gistId: "dsGist", gClient: "dsGClient", keys: "dsKeys", auto: "dsAuto", every: "dsEvery", policy: "dsPolicy" };
         var DS_FILE = "zirnevis-sync.json", DS_DESC = "zirnevis-sync (زیرنویس فارسی)";
@@ -15020,7 +15029,8 @@
           var x6 = {}; Object.keys(X6).forEach(function (k) { if (k !== "ds") x6[k] = X6[k]; });
           var ls = {}; ["zf-snc", "zf-of", "zf-ui", "hark-theme", "zf-dual-file"].forEach(function (k) { try { var v = localStorage.getItem(k); if (v != null) ls[k] = v; } catch (e) { zfQuiet(e); } });
           try { var f = JSON.parse(localStorage.getItem("zf-fs") || "null"); if (f) { if (!withKeys) { delete f.osKey; delete f.sdKey; delete f.token; } ls["zf-fs"] = JSON.stringify(f); } } catch (e) { zfQuiet(e); }
-          var o = { app: "zirnevis-farsi", kind: "sync", version: 1, savedAt: new Date(Math.max(ds.localAt || 0, 1)).toISOString(), pushedAt: new Date().toISOString(), device: ds.dev, lib: libPayload(), x6: x6, ls: ls, hasKeys: !!withKeys };
+          /* rev / parent: which cloud copy this one was built on (conditional write, see dsPut) */
+          var o = { app: "zirnevis-farsi", kind: "sync", version: 1, rev: (+ds.rev || 0) + 1, parent: +ds.rev || 0, savedAt: new Date(Math.max(ds.localAt || 0, 1)).toISOString(), pushedAt: new Date().toISOString(), device: ds.dev, lib: libPayload(), x6: x6, ls: ls, hasKeys: !!withKeys };
           if (withKeys) o.keys = keyMap();
           return o;
         }
@@ -15070,14 +15080,38 @@
               try { g = await dsGh("/gists/" + ds.gistId); } catch (e) { if (e.status === 404) { ds.gistId = ""; x6Save(); return null; } throw e; }
               var f = g.files && g.files[DS_FILE]; if (!f) return null;
               var txt = f.truncated || !f.content ? await (await fetch(f.raw_url)).text() : f.content;
-              return JSON.parse(txt);
+              var d = JSON.parse(txt);
+              /* the gist's commit id is its version */
+              dsMeta(d, g.history && g.history[0] ? g.history[0].version : "");
+              return d;
             },
-            put: async function (o) {
+            /* the version now in the cloud, without downloading the content again when it is large */
+            head: async function () {
+              if (!ds.gistId) return null;
+              try { var g = await dsGh("/gists/" + ds.gistId + "/commits?per_page=1"); return g && g[0] ? { ver: g[0].version } : null; }
+              catch (e) { if (e.status === 404) return null; throw e; }
+            },
+            put: async function (o, seen) {
               var body = { description: DS_DESC, files: {} }; body.files[DS_FILE] = { content: JSON.stringify(o) };
-              if (ds.gistId) { try { await dsGh("/gists/" + ds.gistId, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); return; } catch (e) { if (e.status !== 404) throw e; ds.gistId = ""; } }
+              if (ds.gistId) {
+                try {
+                  var g = await dsGh("/gists/" + ds.gistId, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+                  var h = (g && g.history) || [];
+                  /* the commit before ours must be the one we read: otherwise another device wrote in between */
+                  var raced = !!(seen && seen.ver && h[1] && h[1].version !== seen.ver);
+                  return { ver: h[0] ? h[0].version : "", raced: raced, missed: raced ? h[1].version : "" };
+                } catch (e) { if (e.status !== 404) throw e; ds.gistId = ""; }
+              }
               body["public"] = false;
-              var g = await dsGh("/gists", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-              ds.gistId = g.id; x6Save(); x6Refresh(DS_MAP);
+              var g2 = await dsGh("/gists", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+              ds.gistId = g2.id; x6Save(); x6Refresh(DS_MAP);
+              return { ver: g2.history && g2.history[0] ? g2.history[0].version : "", raced: false };
+            },
+            /* a copy another device wrote between our read and our write (gists keep every revision) */
+            getAt: async function (ver) {
+              var g = await dsGh("/gists/" + ds.gistId + "/" + ver), f = g.files && g.files[DS_FILE]; if (!f) return null;
+              var d = JSON.parse(f.truncated || !f.content ? await (await fetch(f.raw_url)).text() : f.content);
+              dsMeta(d, ver); return d;
             }
           },
           gdrive: {
@@ -15106,14 +15140,33 @@
               var r = await DSB.gdrive.call("https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&fields=files(id,name,modifiedTime)&q=" + encodeURIComponent("name='" + DS_FILE + "'"));
               var d = await r.json(); dsG.fileId = d.files && d.files[0] ? d.files[0].id : ""; return dsG.fileId;
             },
-            get: async function () { var id = await DSB.gdrive.find(); if (!id) return null; var r = await DSB.gdrive.call("https://www.googleapis.com/drive/v3/files/" + id + "?alt=media"); return JSON.parse(await r.text()); },
-            put: async function (o) {
+            /* Drive's file "version" goes up with every change: read it with the content, check it again before writing */
+            head: async function () {
+              var id = await DSB.gdrive.find(); if (!id) return null;
+              var r = await DSB.gdrive.call("https://www.googleapis.com/drive/v3/files/" + id + "?fields=version");
+              return { ver: String((await r.json()).version || "") };
+            },
+            get: async function () {
+              var id = await DSB.gdrive.find(); if (!id) return null;
+              var h = await DSB.gdrive.head();
+              var r = await DSB.gdrive.call("https://www.googleapis.com/drive/v3/files/" + id + "?alt=media"), d = JSON.parse(await r.text());
+              dsMeta(d, h ? h.ver : ""); return d;
+            },
+            put: async function (o, seen) {
               var id = await DSB.gdrive.find(), txt = JSON.stringify(o);
-              if (id) { await DSB.gdrive.call("https://www.googleapis.com/upload/drive/v3/files/" + id + "?uploadType=media", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: txt }); return; }
+              if (id) {
+                var r0 = await DSB.gdrive.call("https://www.googleapis.com/upload/drive/v3/files/" + id + "?uploadType=media&fields=version", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: txt });
+                var v = String((await r0.json()).version || "");
+                /* our write must be the next change after the version we read; a bigger jump means another write slipped in */
+                /* Drive has no conditional write: dsPut checked the version right before this call; a jump in "version" is not
+                   reliable enough (metadata changes count too) to call it a race afterwards */
+                return { ver: v, raced: false };
+              }
               var bd = "zf" + Date.now().toString(36), meta = JSON.stringify({ name: DS_FILE, parents: ["appDataFolder"] });
               var body = "--" + bd + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + meta + "\r\n--" + bd + "\r\nContent-Type: application/json\r\n\r\n" + txt + "\r\n--" + bd + "--";
-              var r = await DSB.gdrive.call("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id", { method: "POST", headers: { "Content-Type": "multipart/related; boundary=" + bd }, body: body });
-              dsG.fileId = (await r.json()).id;
+              var r = await DSB.gdrive.call("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,version", { method: "POST", headers: { "Content-Type": "multipart/related; boundary=" + bd }, body: body });
+              var j = await r.json(); dsG.fileId = j.id;
+              return { ver: String(j.version || ""), raced: false };
             }
           }
         };
@@ -15134,57 +15187,141 @@
           ["dsPush", "dsPull", "dsNow"].forEach(function (id) { $(id).disabled = ds.prov === "none" || dsBusy; });
           dsSchedule();
         }
-        function dsDone(remoteAt) { ds.lastSync = Date.now(); ds.remoteAt = remoteAt || ds.remoteAt; x6Save(); dsUi(); }
-        /* push: refuse to overwrite a newer cloud copy that this device never saw */
-        async function dsPush(force) {
-          var b = dsB(), remote = force ? null : await b.get();
-          var rAt = remote ? Date.parse(remote.savedAt) || 0 : 0;
-          if (remote && rAt > (ds.remoteAt || 0) && remote.device !== ds.dev) return dsConflict(remote, "push");
-          var o = dsPayload(ds.keys); await b.put(o);
-          dsDone(Date.parse(o.savedAt)); return "به " + b.name + " فرستاده شد (" + toFa(o.lib.series.length) + " مجموعه" + (o.hasKeys ? "، با کلیدها" : "، بدون کلیدهای API") + ").";
+        /* the backend version a payload was read at, kept off the JSON */
+        function dsMeta(d, ver) { if (d && typeof d === "object") try { Object.defineProperty(d, "__ver", { value: ver || "", enumerable: false, configurable: true }); } catch (e) { zfQuiet(e); } return d; }
+        function dsSeen(remote) { return remote ? { ver: remote.__ver || "", rev: remote.rev != null ? +remote.rev : null } : null; }
+        /* the library both devices last agreed on (after each push / pull), for the line-level three-way merge */
+        async function dsBaseSave(L) {
+          if (!store.ok || !L) return;
+          try { await idbPut("kv", "syncBase", { at: Date.now(), json: JSON.stringify({ series: L.series || [], tomb: L.tomb || {} }) }); } catch (e) { zfQuiet(e); }
         }
-        async function dsPull(force) {
-          var b = dsB(), remote = await b.get();
+        async function dsBaseLoad() {
+          if (!store.ok) return null;
+          try { var r = await idbGet("kv", "syncBase"); return r && r.json ? JSON.parse(r.json) : null; } catch (e) { zfQuiet(e); return null; }
+        }
+        /* before anything from the cloud replaces or changes local work: a restorable snapshot */
+        async function dsSnapBefore() {
+          if (!store.ok) return;
+          try { var o = libPayload(); if (o.series.length || o.loose) await snapTake(JSON.stringify(o), "پیش از همگام‌سازی", o); } catch (e) { zfQuiet(e); }
+        }
+        function dsDone(remoteAt, ver, rev) { ds.lastSync = Date.now(); ds.remoteAt = remoteAt || ds.remoteAt; if (ver != null) ds.ver = ver; if (rev != null) ds.rev = +rev || 0; x6Save(); dsUi(); }
+        function dsRaceErr() { var e = new ApiError("نسخهٔ ابری همین حالا از دستگاه دیگری عوض شد؛ دوباره همگام‌سازی کنید.", "remote moved since read", 409); e.race = true; return e; }
+        /* conditional write: what is in the cloud now must be what we read (`seen`); then write, and if the backend shows that
+           another write slipped in between (Gist history), merge that copy in and write again */
+        async function dsPut(b, o, seen, depth) {
+          if (seen !== undefined && b.head) { var h = await b.head(); if (ZFS.moved(seen, h)) throw dsRaceErr(); }
+          var r = await b.put(o, seen || null);
+          if (r && r.raced && r.missed && b.getAt && (depth || 0) < 2) {
+            var miss = await b.getAt(r.missed);
+            if (miss && miss.lib) {
+              await dsSnapBefore();
+              applyLib(miss.lib, true, { base: await dsBaseLoad(), lines: true });
+              logRun("همگام‌سازی · دستگاه دیگری هم‌زمان نوشته بود («" + (miss.device || "?") + "»)؛ تغییراتش ادغام و دوباره فرستاده شد.");
+              ds.localAt = Date.now(); ds.rev = Math.max(+ds.rev || 0, +miss.rev || 0, +o.rev || 0);
+              var o2 = dsPayload(ds.keys);
+              return dsPut(b, o2, { ver: r.ver, rev: o.rev }, (depth || 0) + 1);
+            }
+          }
+          ds.ver = (r && r.ver) || ""; ds.rev = +o.rev || 0;
+          await dsBaseSave(o.lib);
+          return { o: o, r: r };
+        }
+        /* push: refuse to overwrite a newer cloud copy that this device never saw */
+        async function dsPush(force, known) {
+          var b = dsB(), remote = known !== undefined ? known : force ? null : await b.get();
+          var rAt = remote ? Date.parse(remote.savedAt) || 0 : 0;
+          if (!force && remote && rAt > (ds.remoteAt || 0) && remote.device !== ds.dev) return dsConflict(remote, "push");
+          if (remote) ds.rev = Math.max(+ds.rev || 0, +remote.rev || 0);
+          var w = await dsPut(b, dsPayload(ds.keys), force && known === undefined ? undefined : dsSeen(remote)), o = w.o;
+          dsDone(Date.parse(o.savedAt), w.r && w.r.ver, o.rev); return "به " + b.name + " فرستاده شد (" + toFa(o.lib.series.length) + " مجموعه" + (o.hasKeys ? "، با کلیدها" : "، بدون کلیدهای API") + ").";
+        }
+        async function dsPull(force, known) {
+          var b = dsB(), remote = known !== undefined ? known : await b.get();
           if (!remote) return "در " + b.name + " هنوز نسخه‌ای نیست؛ «فرستادن» را بزنید.";
           var rAt = Date.parse(remote.savedAt) || 0;
-          if (!force && rAt <= (ds.remoteAt || 0)) { dsDone(rAt); return "این دستگاه به‌روز است."; }
+          if (!force && rAt <= (ds.remoteAt || 0)) { dsDone(rAt, remote.__ver, remote.rev); return "این دستگاه به‌روز است."; }
           if (!force && dsLocalNew()) return dsConflict(remote, "pull");
-          var nk = dsApply(remote); ds.localAt = rAt; dsDone(rAt);
-          return "از " + b.name + " دریافت شد (" + (remote.device ? "از «" + remote.device + "»، " : "") + dsWhen(rAt) + ")" + (nk ? " · " + toFa(nk) + " کلید API" : "") + ". بعضی تنظیمات بعد از بارگذاری دوبارهٔ صفحه کامل اعمال می‌شوند.";
+          await dsSnapBefore();
+          var nk = dsApply(remote); ds.localAt = rAt; await dsBaseSave(remote.lib); dsDone(rAt, remote.__ver, remote.rev);
+          return "از " + b.name + " دریافت شد (" + (remote.device ? "از «" + remote.device + "»، " : "") + dsWhen(rAt) + ")" + (nk ? " · " + toFa(nk) + " کلید API" : "") + ". بعضی تنظیمات بعد از بارگذاری دوبارهٔ صفحه کامل اعمال می‌شوند. نسخهٔ قبلی این دستگاه در «نسخه‌های پشتیبان» هست.";
         }
         async function dsSyncNow() {
           var b = dsB(), remote = await b.get(), rAt = remote ? Date.parse(remote.savedAt) || 0 : 0;
           var remoteNew = remote && rAt > (ds.remoteAt || 0), localNew = dsLocalNew();
           if (remoteNew && localNew && remote.device !== ds.dev) return dsConflict(remote, "sync");
-          if (remoteNew) return dsPull(true);
-          if (localNew || !remote) return dsPush(true);
-          dsDone(rAt); return "همه‌چیز به‌روز است.";
+          if (remoteNew) return dsPull(true, remote);
+          if (localNew || !remote) return dsPush(true, remote);
+          dsDone(rAt, remote.__ver, remote.rev); return "همه‌چیز به‌روز است.";
         }
-        /* conflict: newer wins, keep both (merge), or ask */
+        /* what differs, for the conflict box: series / episodes on one side only, deleted, newer here or there, and a few
+           changed lines of each episode (this device ← → cloud) */
+        var DS_WHAT = { "only-here": "فقط در این دستگاه", "only-there": "فقط در نسخهٔ ابری", "deleted-there": "در دستگاه دیگر حذف شده", "deleted-here": "در این دستگاه حذف شده",
+          "newer-here": "این دستگاه جدیدتر", "newer-there": "نسخهٔ ابری جدیدتر", renamed: "نام عوض شده" };
+        function dsDiffRender(remote) {
+          var box = $("dsDiff"), rows = [];
+          box.textContent = "";
+          try { rows = ZFS.diffLib({ series: lib.series, tomb: lib.tomb || {} }, { series: (remote.lib && remote.lib.series) || [], tomb: (remote.lib && remote.lib.tomb) || {} }, { samples: 3 }); } catch (e) { zfQuiet(e); }
+          $("dsDiffBadge").textContent = toFa(rows.length);
+          if (!rows.length) { box.appendChild(el("p", "x-help", "در کتابخانه تفاوتی نیست؛ فقط تنظیمات یا حافظهٔ ترجمه فرق دارد.")); return; }
+          rows.slice(0, 60).forEach(function (r) {
+            var d = el("div", "x-dsdiff__row");
+            d.appendChild(el("b", null, (r.kind === "series" ? "مجموعهٔ " : "") + r.name));
+            d.appendChild(document.createTextNode(" · " + (DS_WHAT[r.what] || r.what) + (r.other ? " (ابر: «" + r.other + "»)" : "")));
+            if (r.cues) {
+              d.appendChild(el("span", "x-dsdiff__s", toFa(r.cues.changed) + " خط فرق دارد، " + toFa(r.cues.removed) + " فقط اینجا، " + toFa(r.cues.added) + " فقط در ابر"));
+              r.cues.samples.forEach(function (x) {
+                var line = el("span", "x-dsdiff__s"); line.dir = "auto";
+                line.appendChild(document.createTextNode(toFa(srtTime(x.at).slice(0, 8)) + " "));
+                if (x.a != null) line.appendChild(el("del", null, String(x.a).replace(/\n/g, " ")));
+                if (x.a != null && x.b != null) line.appendChild(document.createTextNode(" ← "));
+                if (x.b != null) line.appendChild(el("ins", null, String(x.b).replace(/\n/g, " ")));
+                d.appendChild(line);
+              });
+            }
+            box.appendChild(d);
+          });
+          if (rows.length > 60) box.appendChild(el("p", "x-help", "و " + toFa(rows.length - 60) + " مورد دیگر."));
+        }
+        /* conflict: newer wins, keep both (merge), merge line by line, or ask */
         async function dsConflict(remote, from) {
           var rAt = Date.parse(remote.savedAt) || 0, pol = ds.policy;
           if (pol === "newer") return rAt > (ds.localAt || 0) ? dsResolve("cloud", remote) : dsResolve("local", remote);
           if (pol === "both") return dsResolve("both", remote);
+          if (pol === "lines") return dsResolve("lines", remote);
           dsPending = remote;
-          $("dsConflictText").textContent = "هم این دستگاه (" + dsWhen(ds.localAt) + ") و هم نسخهٔ ابری (" + dsWhen(rAt) + (remote.device ? "، «" + remote.device + "»" : "") + ") بعد از آخرین همگام‌سازی تغییر کرده‌اند. کدام بماند؟";
+          $("dsConflictText").textContent = "هم این دستگاه (" + dsWhen(ds.localAt) + ") و هم نسخهٔ ابری (" + dsWhen(rAt) + (remote.device ? "، «" + remote.device + "»" : "") + ") بعد از آخرین همگام‌سازی تغییر کرده‌اند. کدام بماند؟ «ادغام خط‌به‌خط» قسمت‌هایی را که هر دو طرف ویرایش کرده‌اند خط به خط یکی می‌کند.";
+          dsDiffRender(remote);
           $("dsConflict").hidden = false;
           return "تعارض: انتخاب کنید کدام نسخه بماند.";
         }
         async function dsResolve(which, remote) {
           remote = remote || dsPending; dsPending = null; $("dsConflict").hidden = true;
-          var b = dsB(), rAt = Date.parse(remote.savedAt) || 0;
-          if (which === "cloud") { dsApply(remote); ds.localAt = rAt; dsDone(rAt); return "نسخهٔ ابری جایگزین شد."; }
-          if (which === "both") {
-            var L = remote.lib; if (L && Array.isArray(L.series)) applyLib(L, true);
-            ds.localAt = Date.now(); var o = dsPayload(ds.keys); await b.put(o); dsDone(Date.parse(o.savedAt));
-            return "هر دو نگه داشته شد: کتابخانه‌ها ادغام و دوباره فرستاده شد (قسمت‌های مشترک: نسخهٔ جدیدتر).";
+          var b = dsB(), rAt = Date.parse(remote.savedAt) || 0, seen = dsSeen(remote);
+          if (which === "cloud") { await dsSnapBefore(); dsApply(remote); ds.localAt = rAt; await dsBaseSave(remote.lib); dsDone(rAt, remote.__ver, remote.rev); return "نسخهٔ ابری جایگزین شد (نسخهٔ قبلی این دستگاه در «نسخه‌های پشتیبان» هست)."; }
+          if (which === "both" || which === "lines") {
+            await dsSnapBefore();
+            var L = remote.lib, rep = null;
+            if (L && Array.isArray(L.series)) rep = applyLib(L, true, which === "lines" ? { base: await dsBaseLoad(), lines: true } : {});
+            ds.rev = Math.max(+ds.rev || 0, +remote.rev || 0);
+            ds.localAt = Date.now(); var w = await dsPut(b, dsPayload(ds.keys), seen), o = w.o; dsDone(Date.parse(o.savedAt), w.r && w.r.ver, o.rev);
+            if (which === "lines") {
+              var nm = rep ? rep.merged.length : 0, nc = rep ? rep.conflicts : 0;
+              return "ادغام خط‌به‌خط انجام و فرستاده شد: " + toFa(nm) + " قسمت خط به خط یکی شد" + (nc ? "؛ در " + toFa(nc) + " خط هر دو طرف متن متفاوتی داشتند و نسخهٔ جدیدتر ماند (جزئیات در «گزارش اجرا»)" : "") + ".";
+            }
+            return "هر دو نگه داشته شد: کتابخانه‌ها ادغام و دوباره فرستاده شد (قسمت‌های مشترک: نسخهٔ جدیدتر؛ حذف‌شده‌ها حذف می‌مانند).";
           }
-          ds.localAt = Date.now(); var o2 = dsPayload(ds.keys); await b.put(o2); dsDone(Date.parse(o2.savedAt));
+          ds.rev = Math.max(+ds.rev || 0, +remote.rev || 0);
+          ds.localAt = Date.now(); var w2 = await dsPut(b, dsPayload(ds.keys), seen), o2 = w2.o; dsDone(Date.parse(o2.savedAt), w2.r && w2.r.ver, o2.rev);
           return "نسخهٔ این دستگاه جایگزین نسخهٔ ابری شد.";
         }
         async function dsRun(fn, label) {
           if (dsBusy) return; dsBusy = true; dsUi(); dsSay(label + "…"); $("dsError").hidden = true;
-          try { var m = await fn(); dsSay(m); logRun("همگام‌سازی · " + m); return m; }
+          try {
+            var m;
+            try { m = await fn(); }
+            catch (e0) { if (!(e0 && e0.race)) throw e0; logRun("همگام‌سازی · نسخهٔ ابری وسط کار عوض شد؛ یک بار دیگر از اول."); m = await dsSyncNow(); }
+            dsSay(m); logRun("همگام‌سازی · " + m); return m;
+          }
           catch (e) { var er = errOf(e, "همگام‌سازی ممکن نشد."); showError($("dsError"), er.fa, er.raw); dsSay("انجام نشد.", true); logRun("همگام‌سازی · خطا: " + er.fa); }
           finally { dsBusy = false; dsUi(); }
         }
@@ -15205,6 +15342,7 @@
           $("dsUseCloud").addEventListener("click", function () { dsRun(function () { return dsResolve("cloud"); }, "جایگزینی با نسخهٔ ابری"); });
           $("dsUseLocal").addEventListener("click", function () { dsRun(function () { return dsResolve("local"); }, "فرستادن نسخهٔ این دستگاه"); });
           $("dsUseBoth").addEventListener("click", function () { dsRun(function () { return dsResolve("both"); }, "ادغام هر دو"); });
+          $("dsUseLines").addEventListener("click", function () { dsRun(function () { return dsResolve("lines"); }, "ادغام خط‌به‌خط"); });
           $("dsUseNewer").addEventListener("click", function () { var r = dsPending; dsRun(function () { return dsResolve((Date.parse(r.savedAt) || 0) > (ds.localAt || 0) ? "cloud" : "local", r); }, "نگه داشتن جدیدتر"); });
           $("dsExport").addEventListener("click", function () {
             var o = dsPayload(ds.keys), stamp = new Date().toISOString().slice(0, 10);
