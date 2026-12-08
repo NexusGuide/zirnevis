@@ -1843,6 +1843,7 @@
                 <div class="x-btns x-ptools">
                   <button class="btn x-btn" id="fsBtn" type="button">تمام‌صفحه</button>
                   <label class="x-check"><input id="loopCue" type="checkbox" /> تکرار زیرنویس فعلی</label>
+                  <label class="x-check" title="وقتی پایان یک زیرنویس جابه‌جا می‌شود، همهٔ زیرنویس‌های بعدی هم به همان اندازه جابه‌جا می‌شوند"><input id="rippleOn" type="checkbox" /> جابه‌جایی موجی (ripple)</label>
                   <label class="x-check"><input id="followPlay" type="checkbox" checked /> دنبال کردن پخش</label>
                   <label class="x-inline"><span class="x-help">سرعت</span>
                     <select class="x-select" id="rate" aria-label="سرعت پخش">
@@ -2560,6 +2561,9 @@
       </dialog>
     </div>
     <script src="zf-core.js"></script>
+    <script src="zf-edit.js"></script>
+    <script src="zf-sync.js"></script>
+    <script src="zf-media.js"></script>
     <script src="ui.js"></script>
     <script src="zf-native.js"></script>
     <script src="zf-bg.js"></script>
@@ -2677,7 +2681,7 @@
 
         /* ---------- Subtitle import ---------- */
         function parseTs(t) { return ZFC.parseTs(t); }
-        function cleanTags(t) { return ZFC.cleanTags(t); }
+        function cleanTags(t, ass) { return ZFC.cleanTags(t, ass); }
         function decodeEnt(t) { return ZFC.decodeEnt(t); }
         function parseSubs(text) { return ZFC.parseSubs(text, parseSubsExtra); }
         function importCues(segs, name, origin) {
@@ -4063,7 +4067,7 @@
           /* numpad alignment: 1-3 bottom, 7-9 top; left/centre/right */
           var anNum = function (v) { return (v === "top" ? 7 : 1) + (ha === "l" ? 0 : ha === "c" ? 1 : 2); };
           var DX = dualAssRoles(); if (DX) fs = Math.round(fs * DX.scale);
-          var styleLine = "Style: Default," + S.font + "," + fs + "," + bgr(DX ? DX.color : S.kara ? S.kcolor : S.color, DX ? DX.a : 0) + "," + bgr(DX ? DX.color : S.color, DX ? DX.a : 0) + "," +
+          var styleLine = "Style: Default," + ZFE.assFont(S.font) + "," + fs + "," + bgr(DX ? DX.color : S.kara ? S.kcolor : S.color, DX ? DX.a : 0) + "," + bgr(DX ? DX.color : S.color, DX ? DX.a : 0) + "," +
             (S.box ? bgr(S.bcolor, boxA) + "," + bgr(S.bcolor, boxA) : bgr(S.ocolor, 0) + ",&H80000000") + "," + (S.bold ? -1 : 0) + ",0,0,0,100,100,0,0," +
             (S.box ? "3," + Math.max(1, Math.round(fs * 0.3)) : "1," + S.ow) + "," + (+S.shadow || 0) + "," + anNum(top ? "top" : "bottom") + "," + mhx + "," + mhx + "," + mv + ",1\n\n";
           var assEv = function (c) {
@@ -4076,8 +4080,9 @@
             else if (S.anim === "pop") tags += "\\fad(120,0)\\fscx80\\fscy80\\t(0,160,\\fscx100\\fscy100)";
             else if (S.anim === "slide") tags += (tags ? "" : "\\an" + anNum(P.mode)) + "\\fad(200,0)\\move(" + px + "," + (y + 24) + "," + px + "," + y + ",0,220)";
             if (c.c) tags += S.kara ? "\\2c" + bgr(c.c, 0).replace("&H00", "&H") + "&" : "\\c" + bgr(c.c, 0).replace("&H00", "&H") + "&";
-            /* a literal { } in the text would open an override block in libass/VSFilter and swallow the line: use the full-width look-alikes */
-            var ct = String(c.t).replace(/\{/g, "\uff5b").replace(/\}/g, "\uff5d");
+            /* a literal { } would open an override block in libass/VSFilter and swallow the line (full-width look-alikes), and a
+               literal \ would turn "\N", "\h", "\b1" in the text into codes (a word joiner goes after it): ZFE.assText */
+            var ct = ZFE.assText(c.t);
             var body = ct.split("\n").map(assBidi).join("\\N");
             if (S.kara) {
               var parts = ct.split(/(\s+)/), total = Math.max(1, Math.round((c.end - c.start) * 100)), chars = ct.replace(/\s+/g, "").length || 1, used = 0, nw = parts.filter(function (p) { return p && !/^\s+$/.test(p); }).length, k = 0;
@@ -4109,7 +4114,10 @@
             refreshSrt(); updateCap();
           });
         });
+        /* QC, the output box and the undo snapshot rebuild the whole list: while typing they run once the keys pause */
+        var refreshSoon = ZFE.debounce(function () { refreshSrt(); }, 300);
         function refreshSrt() {
+          if (refreshSoon) refreshSoon.cancel();
           $("srtText").value = buildOut();
           $("segCount").textContent = toFa(state.segments.length) + " زیرنویس · برای جابه‌جایی زمان، عددها (ثانیه) را تغییر دهید.";
           runQc(); updateSel();
@@ -4150,8 +4158,10 @@
               inp.addEventListener("change", function () {
                 var v = parseFloat(inp.value);
                 if (!isFinite(v) || v < 0) { inp.value = s[p[0]].toFixed(2); return; }
+                var e0 = s.end;
                 s[p[0]] = v;
                 if (s.end <= s.start) { s.end = s.start + 0.5; }
+                if (rippleAfter(s, e0)) { renderList(); }
                 refreshSrt(); updateCap();
               });
               lab.appendChild(inp);
@@ -4187,9 +4197,11 @@
             var ta = document.createElement("textarea");
             ta.className = "x-textarea"; ta.dir = tgtDir(); ta.rows = 2; ta.value = s.text;
             ta.setAttribute("aria-label", "متن زیرنویس " + toFa(i + 1));
-            ta.addEventListener("input", function () { s.text = ta.value; refreshSrt(); updateCap(); });
+            /* typing: the preview follows each key, the output text / QC / undo snapshot follow ~300 ms after the last one */
+            ta.addEventListener("input", function () { s.text = ta.value; updateCap(); refreshSoon(); });
             ta.addEventListener("focus", function () { ta.dataset.before = s.text || ""; });
-            ta.addEventListener("change", function () { try { learnEdit(s, ta.dataset.before || "", ta.value); } catch (e) { zfQuiet(e); } try { tmEdited(s, ta.value); } catch (e) { zfQuiet(e); } ta.dataset.before = ta.value; });
+            ta.addEventListener("blur", function () { refreshSoon.flush(); });
+            ta.addEventListener("change", function () { refreshSoon.flush(); try { learnEdit(s, ta.dataset.before || "", ta.value); } catch (e) { zfQuiet(e); } try { tmEdited(s, ta.value); } catch (e) { zfQuiet(e); } ta.dataset.before = ta.value; });
             row.appendChild(top);
             if (s.original && s.original !== s.text) { var og = document.createElement("p"); og.className = "x-help"; og.dir = "auto"; og.textContent = s.original; row.appendChild(og); }
             row.appendChild(ta);
@@ -4340,7 +4352,9 @@
           if (!displayText(s)) { out.push(["empty", "خالی", true]); return out; }
           if (isRtlTgt() && txt && ((s.original && flat(s.original) === flat(txt) && !HAS_FA.test(txt)) || (!HAS_FA.test(txt) && HAS_LATIN.test(txt)))) out.push(["untr", "ترجمه نشده", true]);
           var next = segs[i + 1];
-          if (next && s.end > next.start + 0.0005) out.push(["overlap", "هم‌پوشانی با " + toFa(i + 2), true]);
+          /* every cue it overlaps, not only the next one (a long cue can cover several) */
+          var ovl = qcOvl && qcOvl.segs === segs && qcOvl.n === segs.length ? qcOvl.m[i] : ZFE.overlapMap(segs)[i];
+          if (ovl && ovl.length) out.push(["overlap", "هم‌پوشانی با " + ovl.slice(0, 4).map(function (j) { return toFa(j + 1); }).join("، ") + (ovl.length > 4 ? " و " + toFa(ovl.length - 4) + " دیگر" : ""), true]);
           R = rsR();
           if (dur < R.minDur - 0.0005) out.push(["short", "خیلی کوتاه (" + toFa(dur.toFixed(2)) + " ث)", false]);
           if (dur > R.maxDur + 0.0005) out.push(["long", "خیلی طولانی (" + toFa(dur.toFixed(1)) + " ث)", false]);
@@ -4364,9 +4378,11 @@
           if (row) { row.scrollIntoView({ behavior: "smooth", block: "center" }); var ta = row.querySelector("textarea"); if (ta) ta.focus({ preventScroll: true }); }
           updateCap();
         }
+        var qcOvl = null;
         function runQc() {
           var segs = state.segments, list = $("qcList"), rows = $("segList").children, total = 0, cuesBad = 0, qjN = 0;
           list.textContent = "";
+          qcOvl = { segs: segs, n: segs.length, m: ZFE.overlapMap(segs) };
           regRefresh();
           segs.forEach(function (s, i) {
             var iss = cueIssues(s, i, segs), row = rows[i];
@@ -4427,6 +4443,14 @@
           }
           return [words.slice(0, best).join(" "), words.slice(best).join(" ")];
         }
+        /* the cue object stays the same (open rows, selections and running jobs hold it); its fields become those of `src` */
+        function cueInto(s, src) { Object.keys(s).forEach(function (k) { if (!(k in src)) delete s[k]; }); Object.assign(s, src); return s; }
+        /* a cue's other-language texts (s.tr) split at the same ratio as its main text */
+        function trSplit(s, ratio) {
+          var out = {};
+          if (s && s.tr) Object.keys(s.tr).forEach(function (L) { if (s.tr[L]) { var sp = splitText(s.tr[L], ratio); out[L] = sp || [s.tr[L], ""]; } });
+          return out;
+        }
         function autoFix() {
           var R = state.rules, segs = state.segments, stats = { split: 0, overlap: 0, ext: 0, rebreak: 0 };
           segs.sort(function (a, b) { return a.start - b.start; });
@@ -4440,9 +4464,11 @@
               if (!parts) break;
               var ratio = parts[0].length / (parts[0].length + parts[1].length);
               var mid = s.start + dur * ratio, op = splitOrig(s.original, ratio);
-              var b = { start: Math.min(s.end - 0.1, mid + R.gap / 2), end: s.end, text: parts[1], original: op[1], sel: s.sel };
-              s.end = Math.max(s.start + 0.1, mid - R.gap / 2); s.text = parts[0]; s.original = op[0];
-              segs.splice(i + 1, 0, b);
+              /* the halves keep every field of the cue (tr, spk, top, lp, …); other languages split at the same ratio */
+              var two = ZFE.splitCueData(s, mid, { text: parts, original: op, tr: trSplit(s, ratio) });
+              two[0].end = Math.max(s.start + 0.1, mid - R.gap / 2); two[1].start = Math.min(s.end - 0.1, mid + R.gap / 2);
+              cueInto(s, two[0]);
+              segs.splice(i + 1, 0, two[1]);
               stats.split++;
             }
           }
@@ -6268,6 +6294,7 @@
           markDirty(); updUndoBtns();
         }
         function undoStep(back) {
+          if (refreshSoon && refreshSoon.pending()) refreshSoon.flush();
           var from = back ? undo.stack : undo.redo, to = back ? undo.redo : undo.stack;
           if (!from.length) return;
           to.push(undo.cur); undo.cur = from.pop();
@@ -6509,9 +6536,12 @@
           updateInheritHelp(); syncSeriesStyleUi();
           try { mlRenderSwitch(); mlSyncChecks(); } catch (e) { zfQuiet(e); }
         }
+        /* "updated" moves only when the episode really changed: a sync or a library save is not an edit (before, every sync
+           made this device's copy look newest, so the last device to sync always won) */
         function saveCurrent() {
           var p = curPair(); if (!p) return;
-          p.e.data = captureProject(); p.e.updated = Date.now();
+          var d = captureProject();
+          if (!p.e.data || JSON.stringify(d) !== JSON.stringify(p.e.data)) { p.e.data = d; p.e.updated = Date.now(); }
         }
         function fileMatches(e, name) {
           var x = parseEpName(name || "");
@@ -7060,6 +7090,7 @@
           renderLib(); renderCrumb(); updateInheritHelp(); syncSeriesStyleUi();
           if (!merge && data.current && findEp(data.current)) openEpisode(data.current, { force: true, noStash: true });
           if (merge) markDirty(); else markClean();
+          return rep;
         }
         $("libOpen").addEventListener("change", async function () {
           var f = this.files && this.files[0]; this.value = "";
@@ -7752,11 +7783,21 @@
           if (ins[0]) ins[0].value = s.start.toFixed(2);
           if (ins[1]) ins[1].value = s.end.toFixed(2);
         }
-        function timingChanged(s) {
+        /* ripple: the end of a cue moved by d → every later cue moves by d too (never back over this cue's new end) */
+        function rippleAfter(s, oldEnd) {
+          if (!$("rippleOn") || !$("rippleOn").checked || oldEnd == null) return 0;
+          var segs = state.segments, i = segs.indexOf(s), d = Math.round((s.end - oldEnd) * 1000) / 1000;
+          if (i < 0 || !d) return 0;
+          var n = ZFE.rippleShift(segs, i + 1, d);
+          if (n) edNote("جابه‌جایی موجی: " + toFa(segs.length - i - 1) + " زیرنویس بعدی " + toFa(Math.abs(n).toFixed(2)) + " ثانیه " + (n > 0 ? "دیرتر" : "زودتر") + " شد.");
+          return n;
+        }
+        function timingChanged(s, oldEnd) {
           var segs = state.segments, i = segs.indexOf(s);
           if (i < 0) return;
           s.start = Math.max(0, Math.round(s.start * 1000) / 1000);
           s.end = Math.max(s.start + 0.1, Math.round(s.end * 1000) / 1000);
+          if (rippleAfter(s, oldEnd)) { undo.typing = false; renderList(); setCur(segs.indexOf(s)); refreshSrt(); updateCap(); drawTl(); return; }
           var ordered = (i === 0 || segs[i - 1].start <= s.start) && (i === segs.length - 1 || segs[i + 1].start >= s.start);
           undo.typing = false;
           if (!ordered) { segs.sort(function (a, b) { return a.start - b.start; }); renderList(); setCur(segs.indexOf(s)); }
@@ -7766,28 +7807,26 @@
         function nudgeAt(i, which, d) {
           var s = state.segments[i];
           if (!s) { edNote("اول یک زیرنویس را انتخاب کنید."); return; }
+          var e0 = s.end;
           if (which === "start") s.start = Math.max(0, Math.min(s.end - 0.1, s.start + d));
           else s.end = Math.max(s.start + 0.1, s.end + d);
-          timingChanged(s);
+          timingChanged(s, e0);
         }
         function nudge(which, d) { nudgeAt(curIdx(), which, d); }
         function setNow(i, which) {
           var s = state.segments[i];
           if (!s) return;
-          var t = vidTime(), len = Math.max(0.5, s.end - s.start);
+          var t = vidTime(), len = Math.max(0.5, s.end - s.start), e0 = s.end;
           if (which === "start") { s.start = t; if (s.end <= t + 0.1) s.end = t + len; }
           else { if (t <= s.start + 0.1) s.start = Math.max(0, t - len); s.end = t; }
-          timingChanged(s);
+          timingChanged(s, e0);
         }
         function joinText(a, b) { a = (a || "").trim(); b = (b || "").trim(); return a && b ? a + " " + b : a || b; }
         function mergeNext(i) {
           var segs = state.segments, s = segs[i], n = segs[i + 1];
           if (!s || !n) { edNote("زیرنویس بعدی برای ادغام وجود ندارد."); return; }
-          s.end = Math.max(s.end, n.end);
-          var t = joinText(flat(s.text), flat(n.text));
-          s.text = t ? rebreak(t) : "";
-          s.original = joinText(flat(s.original), flat(n.original));
-          if (!s.spk && n.spk) s.spk = n.spk;
+          /* one cue out of two, keeping tr (every language joined), spk, top, lp and the rest */
+          cueInto(s, ZFE.mergeCueData(s, n, rebreak));
           segs.splice(i + 1, 1);
           undo.typing = false;
           renderList(); refreshSrt(); updateCap();
@@ -7811,9 +7850,9 @@
           mid = Math.min(s.end - 0.05, Math.max(s.start + 0.05, mid));
           var ratio = (mid - s.start) / Math.max(0.001, dur);
           var o = s.original ? splitOrig(s.original, ratio) : ["", ""];
-          var n = { start: mid, end: s.end, text: b, original: o[1], spk: s.spk || "" };
-          s.end = mid; s.text = a; s.original = o[0];
-          segs.splice(i + 1, 0, n);
+          var two = ZFE.splitCueData(s, mid, { text: [a, b], original: o, tr: trSplit(s, ratio) });
+          cueInto(s, two[0]);
+          segs.splice(i + 1, 0, two[1]);
           undo.typing = false;
           renderList(); refreshSrt(); updateCap();
           setCur(i + 1, { scroll: true });
@@ -8199,7 +8238,7 @@
             updateCap();
             return;
           }
-          if (d.s) { setCur(state.segments.indexOf(d.s)); timingChanged(d.s); }
+          if (d.s) { setCur(state.segments.indexOf(d.s)); timingChanged(d.s, d.en); }
         }
 
         /* player tools */
@@ -10742,7 +10781,7 @@
           }
           var s = ebStr(data);
           if (/ASS|SSA/i.test(t.codec)) { var p = s.split(","); s = p.length > 8 ? p.slice(8).join(",") : s; }
-          return cleanTags(s);
+          return cleanTags(s, /ASS|SSA/i.test(t.codec));
         }
         async function scanMkv(file, stEl) {
           var R = binReader(file), pos = 0, end = file.size, scale = 1e6, ctime = 0, tracks = null, byNum = {}, lastP = 0, blocks = 0;
@@ -11585,7 +11624,7 @@
           var ev = src.map(function (s) {
             var best = null, ov = 0;
             hs.cues.forEach(function (c) { var o = Math.min(c.end, s.end) - Math.max(c.start, s.start); if (o > ov) { ov = o; best = c; } });
-            var t = (s.text && s.text.trim() ? outText(s.text) : s.original || "").replace(/\n/g, "\\N");
+            var t = ZFE.assText(s.text && s.text.trim() ? outText(s.text) : s.original || "").replace(/\n/g, "\\N");
             var tag = "";
             if (best && best.pos) {
               var fs = Math.round(Math.max(H * 0.035, Math.min(H * 0.085, best.pos.h * H / Math.max(1, best.pos.lines) * 1.6)));
@@ -11595,7 +11634,7 @@
           });
           var fsz = Math.round(H * 0.055);
           return "[Script Info]\nScriptType: v4.00+\nPlayResX: " + W + "\nPlayResY: " + H + "\nWrapStyle: 2\nScaledBorderAndShadow: yes\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n" +
-            "Style: Default," + state.st.font + "," + fsz + ",&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1," + Math.max(1, Math.round(H / 400)) + ",0,2,20,20," + Math.round(H * 0.05) + ",1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n" + ev.join("\n") + "\n";
+            "Style: Default," + ZFE.assFont(state.st.font) + "," + fsz + ",&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1," + Math.max(1, Math.round(H / 400)) + ",0,2,20,20," + Math.round(H * 0.05) + ",1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n" + ev.join("\n") + "\n";
         }
 
         /* the main run: scan, change detection, OCR in the background, grouping */
@@ -14381,7 +14420,7 @@
           var col = swapped ? S.color : dual.color, alpha = swapped ? 0 : Math.round(255 * (1 - Math.max(0.05, dual.op / 100)));
           var boxA = Math.round(255 * (1 - S.bop / 100)), p = dual.pos, mainTop = state.pos === "top";
           var al = p === "top" || (p !== "bottom" && mainTop) ? 8 : 2;
-          var style = "Style: Second," + S.font + "," + sfs + "," + bgr(col, alpha) + "," + bgr(col, alpha) + "," +
+          var style = "Style: Second," + ZFE.assFont(S.font) + "," + sfs + "," + bgr(col, alpha) + "," + bgr(col, alpha) + "," +
             (S.box ? bgr(S.bcolor, boxA) + "," + bgr(S.bcolor, boxA) : bgr(S.ocolor, alpha) + ",&H80000000") + "," + (S.bold ? -1 : 0) + ",0,0,0,100,100,0,0," +
             (S.box ? "3," + Math.max(1, Math.round(sfs * 0.3)) : "1," + S.ow) + "," + (+S.shadow || 0) + "," + al + ",64,64," + mv + ",1\n";
           var lh = function (t, f) { var n = 0; String(t).split("\n").forEach(function (l) { n += Math.max(1, Math.ceil(l.length * f * 0.55 / (1280 * 0.9))); }); return n * f * 1.25 + (S.box ? f * 0.6 : 0); };
@@ -14391,7 +14430,7 @@
           secList.forEach(function (c) {
             var ov = main.filter(function (m) { return m.start < c.end && m.end > c.start; });
             if (ov.some(function (m) { return dualDupe(m.t, c.t); })) return;
-            var m = ov[0], tags = "", emv = 0, body = c.t.split("\n").map(assBidi).join("\\N");
+            var m = ov[0], tags = "", emv = 0, body = ZFE.assText(c.t).split("\n").map(assBidi).join("\\N");
             if ((p === "above" || p === "below") && m) {
               var mh = lh(m.t, mfs), sh = lh(c.t, sfs), xy = m.lp || (!m.top && state.pos === "custom");
               if (xy) {
