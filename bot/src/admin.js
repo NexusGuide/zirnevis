@@ -44,9 +44,9 @@ const EDIT = {
   max_parallel: ["فایل هم‌زمان در کل ربات", "other", int0, (v) => fa(v), "مثلاً 4"],
   max_file_kb: ["بیشترین حجم فایل زیرنویس (KB)", "other", int0, (v) => fa(v), ""],
   max_lines: ["بیشترین خط یک فایل", "other", int0, (v) => fa(v), ""],
-  terms: ["متن /terms", "other", (v) => String(v).slice(0, 3500), (v) => v, "متن کامل شرایط"],
-  support: ["متن /paysupport", "other", (v) => String(v).slice(0, 3500), (v) => v, "متن راهنمای پشتیبانی پرداخت"],
-  welcome: ["متن خوش‌آمد /start", "other", (v) => (String(v).trim() === "-" ? "" : String(v).slice(0, 3500)), (v) => v || "(پیش‌فرض)", "متن تازه، یا - برای پیش‌فرض"],
+  terms: ["متن «شرایط استفاده»", "other", (v) => String(v).slice(0, 3500), (v) => v, "متن کامل شرایط"],
+  support: ["متن «پشتیبانی پرداخت»", "other", (v) => String(v).slice(0, 3500), (v) => v, "متن راهنمای پشتیبانی پرداخت"],
+  welcome: ["متن خوش‌آمد منو", "other", (v) => (String(v).trim() === "-" ? "" : String(v).slice(0, 3500)), (v) => v || "(پیش‌فرض)", "متن تازه، یا - برای پیش‌فرض"],
   force_join: ["کانال‌های عضویت اجباری (لینک فایل)", "links", (v) => (String(v).trim() === "-" ? [] : String(v).split(/[\s,،]+/).filter(Boolean)), (v) => (v || []).join("، ") || "—", "@channel یا -100…، با فاصله؛ - برای خالی"],
   auto_delete: ["حذف خودکار فایل (ثانیه، ۰ = هرگز)", "links", int0, (v) => fa(v), "مثلاً 600"],
   protect: ["جلوگیری از فوروارد/ذخیره", "links", boolv, (v) => (v ? "روشن" : "خاموش"), "روشن یا خاموش"],
@@ -86,13 +86,13 @@ class Admin {
     if (cmd === "/stats") { await this.send(uid, this.statsText() + "\n\n" + app.uploader.statsText()); return true; }
     if (cmd === "/revoke" || cmd === "/unrevoke") {
       const code = links.codeFromText(arg);
-      if (!code || !links.parseCode(app.cfg.linkSecret, code, 0)) { await this.send(uid, "لینک یا کد معتبر بفرستید: " + cmd + " https://t.me/…?start=…"); return true; }
+      if (!code || !links.parseCode(app.cfg.linkSecret, code, 0)) { await this.send(uid, "لینک یا کد معتبر نیست. از «🛠 مدیریت › 📥 لینک‌های فایل» دکمهٔ باطل یا فعال کردن را بزنید.", { reply_markup: { inline_keyboard: [[{ text: "📥 لینک‌های فایل", callback_data: "a:lnk" }]] } }); return true; }
       app.uploader.setRevoked(code, cmd === "/revoke", uid);
       { await this.send(uid, cmd === "/revoke" ? "این لینک باطل شد." : "این لینک دوباره فعال شد."); return true; }
     }
     if (cmd === "/reply") {
       const mm = /^(\d+)\s+([\s\S]+)$/.exec(arg);
-      if (!mm) { await this.send(uid, "/reply <شناسهٔ کاربر> <متن>"); return true; }
+      if (!mm) { await this.send(uid, "برای پاسخ، زیر پیام پشتیبانی «💬 پاسخ» یا در «👤 کاربران › 🔎 اطلاعات کاربر» دکمهٔ «💬 پیام» را بزنید.", { reply_markup: { inline_keyboard: [[{ text: "👤 کاربران", callback_data: "a:users" }]] } }); return true; }
       await this.send(Number(mm[1]), "💬 پاسخ پشتیبانی:\n" + mm[2]);
       { await this.send(uid, "فرستاده شد."); return true; }
     }
@@ -134,6 +134,7 @@ class Admin {
       if (st.kind === "adm_credit") { app.state.delete(uid); await this.credit(uid, text); return true; }
       if (st.kind === "adm_ban") { app.state.delete(uid); await this.ban(uid, text, true); return true; }
       if (st.kind === "adm_user") { app.state.delete(uid); await this.userInfo(uid, text); return true; }
+      if (st.kind === "adm_refund") { if (!text) throw new Error("شناسهٔ پرداخت را بفرستید."); app.state.delete(uid); await this.refund(uid, text); return true; }
       if (st.kind === "adm_bc") {
         app.state.delete(uid);
         const n = this.s.get("SELECT COUNT(*) AS n FROM users WHERE blocked=0 AND banned=0").n;
@@ -186,6 +187,7 @@ class Admin {
     if (act === "rm" && S.LOCAL_MODELS.includes(a1)) { app.stt.deleteModel(a1); return this.group(uid, "stt", msg); }
     if (act === "pay") return this.payments(uid, msg);
     if (act === "rf") return edit("بازپرداخت این پرداخت؟ Stars به کاربر برمی‌گردد و همان مقدار اعتبار از حسابش کم می‌شود.", [[{ text: "✅ بازپرداخت", callback_data: "a:rfok:" + a1 }, { text: "✖️", callback_data: "a:pay" }]]);
+    if (act === "rfid") { app.state.set(uid, { kind: "adm_refund" }); return this.send(uid, "شناسهٔ پرداخت (telegram_payment_charge_id) را بفرستید؛ در پیام «پرداخت تازه» و پیام‌های پشتیبانی پرداخت آمده است:", { reply_markup: this.cancelKb() }); }
     if (act === "rfok") { const p = this.s.get("SELECT charge_id FROM payments WHERE id=?", Number(a1)); if (p) await this.refund(uid, p.charge_id); return this.payments(uid); }
     if (act === "users") return edit("👤 کاربران", [[{ text: "🔎 اطلاعات کاربر", callback_data: "a:uinfo" }], [{ text: "➕➖ دادن/گرفتن اعتبار", callback_data: "a:cr" }], [{ text: "⛔ مسدود کردن", callback_data: "a:ban" }], [{ text: "↩️ پنل", callback_data: "a:main" }]]);
     if (act === "uinfo") { app.state.set(uid, { kind: "adm_user" }); return this.send(uid, "شناسهٔ عددی یا @username کاربر را بفرستید:", { reply_markup: this.cancelKb() }); }
@@ -306,11 +308,11 @@ class Admin {
     const rows = this.s.all("SELECT p.*, u.username FROM payments p LEFT JOIN users u ON u.id=p.user_id ORDER BY p.id DESC LIMIT 10");
     const text = "💳 آخرین پرداخت‌ها\n\n" + (rows.map((p) => (p.status === "refunded" ? "↩️ " : "✅ ") + fa(p.stars) + "⭐ · " + fa(p.credits) + " اعتبار · " + (p.username ? "@" + p.username : p.user_id) + " · " + new Date(p.created_at * 1000).toISOString().slice(0, 10)).join("\n") || "هنوز پرداختی نیست.") + "";
     const kb = rows.filter((p) => p.status === "paid").map((p) => [{ text: "↩️ بازپرداخت " + fa(p.stars) + "⭐ " + (p.username ? "@" + p.username : p.user_id), callback_data: "a:rf:" + p.id }]);
-    kb.push([{ text: "↩️ پنل", callback_data: "a:main" }]);
+    kb.push([{ text: "🔎 بازپرداخت با شناسهٔ پرداخت", callback_data: "a:rfid" }], [{ text: "↩️ پنل", callback_data: "a:main" }]);
     return msg ? this.app.edit(msg.chat.id, msg.message_id, text, { reply_markup: { inline_keyboard: kb } }) : this.send(uid, text, { reply_markup: { inline_keyboard: kb } });
   }
   async refund(uid, chargeId) {
-    if (!chargeId) return this.send(uid, "/refund <شناسهٔ پرداخت>");
+    if (!chargeId) return this.send(uid, "شناسهٔ پرداخت را بفرستید، یا در «💳 پرداخت‌ها» دکمهٔ بازپرداخت را بزنید.", { reply_markup: { inline_keyboard: [[{ text: "💳 پرداخت‌ها", callback_data: "a:pay" }]] } });
     try {
       const p = await this.app.billing.refund(chargeId, uid);
       await this.send(uid, "✅ بازپرداخت شد: " + fa(p.stars) + "⭐ به کاربر " + p.user_id + " برگشت و " + fa(p.credits) + " اعتبار کم شد.");

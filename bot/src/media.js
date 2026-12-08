@@ -70,18 +70,18 @@ class MediaFlow {
       try {
         const got = await app.tg.downloadTo(info.file_id, path.join(this.dir(id), "input" + (path.extname(info.name) || ".bin")), this.maxBytes);
         const pr = await probe(got.path);
-        if (!pr.hasAudio) { this.s.run("UPDATE media SET status='cancelled' WHERE id=?", id); this.rmDir(id); return app.edit(uid, wait.message_id, M.noAudio); }
+        if (!pr.hasAudio) { this.s.run("UPDATE media SET status='cancelled' WHERE id=?", id); this.rmDir(id); return app.edit(uid, wait.message_id, M.noAudio, { reply_markup: app.backKb() }); }
         duration = pr.duration;
         this.s.run("UPDATE media SET duration=?, path=?, size=? WHERE id=?", duration, got.path, got.size, id);
       } catch (e) {
         this.s.run("UPDATE media SET status='cancelled' WHERE id=?", id); this.rmDir(id);
         const t = e instanceof TgError && e.code === 413 ? fmt(app.cfg.localApi ? M.tooBigLocal : M.tooBigPublic, { s: mb(info.size), m: fa(app.cfg.maxDownloadMb) }) : e.localPath ? M.localPath : e instanceof SttError ? e.fa : "این فایل دریافت نشد؛ دوباره بفرستید.";
         app.log("media check:", e.message);
-        return app.edit(uid, wait.message_id, t);
+        return app.edit(uid, wait.message_id, t, { reply_markup: app.backKb() });
       }
     }
     const maxMin = Number(this.st.get("stt_max_min")) || 240;
-    if (duration > maxMin * 60) { this.s.run("UPDATE media SET status='cancelled' WHERE id=?", id); this.rmDir(id); const t = fmt(M.tooLong, { d: fa(Math.ceil(duration / 60)), m: fa(maxMin) }); return wait ? app.edit(uid, wait.message_id, t) : app.send(uid, t); }
+    if (duration > maxMin * 60) { this.s.run("UPDATE media SET status='cancelled' WHERE id=?", id); this.rmDir(id); const t = fmt(M.tooLong, { d: fa(Math.ceil(duration / 60)), m: fa(maxMin) }); return wait ? app.edit(uid, wait.message_id, t, { reply_markup: app.backKb() }) : app.send(uid, t); }
     const v = this.view(id);
     let sent;
     if (wait) { await app.edit(uid, wait.message_id, v.text, { parse_mode: "HTML", reply_markup: v.kb }); sent = wait; }
@@ -146,7 +146,7 @@ class MediaFlow {
     else if (act === "x") {
       this.s.run("UPDATE media SET status='cancelled' WHERE id=?", id); this.rmDir(id);
       await ans(M.cancelled);
-      return app.edit(msg.chat.id, msg.message_id, "✖️ " + M.cancelled);
+      return app.edit(msg.chat.id, msg.message_id, "✖️ " + M.cancelled, { reply_markup: app.backKb() });
     } else if (act === "go") return this.start(row, q, ans);
     await ans();
     const v = this.view(id, sub);
@@ -282,7 +282,7 @@ class MediaFlow {
         if (notes.length) done.push("ℹ️ " + notes.join(" · "));
         if (back > 0) done.push(fa(back) + " اعتبار برگشت داده شد.");
         done.push("", "اعتبار فعلی: " + fa(s.user(row0.user_id).credits) + " · دانلود دوباره از «📚 کتابخانهٔ من»");
-        try { await app.edit(chat, mid, done.join("\n")); } catch (e) { app.log("stt final edit:", e.message); }
+        try { await app.edit(chat, mid, done.join("\n"), { reply_markup: app.backKb() }); } catch (e) { app.log("stt final edit:", e.message); }
       });
     } catch (e) {
       finished = true; if (timer) clearTimeout(timer);
@@ -294,7 +294,7 @@ class MediaFlow {
       });
       app.log("stt job", jid, e.cancelled ? "cancelled" : "failed:", e.raw || e.message);
       const t = e.cancelled ? "✖️ لغو شد؛ " + fa(backAll) + " اعتبار برگشت داده شد." : "❌ " + esc(row0.name) + ": زیرنویس ساخته نشد (" + esc(e.fa || "خطای سرویس") + ").\nاعتبار این کار (" + fa(backAll) + ") برگشت داده شد.";
-      try { await app.edit(chat, mid, t); } catch { try { await app.send(chat, t); } catch { /* ok */ } }
+      try { await app.edit(chat, mid, t, { reply_markup: app.backKb() }); } catch { try { await app.send(chat, t); } catch { /* ok */ } }
       if (!e.cancelled && (e.config || e.quota || e.status === 401)) this.alertAdmins("⚠️ گفتار به متن انجام نشد: " + String(e.raw || e.fa || e.message).slice(0, 300));
     } finally {
       this.running.delete(id);

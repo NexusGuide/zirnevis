@@ -17,6 +17,7 @@ const TXT = {
   autodel: "این فایل {m} دیگر از این گفتگو پاک می‌شود؛ اگر لازمش دارید، همین حالا ذخیره‌اش کنید.",
   deleted: "فایل طبق زمان‌بندی پاک شد. برای دریافت دوباره، همان لینک را باز کنید."
 };
+const MENU = { inline_keyboard: [[{ text: "↩️ منو", callback_data: "u:menu" }]] };
 function humanWait(sec) { return fa(sec % 3600 === 0 ? sec / 3600 + " ساعت" : sec >= 60 ? Math.round(sec / 60) + " دقیقه" : sec + " ثانیه"); }
 function today() { return new Date().toISOString().slice(0, 10); }
 
@@ -63,7 +64,7 @@ class Uploader {
     return miss;
   }
   async deliver(uid, code) {
-    const send = (text, extra) => this.tg.call("sendMessage", Object.assign({ chat_id: uid, text }, extra || {}));
+    const send = (text, extra) => this.tg.call("sendMessage", Object.assign({ chat_id: uid, text, reply_markup: MENU }, extra || {}));
     if (this.tooFast(uid)) return send(TXT.slow);
     const got = links.parseCode(this.cfg.linkSecret, code);
     if (!got) return send(links.parseCode(this.cfg.linkSecret, code, 0) ? TXT.expired : TXT.bad);
@@ -114,7 +115,7 @@ class Uploader {
       const mids = JSON.parse(d.mids);
       try { await this.tg.call("deleteMessages", { chat_id: d.chat_id, message_ids: mids }); }
       catch { for (const m of mids) { try { await this.tg.call("deleteMessage", { chat_id: d.chat_id, message_id: m }); } catch { /* already gone */ } } }
-      try { await this.tg.call("sendMessage", { chat_id: d.chat_id, text: TXT.deleted }); } catch { /* user left */ }
+      try { await this.tg.call("sendMessage", { chat_id: d.chat_id, text: TXT.deleted, reply_markup: MENU }); } catch { /* user left */ }
     }
     const next = this.store.get("SELECT MIN(due) AS d FROM deletes");
     return next && next.d ? Math.max(1, next.d - Math.floor(Date.now() / 1000)) : null;

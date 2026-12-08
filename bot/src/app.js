@@ -11,7 +11,7 @@ const { Engine } = require("./engine");
 const { Uploader } = require("./uploader");
 const { Admin } = require("./admin");
 const { SttEngine, cleanTmp } = require("./transcribe");
-const { MediaFlow } = require("./media");
+const { MediaFlow, LANGS } = require("./media");
 const stt = require("./stt");
 const subs = require("./subs");
 const gloss = require("./gloss");
@@ -19,8 +19,8 @@ const links = require("./links");
 const { ZFJ, ZLLM } = require("./shared");
 
 const T = {
-  welcome: "سلام! 👋 من ربات «زیرنویس فارسی» هستم.\n\n📄 فایل زیرنویس (SRT، VTT یا ASS) بفرستید تا به فارسی روان ترجمه‌اش کنم؛ چند فایل (یک فصل کامل) را هم می‌شود با هم فرستاد.\n🎙 ویدیو یا صدا بفرستید تا از گفتارش زیرنویس (زبان اصلی و فارسی) بسازم.\n\nبقیهٔ کارها با دکمه‌های زیر:",
-  help: "📘 راهنما\n\n۱. فایل زیرنویس انگلیسی (یا هر زبان دیگر) را بفرستید؛ چند فایل با هم = ترجمهٔ گروهی یک فصل.\n۲. لحن، مدل و واژه‌نامهٔ مجموعه را با دکمه‌ها انتخاب کنید و «شروع ترجمه» را بزنید.\n۳. هزینه پیش از شروع نشان داده می‌شود؛ خط‌هایی که ترجمه نشوند اعتبارشان برمی‌گردد.\n۴. 🎙 ویدیو یا صدا بفرستید (ویدیو، فایل صوتی، یادداشت صوتی یا فایل): از گفتارش زیرنویس زبان اصلی ساخته می‌شود و اگر بخواهید به فارسی ترجمه می‌شود؛ هزینه بر اساس دقیقه است.\n\n📚 کتابخانه: کارهای قبلی و دانلود دوباره · 📖 واژه‌نامه: اسم‌ها و اصطلاح‌های هر مجموعه (فایل بستهٔ مشترک برنامه را هم می‌پذیرد) · 🛒 خرید با Telegram Stars · 🎁 لینک دعوت\nهمهٔ این‌ها در منوی /start هستند.",
+  welcome: "سلام! 👋 من ربات «زیرنویس فارسی» هستم.\n\n🎬 «ترجمهٔ زیرنویس»: فایل SRT، VTT یا ASS را به فارسی روان ترجمه می‌کنم (یک فصل کامل را هم با هم).\n🎙 «ویدیو/صدا به زیرنویس»: از گفتار ویدیو یا صدا زیرنویس می‌سازم (زبان اصلی و فارسی).\n\nیکی از دو دکمهٔ بالا را بزنید تا قدم‌به‌قدم راهنمایی‌تان کنم؛ یا فایل را مستقیم بفرستید.",
+  help: "📘 راهنما\n\nدو کار اصلی، دو دکمهٔ بالای منو:\n🎬 «ترجمهٔ زیرنویس» · 🎙 «ویدیو/صدا به زیرنویس»\nبزنید تا بگویم چه بفرستید و تنظیمات را انتخاب کنید (فایل را مستقیم هم می‌شود فرستاد).\n\n۱. فایل زیرنویس انگلیسی (یا هر زبان دیگر) را بفرستید؛ چند فایل با هم = ترجمهٔ گروهی یک فصل.\n۲. لحن، مدل و واژه‌نامهٔ مجموعه را با دکمه‌ها انتخاب کنید و «شروع ترجمه» را بزنید.\n۳. هزینه پیش از شروع نشان داده می‌شود؛ خط‌هایی که ترجمه نشوند اعتبارشان برمی‌گردد.\n۴. 🎙 ویدیو یا صدا بفرستید (ویدیو، فایل صوتی، یادداشت صوتی یا فایل): از گفتارش زیرنویس زبان اصلی ساخته می‌شود و اگر بخواهید به فارسی ترجمه می‌شود؛ هزینه بر اساس دقیقه است.\n\n📚 کتابخانه: کارهای قبلی و دانلود دوباره · 📖 واژه‌نامه: اسم‌ها و اصطلاح‌های هر مجموعه (فایل بستهٔ مشترک برنامه را هم می‌پذیرد) · 🛒 خرید با Telegram Stars · 🎁 لینک دعوت\nهمهٔ این‌ها دکمه‌های منو هستند؛ زیر هر پیام «↩️ منو» هست.",
   banned: "دسترسی شما به این ربات محدود شده است.",
   notSub: "این فایل زیرنویس نیست. فایل SRT، VTT یا ASS بفرستید.",
   tooBig: "این فایل بزرگ‌تر از حد مجاز است.",
@@ -44,8 +44,11 @@ const T = {
   glossAskName: "نام مجموعهٔ تازه را بفرستید (مثلاً Friends):",
   glossAdd: "واژه‌ها را بفرستید، هر خط یکی: «term = ترجمه» (مثلاً Monica = مونیکا)\nیا فایل «بستهٔ مشترک مجموعه» برنامه (JSON یا CSV) را بفرستید.",
   paySupportSent: "پیام شما برای پشتیبانی فرستاده شد. پاسخ همین‌جا می‌آید.",
-  unknown: "برای ترجمه، فایل زیرنویس بفرستید؛ برای ساخت زیرنویس، ویدیو یا صدا. منو: /start",
-  supAsk: "🧾 پشتیبانی پرداخت\n\n{text}\n\nپیامتان را همین‌جا بنویسید (یک پیام)؛ با فهرست پرداخت‌هایتان برای پشتیبانی فرستاده می‌شود."
+  unknown: "برای ترجمه «🎬 ترجمهٔ زیرنویس» و برای ساخت زیرنویس از ویدیو یا صدا «🎙 ویدیو/صدا به زیرنویس» را در منو بزنید؛ یا فایل را مستقیم بفرستید.",
+  wantSub: "منتظر فایل زیرنویس هستم 📄 (SRT، VTT یا ASS). یا «✖️ انصراف» را بزنید.",
+  wantMedia: "منتظر ویدیو یا صدا هستم 🎙. یا «✖️ انصراف» را بزنید.",
+  guideCancelled: "✖️ لغو شد. هر وقت خواستید از منو دوباره شروع کنید.",
+  supAsk: "🧾 پشتیبانی پرداخت\n\n{text}\n\n✍️ مشکلتان را همین‌جا در یک پیام بنویسید؛ با فهرست پرداخت‌هایتان برای پشتیبانی فرستاده می‌شود."
 };
 const TONE_ORDER = ["natural", "colloquial", "tehrani", "formal", "cinematic", "humor", "teen", "anime", "kids", "dub", "literary", "news", "edu"];
 function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
@@ -105,7 +108,12 @@ class App {
   }
   track(p) { this.bg.add(p); p.finally(() => this.bg.delete(p)); return p; }
   async idle() { while (this.bg.size) await Promise.allSettled([...this.bg]); }
-  send(chatId, text, extra) { return this.tg.call("sendMessage", Object.assign({ chat_id: chatId, text, disable_web_page_preview: true }, extra || {})); }
+  /* every message the bot sends carries a way back: «↩️ منو» unless it has its own buttons (extra.noMenu: none at all) */
+  send(chatId, text, extra) {
+    const o = Object.assign({ chat_id: chatId, text, disable_web_page_preview: true }, extra || {});
+    if (o.noMenu) delete o.noMenu; else if (!o.reply_markup) o.reply_markup = this.backKb();
+    return this.tg.call("sendMessage", o);
+  }
   async edit(chatId, msgId, text, extra) {
     try { return await this.tg.call("editMessageText", Object.assign({ chat_id: chatId, message_id: msgId, text, disable_web_page_preview: true }, extra || {})); }
     catch (e) { if (!notModified(e)) throw e; return null; }
@@ -139,12 +147,12 @@ class App {
     if (isNew) {
       const ref = /^\/start\s+ref_(\d+)/.exec(text);
       const w = this.billing.welcomeNew(uid, ref ? Number(ref[1]) : null);
-      if (w.trial || w.refBonus) await this.send(uid, "🎁 " + fa(w.trial + w.refBonus) + " اعتبار هدیه برای شروع به حساب شما اضافه شد.");
+      if (w.trial || w.refBonus) await this.send(uid, "🎁 " + fa(w.trial + w.refBonus) + " اعتبار هدیه برای شروع به حساب شما اضافه شد.", { noMenu: true }); // the menu comes right after
     }
     if (m.successful_payment) return this.onPaid(m);
     const cmd = text.startsWith("/") ? text.split(/\s+/)[0].split("@")[0].toLowerCase() : "";
     const arg = cmd ? text.slice(text.indexOf(cmd) + cmd.length).replace(/^@\S+/, "").trim() : "";
-    if (user.banned && !this.isAdmin(uid) && cmd !== "/terms" && cmd !== "/paysupport") return this.send(uid, T.banned);
+    if (user.banned && !this.isAdmin(uid) && cmd !== "/terms" && cmd !== "/paysupport") return this.send(uid, T.banned, { noMenu: true });
     if (cmd) this.state.delete(uid);
     if (this.isAdmin(uid) && (await this.admin.onMessage(m, cmd, arg))) return;
     if (cmd === "/start") {
@@ -171,12 +179,14 @@ class App {
 
   /* ---------- the inline menu (instead of typing commands) ---------- */
   menuKb(uid) {
-    const kb = [
+    const kb = [[{ text: "🎬 ترجمهٔ زیرنویس", callback_data: "w:tr" }]];
+    if (this.settings.get("stt_enabled") !== false) kb.push([{ text: "🎙 ویدیو/صدا به زیرنویس", callback_data: "w:st" }]);
+    kb.push(
       [{ text: "📚 کتابخانهٔ من", callback_data: "u:my" }, { text: "💰 اعتبار من", callback_data: "u:bal" }],
       [{ text: "🛒 خرید اعتبار", callback_data: "buyl" }, { text: "🎁 دعوت دوستان", callback_data: "u:inv" }],
       [{ text: "📖 واژه‌نامه‌ها", callback_data: "u:gl" }, { text: "📘 راهنما", callback_data: "u:help" }],
       [{ text: "📜 شرایط استفاده", callback_data: "u:terms" }, { text: "🧾 پشتیبانی پرداخت", callback_data: "u:sup" }]
-    ];
+    );
     if (this.isAdmin(uid)) {
       const row = [{ text: "🛠 مدیریت", callback_data: "a:main" }];
       if (/^https:\/\//.test(this.cfg.publicUrl || "")) row.push({ text: "🌐 پنل وب", url: this.cfg.publicUrl + "/admin" });
@@ -205,6 +215,93 @@ class App {
     if (act === "my") return this.showLibrary(uid, 0, msg);
     if (act === "gl") return this.showGlossary(uid, msg);
     if (act === "sup") { this.state.set(uid, { kind: "paysupport" }); return show(fmt(T.supAsk, { text: this.settings.get("support") }), { inline_keyboard: [[{ text: "✖️ انصراف", callback_data: "u:menu" }]] }); }
+  }
+
+  /* ---------- the guided start of the two main jobs (w:tr subtitle translation, w:st video/audio → subtitle) ----------
+     A short screen says what to send, the limits and the price (from settings), the user's credit, and lets them set the
+     options the cards already have; the choices are saved as the user's prefs (the same ones the batch/media cards
+     start from) and a waiting state takes the next file. A file sent without the guide works as before. */
+  guideCancelKb() { return { inline_keyboard: [[{ text: "✖️ انصراف", callback_data: "w:x" }, { text: "↩️ منو", callback_data: "u:menu" }]] }; }
+  guideView(uid, kind, sub) {
+    const s = this.settings, p = this.store.prefs(uid), bal = fa(this.store.user(uid).credits);
+    const tone = ZLLM.TONES[p.tone] || ZLLM.TONES.natural, toneId = ZLLM.TONES[p.tone] ? p.tone : "natural";
+    const modelId = p.model && this.engine.model(p.model) ? p.model : s.get("default_model"), mdl = this.engine.model(modelId);
+    const ser = p.series ? this.store.get("SELECT name FROM series WHERE id=? AND user_id=?", p.series, uid) : null;
+    const norm = p.norm !== false;
+    const P = "w:" + kind + ":", back = [{ text: "↩️ بازگشت", callback_data: P + "bk" }];
+    const grid = (items) => items.reduce((rows, x, i) => { if (i % 3 === 0) rows.push([]); rows[rows.length - 1].push(x); return rows; }, []);
+    if (sub === "tone") return { kb: grid(TONE_ORDER.map((k) => ({ text: (toneId === k ? "✓ " : "") + ZLLM.TONES[k].fa, callback_data: P + "t:" + k }))).concat([back]) };
+    if (sub === "model") return { kb: this.engine.models().map((x) => [{ text: (modelId === x.id ? "✓ " : "") + x.title + (x.mult !== 1 ? " (×" + fa(x.mult) + ")" : ""), callback_data: P + "m:" + x.id }]).concat([back]) };
+    if (sub === "series") return { kb: [[{ text: (!ser ? "✓ " : "") + "بدون واژه‌نامه", callback_data: P + "s:0" }]].concat(this.store.all("SELECT id,name FROM series WHERE user_id=? ORDER BY id DESC LIMIT 20", uid).map((x) => [{ text: (p.series === x.id ? "✓ " : "") + x.name, callback_data: P + "s:" + x.id }])).concat([back]) };
+    const langs = Object.fromEntries(LANGS);
+    const sttLang = p.sttLang || s.get("stt_lang") || "auto";
+    if (sub === "lang") return { kb: grid(LANGS.map(([k, t]) => ({ text: (sttLang === k ? "✓ " : "") + t, callback_data: P + "l:" + k }))).concat([back]) };
+    const trRows = [[{ text: "🎭 لحن: " + tone.fa, callback_data: P + "tm" }, { text: "🤖 " + (mdl ? mdl.title : "مدل"), callback_data: P + "mm" }],
+      [{ text: "📖 " + (ser ? ser.name : "واژه‌نامه"), callback_data: P + "sm" }, { text: (norm ? "✅" : "⬜") + " یکدست‌سازی", callback_data: P + "n" }]];
+    const trLines = ["لحن: " + tone.fa + " · مدل: " + (mdl ? mdl.title : "—") + (mdl && mdl.mult !== 1 ? " (×" + fa(mdl.mult) + ")" : "") + " · واژه‌نامه: " + (ser ? ser.name : "ندارد")];
+    let lines, kb;
+    if (kind === "tr") {
+      const mode = s.get("price_mode") === "kchar" ? fa(s.get("price_per_kchar")) + " اعتبار برای هر ۱۰۰۰ نویسه" : fa(s.get("price_per_line")) + " اعتبار برای هر خط";
+      lines = ["🎬 ترجمهٔ زیرنویس به فارسی", "",
+        "📄 فایل زیرنویس را همین‌جا بفرستید: SRT، VTT، ASS یا SSA",
+        "• هر فایل تا " + fa(s.get("max_file_kb")) + " کیلوبایت و " + fa(s.get("max_lines")) + " خط",
+        "• یک فصل کامل؟ تا " + fa(s.get("max_batch_files")) + " فایل را با هم بفرستید",
+        "", "💳 هزینه: " + mode + " (کمترین " + fa(s.get("min_cost")) + ")" + (mdl && mdl.mult !== 1 ? " × " + fa(mdl.mult) + " برای این مدل" : "") + "؛ پیش از شروع دقیق نشان داده می‌شود.",
+        "💰 اعتبار شما: " + bal, "", "⚙️ " + trLines[0], "", "👇 تنظیمات را اگر خواستید عوض کنید، بعد فایل را بفرستید."];
+      kb = trRows;
+    } else {
+      if (s.get("stt_enabled") === false) return { text: "🎙 ویدیو/صدا به زیرنویس\n\nاین بخش فعلاً خاموش است.", kb: [[{ text: "↩️ منو", callback_data: "u:menu" }]] };
+      const faMode = (p.sttMode || "fa") === "fa";
+      lines = ["🎙 ویدیو/صدا به زیرنویس", "",
+        "📤 ویدیو، فایل صوتی، یادداشت صوتی یا فایل ویدیو/صدا (MP4، MKV، MOV، MP3، M4A، WAV، OGG و…) بفرستید.",
+        "• حجم تا " + fa(this.cfg.maxDownloadMb) + " مگابایت · مدت تا " + fa(s.get("stt_max_min")) + " دقیقه",
+        "• چند فایل؟ هر کدام جدا کارت و هزینهٔ خودش را می‌گیرد.",
+        "", "💳 هزینه برای هر دقیقه: " + fa(s.get("stt_price_min")) + " اعتبار فقط زبان اصلی، " + fa(s.get("stt_tr_price_min")) + " اعتبار با ترجمهٔ فارسی" + (mdl && mdl.mult !== 1 ? " (× " + fa(mdl.mult) + " برای مدل ترجمه)" : "") + "؛ پیش از شروع دقیق نشان داده می‌شود.",
+        "💰 اعتبار شما: " + bal, "",
+        "⚙️ خروجی: " + (faMode ? "زیرنویس فارسی + زبان اصلی" : "فقط زیرنویس زبان اصلی") + " · زبان گفتار: " + (langs[sttLang] || sttLang)];
+      if (faMode) lines.push("⚙️ " + trLines[0]);
+      if (!this.stt.ready()) lines.push("", "⚠️ سرویس گفتار به متن هنوز راه‌اندازی نشده؛ کمی بعد امتحان کنید.");
+      lines.push("", "👇 تنظیمات را اگر خواستید عوض کنید، بعد فایل را بفرستید.");
+      kb = [[{ text: (faMode ? "✓ " : "") + "🇮🇷 فارسی + اصلی", callback_data: P + "md:fa" }, { text: (!faMode ? "✓ " : "") + "📝 فقط زبان اصلی", callback_data: P + "md:src" }],
+        [{ text: "🗣 زبان گفتار: " + (langs[sttLang] || sttLang), callback_data: P + "lm" }]];
+      if (faMode) kb = kb.concat(trRows);
+    }
+    kb = kb.concat(this.guideCancelKb().inline_keyboard);
+    return { text: lines.join("\n"), kb };
+  }
+  /* kind "tr" | "st": the guide screen (a new message, or the menu message edited in place) + the waiting state */
+  showGuide(uid, kind, msg) {
+    const v = this.guideView(uid, kind);
+    if (kind === "tr" || this.settings.get("stt_enabled") !== false) this.state.set(uid, { kind: kind === "tr" ? "want_sub" : "want_media" });
+    const extra = { reply_markup: { inline_keyboard: v.kb } };
+    return msg ? this.edit(msg.chat.id, msg.message_id, v.text, extra) : this.send(uid, v.text, extra);
+  }
+  /* w:tr · w:st · w:<kind>:<act>[:<val>] · w:x */
+  async onGuideCb(q, d, ans) {
+    const uid = q.from.id, msg = q.message, [kind, act, val] = d.split(":");
+    if (kind === "x") {
+      this.state.delete(uid);
+      await ans(T.cancelled);
+      return msg ? this.edit(msg.chat.id, msg.message_id, T.guideCancelled, { reply_markup: this.backKb() }) : this.send(uid, T.guideCancelled, { reply_markup: this.backKb() });
+    }
+    if (kind !== "tr" && kind !== "st") return ans();
+    await ans();
+    if (!act || act === "bk") return this.showGuide(uid, kind, msg);
+    const p = this.store.prefs(uid);
+    let sub = null;
+    if (act === "tm") sub = "tone"; else if (act === "mm") sub = "model"; else if (act === "sm") sub = "series"; else if (act === "lm" && kind === "st") sub = "lang";
+    else if (act === "t" && ZLLM.TONES[val]) p.tone = val;
+    else if (act === "m" && this.engine.models().some((x) => x.id === val)) p.model = val;
+    else if (act === "s") { const id = Number(val) || 0; p.series = id && this.store.get("SELECT id FROM series WHERE id=? AND user_id=?", id, uid) ? id : 0; }
+    else if (act === "n") p.norm = p.norm === false;
+    else if (act === "md" && kind === "st" && (val === "fa" || val === "src")) p.sttMode = val;
+    else if (act === "l" && kind === "st" && LANGS.some(([k]) => k === val)) p.sttLang = val;
+    if (sub) {
+      const kb = this.guideView(uid, kind, sub).kb, text = this.guideView(uid, kind).text;
+      return msg ? this.edit(msg.chat.id, msg.message_id, text, { reply_markup: { inline_keyboard: kb } }) : this.send(uid, text, { reply_markup: { inline_keyboard: kb } });
+    }
+    this.store.setPrefs(uid, p);
+    return this.showGuide(uid, kind, msg);
   }
 
   /* ---------- payments ---------- */
@@ -301,6 +398,7 @@ class App {
     if (data.startsWith("buy:")) { await ans(); return this.billing.sendInvoice(uid, uid, data.slice(4)); }
     if (data === "buyl") { await ans(); return this.showBuy(uid); }
     if (data.startsWith("u:")) return this.onMenuCb(q, data.slice(2), ans);
+    if (data.startsWith("w:")) return this.onGuideCb(q, data.slice(2), ans);
     if (data.startsWith("dl:")) { await ans(); return this.redownload(uid, data.slice(3)); }
     if (data.startsWith("my:")) { await ans(); return this.showLibrary(uid, Number(data.slice(3)) || 0, msg); }
     if (data.startsWith("g:")) return this.onGlossCb(q, data.slice(2), ans);
@@ -321,7 +419,7 @@ class App {
         this.store.run("UPDATE batches SET status='cancelled' WHERE id=?", id);
         this.store.run("DELETE FROM drafts WHERE batch_id=?", id);
         await ans(T.cancelled);
-        return this.edit(msg.chat.id, msg.message_id, "✖️ " + T.cancelled);
+        return this.edit(msg.chat.id, msg.message_id, "✖️ " + T.cancelled, { reply_markup: this.backKb() });
       } else if (act === "go") return this.startBatch(b, q, ans);
       await ans();
       const v = this.batchView(id, view);
@@ -403,7 +501,7 @@ class App {
     const rows = [(ok === n ? "✅ ترجمه تمام شد: " : "ترجمه تمام شد: ") + fa(ok) + " از " + fa(n) + " فایل", ""];
     v.drafts.slice(0, 25).forEach((d, i) => rows.push(st[i] + " " + d.name));
     rows.push("", "اعتبار فعلی: " + fa(s.user(v.batch.user_id).credits) + " · دانلود دوباره از «📚 کتابخانهٔ من»");
-    try { await this.edit(chat, mid, rows.join("\n")); } catch (e) { this.log("final edit:", e.message); }
+    try { await this.edit(chat, mid, rows.join("\n"), { reply_markup: this.backKb() }); } catch (e) { this.log("final edit:", e.message); }
   }
 
   /* ---------- library ---------- */
@@ -478,6 +576,13 @@ class App {
   }
   async onState(m, st) {
     const uid = m.from.id, text = String(m.text || "").trim();
+    if (st.kind === "want_sub" || st.kind === "want_media") {
+      /* the guide only waits for a file: whatever file comes goes to its normal flow (a video sent from the subtitle
+         guide still gets its card), and the options chosen in the guide are already the user's prefs */
+      if (stt.mediaOf(m)) { this.state.delete(uid); return this.media.onMedia(m); }
+      if (m.document) { this.state.delete(uid); return this.onDocument(m); }
+      return this.send(uid, st.kind === "want_sub" ? T.wantSub : T.wantMedia, { reply_markup: this.guideCancelKb() });
+    }
     if (st.kind === "paysupport") {
       if (!text) return this.send(uid, "متن پیام را بنویسید، یا «انصراف».", { reply_markup: { inline_keyboard: [[{ text: "✖️ انصراف", callback_data: "u:menu" }]] } });
       this.state.delete(uid);
@@ -509,14 +614,15 @@ class App {
     return this.send(uid, T.unknown);
   }
 
-  /* ---------- commands shown in Telegram's menu ---------- */
+  /* ---------- no commands in Telegram's menu ----------
+     Everything is an inline button of the menu. The command list an older version set (for everyone, private chats
+     and each admin's chat) is deleted; typed commands (/start, /terms, /paysupport, /buy, /panel, …) still work
+     silently. The name stays: the runner and the web panel call it after start and after the admin list changes. */
   async setCommands() {
-    /* everything else is a button of the /start menu; /terms and /paysupport stay because Telegram asks bots that sell for them */
-    const user = [["start", "منوی ربات"], ["buy", "خرید اعتبار"], ["help", "راهنما"], ["terms", "شرایط استفاده"], ["paysupport", "پشتیبانی پرداخت"]];
-    await this.tg.call("setMyCommands", { commands: user.map(([command, description]) => ({ command, description })) });
-    const adm = [["start", "منوی ربات"], ["panel", "مدیریت"]].concat(user.slice(1));
+    await this.tg.call("deleteMyCommands", {});
+    try { await this.tg.call("deleteMyCommands", { scope: { type: "all_private_chats" } }); } catch { /* never set */ }
     for (const a of this.cfg.admins) {
-      try { await this.tg.call("setMyCommands", { commands: adm.map(([command, description]) => ({ command, description })), scope: { type: "chat", chat_id: a } }); } catch { /* admin never started the bot */ }
+      try { await this.tg.call("deleteMyCommands", { scope: { type: "chat", chat_id: a } }); } catch { /* admin never started the bot */ }
     }
   }
 }
