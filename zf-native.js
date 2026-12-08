@@ -1,3 +1,55 @@
+/* ---------- «ZfVault»: secrets in the Android Keystore, and the in-app update notice ----------
+   window.zfVault exists only inside the Android app: get(k) → Promise<string|null>, set(k, v), remove(k), info().
+   The web app keeps its secrets in the WebView otherwise (IndexedDB vault / localStorage) exactly as before. */
+(function () {
+  "use strict";
+  var C = window.Capacitor;
+  if (!C || typeof C.isNativePlatform !== "function" || !C.isNativePlatform()) return;
+  var V = typeof C.registerPlugin === "function" ? C.registerPlugin("ZfVault") : (C.Plugins && C.Plugins.ZfVault);
+  if (!V) return;
+  window.zfVault = {
+    get: function (k) { return V.get({ key: k }).then(function (r) { return r && r.value != null ? String(r.value) : null; }); },
+    set: function (k, v) { return V.set({ key: k, value: v == null ? null : String(v) }); },
+    remove: function (k) { return V.remove({ key: k }); },
+    info: function () { return V.info(); }
+  };
+
+  /* a newer APK on the rolling «android-latest» pre-release (its title ends with the build number = versionCode):
+     checked at most once a day, shown once per build, never while offline or when GitHub is not reachable */
+  var REL = "https://api.github.com/repos/NexusGuide/zirnevis/releases/tags/android-latest", LS_UPD = "zf-upd";
+  function lsJ(k) { try { return JSON.parse(localStorage.getItem(k) || "null") || {}; } catch (e) { zfQuiet(e); return {}; } }
+  function lsW(k, o) { try { localStorage.setItem(k, JSON.stringify(o)); } catch (e) { zfQuiet(e); } }
+  async function updCheck() {
+    var st = lsJ(LS_UPD);
+    if (st.off || (st.at && Date.now() - st.at < 20 * 3600 * 1000) || navigator.onLine === false) return;
+    var me = await window.zfVault.info(), have = +(me && me.versionCode) || 0;
+    if (!have) return;
+    var ac = window.AbortController ? new AbortController() : null, t = setTimeout(function () { if (ac) ac.abort(); }, 10000);
+    var r;
+    try { r = await fetch(REL, { headers: { Accept: "application/vnd.github+json" }, signal: ac ? ac.signal : undefined }); } finally { clearTimeout(t); }
+    st.at = Date.now(); lsW(LS_UPD, st);
+    if (!r.ok) return;
+    var d = await r.json(), m = /#(\d+)\s*$/.exec(String(d.name || "")), latest = m ? +m[1] : 0;
+    if (!latest || latest <= have || st.told === latest) return;
+    st.told = latest; lsW(LS_UPD, st);
+    var fa = function (n) { return String(n).replace(/\d/g, function (x) { return "۰۱۲۳۴۵۶۷۸۹"[x]; }); };
+    var msg = "نسخهٔ تازهٔ اپ اندروید آماده است (ساخت " + fa(latest) + "؛ نسخهٔ شما " + fa(have) + "). از صفحهٔ انتشار، zirnevis-release.apk را بگیرید.";
+    var bar = document.createElement("div");
+    bar.className = "x-note"; bar.setAttribute("role", "status"); bar.dir = "rtl";
+    bar.style.cssText = "position:fixed;inset-inline:12px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:60;display:flex;gap:8px;align-items:center;flex-wrap:wrap;box-shadow:0 6px 24px rgba(0,0,0,.25)";
+    var txt = document.createElement("span"); txt.textContent = msg; txt.style.flex = "1 1 220px";
+    var go = document.createElement("a"); go.className = "btn x-btn x-primary"; go.textContent = "دریافت"; go.href = String(d.html_url || "https://github.com/NexusGuide/zirnevis/releases"); go.target = "_blank"; go.rel = "noopener";
+    var no = document.createElement("button"); no.type = "button"; no.className = "btn x-btn"; no.textContent = "بعداً";
+    var never = document.createElement("button"); never.type = "button"; never.className = "btn x-btn"; never.textContent = "دیگر نگو";
+    no.onclick = function () { bar.remove(); };
+    never.onclick = function () { var s2 = lsJ(LS_UPD); s2.off = 1; lsW(LS_UPD, s2); bar.remove(); };
+    bar.appendChild(txt); bar.appendChild(go); bar.appendChild(no); bar.appendChild(never);
+    document.body.appendChild(bar);
+  }
+  var go = function () { setTimeout(function () { updCheck().catch(zfQuiet); }, 8000); };
+  if (document.readyState === "complete") go(); else window.addEventListener("load", go);
+})();
+
 /* zf-native.js (named so it never collides with Capacitor's own assets/native-bridge.js) — Android (Capacitor) glue for زیرنویس.
    In a normal browser this file does nothing: window.zfNative stays undefined and the web app runs unchanged.
    Inside the Android app it adds:
@@ -20,7 +72,7 @@
   var DEVA = { hin: 1, mar: 1, nep: 1, san: 1 };
 
   function lsGet(k, d) { try { return localStorage.getItem(k) || d; } catch (e) { return d; } }
-  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { zfQuiet(e); } }
   function errMsg(e) { return String((e && (e.message || e.errorMessage)) || e).slice(0, 200); }
   function fa(n) { return String(n).replace(/\d/g, function (d) { return "۰۱۲۳۴۵۶۷۸۹"[d]; }); }
   function $(id) { return document.getElementById(id); }
@@ -125,7 +177,7 @@
       hs.running = null; return null;
     } finally {
       clearInterval(poll); cur = null; pauseUi();
-      try { hP.remove(); hC.remove(); } catch (e) {}
+      try { hP.remove(); hC.remove(); } catch (e) { zfQuiet(e); }
     }
     if (isCancel()) throw ctx.cancelErr();
     var cues = (res.cues || []).map(function (c) {
@@ -241,7 +293,7 @@
         var text = [data.text, data.url].filter(Boolean).join("\n");
         await P.shareFiles({ paths: paths, mimes: mimes, text: text, title: data.title || "" });
       };
-    } catch (e) {}
+    } catch (e) { zfQuiet(e); }
   }
 
   /* ---------- Android share sheet / "open with" → ?shared=1 (same cache the PWA's service worker fills) ---------- */
@@ -261,7 +313,7 @@
       var meta = { title: String(d.title || ""), text: String(d.text || ""), url: "", n: items.length, at: Date.now() };
       await cache.put(new Request("./shared/meta.json"), new Response(JSON.stringify(meta), { headers: { "Content-Type": "application/json" } }));
       location.replace(location.pathname + "?shared=1" + location.hash);
-    } catch (e) { try { console.warn("share intake failed", e); } catch (er) {} }
+    } catch (e) { try { console.warn("share intake failed", e); } catch (er) { zfQuiet(er); } }
   });
 
   /* ---------- default save folder: Android folder picker (persisted permission) ---------- */

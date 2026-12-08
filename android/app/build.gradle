@@ -32,8 +32,13 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
-    // one fixed, public test key for both builds so a newer APK installs over an older one.
-    // Not a secret: replace with your own keystore (GitHub secret) before publishing anywhere.
+    // Debug: one fixed, public test key so a newer debug APK installs over an older one (not a secret).
+    // Release: your own key from the environment (CI: GitHub secrets ZF_KEYSTORE_B64 / ZF_KEYSTORE_PASSWORD /
+    // ZF_KEY_ALIAS / ZF_KEY_PASSWORD, see docs/android.md). Without them the release falls back to the test key and
+    // the build says so, because anyone can sign an "update" with a public key.
+    def relStore = System.getenv('ZF_KEYSTORE_FILE')
+    def relOk = relStore && file(relStore).exists() && System.getenv('ZF_KEYSTORE_PASSWORD')
+    if (!relOk) logger.warn("zirnevis: release is signed with the PUBLIC test key (set ZF_KEYSTORE_FILE / ZF_KEYSTORE_PASSWORD / ZF_KEY_ALIAS / ZF_KEY_PASSWORD)")
     signingConfigs {
         zirnevis {
             storeFile file('zirnevis-test.p12')
@@ -42,6 +47,14 @@ android {
             keyPassword 'zirnevis-test'
             storeType 'pkcs12'
         }
+        if (relOk) {
+            zirnevisRelease {
+                storeFile file(relStore)
+                storePassword System.getenv('ZF_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ZF_KEY_ALIAS') ?: 'zirnevis'
+                keyPassword System.getenv('ZF_KEY_PASSWORD') ?: System.getenv('ZF_KEYSTORE_PASSWORD')
+            }
+        }
     }
     buildTypes {
         debug {
@@ -49,7 +62,7 @@ android {
         }
         release {
             minifyEnabled false
-            signingConfig signingConfigs.zirnevis
+            signingConfig relOk ? signingConfigs.zirnevisRelease : signingConfigs.zirnevis
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }

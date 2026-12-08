@@ -14,6 +14,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(NativeOcrPlugin.class);
         registerPlugin(ZfBgPlugin.class);
+        registerPlugin(ZfVaultPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         try {

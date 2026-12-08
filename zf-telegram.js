@@ -18,8 +18,30 @@
   var DEF = { token: "", chat: "", server: CLOUD, tpl: "{series} {episode}\n{title}\nزیرنویس {lang}", auto: false, autoQueue: false, what: "sub", fmt: "srt", vsrc: "orig", secret: "", botLink: true, linkBtn: true, btnText: "📥 دریافت از ربات" };
   var KEY = "zf-tg", HKEY = "zf-tg-sent", HMAX = 30, EKEY = "zf-tg-ep", TRIES = 3;
 
-  var cfg = (function () { var o = {}; try { o = JSON.parse(localStorage.getItem(KEY) || "null") || {}; } catch (e) {} return Object.assign({}, DEF, o); })();
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (e) {} }
+  var cfg = (function () { var o = {}; try { o = JSON.parse(localStorage.getItem(KEY) || "null") || {}; } catch (e) { zfQuiet(e); } return Object.assign({}, DEF, o); })();
+  /* Android: the bot token and the link secret go to the Keystore vault (window.zfVault) and are kept out of localStorage.
+     Until the vault has been read (a moment after start) saves keep the old full copy, so nothing is lost on the way. */
+  var SECRET = ["token", "secret"], vaultReady = false;
+  function save() {
+    var o = cfg;
+    if (window.zfVault && vaultReady) {
+      o = Object.assign({}, cfg); SECRET.forEach(function (k) { delete o[k]; });
+      window.zfVault.set(KEY, JSON.stringify({ token: cfg.token || "", secret: cfg.secret || "" })).catch(function (e) { zfQuiet(e); });
+    }
+    try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { zfQuiet(e); }
+  }
+  function vaultLoad() {
+    if (!window.zfVault) return;
+    window.zfVault.get(KEY).then(function (j) {
+      var v = {}; try { v = JSON.parse(j || "null") || {}; } catch (e) { zfQuiet(e); }
+      SECRET.forEach(function (k) { if (!cfg[k] && v[k]) cfg[k] = v[k]; });
+      vaultReady = true;
+      save(); /* moves a token still in localStorage into the vault */
+      if ($("tgToken") && !$("tgToken").value) $("tgToken").value = cfg.token || "";
+      if ($("tgSecret") && !$("tgSecret").value) $("tgSecret").value = cfg.secret || "";
+      try { secretUi(); cardUi(); } catch (e) { zfQuiet(e); }
+    }, function (e) { zfQuiet(e); });
+  }
 
   /* ---------- small helpers ---------- */
   function mb(b) { return fa((b / MB).toFixed(b >= 100 * MB ? 0 : 1)); }
@@ -70,7 +92,7 @@
   }
   function parseResp(status, text, srv) {
     var j = null;
-    try { j = JSON.parse(text); } catch (e) {}
+    try { j = JSON.parse(text); } catch (e) { zfQuiet(e); }
     if (j && j.ok) return j.result;
     var code = (j && j.error_code) || status || 0, desc = (j && j.description) || (status ? String(text || "").slice(0, 160) : "");
     var retry = j && j.parameters && j.parameters.retry_after;
@@ -111,15 +133,15 @@
       x.onabort = function () { rej(new TgError(errFa(-1), -1)); };
       x.send(fd);
     });
-    return { promise: p, abort: function () { aborted = true; try { x.abort(); } catch (e) {} } };
+    return { promise: p, abort: function () { aborted = true; try { x.abort(); } catch (e) { zfQuiet(e); } } };
   }
 
   /* ---------- what is being sent ---------- */
   function info() {
     var st = H.state, pair = null;
-    try { pair = H.curPair(); } catch (e) {}
-    var lang = "fa"; try { lang = H.tgt() || "fa"; } catch (e) {}
-    var langName = lang; try { langName = H.langFa(lang) || lang; } catch (e) {}
+    try { pair = H.curPair(); } catch (e) { zfQuiet(e); }
+    var lang = "fa"; try { lang = H.tgt() || "fa"; } catch (e) { zfQuiet(e); }
+    var langName = lang; try { langName = H.langFa(lang) || lang; } catch (e) { zfQuiet(e); }
     var fname = st.file ? st.file.name : st.subName || "";
     var plain = String(fname || "").replace(/\.[^.]+$/, "").replace(/[._]+/g, " ").trim();
     return {
@@ -145,7 +167,7 @@
     if (!H.state.segments || !H.state.segments.length) return null;
     var ass = cfg.fmt === "ass", text = ass ? H.buildAss() : H.buildSrt();
     if (!String(text).trim()) return null;
-    var base = "subtitles"; try { base = H.baseName(); } catch (e) {}
+    var base = "subtitles"; try { base = H.baseName(); } catch (e) { zfQuiet(e); }
     return { blob: new Blob(["\ufeff" + text], { type: ass ? "text/x-ssa" : "application/x-subrip" }), name: base + (ass ? ".ass" : ".srt") };
   }
   async function videoFile() {
@@ -153,7 +175,7 @@
     if (cfg.vsrc === "burn") return st.outBlob ? { blob: st.outBlob, name: st.outName || "video.mp4", burned: true } : null;
     if (st.file && /^(video|audio)\//.test(st.file.type || "video/")) return { blob: st.file, name: st.file.name, orig: true };
     var P = H.prj, p = P && P.cur && P.list ? P.list.filter(function (x) { return x.id === P.cur; })[0] : null;
-    if (p && p.vid) { try { var f = await H.prjVideoFile(p.vid); if (f) return { blob: f, name: f.name || p.vname || "video.mp4", orig: true }; } catch (e) {} }
+    if (p && p.vid) { try { var f = await H.prjVideoFile(p.vid); if (f) return { blob: f, name: f.name || p.vname || "video.mp4", orig: true }; } catch (e) { zfQuiet(e); } }
     return null;
   }
 
@@ -162,19 +184,12 @@
      channel message(s) to the user. Format (base64url, no padding):
        payload = ver(1)=1 | chat_id(int64 BE) | n(1) | message_id(uint32 BE) * n ; sig = HMAC-SHA256(secret, "zf1"+payload)[:12]
        code = b64(payload) + b64(sig)   → 19 + 16 = 35 chars for one message, 24 + 16 = 40 for two (Telegram allows 64, so at most 6). */
-  function b64u(bytes) { var s = ""; for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+  function b64u(bytes) { return window.ZFC.b64u(bytes); }
   function secretOk(v) { return String(v || "").trim().length >= 16; }
   function newSecret() { var b = new Uint8Array(24); crypto.getRandomValues(b); return b64u(b); }
-  async function linkCode(chatId, ids) {
-    var n = ids.length, buf = new ArrayBuffer(10 + 4 * n), dv = new DataView(buf);
-    dv.setUint8(0, 1); dv.setBigInt64(1, BigInt(String(chatId))); dv.setInt8(9, n);
-    ids.forEach(function (id, k) { dv.setUint32(10 + 4 * k, id); });
-    var payload = new Uint8Array(buf), msg = new Uint8Array(3 + payload.length);
-    msg.set([122, 102, 49]); msg.set(payload, 3); /* "zf1" */
-    var key = await crypto.subtle.importKey("raw", new TextEncoder().encode(String(cfg.secret).trim()), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-    var sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, msg)).slice(0, 12);
-    return b64u(payload) + b64u(sig);
-  }
+  /* v1 (never expires) unless «اعتبار لینک» is set: then v2 with an expiry the bot checks (see zf-core.js) */
+  function linkExp() { var d = +cfg.linkDays || 0; return d > 0 ? Math.floor(Date.now() / 1000 + d * 86400) : 0; }
+  async function linkCode(chatId, ids) { return window.ZFC.linkCode(cfg.secret, chatId, ids, linkExp()); }
   async function botUser() {
     if (cfg.botName) return cfg.botName;
     var me = await call("getMe"); cfg.botName = me.username || ""; save(); return cfg.botName;
@@ -195,7 +210,7 @@
   function histAdd(e) {
     var all = histAll(), k = projectKey(), l = all[k] = all[k] || [];
     l.unshift(e); if (l.length > HMAX) l.length = HMAX;
-    try { localStorage.setItem(HKEY, JSON.stringify(all)); } catch (x) {}
+    try { localStorage.setItem(HKEY, JSON.stringify(all)); } catch (x) { zfQuiet(x); }
     histRender();
   }
   function msgLink(m) {
@@ -441,7 +456,7 @@
   function setInit() {
     $("tgToken").value = cfg.token; $("tgChat").value = cfg.chat; $("tgServer").value = cfg.server === CLOUD ? "" : cfg.server;
     $("tgTpl").value = cfg.tpl; $("tgAuto").checked = !!cfg.auto; $("tgAutoQueue").checked = !!cfg.autoQueue;
-    $("tgSecret").value = cfg.secret; $("tgBotLink").checked = !!cfg.botLink; $("tgLinkBtn").checked = !!cfg.linkBtn; $("tgBtnText").value = cfg.btnText;
+    $("tgSecret").value = cfg.secret; $("tgBotLink").checked = !!cfg.botLink; $("tgLinkBtn").checked = !!cfg.linkBtn; $("tgBtnText").value = cfg.btnText; $("tgLinkDays").value = cfg.linkDays ? String(cfg.linkDays) : "";
     function bind(id, key, norm) {
       var el = $(id);
       var take = function () { var v = el.type === "checkbox" ? el.checked : el.value; if (norm) v = norm(v); if (cfg[key] !== v) { cfg[key] = v; if (key === "token" || key === "server") cfg.botName = ""; if (key === "token" || key === "chat" || key === "server") cfg.chatTitle = ""; save(); } limitUi(); };
@@ -456,6 +471,7 @@
     bind("tgAuto", "auto"); bind("tgAutoQueue", "autoQueue");
     bind("tgSecret", "secret", function (v) { return String(v).trim(); });
     bind("tgBotLink", "botLink"); bind("tgLinkBtn", "linkBtn"); bind("tgBtnText", "btnText");
+    bind("tgLinkDays", "linkDays", function (v) { var n = Math.floor(+String(v).replace(/[۰-۹]/g, function (d) { return "۰۱۲۳۴۵۶۷۸۹".indexOf(d); }) || 0); return n > 0 ? Math.min(n, 3650) : 0; });
     $("tgSecretNew").addEventListener("click", async function () {
       if (secretOk(cfg.secret) && !(await (window.uiConfirm ? window.uiConfirm("کلید تازه همهٔ لینک‌های ربات قبلی را باطل می‌کند (تا وقتی LINK_SECRET سرور را هم عوض کنید). ادامه می‌دهید؟", { title: "کلید امضای تازه", ok: "ساختن کلید تازه", danger: true }) : Promise.resolve(confirm("?"))))) return;
       cfg.secret = newSecret(); save(); $("tgSecret").value = cfg.secret; secretUi();
@@ -507,7 +523,7 @@
       setNote(note, lines.join("\n"), bad);
     } catch (e) {
       setNote(note, (e && e.fa) || "آزمایش ممکن نشد: " + String((e && e.message) || e), true);
-    } finally { btn.disabled = false; note.style.whiteSpace = "pre-line"; try { cardUi(); } catch (e) {} }
+    } finally { btn.disabled = false; note.style.whiteSpace = "pre-line"; try { cardUi(); } catch (e) { zfQuiet(e); } }
   }
   async function logOutCloud() {
     var note = $("tgMoveNote");
@@ -543,7 +559,7 @@
   /* ---------- «ارسال یکجای فصل» ---------- */
   var season = { run: false, stop: false };
   function epSent() { try { return JSON.parse(localStorage.getItem(EKEY) || "null") || {}; } catch (e) { return {}; } }
-  function epSentSet(id, v) { var a = epSent(); a[id] = v; try { localStorage.setItem(EKEY, JSON.stringify(a)); } catch (e) {} }
+  function epSentSet(id, v) { var a = epSent(); a[id] = v; try { localStorage.setItem(EKEY, JSON.stringify(a)); } catch (e) { zfQuiet(e); } }
   function hasSubs(e) { return !!(e && e.data && e.data.segments && e.data.segments.some(function (x) { return String(x.text || x.original || "").trim(); })); }
   function seasonList() {
     var out = [], lib = H.lib ? H.lib() : null;
@@ -631,6 +647,7 @@
     doc.addEventListener("zf:page", function (e) { var p = e.detail && e.detail.page; if (p === "export" || p === "tgsend") cardUi(); if (p === "telegram") limitUi(); });
     cardUi();
   }
-  try { init(); } catch (e) { try { H.logRun("«ارسال به تلگرام» راه نیفتاد: " + String((e && e.message) || e)); } catch (x) {} }
+  vaultLoad();
+  try { init(); } catch (e) { try { H.logRun("«ارسال به تلگرام» راه نیفتاد: " + String((e && e.message) || e)); } catch (x) { zfQuiet(x); } }
   window.ZTG = { buildDone: buildDone, queueItemDone: queueItemDone, seasonRun: seasonRun, send: sendNow, linkCode: linkCode, botLinkFor: botLinkFor, cfg: function () { return cfg; }, limit: limit, render: render, info: info, _errFa: errFa };
 })();

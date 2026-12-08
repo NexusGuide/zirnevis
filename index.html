@@ -1008,6 +1008,7 @@
                   </div>
                   <label class="x-check"><input id="tgLinkBtn" type="checkbox" /> دکمهٔ لینک ربات زیر پست کانال گذاشته شود</label>
                   <label class="x-field"><span>متن دکمه</span><input class="x-input" id="tgBtnText" type="text" maxlength="64" dir="auto" placeholder="📥 دریافت از ربات" /></label>
+                  <label class="x-field"><span>اعتبار لینک (روز)</span><input class="x-input" id="tgLinkDays" type="number" min="0" max="3650" step="1" inputmode="numeric" placeholder="۰ = همیشه" /><span class="x-help">بعد از این مدت لینک کار نمی‌کند. برای لینک‌های با مهلت، ربات آپلودر باید نسخهٔ تازه باشد. یک لینک را هم می‌شود با فرستادن <code dir="ltr">/revoke لینک</code> به ربات (از حساب ادمین) باطل کرد.</span></label>
                 </section>
                 <section class="x-card x-solo" id="tgMoveCard" aria-labelledby="h-tgmove">
                   <h2 class="x-card__title" id="h-tgmove">انتقال ربات به سرور شخصی</h2>
@@ -1420,6 +1421,7 @@
             <label class="x-field">
               <span>Base URL</span>
               <input class="x-input x-mono" id="baseUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://api.example.com/v1" />
+              <span class="x-help is-bad" id="baseHttpWarn" hidden>این آدرس http است: کلید API بدون رمزنگاری از اینترنت رد می‌شود و هر کسی در مسیر (وای‌فای عمومی، اپراتور) می‌تواند ببیندش. اگر سرویس https دارد همان را بگذارید. http فقط برای سرور روی همین شبکهٔ خانگی (مثل Ollama یا LM Studio) مناسب است.</span>
             </label>
             <label class="x-field">
               <span>کلید API</span>
@@ -2521,7 +2523,9 @@
             <div class="x-actions">
               <button class="btn x-btn" id="logCopy" type="button">کپی گزارش</button>
               <button class="btn x-btn x-danger" id="logClear" type="button">پاک کردن</button>
+              <button class="btn x-btn" id="logQuiet" type="button" hidden>خطاهای بی‌صدا</button>
             </div>
+            <div class="x-log" id="quietLog" role="log" aria-live="off" hidden></div>
             <p class="x-note" id="logNote" hidden></p>
           </section>
           </div>
@@ -2555,6 +2559,7 @@
         </div>
       </dialog>
     </div>
+    <script src="zf-core.js"></script>
     <script src="ui.js"></script>
     <script src="zf-native.js"></script>
     <script src="zf-bg.js"></script>
@@ -2586,13 +2591,7 @@
           return toFa((h ? h + ":" + pad(m, 2) : m) + ":" + pad(s, 2));
         }
         function fmtSize(b) { return toFa((b / 1048576).toFixed(1)) + " مگابایت"; }
-        function srtTime(t) {
-          var ms = Math.max(0, Math.round(t * 1000));
-          var h = Math.floor(ms / 3600000); ms -= h * 3600000;
-          var m = Math.floor(ms / 60000); ms -= m * 60000;
-          var s = Math.floor(ms / 1000); ms -= s * 1000;
-          return pad(h, 2) + ":" + pad(m, 2) + ":" + pad(s, 2) + "," + pad(ms, 3);
-        }
+        function srtTime(t) { return ZFC.srtTime(t); }
         function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
         var state = { file: null, url: null, duration: 0, segments: [], busy: false, size: 5.5, pos: "bottom", bi: "fa", imported: false, subName: "", burn: null, outBlob: null, outName: "", ac: null, acSrc: null, acDest: null,
@@ -2620,7 +2619,7 @@
           /* the start button and progress bar are sticky: bring the message into view and echo it so it is never hidden behind them */
           if (/^(genError|rtError|burnError)$/.test(box.id) && box.offsetParent) {
             setTimeout(function () { try { box.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) { box.scrollIntoView(); } }, 60);
-            try { toast(fa.length > 140 ? fa.slice(0, 137) + "…" : fa); } catch (e) {}
+            try { toast(fa.length > 140 ? fa.slice(0, 137) + "…" : fa); } catch (e) { zfQuiet(e); }
           }
         }
         function showNote(el, text) { el.textContent = text; el.hidden = false; }
@@ -2670,78 +2669,23 @@
           $("dropText").textContent = "تغییر فایل";
           $("srcBox").hidden = false;
           $("genError").hidden = true;
-          try { prjOnSource(f); } catch (e) {}
+          try { prjOnSource(f); } catch (e) { zfQuiet(e); }
         }
         $("srcVideo").addEventListener("loadedmetadata", function () {
           if (isFinite(this.duration)) { state.duration = this.duration; $("fileDur").textContent = fmtDur(this.duration); }
         });
 
         /* ---------- Subtitle import ---------- */
-        function parseTs(t) {
-          var p = String(t).trim().replace(",", ".").split(":"), sec = 0;
-          for (var i = 0; i < p.length; i++) sec = sec * 60 + parseFloat(p[i]);
-          return sec;
-        }
-        function cleanTags(t) {
-          return decodeEnt(t.replace(/\{[^}]*\}/g, "").replace(/\\N|\\n/g, "\n").replace(/\\h/g, " ").replace(/<[^>]+>/g, "")).trim();
-        }
-        /* WebVTT (and some SRT) escape &, <, > and use &nbsp; / &lrm; / &rlm;: decode after the tags are gone so "&lt;i&gt;" stays literal text */
-        var ENT = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", lrm: "\u200e", rlm: "\u200f", zwnj: "\u200c", zwj: "\u200d" };
-        function decodeEnt(t) {
-          return String(t).replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, function (m, e) {
-            if (e.charAt(0) === "#") { var n = e.charAt(1).toLowerCase() === "x" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m; }
-            var v = ENT[e.toLowerCase()]; return v == null ? m : v;
-          });
-        }
-        function parseSubs(text) {
-          text = String(text).replace(/^\ufeff/, "").replace(/\r\n?/g, "\n");
-          var out = [];
-          var xo = parseSubsExtra(text);
-          if (xo) return xo;
-          if (/^\s*\[Script Info\]|\n\[Events\]/i.test(text)) {
-            var fields = null, inEv = false;
-            text.split("\n").forEach(function (line) {
-              if (/^\s*\[/.test(line)) { inEv = /^\s*\[Events\]/i.test(line); return; }
-              if (!inEv) return;
-              var m = line.match(/^\s*(Format|Dialogue)\s*:\s*(.*)$/i);
-              if (!m) return;
-              if (/^format$/i.test(m[1])) { fields = m[2].split(",").map(function (f) { return f.trim().toLowerCase(); }); return; }
-              var f = fields || ["layer", "start", "end", "style", "name", "marginl", "marginr", "marginv", "effect", "text"];
-              var parts = m[2].split(","), vals = parts.slice(0, f.length - 1);
-              vals.push(parts.slice(f.length - 1).join(","));
-              var t = cleanTags(vals[f.indexOf("text")] || "");
-              if (t) out.push({ start: parseTs(vals[f.indexOf("start")]), end: parseTs(vals[f.indexOf("end")]), text: "", original: t });
-            });
-          } else {
-            /* a cue starts at every timing line, so files that drop the blank line between cues (common in OCR'd or hand-edited SRTs)
-               no longer glue the next cue's number, times and text onto the previous one */
-            var TIMING = /\d\s*-->\s*\d/;
-            text.split(/\n\s*\n/).forEach(function (block) {
-              var lines = block.split("\n"), cur = null;
-              var flush = function () {
-                if (!cur) return;
-                var tm = cur.tm.split("-->");
-                var t = cleanTags(cur.body.join("\n"));
-                var a = parseTs(tm[0]), b = parseTs(tm[1].trim().split(/\s+/)[0]);
-                if (t && isFinite(a)) out.push({ start: a, end: isFinite(b) ? b : a + 3, text: "", original: t });
-              };
-              for (var i = 0; i < lines.length; i++) {
-                if (TIMING.test(lines[i])) {
-                  if (cur && cur.body.length && /^\s*\d+\s*$/.test(cur.body[cur.body.length - 1])) cur.body.pop(); /* the next cue's index */
-                  flush(); cur = { tm: lines[i], body: [] };
-                } else if (cur) cur.body.push(lines[i]);
-              }
-              flush();
-            });
-          }
-          return out;
-        }
+        function parseTs(t) { return ZFC.parseTs(t); }
+        function cleanTags(t) { return ZFC.cleanTags(t); }
+        function decodeEnt(t) { return ZFC.decodeEnt(t); }
+        function parseSubs(text) { return ZFC.parseSubs(text, parseSubsExtra); }
         function importCues(segs, name, origin) {
           /* a different subtitle file opened over a subtitle-only project becomes a project of its own instead of overwriting that one */
           try {
             var cp = prj.ok ? prjById(prj.cur) : null;
             if (cp && !cp.vid && !(cp.epId && cp.epId === state.cur) && cp.lines && (cp.data && cp.data.subName) !== name) { prjSetCur(null); prj.fresh = false; prj.skip = null; }
-          } catch (e) {}
+          } catch (e) { zfQuiet(e); }
           if (state.viewLang) state.viewLang = "";
           state.subOrigin = origin || "file";
           state.segments = cleanSegments(segs, 0);
@@ -2750,7 +2694,7 @@
           $("subCount").textContent = toFa(state.segments.length) + " زیرنویس";
           setImported(true);
           showResults();
-          try { mlRenderSwitch(); } catch (e) {}
+          try { mlRenderSwitch(); } catch (e) { zfQuiet(e); }
         }
         function setImported(on) {
           state.imported = on;
@@ -3035,7 +2979,7 @@
           }
           var st = +r.status || 0; if (st < 200 || st > 599) st = 502;
           var hd = new Headers(), rh = r.headers || {};
-          Object.keys(rh).forEach(function (k) { try { if (k && k !== "null") hd.append(k, String(rh[k])); } catch (e) {} });
+          Object.keys(rh).forEach(function (k) { try { if (k && k !== "null") hd.append(k, String(rh[k])); } catch (e) { zfQuiet(e); } });
           var body;
           if (init.binary && st >= 200 && st < 300 && typeof r.data === "string" && !/json|^text\//i.test(hd.get("content-type") || "")) {
             var bin = atob(r.data.replace(/\s+/g, "")), u8 = new Uint8Array(bin.length);
@@ -3065,7 +3009,7 @@
           prof.nat = true;
           logRun("درخواست عادی به «" + (prof.name || hostOf(prof.base)) + "» نرسید (احتمالاً CORS) ولی از خود گوشی رسید؛ «درخواست مستقیم از گوشی» برای این پروفایل روشن شد.");
           if (prof.id === state.profId && $("profNat")) $("profNat").checked = true;
-          try { markDirty(); } catch (e) {}
+          try { markDirty(); } catch (e) { zfQuiet(e); }
           if (typeof devSaveSoon === "function") devSaveSoon();
         }
         var NET_FA_NAT = "اتصال به سرویس‌دهنده (مستقیم از گوشی) برقرار نشد. Base URL، اینترنت و VPN را بررسی کنید.";
@@ -3164,7 +3108,7 @@
               rp.api = "responses";
               logRun("«" + (rp.name || hostOf(rp.base)) + "» به /chat/completions جواب نداد (" + String(e.raw || "").slice(0, 80) + ") ولی Responses API کار کرد؛ از این به بعد همان به کار می‌رود.");
               if (rp.id === state.profId && $("profApi")) $("profApi").value = "responses";
-              try { markDirty(); } catch (x) {}
+              try { markDirty(); } catch (x) { zfQuiet(x); }
               if (typeof devSaveSoon === "function") devSaveSoon();
             }
             return r;
@@ -3188,7 +3132,7 @@
             data = null;
             /* the connection can drop while a slow model's answer is still arriving (VPN, mobile data): that is a network error too, so it is retried */
             try { txt = await res.text(); } catch (e) { if (e && e.name === "AbortError") throw cancelErr(); throw new ApiError(NET_FA, "Network error while reading the answer: " + String((e && e.message) || e) + " · " + url, 0); }
-            try { data = JSON.parse(txt); } catch (e) {}
+            try { data = JSON.parse(txt); } catch (e) { zfQuiet(e); }
             /* another key of the same profile: on a rate limit, a dead key or no credit. A key that ran out (quota, credit, refused) is
                marked and skipped until the next job; a plain rate limit only moves on to the next key. */
             if (!res.ok && nk > 1 && turns < nk - 1 && init && init.headers && init.headers.Authorization && !ovlHit(res.status, txt) && (res.status === 429 || quotaHit(res.status, txt) || CREDIT_RE.test(String(txt || "").slice(0, 600)))) {
@@ -3209,11 +3153,11 @@
           if (!res.ok) {
             var msg = errMsg(data, txt, res.statusText);
             var ra = parseFloat(res.headers.get("retry-after") || "") || 0;
-            var cf = null; try { cf = costCreditFail(res.status, msg + " " + String(txt || "").slice(0, 400), prof); } catch (e) {}
+            var cf = null; try { cf = costCreditFail(res.status, msg + " " + String(txt || "").slice(0, 400), prof); } catch (e) { zfQuiet(e); }
             var ovl = ovlHit(res.status, msg + " " + String(txt || "").slice(0, 1500));
             if (cf && !ovl) { var ce = new ApiError(cf, "HTTP " + res.status + ": " + msg, 402); ce.quota = true; throw ce; }
             if (ovl) {
-              var om = ""; try { om = String(JSON.parse(init.body).model || ""); } catch (e) {}
+              var om = ""; try { om = String(JSON.parse(init.body).model || ""); } catch (e) { zfQuiet(e); }
               var oe = new ApiError((om ? "مدل «" + om + "»" : "مدل") + " الان شلوغ است (" + toFa(res.status) + "، high demand). کمی بعد دوباره امتحان کنید یا در پروفایل «مدل‌های جایگزین هنگام شلوغی» بگذارید.", "HTTP " + res.status + ": " + msg, res.status, ra * 1000);
               oe.ovl = true; oe.model = om; throw oe;
             }
@@ -3229,15 +3173,15 @@
           }
           apiOkOnce = true;
           if (acct) { data = acct.map(data, txt); path = acct.path; init = acct.init; }
-          try { usageHook(path, init, data, txt); } catch (e) {}
-          try { costRecord(path, init, data, txt, prof); } catch (e) {}
+          try { usageHook(path, init, data, txt); } catch (e) { zfQuiet(e); }
+          try { costRecord(path, init, data, txt, prof); } catch (e) { zfQuiet(e); }
           return { data: data, text: txt };
         }
         /* model list: some OpenAI-compatible providers serve it outside <base>/models (e.g. /api/v1/models) */
         function modelUrls(base) {
           base = cleanTok(base).replace(/\/+$/, "");
           var out = [base + "/models"], origin = "";
-          try { origin = new URL(base).origin; } catch (e) {}
+          try { origin = new URL(base).origin; } catch (e) { zfQuiet(e); }
           var root = base.replace(/\/(api\/)?v\d+$/i, "");
           [root + "/v1/models", origin + "/api/v1/models", origin + "/v1/models", root + "/models"].forEach(function (u) {
             if (origin && out.indexOf(u) < 0) out.push(u);
@@ -3258,6 +3202,17 @@
           }
           throw first;
         }
+        /* «اینترنت ناپایدار»: three dropped connections in one job → one notice with what helps (offline speech to text, one request at a time) */
+        var netBad = { n: 0, told: false };
+        function netBadHit() {
+          netBad.n++;
+          if (netBad.told || netBad.n < 3) return;
+          netBad.told = true;
+          var dev = !!(window.zfBg && window.zfBg.devAvailable && window.zfBg.devAvailable());
+          var tip = "اتصال اینترنت ناپایدار است (" + toFa(netBad.n) + " بار قطع شد). " + (dev ? "برای گفتار به متن، «گفتار به متن آفلاین (روی گوشی)» بدون اینترنت کار می‌کند. " : "") + (concurrency() > 1 ? "«تعداد درخواست هم‌زمان» را روی ۱ بگذارید تا قطعی‌ها کمتر شود." : "کار با تلاش دوباره ادامه پیدا می‌کند.");
+          logRun(tip);
+          try { toast(tip); } catch (e) { zfQuiet(e); }
+        }
         async function withRetry(fn, onRetry, ro) {
           var attempt = 0;
           ro = ro || {};
@@ -3268,6 +3223,7 @@
               var err = e instanceof ApiError ? e : /failed to fetch|network|load failed|connection|socket|ERR_/i.test(raw) ? new ApiError(NET_FA, "Network error: " + raw, 0) : new ApiError("خطای غیرمنتظره.", raw, 0);
               /* a dropped connection (status 0) is retried too, with longer waits so a VPN or mobile network can come back */
               var net = apiOkOnce && err.status === 0 && /^Network error/.test(err.raw || "");
+              if (err.status === 0 && /^Network error/.test(err.raw || "")) netBadHit();
               var retryable = !err.quota && (err.status === 429 || err.status >= 500 || net);
               /* a busy model with an alternative waiting: one short retry, then the next model; an audio request to a backup that may not take audio: a dropped connection is not retried (the caller checks the service with a tiny text request) */
               if (net && ro.netOnce) retryable = false;
@@ -3301,36 +3257,18 @@
            for the rest of the job. Marks are cleared when the next job starts (progStart) and expire after EXH_TTL anyway,
            so a quota that resets daily (Gemini, Groq) is tried again later without the user doing anything. ---- */
         var EXH_TTL = 6 * 3600 * 1000, keyDead = {}, exh = {}, swToasted = {};
-        function exhReset() { keyDead = {}; exh = {}; swToasted = {}; }
+        function exhReset() { keyDead = {}; exh = {}; swToasted = {}; if (typeof audDrops !== "undefined") { audDrops = {}; audSkip = {}; } netBad.n = 0; netBad.told = false; }
         function keyAlive(pid, k) { var t = keyDead[pid + "|" + k]; if (!t) return true; if (Date.now() - t > EXH_TTL) { delete keyDead[pid + "|" + k]; return true; } return false; }
         function exhOn(pid) { var x = exh[pid]; if (!x) return null; if (Date.now() - x.at > EXH_TTL) { delete exh[pid]; return null; } return x; }
         /* out of money / quota / refused, as opposed to a plain per-minute rate limit (which is waited out by withRetry) */
-        function quotaHit(status, text) {
-          var t = String(text || "").slice(0, 2000);
-          if (status === 401 || status === 402 || status === 403) return true;
-          if (status === 400 && /api[ _]?key[ _]?(not[ _]?valid|invalid)|invalid api key|incorrect api key/i.test(t)) return true;
-          if (status === 429) {
-            if (/per[ _-]?day|perday|daily|\bTPD\b|\bRPD\b/i.test(t)) return true;
-            if (/per[ _-]?min|perminute|\bRPM\b|\bTPM\b|per[ _-]?second|rate[ _-]?limit/i.test(t)) return false;
-            return /quota|resource[_ ]?exhausted|insufficient|billing|credit|balance|payment/i.test(t);
-          }
-          return status >= 400 && typeof CREDIT_RE !== "undefined" && CREDIT_RE.test(t);
-        }
-        function switchToast(key, msg) { if (swToasted[key]) return; swToasted[key] = 1; try { toast(msg); } catch (e) {} }
+        function quotaHit(status, text) { return ZFC.quotaHit(status, text); }
+        function switchToast(key, msg) { if (swToasted[key]) return; swToasted[key] = 1; try { toast(msg); } catch (e) { zfQuiet(e); } }
         /* ---- «مدل شلوغ است»: 503 / UNAVAILABLE / high demand / overloaded is about the model, not the key, so no key is
            rotated and nothing is marked as run out; after one short retry the request goes to the next model of the profile's
            «مدل‌های جایگزین هنگام شلوغی». A busy model is remembered for OVL_TTL (it outlives the job, so a resume starts
            straight on the model that worked) and is tried again after that. ---- */
         var OVL_TTL = 10 * 60 * 1000, ovlAt = {}, profModels = {};
-        function ovlHit(status, text) {
-          var t = String(text || "").slice(0, 2000);
-          var busy = /high demand|overload|over capacity|at capacity|model is (currently )?(busy|unavailable)|currently unavailable|\bUNAVAILABLE\b|try again later/i.test(t);
-          var money = /quota|per[ _-]?day|billing|credit|balance|insufficient|exceeded your|payment|api[ _]?key/i.test(t);
-          if (status === 503 || status === 529) return !money || busy;
-          if (status === 429) return /RESOURCE_EXHAUSTED/i.test(t) && busy && !money;
-          if (status === 500 || status === 502) return /high demand|overload|over capacity/i.test(t) && !money;
-          return false;
-        }
+        function ovlHit(status, text) { return ZFC.ovlHit(status, text); }
         function ovlOn(pid, m) { var t = ovlAt[pid + "|" + m]; if (!t) return false; if (Date.now() - t > OVL_TTL) { delete ovlAt[pid + "|" + m]; return false; } return true; }
         function isGemBase(b) { return /generativelanguage\.googleapis\.com/i.test(String(b || "")); }
         var GEM_FB = ["gemini-3.5-flash", "gemini-3.5-pro", "gemini-3-flash-preview", "gemini-2.5-flash"];
@@ -3455,7 +3393,7 @@
             if (ids.length && /deepseek\.com/i.test(baseUrl()) && ids.indexOf("deepseek-asr") < 0) ids.push("deepseek-asr");
             if (!ids.length) throw new ApiError("لیست مدلی برنگشت. نام مدل را دستی بنویسید.", (r.text || "").slice(0, 600), 200);
             models = ids;
-            try { profModels[curProf().id] = ids.slice(); fbHelpUi(); } catch (e) {}
+            try { profModels[curProf().id] = ids.slice(); fbHelpUi(); } catch (e) { zfQuiet(e); }
             if (!sttM()) {
               var w = ids.filter(function (id) { return /whisper|transcribe|deepseek-asr/i.test(id); })[0];
               if (w) $("sttModel").value = w;
@@ -3516,7 +3454,7 @@
             if (whole && typeof whole === "object") {
               for (var k in whole) if (Array.isArray(whole[k])) return whole[k];
             }
-          } catch (e) {}
+          } catch (e) { zfQuiet(e); }
           var a = s.indexOf("["), b = s.lastIndexOf("]");
           if (a < 0 || b <= a) return null;
           try { var arr = JSON.parse(s.slice(a, b + 1)); return Array.isArray(arr) ? arr : null; } catch (e) { return null; }
@@ -3572,7 +3510,7 @@
         /* DeepSeek speech to text: POST <origin>/v1/tools/asr, WAV ≤120 s / 8 MiB, text only (no timestamps).
            The chunk is cut at pauses into subtitle-sized pieces (≤ 8 s) and each piece becomes one cue. */
         function isDsAsr(m) { return /^deepseek[-_]?asr$/i.test(String(m || "").replace(/^.*\//, "")); }
-        function dsAsrUrl(prof) { var b = String((prof ? prof.base : baseUrl()) || "").trim(), o = ""; try { o = new URL(b).origin; } catch (e) {} return (o || "https://api.deepseek.com") + "/v1/tools/asr"; }
+        function dsAsrUrl(prof) { var b = String((prof ? prof.base : baseUrl()) || "").trim(), o = ""; try { o = new URL(b).origin; } catch (e) { zfQuiet(e); } return (o || "https://api.deepseek.com") + "/v1/tools/asr"; }
         function wavSamples(buf) {
           var dv = new DataView(buf), off = 12, data = null;
           while (off + 8 <= buf.byteLength) { var id = String.fromCharCode(dv.getUint8(off), dv.getUint8(off + 1), dv.getUint8(off + 2), dv.getUint8(off + 3)), sz = dv.getUint32(off + 4, true); if (id === "data") { data = [off + 8, Math.min(sz, buf.byteLength - off - 8)]; break; } off += 8 + sz + (sz & 1); }
@@ -3867,7 +3805,7 @@
           if (!trModel) { showError(errBox, (mode === "chat" ? "مدل صوتی" : "مدل ترجمه") + " را در «تنظیمات» انتخاب کنید یا بنویسید."); $("trModel").focus(); return false; }
           if (!state.file && !state.imported) { showError(errBox, "اول یک ویدیو در «ساخت» انتخاب کنید."); return false; }
           var bar = $("genBar"), st = $("genStatus"), R0 = state.rules, run;
-          if (state.viewLang) { try { mlSetView(""); } catch (e) {} }
+          if (state.viewLang) { try { mlSetView(""); } catch (e) { zfQuiet(e); } }
           state.busy = true; wakeOn();
           state.cancel = false;
           $("resumeBtn").hidden = true;
@@ -4114,14 +4052,9 @@
           return cues().map(function (c, i) { return i + 1 + "\n" + srtTime(c.start) + " --> " + srtTime(c.end) + "\n" + c.t + "\n"; }).join("\n");
         }
         function buildVtt() {
-          return "WEBVTT\n\n" + cues().map(function (c) { return srtTime(c.start).replace(",", ".") + " --> " + srtTime(c.end).replace(",", ".") + "\n" + c.t + "\n"; }).join("\n");
+          return "WEBVTT\n\n" + cues().map(function (c) { return ZFC.vttTime(c.start) + " --> " + ZFC.vttTime(c.end) + "\n" + ZFC.vttText(c.t) + "\n"; }).join("\n");
         }
-        function assTime(t) {
-          var cs = Math.max(0, Math.round(t * 100)), h = Math.floor(cs / 360000); cs -= h * 360000;
-          var m = Math.floor(cs / 6000); cs -= m * 6000;
-          var s = Math.floor(cs / 100); cs -= s * 100;
-          return h + ":" + pad(m, 2) + ":" + pad(s, 2) + "." + pad(cs, 2);
-        }
+        function assTime(t) { return ZFC.assTime(t); }
         function buildAss() {
           var fs = Math.round(720 * state.size / 100), top = state.pos === "top", S = state.st;
           var bgr = function (hex, alpha) { var h = hex.replace("#", ""); return "&H" + pad(alpha.toString(16).toUpperCase(), 2) + (h.slice(4, 6) + h.slice(2, 4) + h.slice(0, 2)).toUpperCase(); };
@@ -4256,7 +4189,7 @@
             ta.setAttribute("aria-label", "متن زیرنویس " + toFa(i + 1));
             ta.addEventListener("input", function () { s.text = ta.value; refreshSrt(); updateCap(); });
             ta.addEventListener("focus", function () { ta.dataset.before = s.text || ""; });
-            ta.addEventListener("change", function () { try { learnEdit(s, ta.dataset.before || "", ta.value); } catch (e) {} try { tmEdited(s, ta.value); } catch (e) {} ta.dataset.before = ta.value; });
+            ta.addEventListener("change", function () { try { learnEdit(s, ta.dataset.before || "", ta.value); } catch (e) { zfQuiet(e); } try { tmEdited(s, ta.value); } catch (e) { zfQuiet(e); } ta.dataset.before = ta.value; });
             row.appendChild(top);
             if (s.original && s.original !== s.text) { var og = document.createElement("p"); og.className = "x-help"; og.dir = "auto"; og.textContent = s.original; row.appendChild(og); }
             row.appendChild(ta);
@@ -4312,7 +4245,7 @@
           var sc = spkColor(s);
           if (sc) cap.style.color = sc;
           drawWmPreview();
-          try { dualCap(LA, cap, vh); } catch (e) {}
+          try { dualCap(LA, cap, vh); } catch (e) { zfQuiet(e); }
           var idx = s ? state.segments.indexOf(s) : -1;
           if (idx !== lastActive) {
             var rows = $("segList").children;
@@ -4420,7 +4353,7 @@
           if (lines.length > R.lines) out.push(["lines", "بیش از " + toFa(R.lines) + " خط", false]);
           if (txt && $("ptSpell").checked && isRtlTgt()) out = out.concat(spellIssues(txt));
           if (regNow && regNow.segs === segs && regNow.m[i]) out.push(["reg", regNow.m[i], false]);
-          try { out = out.concat(insIssues(s, txt, out)); } catch (e) {}
+          try { out = out.concat(insIssues(s, txt, out)); } catch (e) { zfQuiet(e); }
           return out;
         }
         function jumpTo(i) {
@@ -4462,7 +4395,7 @@
           badge.textContent = toFa(total);
           badge.classList.toggle("is-bad", total > 0);
           badge.setAttribute("aria-label", toFa(total) + " مشکل");
-          try { qjSyncUi(qjN); } catch (e) {}
+          try { qjSyncUi(qjN); } catch (e) { zfQuiet(e); }
           $("qcSum").textContent = total ? toFa(total) + " مشکل در " + toFa(cuesBad) + " زیرنویس. برای رفتن به هر زیرنویس بزنید." : "مشکلی پیدا نشد.";
         }
 
@@ -4635,7 +4568,7 @@
           state.styleOwn = true; markDirty(); syncSeriesStyleUi();
           syncStyleUi(); updateCap();
           if (state.segments.length) refreshSrt();
-          try { document.fonts.load((state.st.bold ? "bold " : "") + "20px \"" + state.st.font + "\"", "سلام").then(updateCap, function () {}); } catch (e) {}
+          try { document.fonts.load((state.st.bold ? "bold " : "") + "20px \"" + state.st.font + "\"", "سلام").then(updateCap, function () {}); } catch (e) { zfQuiet(e); }
         }
         [["stFont", "font", "v"], ["stColor", "color", "v"], ["stOColor", "ocolor", "v"], ["stOW", "ow", "n"], ["stBox", "box", "c"],
          ["stBColor", "bcolor", "v"], ["stBOp", "bop", "n"], ["stBold", "bold", "c"], ["stMargin", "margin", "n"],
@@ -4738,11 +4671,11 @@
         async function wakeOn() {
           wakeN++;
           if (wakeLock || !navigator.wakeLock) return;
-          try { wakeLock = await navigator.wakeLock.request("screen"); wakeLock.addEventListener("release", function () { wakeLock = null; }); } catch (e) {}
+          try { wakeLock = await navigator.wakeLock.request("screen"); wakeLock.addEventListener("release", function () { wakeLock = null; }); } catch (e) { zfQuiet(e); }
         }
         function wakeOff() {
           wakeN = Math.max(0, wakeN - 1);
-          if (!wakeN && wakeLock) { try { wakeLock.release(); } catch (e) {} wakeLock = null; }
+          if (!wakeN && wakeLock) { try { wakeLock.release(); } catch (e) { zfQuiet(e); } wakeLock = null; }
         }
         document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible" && wakeN && !wakeLock) { wakeN--; wakeOn(); } });
 
@@ -4935,11 +4868,11 @@
             await navigator.clipboard.writeText(text);
             showNote(note, "متن کپی شد.");
             return;
-          } catch (e) {}
+          } catch (e) { zfQuiet(e); }
           var ta = $("srtText");
           ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length);
           var ok = false;
-          try { ok = document.execCommand("copy"); } catch (e) {}
+          try { ok = document.execCommand("copy"); } catch (e) { zfQuiet(e); }
           showNote(note, ok ? "متن کپی شد." : "کپی خودکار مجاز نیست؛ متن پایین انتخاب شد، آن را نگه دارید و «کپی» را بزنید.");
         });
 
@@ -5069,7 +5002,7 @@
           try {
             if (v.readyState < 1) await once(v, "loadedmetadata");
             if (!v.videoWidth) throw new ApiError("این فایل تصویر ندارد؛ فقط فایل SRT را بگیرید.", "videoWidth = 0", 0);
-            try { await document.fonts.load((state.st.bold ? "bold " : "") + "40px \"" + state.st.font + "\"", "سلام زیرنویس"); await document.fonts.ready; } catch (e) {}
+            try { await document.fonts.load((state.st.bold ? "bold " : "") + "40px \"" + state.st.font + "\"", "سلام زیرنویس"); await document.fonts.ready; } catch (e) { zfQuiet(e); }
             var vw = v.videoWidth, vh = v.videoHeight, asp = $("burnAspect").value, res = $("burnRes").value;
             var ratio = asp === "9:16" ? 9 / 16 : asp === "1:1" ? 1 : vw / vh;
             var short = res === "src" ? Math.min(1080, Math.min(vw, vh)) : +res;
@@ -5395,7 +5328,7 @@
             });
             await v.play();
             await Promise.race([got, sleep(2500)]);
-          } catch (e) {} finally { try { v.pause(); } catch (e) {} v.muted = wasMuted; }
+          } catch (e) { zfQuiet(e); } finally { try { v.pause(); } catch (e) { zfQuiet(e); } v.muted = wasMuted; }
           var d = [];
           for (var i = 1; i < times.length; i++) { var x = times[i] - times[i - 1]; if (x > 0.004 && x < 0.2) d.push(x); }
           if (d.length < 4) return 0;
@@ -5446,16 +5379,16 @@
           enc.configure(cfg);
           var FR = 960, RANGE = LONG_RANGE_SEC * 48000, cName = codec === "aac" ? "AAC" : "Opus";
           for (var r0 = 0; r0 < len; r0 += RANGE) {
-            if (job.cancelled) { try { enc.close(); } catch (e) {} return null; }
+            if (job.cancelled) { try { enc.close(); } catch (e) { zfQuiet(e); } return null; }
             var rn = Math.min(RANGE, len - r0);
             var oc = new OAC(ch, rn, 48000), bs = oc.createBufferSource();
             bs.buffer = src; bs.connect(oc.destination); bs.start(0, t0 + r0 / 48000, rn / 48000);
             var pcm = await oc.startRendering();
-            if (job.cancelled) { pcm = null; try { enc.close(); } catch (e) {} return null; }
+            if (job.cancelled) { pcm = null; try { enc.close(); } catch (e) { zfQuiet(e); } return null; }
             var chans = [];
             for (var c = 0; c < ch; c++) chans.push(pcm.getChannelData(c));
             for (var off = 0; off < rn; off += FR) {
-              if (job.cancelled) { try { enc.close(); } catch (e) {} return null; }
+              if (job.cancelled) { try { enc.close(); } catch (e) { zfQuiet(e); } return null; }
               if (err) throw err;
               var n = Math.min(FR, rn - off), buf = new Float32Array(n * ch);
               for (c = 0; c < ch; c++) buf.set(chans[c].subarray(off, off + n), c * n);
@@ -5491,7 +5424,7 @@
           try {
             if (v.readyState < 1) await once(v, "loadedmetadata");
             if (!v.videoWidth) throw new ApiError("این فایل تصویر ندارد؛ فقط فایل SRT را بگیرید.", "videoWidth = 0", 0);
-            try { await document.fonts.load((state.st.bold ? "bold " : "") + "40px \"" + state.st.font + "\"", "سلام زیرنویس"); await document.fonts.ready; } catch (e) {}
+            try { await document.fonts.load((state.st.bold ? "bold " : "") + "40px \"" + state.st.font + "\"", "سلام زیرنویس"); await document.fonts.ready; } catch (e) { zfQuiet(e); }
             var vw = v.videoWidth, vh = v.videoHeight, asp = $("burnAspect").value, res = $("burnRes").value;
             var ratio = asp === "9:16" ? 9 / 16 : asp === "1:1" ? 1 : vw / vh;
             var short = res === "src" ? Math.min(1080, Math.min(vw, vh)) : +res;
@@ -5521,14 +5454,14 @@
               var avcList = w * h > 921600 ? ["avc1.640028", "avc1.4D4028", "avc1.42E028", "avc1.4D401F", "avc1.42E01F"] : ["avc1.42E01F", "avc1.4D401F"];
               for (var ai = 0; ai < avcList.length && !vcfg; ai++) {
                 var acfg = { codec: avcList[ai], width: w, height: h, bitrate: bitrate, framerate: fps, avc: { format: "avc" } };
-                try { var asp2 = await VideoEncoder.isConfigSupported(acfg); if (asp2 && asp2.supported) { vcfg = acfg; vId = avcList[ai]; vLabel = "H.264"; asMp4 = true; } } catch (e) {}
+                try { var asp2 = await VideoEncoder.isConfigSupported(acfg); if (asp2 && asp2.supported) { vcfg = acfg; vId = avcList[ai]; vLabel = "H.264"; asMp4 = true; } } catch (e) { zfQuiet(e); }
               }
               if (!vcfg) logRun(fmtWant === "mp4" ? "MP4 (H.264) در این مرورگر برای روش سریع پشتیبانی نمی‌شود؛ خروجی WebM ساخته می‌شود." : "H.264 در دسترس نیست؛ خروجی سریع WebM است.");
             }
             var codecs = [["vp09.00.10.08", "V_VP9"], ["vp8", "V_VP8"]];
             for (var ci = 0; ci < codecs.length && !vcfg; ci++) {
               var cfg = { codec: codecs[ci][0], width: w, height: h, bitrate: bitrate, framerate: fps };
-              try { var sp = await VideoEncoder.isConfigSupported(cfg); if (sp && sp.supported) { vcfg = cfg; vId = codecs[ci][1]; vLabel = vId.slice(2); } } catch (e) {}
+              try { var sp = await VideoEncoder.isConfigSupported(cfg); if (sp && sp.supported) { vcfg = cfg; vId = codecs[ci][1]; vLabel = vId.slice(2); } } catch (e) { zfQuiet(e); }
             }
             if (!vcfg) throw new Error("No H.264/VP9/VP8 VideoEncoder config supported for " + w + "x" + h);
 
@@ -5619,7 +5552,7 @@
             if (job.cancelled) return;
             throw e;
           } finally {
-            if (venc) { try { venc.close(); } catch (e) {} }
+            if (venc) { try { venc.close(); } catch (e) { zfQuiet(e); } }
             progEnd(pop);
             state.burn = null; wakeOff();
             $("burnBtn").disabled = false;
@@ -5637,10 +5570,10 @@
         function uid(p) { return p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
         function hashStr(s) { var h = 5381; for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
         async function copyText(text, fallbackEl) {
-          try { await navigator.clipboard.writeText(text); return true; } catch (e) {}
+          try { await navigator.clipboard.writeText(text); return true; } catch (e) { zfQuiet(e); }
           var ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
           document.body.appendChild(ta); ta.select();
-          var ok = false; try { ok = document.execCommand("copy"); } catch (e) {}
+          var ok = false; try { ok = document.execCommand("copy"); } catch (e) { zfQuiet(e); }
           ta.remove();
           return ok;
         }
@@ -5656,10 +5589,19 @@
           el.scrollTop = el.scrollHeight;
         }
         $("logCopy").addEventListener("click", async function () {
-          var ok = await copyText(logLines.join("\n"));
+          var ql = quietLines(), ok = await copyText(logLines.join("\n") + (ql.length ? "\n\n— خطاهای بی‌صدا —\n" + ql.join("\n") : ""));
           showNote($("logNote"), ok ? "گزارش کپی شد." : "کپی خودکار مجاز نیست؛ متن گزارش را دستی انتخاب و کپی کنید.");
         });
-        $("logClear").addEventListener("click", function () { logLines = []; $("runLog").textContent = ""; $("logNote").hidden = true; });
+        $("logClear").addEventListener("click", function () { logLines = []; $("runLog").textContent = ""; $("logNote").hidden = true; ZFC.quietClear(); quietPaint(); });
+        /* «خطاهای بی‌صدا»: errors the app catches on purpose (storage, optional browser features) — hidden unless asked for */
+        function quietLines() { return ZFC.quietList().map(function (q) { var d = new Date(q.t); return "[" + pad(d.getHours(), 2) + ":" + pad(d.getMinutes(), 2) + ":" + pad(d.getSeconds(), 2) + "] " + q.msg + (q.n > 1 ? " ×" + q.n : "") + (q.at ? " — " + q.at : ""); }); }
+        function quietPaint() {
+          var l = ZFC.quietList(), b = $("logQuiet"), box = $("quietLog");
+          b.hidden = !l.length; b.textContent = "خطاهای بی‌صدا (" + toFa(l.length) + ")";
+          if (!box.hidden) { box.textContent = ""; quietLines().forEach(function (t) { var div = document.createElement("div"); div.textContent = t; div.dir = "ltr"; box.appendChild(div); }); }
+        }
+        $("logQuiet").addEventListener("click", function () { var box = $("quietLog"); box.hidden = !box.hidden; quietPaint(); });
+        setInterval(function () { if (!document.hidden && $("logCard") && $("logCard").offsetParent) quietPaint(); }, 3000);
 
         /* ---- concurrency + cancel ---- */
         function concurrency() { return Math.max(1, Math.min(4, parseInt($("optConc").value, 10) || 1)); }
@@ -5711,7 +5653,7 @@
           if (typeof devSaveSoon === "function") devSaveSoon();
         }
         function loadProfToUi(p) {
-          $("baseUrl").value = p.base || ""; $("sttModel").value = p.stt || ""; $("trModel").value = p.tr || "";
+          $("baseUrl").value = p.base || ""; $("sttModel").value = p.stt || ""; $("trModel").value = p.tr || ""; if (typeof baseHttpUi === "function" && $("baseHttpWarn")) baseHttpUi();
           $("apiKey").value = profKeys[p.id] || ""; $("profName").value = p.name || ""; keyCountUi();
           models = []; $("filterBox").hidden = true; fillPickers();
           $("modelsStatus").hidden = true; $("modelsError").hidden = true; $("testNote").hidden = true;
@@ -5765,6 +5707,15 @@
         });
         $("profName").addEventListener("change", renderProfiles);
         ["baseUrl", "sttModel", "trModel", "sttSelect", "trSelect"].forEach(function (id) { $(id).addEventListener("change", function () { syncProfFromUi(); markDirty(); renderBackups(); }); });
+        /* a plain-http Base URL to a public host sends the API key in clear text: warn (a server on the home network is fine) */
+        function baseHttpRisky(u) {
+          var m = /^http:\/\/\[?([^\/:\]]+)/i.exec(String(u || "").trim()); if (!m) return false;
+          var h = m[1].toLowerCase();
+          return !(h === "localhost" || /\.local$|\.lan$|\.home$|\.internal$/.test(h) || /^(127\.|10\.|192\.168\.|169\.254\.)/.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h) || /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h) || h === "::1" || /^f[cd][0-9a-f]{2}:/.test(h));
+        }
+        function baseHttpUi() { $("baseHttpWarn").hidden = !baseHttpRisky($("baseUrl").value); }
+        $("baseUrl").addEventListener("input", baseHttpUi);
+        $("baseUrl").addEventListener("change", baseHttpUi);
         /* ---- «سرویس‌های پشتیبان به ترتیب»: one global ordered list of profile ids, tried one after another ---- */
         function profById(id) { return state.profiles.filter(function (p) { return p.id === id; })[0] || null; }
         /* "" when the profile can serve this kind of request, else the reason (Persian) it is skipped */
@@ -5820,7 +5771,7 @@
         $("keyAddMore").addEventListener("click", function () {
           var i = $("apiKey"), v = i.value.replace(/[\s,،;]+$/, "");
           i.value = v ? v + ", " : "";
-          i.focus(); try { i.setSelectionRange(i.value.length, i.value.length); } catch (e) {}
+          i.focus(); try { i.setSelectionRange(i.value.length, i.value.length); } catch (e) { zfQuiet(e); }
           keyCountUi();
           $("keyCount").textContent = v ? "کلید بعدی را حالا در همان خانه جای‌گذاری کنید." : "اول کلید اول را جای‌گذاری کنید.";
         });
@@ -5854,6 +5805,7 @@
             var b = profById(id), why = bkUnfit(b, kind);
             /* «پذیرش صدا: نه»: no audio request (direct transcription) goes to it */
             if (!why && audio && audOk(b, b.tr) === false) { out.noAud++; why = "صدا نمی‌پذیرد (پذیرش صدا: نه)"; }
+            if (!why && audio && audSkip[id]) { out.noAud++; why = "در این کار وسط فرستادن صدا قطع شد"; }
             if (why) { var k = kind + id + why; if (!bkSkipLogged[k]) { bkSkipLogged[k] = 1; logRun("سرویس پشتیبان «" + ((b && b.name) || "?") + "» برای " + (kind === "stt" ? "گفتار به متن" : "ترجمه") + " رد شد: " + why + "."); } return; }
             out.push({ prof: b, p: b, m: (kind === "stt" ? b.stt : b.tr) || null });
           });
@@ -5867,7 +5819,7 @@
           if (seq[0] && m0 && seq[0] !== bareModel(m0)) {
             var sm = ltrI(m0) + " شلوغ است؛ ادامه با " + ltrI(seq[0]);
             if (!swToasted["ovs" + pid + m0]) { swToasted["ovs" + pid + m0] = 1; logRun(sm + " (چند دقیقه پیش روی «" + nm + "» شلوغ بود؛ بعد از " + toFa(Math.round(OVL_TTL / 60000)) + " دقیقه دوباره امتحان می‌شود)."); }
-            if (onRetry) { var s0 = new ApiError(sm, sm, 0); s0.ovlSwitch = true; try { onRetry(s0, 0, 0); } catch (x) {} }
+            if (onRetry) { var s0 = new ApiError(sm, sm, 0); s0.ovlSwitch = true; try { onRetry(s0, 0, 0); } catch (x) { zfQuiet(x); } }
           }
           for (var j = 0; j < seq.length; j++) {
             var mm = seq[j], more = j < seq.length - 1;
@@ -5889,29 +5841,43 @@
               var nx = seq[j + 1], msg = e.ovl ? ltrI(mm) + " شلوغ است؛ ادامه با " + ltrI(nx) : ltrI(mm) + " روی «" + nm + "» پیدا نشد؛ ادامه با " + ltrI(nx);
               logRun(msg + " (" + String(e.raw || "").slice(0, 160) + ")");
               switchToast("ov" + pid + mm, msg);
-              if (onRetry) { var se = new ApiError(msg, msg, 0); se.ovlSwitch = true; try { onRetry(se, 0, 0); } catch (x) {} }
+              if (onRetry) { var se = new ApiError(msg, msg, 0); se.ovlSwitch = true; try { onRetry(se, 0, 0); } catch (x) { zfQuiet(x); } }
             }
           }
         }
         /* did this backup refuse the audio itself? A 400/415/422 about audio says so; a dropped connection (Broken pipe, reset) only
            when a tiny text request to the same service then goes through */
+        /* did this backup refuse the audio itself? A 400/415/422 about audio says so and is remembered in the profile.
+           A dropped connection alone does not: a big upload over a shaky VPN or mobile network drops too. Only when the same
+           backup drops an audio request twice in one job while a tiny text request to it goes through (2xx) is it skipped,
+           and then only for this job (the profile is not changed). Returns "yes" (remember), "job" (skip for now) or "". */
+        var audDrops = {}, audSkip = {};
         async function audRefused(e, c) {
-          if (e.noAudio) return true;
+          if (e.noAudio) return "yes";
           var raw = String(e.raw || "") + " " + String(e.fa || "");
-          if ((e.status === 400 || e.status === 415 || e.status === 422) && /audio|unsupported|not supported|content[ _-]?type|modalit/i.test(raw)) return true;
-          if (e.status !== 0 || !/broken pipe|connection reset|reset by peer|ECONNRESET|EPIPE|connection abort|unexpected end of stream|end of file|socket hang up|failed to fetch|network ?error|ERR_CONNECTION|ERR_EMPTY_RESPONSE|load failed/i.test(raw)) return false;
+          if (ZFC.audioRefusal(e.status, raw)) return "yes";
+          if (e.status !== 0 || !ZFC.netDrop(raw)) return "";
+          var pid = c.p ? c.p.id : "", model = c.m || (c.p && c.p.tr) || "";
+          audDrops[pid] = (audDrops[pid] || 0) + 1;
+          if (audDrops[pid] < 2 || !model) return "";
           try {
-            await apiCall("/chat/completions", { method: "POST", headers: authHeaders(true, c.prof), body: JSON.stringify({ model: c.m || "", max_tokens: 1, messages: [{ role: "user", content: "ok" }] }) }, c.prof);
-            return true;
-          } catch (x) { return !!(x instanceof ApiError && x.status >= 400 && x.status < 500 && x.status !== 408 && x.status !== 429); }
+            await apiCall("/chat/completions", { method: "POST", headers: authHeaders(true, c.prof), body: JSON.stringify({ model: model, max_tokens: 1, messages: [{ role: "user", content: "ok" }] }) }, c.prof);
+            return "job";
+          } catch (x) { return ""; }
         }
-        function markNoAud(p, e, nm) {
+        function markNoAud(p, e, nm, jobOnly) {
           if (!p) return;
+          if (jobOnly) {
+            audSkip[p.id] = Date.now();
+            logRun("«" + nm + "» دو بار وسط فرستادن صدا قطع شد ولی به درخواست متنی جواب داد؛ برای بقیهٔ این کار در رونویسی مستقیم کنار گذاشته شد (تنظیم «پذیرش صدا» عوض نشد).");
+            switchToast("noaudj" + p.id, "«" + nm + "» وسط فرستادن صدا قطع می‌شود؛ در این کار کنار گذاشته شد.");
+            return;
+          }
           p.aud = "no"; p.audAuto = 1;
           logRun("«" + nm + "» صدای ارسالی را نپذیرفت (" + String(e.raw || e.fa || "").slice(0, 140) + ")؛ «پذیرش صدا» در این پروفایل «نه» شد و برای رونویسی مستقیم دیگر به کار نمی‌رود.");
           switchToast("noaud" + p.id, "«" + nm + "» صدا نمی‌پذیرد؛ برای رونویسی مستقیم کنار گذاشته شد.");
           if (p.id === state.profId) audUi();
-          try { renderBackups(); markDirty(); } catch (x) {}
+          try { renderBackups(); markDirty(); } catch (x) { zfQuiet(x); }
           if (typeof devSaveSoon === "function") devSaveSoon();
         }
         var NO_AUD_FA = "هیچ سرویس پشتیبانی که صدا بپذیرد نمانده؛ در پروفایل‌ها یک سرویس با پشتیبانی صدا اضافه کنید یا مدل جایگزین بگذارید.";
@@ -5938,7 +5904,8 @@
             } catch (e) {
               if (state.cancel || !(e instanceof ApiError) || e.status === -1 || e.noBackup) throw e;
               /* a backup that turns out not to take audio is marked and passed over; it is not the job's final error */
-              if (audUnk && e.status !== -2 && await audRefused(e, c)) { markNoAud(c.p, e, nm); noAud++; tried--; prev = prev || nm; continue; }
+              var refused = audUnk && e.status !== -2 ? await audRefused(e, c) : "";
+              if (refused) { markNoAud(c.p, e, nm, refused === "job"); noAud++; tried--; prev = prev || nm; continue; }
               if (audio && !c.primary) audBk++;
               if (c.primary) primErr = e;
               if (e.quota && c.p) {
@@ -6029,7 +5996,7 @@
         });
         $("profAud").addEventListener("change", function () { var p = curProf(); if (!p) return; p.aud = this.value; delete p.audAuto; audUi(); renderBackups(); markDirty(); if (typeof devSaveSoon === "function") devSaveSoon(); });
         $("trModel").addEventListener("change", function () { fbHelpUi(); audUi(); });
-        $("natAuto").addEventListener("change", function () { try { localStorage.setItem("zf-nat-auto", this.checked ? "1" : "0"); } catch (e) {} });
+        $("natAuto").addEventListener("change", function () { try { localStorage.setItem("zf-nat-auto", this.checked ? "1" : "0"); } catch (e) { zfQuiet(e); } });
         $("profCapAct").addEventListener("change", function () { var p = curProf(); if (!p) return; p.capAct = this.value; markDirty(); if (typeof devSaveSoon === "function") devSaveSoon(); });
 
         /* ---- ready-made providers ---- */
@@ -6173,7 +6140,7 @@
               var c;
               try { c = await apiCall("/chat/completions", { method: "POST", headers: authHeaders(true), body: JSON.stringify(body) }); }
               catch (e1) { if (e1 instanceof ApiError && e1.status === 400) { delete body.max_tokens; c = await apiCall("/chat/completions", { method: "POST", headers: authHeaders(true), body: JSON.stringify(body) }); } else throw e1; }
-              var txt = ""; try { txt = contentOf(c); } catch (x) {}
+              var txt = ""; try { txt = contentOf(c); } catch (x) { zfQuiet(x); }
               lines.push("✓ چت با «" + m + "»: کار می‌کند" + (txt ? " (پاسخ: " + txt.trim().slice(0, 30) + ")" : "") + ".");
             } catch (e) { lines.push("✗ چت با «" + m + "»: " + explain(e)); }
           }
@@ -6237,7 +6204,7 @@
         $("dsTipBtn").addEventListener("click", function () { var i = $("trModel"); i.value = "deepseek-v4-pro"; i.dispatchEvent(new Event("change")); dsTipSync(); logRun("مدل ترجمه: deepseek-v4-pro"); });
         ["trModel", "trSelect", "qNoThink", "profSel"].forEach(function (id) { var e = $(id); if (e) { e.addEventListener("change", function () { setTimeout(dsTipSync, 0); }); e.addEventListener("input", dsTipSync); } });
         setTimeout(dsTipSync, 0);
-        (function () { var c = $("qNoThink"); try { var v = localStorage.getItem("zf-nothink"); if (v != null) c.checked = v === "1"; } catch (e) {} c.addEventListener("change", function () { try { localStorage.setItem("zf-nothink", c.checked ? "1" : "0"); } catch (e) {} }); })();
+        (function () { var c = $("qNoThink"); try { var v = localStorage.getItem("zf-nothink"); if (v != null) c.checked = v === "1"; } catch (e) { zfQuiet(e); } c.addEventListener("change", function () { try { localStorage.setItem("zf-nothink", c.checked ? "1" : "0"); } catch (e) { zfQuiet(e); } }); })();
         $("estBtn").addEventListener("click", async function () {
           var note = $("estNote"), btn = this, mode = $("mode").value, conc = concurrency(), lines = [];
           if (state.imported && state.segments.length) {
@@ -6329,7 +6296,7 @@
 
         /* ---- unsaved changes ---- */
         var dirty = false;
-        function markDirty() { dirty = true; $("dirtyDot").hidden = false; autoSoon(); try { dsTouched(); } catch (e) {} try { prjTouched(); } catch (e) {} }
+        function markDirty() { dirty = true; $("dirtyDot").hidden = false; autoSoon(); try { dsTouched(); } catch (e) { zfQuiet(e); } try { prjTouched(); } catch (e) { zfQuiet(e); } }
         function markClean() { dirty = false; $("dirtyDot").hidden = true; }
         window.addEventListener("beforeunload", function (e) {
           if (store && store.ok && store.fresh) return;
@@ -6430,7 +6397,7 @@
         function ssSet(v) {
           var p = curPair();
           if (p) { p.s.styleSample = v; markDirty(); }
-          else { try { if (v) localStorage.setItem(SS_LS, v); else localStorage.removeItem(SS_LS); } catch (e) {} }
+          else { try { if (v) localStorage.setItem(SS_LS, v); else localStorage.removeItem(SS_LS); } catch (e) { zfQuiet(e); } }
           ssUi(true);
         }
         function ssUi(keepText) {
@@ -6442,7 +6409,7 @@
           $("ssInfo").textContent = n ? toFa(n) + " خط نمونه به مدل نشان داده می‌شود." : "نمونه‌ای داده نشده؛ فقط «لحن ترجمه» به کار می‌رود.";
         }
         function updateInheritHelp() {
-          try { ssUi(); } catch (e) {}
+          try { ssUi(); } catch (e) { zfQuiet(e); }
           var p = curPair(), h = $("inheritHelp");
           if (!p) { h.hidden = true; return; }
           var g = glossLines(p.s.glossary).length, c = String(p.s.context || "").trim();
@@ -6540,7 +6507,7 @@
           resetUndo();
           state.run = null; updateResumeBtn();
           updateInheritHelp(); syncSeriesStyleUi();
-          try { mlRenderSwitch(); mlSyncChecks(); } catch (e) {}
+          try { mlRenderSwitch(); mlSyncChecks(); } catch (e) { zfQuiet(e); }
         }
         function saveCurrent() {
           var p = curPair(); if (!p) return;
@@ -6556,7 +6523,7 @@
           if (state.busy) { showNote($("libNote"), "تا پایان ساخت زیرنویس نمی‌توانید قسمت را عوض کنید."); return; }
           if (state.cur === id && !opts.force) return;
           var target = findEp(id); if (!target) return;
-          try { prjBeforeEp(id, opts); } catch (e) {}
+          try { prjBeforeEp(id, opts); } catch (e) { zfQuiet(e); }
           if (state.cur) saveCurrent();
           else if (!opts.carry && !opts.noStash && state.segments.length) {
             var ps = target.s, stash = addEp(ps, target.e.season, null, "کار بدون قسمت");
@@ -6682,7 +6649,7 @@
         }
         /* ---- library UI: home (continue strip + series cards) and one series page (seasons, one-line episodes, selection) ---- */
         var LV = { ser: null, season: "all", sel: {}, selOn: false, filter: "all", view: "grid", openEp: null, settings: false };
-        try { LV.view = localStorage.getItem("zf-libview") === "list" ? "list" : "grid"; } catch (e) {}
+        try { LV.view = localStorage.getItem("zf-libview") === "list" ? "list" : "grid"; } catch (e) { zfQuiet(e); }
         function prjOk() { return typeof prj !== "undefined" && prj && prj.ok; }
         function epPrj(e) { return prjOk() ? prj.list.filter(function (p) { return p.epId === e.id && p.data && (p.data.segments || []).length; }).sort(function (a, b) { return (b.updated || 0) - (a.updated || 0); })[0] || null : null; }
         function epInfo(e) {
@@ -6745,7 +6712,7 @@
           tx.appendChild(el("span", "x-scard__meta", toFa(st.done) + " از " + toFa(st.total) + " قسمت تمام" + (st.todo ? "، " + toFa(st.todo) + " ترجمه‌نشده" : "")));
           if (st.edited) tx.appendChild(el("span", "x-scard__meta", faAgo(st.edited)));
           c.appendChild(tx);
-          c.addEventListener("click", function () { LV.ser = s.id; LV.season = "all"; LV.sel = {}; LV.selOn = false; LV.settings = false; LV.openEp = null; renderLib(); try { window.scrollTo(0, 0); } catch (e) {} });
+          c.addEventListener("click", function () { LV.ser = s.id; LV.season = "all"; LV.sel = {}; LV.selOn = false; LV.settings = false; LV.openEp = null; renderLib(); try { window.scrollTo(0, 0); } catch (e) { zfQuiet(e); } });
           return c;
         }
         function faAgo(t) {
@@ -6839,7 +6806,7 @@
           main.appendChild(tx);
           main.appendChild(el("span", "chip" + (e.status === "تمام‌شده" ? " chip--solid" : ""), e.status));
           var lp = 0, long = false;
-          main.addEventListener("pointerdown", function () { long = false; clearTimeout(lp); lp = setTimeout(function () { long = true; LV.selOn = true; LV.sel[e.id] = 1; renderLib(); try { navigator.vibrate && navigator.vibrate(20); } catch (x) {} }, 520); });
+          main.addEventListener("pointerdown", function () { long = false; clearTimeout(lp); lp = setTimeout(function () { long = true; LV.selOn = true; LV.sel[e.id] = 1; renderLib(); try { navigator.vibrate && navigator.vibrate(20); } catch (x) { zfQuiet(x); } }, 520); });
           ["pointerup", "pointerleave", "pointercancel"].forEach(function (ev) { main.addEventListener(ev, function () { clearTimeout(lp); }); });
           main.addEventListener("contextmenu", function (ev) { ev.preventDefault(); });
           main.addEventListener("click", function () {
@@ -6994,11 +6961,11 @@
           ["libFilter"].forEach(function (id) { $(id).hidden = !!s; });
           $("libSearch").parentNode.hidden = !!s;
           if (s) { $("libMenu").hidden = true; $("libAddRow").hidden = true; }
-          try { libRecentRender(); } catch (e) {}
+          try { libRecentRender(); } catch (e) { zfQuiet(e); }
           if (s) libSeriesRender(tree, s); else libHomeRender(tree);
           if (qv && lib.series.some(function (x) { return x.id === qv; })) qs.value = qv;
           else { var cp = curPair(); if (cp) qs.value = cp.s.id; }
-          try { statsRender(); gloScopes(); libTagsFill(); } catch (e) {}
+          try { statsRender(); gloScopes(); libTagsFill(); } catch (e) { zfQuiet(e); }
         }
         (function () {
           var tog = function (btnId, boxId, focus) {
@@ -7015,7 +6982,7 @@
           vs.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", String(x.getAttribute("data-v") === LV.view)); });
           vs.addEventListener("click", function (ev) {
             var b = ev.target.closest("button[data-v]"); if (!b) return;
-            LV.view = b.getAttribute("data-v"); try { localStorage.setItem("zf-libview", LV.view); } catch (e) {}
+            LV.view = b.getAttribute("data-v"); try { localStorage.setItem("zf-libview", LV.view); } catch (e) { zfQuiet(e); }
             this.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
             renderLib();
           });
@@ -7068,7 +7035,7 @@
           mergePresets(data.stylePresets);
           if (!merge) { lib.series = inc; state.cur = null; lib.glossary = String(data.glossaryGlobal || ""); lib.learn = data.learn && typeof data.learn === "object" ? data.learn : {}; lib.looseStats = normStats(data.looseStats); }
           else if (data.glossaryGlobal && !lib.glossary) lib.glossary = String(data.glossaryGlobal);
-          try { gloSyncUi(); } catch (e) {}
+          try { gloSyncUi(); } catch (e) { zfQuiet(e); }
           if (merge) inc.forEach(function (s) {
             var ex = lib.series.filter(function (x) { return x.name.toLowerCase() === s.name.toLowerCase(); })[0];
             if (!ex) { lib.series.push(s); return; }
@@ -7206,7 +7173,7 @@
             $("libNote").hidden = true;
             var p = findEp(q.epId);
             if (p && p.e.status === STATUSES[0]) p.e.status = STATUSES[1];
-            if (wasPaused && q.kind !== "hs") { try { await runRestore(); } catch (e) {} state.queueResume = true; }
+            if (wasPaused && q.kind !== "hs") { try { await runRestore(); } catch (e) { zfQuiet(e); } state.queueResume = true; }
             var ok = q.kind === "hs" ? await hsQueueRun(q) : await bqRun(q);
             state.queueResume = false;
             if (state.queueCancel) { q.st = "cancel"; q.msg = ""; }
@@ -7438,7 +7405,7 @@
         function errOf(e, fa) { return e instanceof ApiError ? e : new ApiError(fa, String((e && e.message) || e), 0); }
         function parseObj(text) {
           var s = String(text || "").replace(/```(?:json)?/gi, "").trim();
-          try { var o = JSON.parse(s); if (o && typeof o === "object" && !Array.isArray(o)) return o; } catch (e) {}
+          try { var o = JSON.parse(s); if (o && typeof o === "object" && !Array.isArray(o)) return o; } catch (e) { zfQuiet(e); }
           var a = s.indexOf("{"), b = s.lastIndexOf("}");
           if (a < 0 || b <= a) return null;
           try { return JSON.parse(s.slice(a, b + 1)); } catch (e) { return null; }
@@ -7652,7 +7619,7 @@
           var rv = $("qReviewAuto").checked, qj = $("qjAuto") && $("qjAuto").checked;
           if (!rv && !qj) return;
           setTimeout(async function () {
-            if (rv) { try { await reviewAll(); } catch (e) {} }
+            if (rv) { try { await reviewAll(); } catch (e) { zfQuiet(e); } }
             if (qj) qjAutoRun();
           }, 0);
         }
@@ -7927,7 +7894,7 @@
           var isRe = $("frRe").checked, src = isRe ? q : q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), ci = $("frCase").checked ? "" : "i";
           var B = "[\\p{L}\\p{N}\\p{M}_\\u200c]";
           var tries = $("frWord").checked ? [["(?<!" + B + ")(?:" + src + ")(?!" + B + ")", "gu"], ["\\b(?:" + src + ")\\b", "g"]] : [[src, "gu"], [src, "g"]];
-          for (var k = 0; k < tries.length; k++) { try { return new RegExp(tries[k][0], tries[k][1] + ci); } catch (e) {} }
+          for (var k = 0; k < tries.length; k++) { try { return new RegExp(tries[k][0], tries[k][1] + ci); } catch (e) { zfQuiet(e); } }
           throw new Error("bad regex");
         }
         function frRepStr() { var r = $("frRep").value; return $("frRe").checked ? r : r.replace(/\$/g, "$$$$"); }
@@ -7962,7 +7929,7 @@
           if (row && row.hidden) { $("flt").value = "all"; applyFilter(); scrollRow(m.i); }
           if (m.f === "text" && row) {
             var ta = row.querySelector("textarea");
-            if (ta) { ta.focus({ preventScroll: true }); try { ta.setSelectionRange(m.idx, m.idx + m.len); } catch (e) {} }
+            if (ta) { ta.focus({ preventScroll: true }); try { ta.setSelectionRange(m.idx, m.idx + m.len); } catch (e) { zfQuiet(e); } }
           }
         }
         function frNext() {
@@ -8165,7 +8132,7 @@
         function tlDown(e) {
           var cv = $("tlCanvas");
           ed.ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
-          try { cv.setPointerCapture(e.pointerId); } catch (er) {}
+          try { cv.setPointerCapture(e.pointerId); } catch (er) { zfQuiet(er); }
           var ids = Object.keys(ed.ptrs);
           if (ids.length === 2) {
             var d0 = ed.drag;
@@ -8426,7 +8393,7 @@
         /* ---- 10. unified progress ---- */
         var progOp = null, progTimer = 0;
         /* Android / PWA background glue (zf-bg.js): progress → foreground-service notification, done/error notifications, checkpoints */
-        function zfHook(k, d) { try { if (window.zfBg && window.zfBg.hook) window.zfBg.hook(k, d); } catch (e) {} }
+        function zfHook(k, d) { try { if (window.zfBg && window.zfBg.hook) window.zfBg.hook(k, d); } catch (e) { zfQuiet(e); } }
         function progPaint() {
           if (!progOp) return;
           var el = (Date.now() - progOp.t0) / 1000, f = progOp.frac;
@@ -8478,7 +8445,7 @@
             if (op.onPause && op.keepAsPause) { op.stage = "در حال ذخیرهٔ پیشرفت…"; op.stopping = true; progPaint(); logRun("لغو «" + op.name + "» از اعلان (پیشرفت نگه داشته شد)"); op.onPause(); return; }
             op.stage = "در حال توقف…"; op.stopping = true; progPaint();
             logRun("لغو «" + op.name + "» از اعلان" + (op.onPause ? " (پیشرفت نگه داشته شد)" : ""));
-            if (op.ctl) { try { op.ctl.abort(); } catch (e) {} }
+            if (op.ctl) { try { op.ctl.abort(); } catch (e) { zfQuiet(e); } }
             if (op.onCancel) op.onCancel();
           },
           stage: function (t) { progSet(null, t); },
@@ -8490,7 +8457,7 @@
           setLang: function (c) { setDetectedLang(c, "whisper"); },
           checkpoint: function () { return runCheckpoint(true); },
           sttProfId: function () { return state.sttProfId; },
-          renderProfiles: function () { try { renderProfiles(); } catch (e) {} }
+          renderProfiles: function () { try { renderProfiles(); } catch (e) { zfQuiet(e); } }
         };
         function progSignal() { return progOp && progOp.ctl ? progOp.ctl.signal : undefined; }
         function progHook(el, text) {
@@ -8528,7 +8495,7 @@
           this.disabled = true; $("opPause").disabled = true;
           op.stage = "در حال توقف…"; op.stopping = true; progPaint();
           logRun("لغو «" + op.name + "» درخواست شد");
-          if (op.ctl) { try { op.ctl.abort(); } catch (e) {} }
+          if (op.ctl) { try { op.ctl.abort(); } catch (e) { zfQuiet(e); } }
           if (op.onCancel) op.onCancel();
         });
 
@@ -8550,7 +8517,7 @@
               o.connect(g); g.connect(beepCtx.destination);
               o.start(t + p[0]); o.stop(t + p[0] + 0.16);
             });
-          } catch (e) {}
+          } catch (e) { zfQuiet(e); }
         }
         function toast(msg) {
           var t = $("toast");
@@ -8564,7 +8531,7 @@
               var p = Notification.requestPermission();
               if (p && p.catch) p.catch(function () {});
             }
-          } catch (e) {}
+          } catch (e) { zfQuiet(e); }
         }
         function notifyDone(title, body) {
           var msg = title + (body ? " · " + body : "");
@@ -8576,7 +8543,7 @@
             if (window.Notification && Notification.permission === "granted" && document.visibilityState !== "visible") {
               sys = pjNotify(title, body, "zf-done", false);
             }
-          } catch (e) {}
+          } catch (e) { zfQuiet(e); }
           if (!sys) toast(msg);
         }
         ["genBtn", "resumeBtn", "burnBtn", "queueStart", "aiSumBtn", "aiMetaBtn", "aiVocBtn", "ttsGen"].forEach(function (id) { $(id).addEventListener("click", askNotify); });
@@ -8595,7 +8562,7 @@
         $("themeBtn").addEventListener("click", function () {
           var next = curTheme() === "dark" ? "light" : "dark";
           document.documentElement.setAttribute("data-theme", next);
-          try { localStorage.setItem("hark-theme", next); } catch (e) {}
+          try { localStorage.setItem("hark-theme", next); } catch (e) { zfQuiet(e); }
           themeLabel(); drawTlSoon();
         });
         if (themeMq) { var onMq = function () { themeLabel(); drawTlSoon(); }; if (themeMq.addEventListener) themeMq.addEventListener("change", onMq); else if (themeMq.addListener) themeMq.addListener(onMq); }
@@ -8606,7 +8573,7 @@
           document.body.classList.toggle("x-simple", simple);
           $("uiSimple").setAttribute("aria-pressed", String(simple));
           $("uiPro").setAttribute("aria-pressed", String(!simple));
-          try { localStorage.setItem("zf-ui", simple ? "simple" : "pro"); } catch (e) {}
+          try { localStorage.setItem("zf-ui", simple ? "simple" : "pro"); } catch (e) { zfQuiet(e); }
           if (!simple) drawTlSoon();
           if (simple && curTab === "ai") showTab("make");
           else if (simple && (curPage === "queue" || curPage === "bundle") && window.ZUI) ZUI.go(ZUI.defaults[curTab]);
@@ -8640,13 +8607,13 @@
         function guideClose() {
           var d = $("guideDlg");
           if (d.close && d.open) d.close(); else d.removeAttribute("open");
-          try { localStorage.setItem("zf-guide", "1"); } catch (e) {}
+          try { localStorage.setItem("zf-guide", "1"); } catch (e) { zfQuiet(e); }
         }
         $("guideBtn").addEventListener("click", guideOpen);
         $("guidePrev").addEventListener("click", function () { guideShow(guideAt - 1); });
         $("guideNext").addEventListener("click", function () { if (guideAt >= GUIDE.length - 1) guideClose(); else guideShow(guideAt + 1); });
         $("guideClose").addEventListener("click", guideClose);
-        $("guideDlg").addEventListener("close", function () { try { localStorage.setItem("zf-guide", "1"); } catch (e) {} });
+        $("guideDlg").addEventListener("close", function () { try { localStorage.setItem("zf-guide", "1"); } catch (e) { zfQuiet(e); } });
         document.addEventListener("click", function (e) {
           var t = e.target && e.target.closest ? e.target.closest(".x-tip") : null;
           Array.prototype.forEach.call(document.querySelectorAll('.x-tip[aria-expanded="true"]'), function (x) { if (x !== t) x.setAttribute("aria-expanded", "false"); });
@@ -8788,7 +8755,7 @@
           var a = aiData();
           $("aiSum").value = a.summary || ""; $("aiChap").value = a.chapters || "";
           $("aiSumOut").hidden = !(a.summary || a.chapters);
-          try { renderChapList(); } catch (e) {}
+          try { renderChapList(); } catch (e) { zfQuiet(e); }
           $("aiTitles").value = a.titles || ""; $("aiDesc").value = a.desc || ""; $("aiTags").value = a.tags || "";
           $("aiMetaOut").hidden = !(a.titles || a.desc || a.tags);
           renderVocab();
@@ -8806,7 +8773,7 @@
         }
         function aiLoaded(d) {
           state.ai = d && typeof d === "object" ? JSON.parse(JSON.stringify(d)) : {};
-          try { qjAttach(); } catch (e) {}
+          try { qjAttach(); } catch (e) { zfQuiet(e); }
           dubReset();
           renderAi();
         }
@@ -8944,7 +8911,7 @@
           }
           if (!res.ok) {
             var txt = await res.text().catch(function () { return ""; }), data = null;
-            try { data = JSON.parse(txt); } catch (e) {}
+            try { data = JSON.parse(txt); } catch (e) { zfQuiet(e); }
             var he = new ApiError(res.status === 404 ? "این سرویس‌دهنده مسیر تبدیل متن به گفتار را ندارد یا مدل گفتار «" + ($("ttsModel").value.trim() || "?") + "» پیدا نشد (یا برای کلیدهای تازه بسته شده). مدل دیگری از فهرست، یا موتور و پروفایل صدای دیگری را امتحان کنید." : faForStatus(res.status), "HTTP " + res.status + ": " + errMsg(data, txt, res.statusText), res.status, (parseFloat(res.headers.get("retry-after") || "") || 0) * 1000);
             if (quotaHit(res.status, txt)) he.quota = true;
             throw he;
@@ -8957,7 +8924,7 @@
             if (stopAsked()) throw cancelErr();
             if (eng === "gemini") {
               var origin = "https://generativelanguage.googleapis.com";
-              try { if (isGemBase(base)) origin = new URL(base).origin; } catch (e) {}
+              try { if (isGemBase(base)) origin = new URL(base).origin; } catch (e) { zfQuiet(e); }
               var gb = { contents: [{ role: "user", parts: [{ text: "Read this Persian (Farsi) line aloud as a natural, expressive film-dubbing voice, exactly as written: " + text }] }],
                 generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice || "Kore" } } } } };
               var gr = await ttsFetch(origin + "/v1beta/models/" + encodeURIComponent(model) + ":generateContent", { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": activeKey(prof) }, body: JSON.stringify(gb) }, prof);
@@ -8990,7 +8957,7 @@
           var AC = window.AudioContext || window.webkitAudioContext;
           beepCtx = beepCtx || new AC();
           if (beepCtx.state === "suspended") beepCtx.resume();
-          if (dub.play) { try { dub.play.stop(); } catch (e) {} }
+          if (dub.play) { try { dub.play.stop(); } catch (e) { zfQuiet(e); } }
           var s = beepCtx.createBufferSource();
           s.buffer = ab; s.connect(beepCtx.destination); s.start();
           dub.play = s;
@@ -9152,7 +9119,7 @@
         });
         function browserSay(t, rate, onEnd) {
           if (!window.speechSynthesis) return false;
-          try { speechSynthesis.cancel(); } catch (e) {}
+          try { speechSynthesis.cancel(); } catch (e) { zfQuiet(e); }
           var u = new SpeechSynthesisUtterance(t), vs = faVoices(), want = $("ttsVoice").value;
           u.lang = "fa-IR"; u.rate = rate || 1;
           var v = vs.filter(function (x) { return x.name === want; })[0] || vs[0]; if (v) u.voice = v;
@@ -9180,7 +9147,7 @@
           dub.live = null;
           var v = $("prevVideo");
           ["timeupdate", "seeked", "pause"].forEach(function (ev) { v.removeEventListener(ev, L.on); });
-          try { speechSynthesis.cancel(); } catch (e) {}
+          try { speechSynthesis.cancel(); } catch (e) { zfQuiet(e); }
           if (L.vol != null) v.volume = L.vol;
           $("ttsLive").setAttribute("aria-pressed", "false"); $("ttsLive").textContent = "پخش با صدای مرورگر";
         }
@@ -9191,8 +9158,8 @@
           if (!v.currentSrc && !v.src) { showError($("ttsError"), "ویدیویی در ویرایشگر باز نیست."); return; }
           var L = { last: -1, vol: v.volume };
           L.on = function (e) {
-            if (e && e.type === "pause") { try { speechSynthesis.cancel(); } catch (x) {} v.volume = L.vol; return; }
-            if (e && e.type === "seeked") { L.last = -1; try { speechSynthesis.cancel(); } catch (x) {} }
+            if (e && e.type === "pause") { try { speechSynthesis.cancel(); } catch (x) { zfQuiet(x); } v.volume = L.vol; return; }
+            if (e && e.type === "seeked") { L.last = -1; try { speechSynthesis.cancel(); } catch (x) { zfQuiet(x); } }
             var r = liveAt(v.currentTime || 0), s = r.s, i = s ? state.segments.indexOf(s) : -1;
             if (i < 0 || i === L.last || v.paused) return;
             L.last = i;
@@ -9221,7 +9188,7 @@
           toast("ترک دوبله به‌جای صدای ویدیو گذاشته شد؛ در «ویدیو با زیرنویس» دکمهٔ ساخت را بزنید (MP4).");
         });
         function genDone() {
-          try { if (window.ZTG && ZTG.buildDone) ZTG.buildDone({ queue: queueRunning }); } catch (e) {}
+          try { if (window.ZTG && ZTG.buildDone) ZTG.buildDone({ queue: queueRunning }); } catch (e) { zfQuiet(e); }
           if (!queueRunning) {
             notifyDone("زیرنویس آماده شد", toFa(state.segments.length) + " زیرنویس");
             showTab("edit");
@@ -9234,12 +9201,12 @@
         var DUB_DRIFT = 0.08;
         function dubBurnStart(v) {
           if (!$("ttsBurn").checked || !dub.mix || !state.ac || !state.acSrc || !v) return null;
-          try { state.acSrc.disconnect(); } catch (e) {}
+          try { state.acSrc.disconnect(); } catch (e) { zfQuiet(e); }
           var c = { node: null, base: 0, off: 0, resyncs: 0, stopped: false };
           c.halt = function () {
             if (!c.node) return;
-            try { c.node.stop(); } catch (e) {}
-            try { c.node.disconnect(); } catch (e) {}
+            try { c.node.stop(); } catch (e) { zfQuiet(e); }
+            try { c.node.disconnect(); } catch (e) { zfQuiet(e); }
             c.node = null;
           };
           c.play = function () {
@@ -9267,7 +9234,7 @@
             v.removeEventListener("playing", c.onPlaying);
             v.removeEventListener("pause", c.onPause);
             v.removeEventListener("waiting", c.onPause);
-            try { state.acSrc.connect(state.acDest); } catch (e) {}
+            try { state.acSrc.connect(state.acDest); } catch (e) { zfQuiet(e); }
             if (c.resyncs) logRun("ترک دوبله " + toFa(c.resyncs) + " بار با ویدیو هم‌زمان شد (لغزش بیش از ۸۰ میلی‌ثانیه).");
           };
           logRun("ساخت ویدیو با ترک صدای دوبله (هم‌زمان با ساعت AudioContext)");
@@ -9431,7 +9398,7 @@
             var rd = new FileReader();
             rd.onload = function () { state.wm.img = String(rd.result); markDirty(); wmUi(); $("wmSaved").hidden = true; };
             rd.readAsDataURL(rec.blob);
-          } catch (e) {}
+          } catch (e) { zfQuiet(e); }
         });
         $("wmClear").addEventListener("click", function () { $("wmSaved").hidden = !store.logo; });
 
@@ -9469,7 +9436,7 @@
           finally { b.disabled = false; }
         });
         $("keyForget").addEventListener("click", async function () {
-          try { await idbDel("kv", "vault"); } catch (e) {}
+          try { await idbDel("kv", "vault"); } catch (e) { zfQuiet(e); }
           this.hidden = true; $("keyUnlock").hidden = true;
           $("keyStoreNote").textContent = "کلید ذخیره‌شده پاک شد.";
           logRun("کلید API ذخیره‌شده پاک شد.");
@@ -9527,6 +9494,11 @@
           syncProfFromUi.busy = true;
           var o; try { o = devPayload(); } finally { syncProfFromUi.busy = false; }
           var j = JSON.stringify(o); if (j === dev.last) return;
+          /* inside the Android app: the Keystore-backed vault (the IndexedDB copy, if any, is dropped) */
+          if (window.zfVault) {
+            try { await window.zfVault.set("devvault", j); dev.last = j; devNote(); try { await idbDel("kv", "devvault"); await idbDel("kv", "devkey"); } catch (x) { zfQuiet(x); } return; }
+            catch (e) { if (!dev.warned) { dev.warned = true; logRun("ذخیره در گاوصندوق اندروید ممکن نشد؛ در حافظهٔ مرورگر ذخیره می‌شود: " + String((e && e.message) || e).slice(0, 120)); } }
+          }
           try {
             var key = await devCryptoKey(true), iv = crypto.getRandomValues(new Uint8Array(12));
             var ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, key, new TextEncoder().encode(j));
@@ -9539,11 +9511,15 @@
           clearTimeout(dev.t); dev.t = setTimeout(devSave, 800);
         }
         async function devLoad() {
+          if (window.zfVault) {
+            var nj = null; try { nj = await window.zfVault.get("devvault"); } catch (e) { zfQuiet(e); }
+            if (nj) { var no = JSON.parse(nj); provApply(no); dev.last = nj; return Object.keys(no.keys || {}).length; }
+          }
           var rec = await idbGet("kv", "devvault"); if (!rec) return 0;
           var key = await devCryptoKey(false); if (!key) return 0;
           var o = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: rec.iv }, key, rec.ct)));
           provApply(o);
-          dev.last = JSON.stringify(o);
+          dev.last = window.zfVault ? "" : JSON.stringify(o); /* Android: the next save moves it into the Keystore vault */
           return Object.keys(o.keys || {}).length;
         }
         /* backups travel as base URLs (profile ids differ between devices); older payloads carry one "backup" */
@@ -9592,10 +9568,11 @@
           devSaveSoon();
         }
         $("keyRemember").addEventListener("change", async function () {
-          try { localStorage.setItem("zf-key-remember", this.checked ? "1" : "0"); } catch (e) {}
+          try { localStorage.setItem("zf-key-remember", this.checked ? "1" : "0"); } catch (e) { zfQuiet(e); }
           if (this.checked) { dev.last = ""; await devSave(); toast("سرویس‌دهنده‌ها و کلیدها روی این دستگاه ذخیره شدند."); }
           else {
-            try { await idbDel("kv", "devvault"); await idbDel("kv", "devkey"); } catch (e) {}
+            try { await idbDel("kv", "devvault"); await idbDel("kv", "devkey"); } catch (e) { zfQuiet(e); }
+            if (window.zfVault) { try { await window.zfVault.remove("devvault"); } catch (e) { zfQuiet(e); } }
             dev.last = ""; toast("کلیدهای ذخیره‌شده از این دستگاه پاک شدند.");
           }
           devNote();
@@ -9651,7 +9628,7 @@
           if (!("serviceWorker" in navigator)) return;
           fetch("sw.js", { method: "HEAD", cache: "no-store" }).then(function (r) {
             if (!r.ok) return;
-            try { return navigator.serviceWorker.register("sw.js").then(function () { logRun("Service worker ثبت شد."); }); } catch (e) {}
+            try { return navigator.serviceWorker.register("sw.js").then(function () { logRun("Service worker ثبت شد."); }); } catch (e) { zfQuiet(e); }
           }).catch(function () {});
         }
         /* ---- Web Share Target: ?shared=1 → files the service worker put in the 'share-target' cache ---- */
@@ -9664,7 +9641,7 @@
         function renderSpk() {
           var box = $("spkList"), L = spkStats();
           box.textContent = "";
-          try { insSpkUi(); } catch (e) {}
+          try { insSpkUi(); } catch (e) { zfQuiet(e); }
           $("spkBadge").textContent = toFa(L.length);
           $("spkUnify").disabled = L.length < 2 || !!state.aiBusy;
           if (!L.length) { box.appendChild(el("p", "x-help", "هنوز گوینده‌ای مشخص نشده. «تشخیص گوینده» را در «ساخت» روشن کنید یا گوینده را در فهرست زیرنویس‌ها بنویسید.")); return; }
@@ -9674,7 +9651,7 @@
             var inp = el("input", "x-input x-spk"); inp.type = "text"; inp.value = x.id; inp.maxLength = 24; inp.setAttribute("aria-label", "نام تازه برای گوینده " + x.id);
             r.appendChild(inp);
             r.appendChild(btn("تغییر نام", function () { var v = inp.value.trim().slice(0, 24); if (v && v !== x.id) spkRename(x.id, v); }, "تغییر نام گوینده " + x.id));
-            try { spkMetaUi(r, x.id); } catch (e) {}
+            try { spkMetaUi(r, x.id); } catch (e) { zfQuiet(e); }
             if (L.length > 1) {
               var sel = el("select", "x-select"); sel.setAttribute("aria-label", "ادغام گوینده " + x.id + " در");
               sel.style.width = "auto";
@@ -9689,7 +9666,7 @@
         function spkRename(from, to) {
           var n = 0, merge = state.segments.some(function (s) { return s.spk === to; });
           state.segments.forEach(function (s) { if (s.spk === from) { s.spk = to; n++; } });
-          try { spkMetaMove(from, to, merge); } catch (e) {}
+          try { spkMetaMove(from, to, merge); } catch (e) { zfQuiet(e); }
           trackUndo(); renderList(); refreshSrt(); updateCap();
           var st = $("spkStatus"); st.hidden = false;
           setStatus(st, (merge ? "گوینده «" + from + "» در «" + to + "» ادغام شد" : "گوینده «" + from + "» شد «" + to + "»") + " (" + toFa(n) + " زیرنویس).");
@@ -9858,7 +9835,7 @@
             S.sec += data && +data.duration > 0 ? +data.duration : f && /\.wav$/i.test(f.name || "") ? wavSec(f) : state.duration || 0;
             if (u) { inT = +(u.input_tokens || u.prompt_tokens) || 0; outT = +(u.output_tokens || u.completion_tokens) || 0; }
           } else {
-            var body = null; try { body = typeof init.body === "string" ? JSON.parse(init.body) : null; } catch (e) {}
+            var body = null; try { body = typeof init.body === "string" ? JSON.parse(init.body) : null; } catch (e) { zfQuiet(e); }
             var chars = 0, imgs = 0, asec = 0;
             ((body && body.messages) || []).forEach(function (m) {
               var c = m && m.content;
@@ -9881,7 +9858,7 @@
             }
           }
           S.inTok += inT; S.outTok += outT; if (est) S.est++;
-          clearTimeout(statsT); statsT = setTimeout(function () { try { statsRender(); autoSoon(); } catch (e) {} }, 800);
+          clearTimeout(statsT); statsT = setTimeout(function () { try { statsRender(); autoSoon(); } catch (e) { zfQuiet(e); } }, 800);
         }
         function statsAdd(a, b) { if (b) { a.sec += b.sec || 0; a.req += b.req || 0; a.inTok += b.inTok || 0; a.outTok += b.outTok || 0; a.est += b.est || 0; } return a; }
         function fmtTok(n, est) { var s = n >= 1e6 ? toFa((n / 1e6).toFixed(2)) + "M" : n >= 1e4 ? toFa(Math.round(n / 1000)) + "k" : toFa(Math.round(n)); return (est ? "≈" : "") + s; }
@@ -10196,7 +10173,7 @@
             var cover = d === "ig916" || d === "ig11", k = cover ? Math.max(cv.width / v.videoWidth, cv.height / v.videoHeight) : Math.min(cv.width / v.videoWidth, cv.height / v.videoHeight);
             var dw = v.videoWidth * k, dh = v.videoHeight * k;
             ctx.fillStyle = "#000"; ctx.fillRect(0, 0, cv.width, cv.height);
-            try { ctx.drawImage(v, (cv.width - dw) / 2, (cv.height - dh) / 2, dw, dh); } catch (e) {}
+            try { ctx.drawImage(v, (cv.width - dw) / 2, (cv.height - dh) / 2, dw, dh); } catch (e) { zfQuiet(e); }
           } else {
             var g = ctx.createLinearGradient(0, 0, 0, cv.height); g.addColorStop(0, "#5b7a99"); g.addColorStop(0.6, "#2d3b4a"); g.addColorStop(1, "#151b22");
             ctx.fillStyle = g; ctx.fillRect(0, 0, cv.width, cv.height);
@@ -10242,7 +10219,7 @@
           if (bad) info.push(d === "ig916" ? "زیرنویس بیرون از محدودهٔ امن است و زیر دکمه‌ها یا متن پست می‌رود؛ «فاصله از لبه» را به حدود ۳۵٪ برسانید یا پیش‌تنظیم «شورتس» را بزنید." : "زیرنویس از محدودهٔ امن بیرون زده؛ «فاصله از لبه» را بیشتر یا متن را کوچک‌تر کنید.");
           var pi = $("pvInfo"); pi.textContent = info.join(" "); pi.classList.toggle("x-pv__note", true); pi.classList.toggle("is-bad", bad);
         }
-        function pvSoon() { clearTimeout(pv.t); pv.t = setTimeout(function () { try { pvRender(); } catch (e) {} }, 60); }
+        function pvSoon() { clearTimeout(pv.t); pv.t = setTimeout(function () { try { pvRender(); } catch (e) { zfQuiet(e); } }, 60); }
         function pvInit() {
           document.querySelectorAll("[data-pv]").forEach(function (b) {
             b.addEventListener("click", function () {
@@ -10983,8 +10960,8 @@
           if (page === "editor") drawTlSoon();
           if (group === "edit" || group === "look") setTimeout(updateCap, 40);
           if (page === "create") syncQuick();
-          if (page === "subs") { try { subsRender(); } catch (e) {} }
-          if (page === "subbatch") { try { sbRender(); } catch (e) {} }
+          if (page === "subs") { try { subsRender(); } catch (e) { zfQuiet(e); } }
+          if (page === "subbatch") { try { sbRender(); } catch (e) { zfQuiet(e); } }
         }
         function pageAllowed(p) {
           if (!document.body.classList.contains("x-simple")) return null;
@@ -11882,7 +11859,7 @@
           R.x = Math.max(0, Math.min(1 - R.w, R.x)); R.y = Math.max(0, Math.min(1 - R.h, R.y));
           b.style.left = (R.x * 100) + "%"; b.style.top = (R.y * 100) + "%"; b.style.width = (R.w * 100) + "%"; b.style.height = (R.h * 100) + "%";
           b.setAttribute("aria-valuetext", "از " + toFa(Math.round(R.y * 100)) + "٪ تا " + toFa(Math.round((R.y + R.h) * 100)) + "٪ ارتفاع");
-          try { localStorage.setItem("zf-hsregion", JSON.stringify(R)); } catch (e) {}
+          try { localStorage.setItem("zf-hsregion", JSON.stringify(R)); } catch (e) { zfQuiet(e); }
           if (typeof pjCoverHelp === "function") pjCoverHelp();
         }
         function hsBoxInit() {
@@ -11891,7 +11868,7 @@
             var h = e.target && e.target.getAttribute && e.target.getAttribute("data-h");
             var r = stage.getBoundingClientRect();
             drag = { id: e.pointerId, h: h || "move", x: e.clientX, y: e.clientY, W: r.width, H: r.height, R: Object.assign({}, hs.region) };
-            try { box.setPointerCapture(e.pointerId); } catch (er) {}
+            try { box.setPointerCapture(e.pointerId); } catch (er) { zfQuiet(er); }
             e.preventDefault();
           });
           box.addEventListener("pointermove", function (e) {
@@ -11927,18 +11904,18 @@
           $("hsPill").textContent = f.name.length > 28 ? f.name.slice(0, 26) + "…" : f.name;
         }
         function hsInit() {
-          try { var saved = JSON.parse(localStorage.getItem("zf-hsregion") || "null"); if (saved && saved.w > 0) hs.region = saved; } catch (e) {}
+          try { var saved = JSON.parse(localStorage.getItem("zf-hsregion") || "null"); if (saved && saved.w > 0) hs.region = saved; } catch (e) { zfQuiet(e); }
           hsBoxInit(); hsPlace();
           var v = $("hsVideo");
           v.addEventListener("loadedmetadata", function () {
             hs.dur = v.duration || 0; hs.vw = v.videoWidth; hs.vh = v.videoHeight;
             if (v.videoWidth) { $("hsStage").style.aspectRatio = v.videoWidth + " / " + v.videoHeight; $("hsStage").style.maxWidth = "calc(60vh * " + (v.videoWidth / v.videoHeight).toFixed(4) + ")"; }
-            try { v.currentTime = Math.min(hs.dur * 0.1, 30); } catch (e) {}
+            try { v.currentTime = Math.min(hs.dur * 0.1, 30); } catch (e) { zfQuiet(e); }
             hsEstimate();
           });
           v.addEventListener("timeupdate", function () { $("hsTime").textContent = tStamp(v.currentTime); });
           v.addEventListener("seeked", function () { $("hsTime").textContent = tStamp(v.currentTime); });
-          $("hsSeek").addEventListener("input", function () { if (hs.dur) { try { v.currentTime = hs.dur * this.value / 1000; } catch (e) {} } });
+          $("hsSeek").addEventListener("input", function () { if (hs.dur) { try { v.currentTime = hs.dur * this.value / 1000; } catch (e) { zfQuiet(e); } } });
           $("hsUseSrc").addEventListener("click", function () { if (!state.file) { showError($("hsError"), "اول ویدیو را در «ساخت» انتخاب کنید یا «انتخاب ویدیوی دیگر» را بزنید."); return; } $("hsError").hidden = true; hsSetSource(state.file); });
           $("hsFile").addEventListener("change", function () { var f = this.files && this.files[0]; this.value = ""; if (f) { $("hsError").hidden = true; hsSetSource(f); } });
           document.querySelectorAll("[data-hspre]").forEach(function (b) {
@@ -11964,7 +11941,7 @@
           });
           $("hsStart").addEventListener("click", function () { hsRun(false); });
           $("hsPreview").addEventListener("click", function () { hsRun(true); });
-          $("hsCancel").addEventListener("click", function () { if (progOp && progOp.onPause) { $("opCancel").click(); return; } state.cancel = true; if (hs.running) hs.running.cancel = true; if (progOp && progOp.ctl) { try { progOp.ctl.abort(); } catch (e) {} } });
+          $("hsCancel").addEventListener("click", function () { if (progOp && progOp.onPause) { $("opCancel").click(); return; } state.cancel = true; if (hs.running) hs.running.cancel = true; if (progOp && progOp.ctl) { try { progOp.ctl.abort(); } catch (e) { zfQuiet(e); } } });
           $("hsPause").addEventListener("click", function () { if (progOp && progOp.onPause) { this.disabled = true; $("opPause").click(); } });
           $("hsResume").addEventListener("click", function () { hsRun(false, true); });
           $("hsToEditor").addEventListener("click", async function () {
@@ -12650,7 +12627,7 @@
         function ovToEditor(t) {
           if (!t.cues || !t.cues.length) return;
           importCues(t.cues.map(function (c) { return { start: c.start, end: c.end, text: "", original: c.original || c.text }; }), trkFileName(t, "srt"), "track");
-          var L = pjL(t.det || t.lang); if (L && L !== "fa" && !aiData().lang) { try { setDetectedLang(L, "track"); } catch (e) {} }
+          var L = pjL(t.det || t.lang); if (L && L !== "fa" && !aiData().lang) { try { setDetectedLang(L, "track"); } catch (e) { zfQuiet(e); } }
           toast("«" + (t.name || pjLangFa(t.det || t.lang)) + "» به ویرایشگر رفت (" + toFa(t.cues.length) + " خط).");
         }
         function ovAddTrack(o) {
@@ -12858,7 +12835,7 @@
               roundRect(ctx, x, y, w, h, Math.min(h * 0.18, 12)); ctx.fill();
             }
             ctx.restore();
-          } catch (e) {}
+          } catch (e) { zfQuiet(e); }
         }
         function pjCoverHelp() {
           var on = $("cvOn").checked;
@@ -12884,7 +12861,7 @@
           if (/Ø|Ù|Ú|Û|â€|Ã/.test(s)) {
             var bytes = [], ok = true;
             for (var i = 0; i < s.length && ok; i++) { var c = s.charCodeAt(i); if (c < 256) bytes.push(c); else if (CP1252[c] != null) bytes.push(CP1252[c]); else ok = false; }
-            if (ok) { try { var d = new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array(bytes)); if (d && !/\uFFFD/.test(d)) s = d; } catch (e) {} }
+            if (ok) { try { var d = new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array(bytes)); if (d && !/\uFFFD/.test(d)) s = d; } catch (e) { zfQuiet(e); } }
           }
           return s.replace(/^\ufeff|ï»¿/g, "").replace(/[\u0080-\u009F\uFFFD]/g, "");
         }
@@ -12904,7 +12881,7 @@
             if ($("fcAds").checked && both.split("\n").some(function (l) { return l.trim() && fcIsAd(l, s, D); })) out.push(["ads", i]);
           });
           if (rs.on && rs.fc) rsScan().forEach(function (x) { out.push(["rs", x.i]); });
-          if (withReg) try { regScan().forEach(function (x) { out.push(["reg", x.i]); }); } catch (e) {}
+          if (withReg) try { regScan().forEach(function (x) { out.push(["reg", x.i]); }); } catch (e) { zfQuiet(e); }
           return out;
         }
         function fcRender(list) {
@@ -12958,7 +12935,7 @@
             }
           }
           var rsn = rs.on && rs.fc ? rsFixAll() : 0;
-          renderList(); refreshSrt(); updateCap(); markDirty(); try { rsRender(); } catch (e) {}
+          renderList(); refreshSrt(); updateCap(); markDirty(); try { rsRender(); } catch (e) { zfQuiet(e); }
           var msg = (rsn ? "سرعت خواندن: " + toFa(rsn) + " خط · " : "") + "رفع شد: " + toFa(n0 - state.segments.length) + " خط حذف، " + toFa(c.lines) + " خط تبلیغ، " + toFa(c.tags) + " برچسب، " + toFa(enc) + " کدگذاری، " + toFa(tm) + " زمان.";
           logRun("بررسی نهایی · " + msg);
           var left = fcRender(fcScan());
@@ -12998,7 +12975,7 @@
             var main = mlActive ? mlActive() : tgt();
             out.push({ id: "main", name: "زیرنویس فعلی (" + pjLangFa(main) + ")", lang: main, get: function () { return cues().map(function (c) { return { start: c.start, end: c.end, t: c.t }; }); } });
             if (S.some(function (s) { return String(s.original || "").trim() && s.original !== s.text; })) out.push({ id: "orig", name: "متن اصلی", lang: bdSrcLang(), get: function () { return S.filter(function (s) { return String(s.original || "").trim(); }).map(function (s) { return { start: s.start, end: s.end, t: fcStripTags(s.original) }; }); } });
-            try { mlAll().forEach(function (L) { if (L === main) return; if (!S.some(function (s) { return s.tr && s.tr[L]; })) return; out.push({ id: "ml:" + L, name: "ترجمهٔ " + pjLangFa(L), lang: L, get: function () { return S.filter(function (s) { return s.tr && s.tr[L]; }).map(function (s) { return { start: s.start, end: s.end, t: outText(s.tr[L]) }; }); } }); }); } catch (e) {}
+            try { mlAll().forEach(function (L) { if (L === main) return; if (!S.some(function (s) { return s.tr && s.tr[L]; })) return; out.push({ id: "ml:" + L, name: "ترجمهٔ " + pjLangFa(L), lang: L, get: function () { return S.filter(function (s) { return s.tr && s.tr[L]; }).map(function (s) { return { start: s.start, end: s.end, t: outText(s.tr[L]) }; }); } }); }); } catch (e) { zfQuiet(e); }
           }
           pjTracks.forEach(function (t) { out.push({ id: "x:" + t.id, name: "ترک استخراج‌شده: " + t.name, lang: t.lang, forced: t.forced, sdh: t.sdh, get: function () { return t.cues; } }); });
           out.forEach(function (o, i) {
@@ -13215,7 +13192,7 @@
           var ch = Math.min(2, src.numberOfChannels), base = baseName().replace(/-(fa|[a-z]{2})$/, "");
           if (window.AudioEncoder) {
             var cfg = { codec: "mp4a.40.2", sampleRate: src.sampleRate, numberOfChannels: ch, bitrate: 160000, aac: { format: "adts" } }, sup = null;
-            try { sup = await AudioEncoder.isConfigSupported(cfg); } catch (e) {}
+            try { sup = await AudioEncoder.isConfigSupported(cfg); } catch (e) { zfQuiet(e); }
             if (sup && sup.supported) {
               var out = [], err = null, enc = new AudioEncoder({ output: function (c) { var d = new Uint8Array(c.byteLength); c.copyTo(d); out.push(d); }, error: function (e) { err = e; } });
               enc.configure(cfg);
@@ -13245,7 +13222,7 @@
           rec.start(1000); bs.start();
           var t0 = ac.currentTime;
           while (ac.currentTime - t0 < src.duration) {
-            if (stopAsked()) { try { bs.stop(); } catch (e) {} break; }
+            if (stopAsked()) { try { bs.stop(); } catch (e) { zfQuiet(e); } break; }
             piStage(stEl, "ضبط صدا (بلادرنگ)… " + fmtDur(ac.currentTime - t0) + " از " + fmtDur(src.duration), 0.1 + 0.85 * (ac.currentTime - t0) / src.duration);
             await sleep(500);
           }
@@ -13329,7 +13306,7 @@
             if (!window.Notification || Notification.permission !== "granted") return false;
             if (window.zfBg && window.zfBg.notifOff && window.zfBg.notifOff()) return false;
             var opt = { body: body || "", lang: "fa", dir: "rtl", tag: tag || "zf-done", icon: "./icon-192.png", badge: "./icon-192.png", silent: !!silent, renotify: !silent, data: { url: location.href } };
-            if (navigator.serviceWorker && navigator.serviceWorker.controller) { navigator.serviceWorker.ready.then(function (reg) { reg.showNotification(title, opt); }).catch(function () { try { new Notification(title, opt); } catch (e) {} }); return true; }
+            if (navigator.serviceWorker && navigator.serviceWorker.controller) { navigator.serviceWorker.ready.then(function (reg) { reg.showNotification(title, opt); }).catch(function () { try { new Notification(title, opt); } catch (e) { zfQuiet(e); } }); return true; }
             new Notification(title, opt); return true;
           } catch (e) { return false; }
         }
@@ -13341,10 +13318,10 @@
             var pct = Math.round((op.frac || 0) * 100);
             document.title = "٪" + toFa(pct) + " · " + op.name;
             if (Date.now() - bgNote.t > 20000) { bgNote.t = Date.now(); pjNotify(op.name + " · " + toFa(pct) + "٪", op.stage || "در پس‌زمینه ادامه دارد…", "zf-prog", true); }
-          } catch (e) {}
+          } catch (e) { zfQuiet(e); }
         }
         function pjCloseProg() {
-          try { if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) navigator.serviceWorker.getRegistration().then(function (reg) { if (reg && reg.getNotifications) reg.getNotifications({ tag: "zf-prog" }).then(function (l) { l.forEach(function (n) { n.close(); }); }); }); } catch (e) {}
+          try { if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) navigator.serviceWorker.getRegistration().then(function (reg) { if (reg && reg.getNotifications) reg.getNotifications({ tag: "zf-prog" }).then(function (l) { l.forEach(function (n) { n.close(); }); }); }); } catch (e) { zfQuiet(e); }
         }
 
         /* ================= PASS J: wiring ================= */
@@ -13399,7 +13376,7 @@
                 var r = await natDir().pick();
                 if (!r) return;
                 outDir.handle = { native: true, name: r.name }; $("bdDirOn").checked = true;
-                try { localStorage.setItem("zf-diron", "1"); } catch (e) {}
+                try { localStorage.setItem("zf-diron", "1"); } catch (e) { zfQuiet(e); }
                 dirUi(); showNote($("dirNote"), "از این به بعد خروجی‌ها در «" + r.name + "» ذخیره می‌شوند.");
               } catch (e) { showNote($("dirNote"), "انتخاب پوشه ممکن نشد: " + String((e && (e.message || e.errorMessage)) || e).slice(0, 120)); }
               return;
@@ -13413,8 +13390,8 @@
           });
           $("bdDirForget").addEventListener("click", function () { if (outDir.handle && outDir.handle.native && natDir()) natDir().forget().catch(function () {}); outDir.handle = null; dirKv("readwrite", function (s) { return s.delete("dir"); }).catch(function () {}); dirUi(); });
           $("dirLine").addEventListener("click", function () { var f = $("dirFold"); f.open = true; f.scrollIntoView({ block: "center", behavior: "smooth" }); });
-          $("bdDirOn").addEventListener("change", function () { dirUi(); try { localStorage.setItem("zf-diron", this.checked ? "1" : "0"); } catch (e) {} });
-          try { if (localStorage.getItem("zf-diron") === "0") $("bdDirOn").checked = false; } catch (e) {}
+          $("bdDirOn").addEventListener("change", function () { dirUi(); try { localStorage.setItem("zf-diron", this.checked ? "1" : "0"); } catch (e) { zfQuiet(e); } });
+          try { if (localStorage.getItem("zf-diron") === "0") $("bdDirOn").checked = false; } catch (e) { zfQuiet(e); }
           if (natDir()) natDir().info().then(function (r) { if (r) outDir.handle = { native: true, name: r.name }; dirUi(); });
           else if (window.showDirectoryPicker && window.indexedDB) dirKv("readonly", function (s) { return s.get("dir"); }).then(function (h) { if (h) outDir.handle = h; dirUi(); }).catch(function () { dirUi(); }); else dirUi();
           document.addEventListener("click", function (e) { var g = e.target && e.target.closest ? e.target.closest('[data-tab="out"], [data-go="out"]') : null; if (g) setTimeout(bdRender, 30); });
@@ -13587,7 +13564,7 @@
           return { prof: sncProfObj(), model: m, method: meth === "auto" ? (isSpeechModel(m) ? "stt" : "chat") : meth };
         }
         function sncProfName(cfg) { var p = cfg && cfg.prof ? cfg.prof : curProf(); return (p && p.name) || "فعلی"; }
-        function sncRemember() { try { localStorage.setItem("zf-snc", JSON.stringify({ prof: $("sncProf").value, model: sncModelVal(), method: $("sncMethod").value })); } catch (e) {} }
+        function sncRemember() { try { localStorage.setItem("zf-snc", JSON.stringify({ prof: $("sncProf").value, model: sncModelVal(), method: $("sncMethod").value })); } catch (e) { zfQuiet(e); } }
         function sncFillProfs() {
           var sel = $("sncProf"), keep = sel.value || sncSaved().prof || state.profId;
           sel.textContent = "";
@@ -13735,7 +13712,7 @@
             if (curTab !== "look" || !cap.textContent) return;
             var seg = liveAt(vidTime()).s;
             drag = { id: e.pointerId, seg: $("posDragLine").checked ? seg : null };
-            try { cap.setPointerCapture(e.pointerId); } catch (x) {}
+            try { cap.setPointerCapture(e.pointerId); } catch (x) { zfQuiet(x); }
             cap.classList.add("is-drag"); e.preventDefault();
           });
           cap.addEventListener("pointermove", function (e) {
@@ -13809,7 +13786,7 @@
           w.onerror = function (e) { Object.keys(of.jobs).forEach(function (k) { of.jobs[k].on({ type: "error", message: "worker: " + ((e && e.message) || "load failed") }); }); };
           of.worker = w; return w;
         }
-        function ofKill() { if (of.chromeAc) { try { of.chromeAc.abort(); } catch (e) {} of.chromeAc = null; } if (of.worker) { try { of.worker.terminate(); } catch (e) {} } of.worker = null; of.ready = ""; Object.keys(of.jobs).forEach(function (k) { of.jobs[k].on({ type: "error", message: "cancelled", cancel: true }); }); of.jobs = {}; }
+        function ofKill() { if (of.chromeAc) { try { of.chromeAc.abort(); } catch (e) { zfQuiet(e); } of.chromeAc = null; } if (of.worker) { try { of.worker.terminate(); } catch (e) { zfQuiet(e); } } of.worker = null; of.ready = ""; Object.keys(of.jobs).forEach(function (k) { of.jobs[k].on({ type: "error", message: "cancelled", cancel: true }); }); of.jobs = {}; }
         /* WebGPU with the q8 models can load and then never answer (seen on Android): remembered, then WASM is used */
         function ofGpuBad() { try { return localStorage.getItem("zf-of-gpubad") === "1"; } catch (e) { return false; } }
         function ofDevice() { return $("ofGpu").checked && navigator.gpu && !ofGpuBad() ? "webgpu" : "wasm"; }
@@ -13846,11 +13823,11 @@
           if (of.ready === k) return { M: M, dev: dev };
           /* keep the model across sessions: ask for persistent storage and warn when the quota cannot hold it */
           if (!(await ofCached(M))) {
-            try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) {}
+            try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) { zfQuiet(e); }
             try {
               var est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null;
               if (est && est.quota && est.quota - (est.usage || 0) < M.mb * 1.05 * 1048576) { logRun("فضای ذخیره‌سازی مرورگر برای نگه داشتن مدل آفلاین کم است (" + toFa(Math.round((est.quota - (est.usage || 0)) / 1048576)) + " مگابایت آزاد)."); toast("فضای مرورگر کم است؛ مدل کار می‌کند ولی شاید ذخیره نشود و دفعهٔ بعد دوباره دانلود شود."); }
-            } catch (e) {}
+            } catch (e) { zfQuiet(e); }
           }
           ofSay("در حال آماده کردن " + M.name + " (" + (dev === "webgpu" ? "WebGPU" : "WASM") + ")…" + (await ofCached(M) ? "" : " بار اول حدود " + toFa(M.mb) + " مگابایت دانلود می‌شود و بعد در مرورگر می‌ماند."));
           try { await ofCall({ type: "load", model: M.id, device: dev, dtype: "q8" }); }
@@ -13890,7 +13867,7 @@
             catch (e) {
               if (!(e && e.stall)) throw e;
               /* WebGPU stalled: never use it again on this device for these models, reload with WASM and redo this part */
-              try { localStorage.setItem("zf-of-gpubad", "1"); } catch (x) {}
+              try { localStorage.setItem("zf-of-gpubad", "1"); } catch (x) { zfQuiet(x); }
               ofKill();
               logRun("مدل آفلاین با WebGPU جواب نداد؛ از این به بعد روی این دستگاه با WASM اجرا می‌شود.");
               toast("WebGPU گیر کرد؛ با WASM ادامه می‌دهم (کندتر ولی مطمئن).");
@@ -13930,7 +13907,7 @@
         function ofPanel() {
           var e = offEng();
           $("ofPanel").hidden = !e; $("ofModelRow").hidden = e !== "local"; $("ofGpuRow").hidden = e !== "local"; $("ofDelete").hidden = e !== "local";
-          try { localStorage.setItem("zf-of", JSON.stringify({ eng: $("trEngine").value, model: $("ofModel").value, src: $("ofSrc").value, gpu: $("ofGpu").checked })); } catch (x) {}
+          try { localStorage.setItem("zf-of", JSON.stringify({ eng: $("trEngine").value, model: $("ofModel").value, src: $("ofSrc").value, gpu: $("ofGpu").checked })); } catch (x) { zfQuiet(x); }
           if (e === "chrome") {
             var src = ofSrcLang(state.segments.map(function (x) { return x.original || x.text; }));
             if (!chromeApi()) ofSay("این مرورگر مترجم داخلی ندارد (Chrome 138 به بعد روی کامپیوتر). «مدل داخل مرورگر» را انتخاب کنید.");
@@ -13941,8 +13918,8 @@
           }
         }
         function ofInit() {
-          try { var sv = JSON.parse(localStorage.getItem("zf-of") || "null"); if (sv) { if (sv.eng) $("trEngine").value = sv.eng; if (sv.model) $("ofModel").value = sv.model; if (sv.src) $("ofSrc").value = sv.src; $("ofGpu").checked = sv.gpu !== false; } } catch (e) {}
-          ["trEngine", "ofModel", "ofSrc", "ofGpu"].forEach(function (id) { $(id).addEventListener("change", function () { if (id !== "ofSrc") { of.chrome = null; } if (id === "ofGpu" && this.checked) { try { localStorage.removeItem("zf-of-gpubad"); } catch (e) {} } ofPanel(); }); });
+          try { var sv = JSON.parse(localStorage.getItem("zf-of") || "null"); if (sv) { if (sv.eng) $("trEngine").value = sv.eng; if (sv.model) $("ofModel").value = sv.model; if (sv.src) $("ofSrc").value = sv.src; $("ofGpu").checked = sv.gpu !== false; } } catch (e) { zfQuiet(e); }
+          ["trEngine", "ofModel", "ofSrc", "ofGpu"].forEach(function (id) { $(id).addEventListener("change", function () { if (id !== "ofSrc") { of.chrome = null; } if (id === "ofGpu" && this.checked) { try { localStorage.removeItem("zf-of-gpubad"); } catch (e) { zfQuiet(e); } } ofPanel(); }); });
           $("ofCheck").addEventListener("click", async function () {
             var b = this; b.disabled = true; $("ofCancel").disabled = false; state.cancel = false;
             try {
@@ -13972,7 +13949,7 @@
         var fs = { hash: "", size: 0, hashFor: null, results: [], token: "", base: "" };
         function fsCfg() { try { return JSON.parse(localStorage.getItem("zf-fs") || "null") || {}; } catch (e) { return {}; } }
         function fsSave() {
-          try { localStorage.setItem("zf-fs", JSON.stringify({ osKey: $("osKey").value.trim(), osUser: $("osUser").value.trim(), sdKey: $("sdKey").value.trim(), proxy: $("fsProxy").value.trim(), always: $("fsProxyAlways").checked, token: fs.token, base: fs.base, lang: $("fsLang").value, sync: $("fsAfterSync").checked, tr: $("fsAfterTr").checked })); } catch (e) {}
+          try { localStorage.setItem("zf-fs", JSON.stringify({ osKey: $("osKey").value.trim(), osUser: $("osUser").value.trim(), sdKey: $("sdKey").value.trim(), proxy: $("fsProxy").value.trim(), always: $("fsProxyAlways").checked, token: fs.token, base: fs.base, lang: $("fsLang").value, sync: $("fsAfterSync").checked, tr: $("fsAfterTr").checked })); } catch (e) { zfQuiet(e); }
         }
         /* release name → title / year / season / episode */
         function parseRelease(name) {
@@ -14013,7 +13990,7 @@
         }
         async function fsJson(url, init, kind) {
           var r = await fsFetch(url, init, kind), t = await r.text(), d = null;
-          try { d = JSON.parse(t); } catch (e) {}
+          try { d = JSON.parse(t); } catch (e) { zfQuiet(e); }
           if (!r.ok) {
             var fa = r.status === 401 || r.status === 403 ? "کلید API یا دسترسی پذیرفته نشد (" + toFa(r.status) + ")؛ کلید را در «تنظیمات» بررسی کنید." : r.status === 429 ? "درخواست‌ها زیاد شد؛ کمی بعد دوباره جستجو کنید." : faForStatus(r.status);
             var e = new ApiError(fa, kind + " · HTTP " + r.status + ": " + errMsg(d, t, r.statusText), r.status); e.data = d; throw e;
@@ -14169,9 +14146,9 @@
           if (u8[0] === 0xFE && u8[1] === 0xFF) return new TextDecoder("utf-16be").decode(u8.subarray(2));
           var z = 0; for (var i = 1; i < Math.min(u8.length, 400); i += 2) if (u8[i] === 0) z++;
           if (z > 60) return new TextDecoder("utf-16le").decode(u8);
-          try { return new TextDecoder("utf-8", { fatal: true }).decode(u8); } catch (e) {}
+          try { return new TextDecoder("utf-8", { fatal: true }).decode(u8); } catch (e) { zfQuiet(e); }
           var h = String(hint || "").toLowerCase().replace(/^cp/, "windows-");
-          if (/^windows-12\d\d$|^iso-8859|^koi8|^gb|^big5|^shift|^euc/.test(h)) { try { return new TextDecoder(h).decode(u8); } catch (e) {} }
+          if (/^windows-12\d\d$|^iso-8859|^koi8|^gb|^big5|^shift|^euc/.test(h)) { try { return new TextDecoder(h).decode(u8); } catch (e) { zfQuiet(e); } }
           var cands = ["windows-1256", "windows-1252", "windows-1251", "windows-1254", "windows-1253", "windows-1255"], best = null, bs = -1;
           var LANGCP = { fa: "windows-1256", ar: "windows-1256", ur: "windows-1256", ru: "windows-1251", uk: "windows-1251", tr: "windows-1254", el: "windows-1253", he: "windows-1255" };
           cands.forEach(function (c) {
@@ -14300,7 +14277,7 @@
         var X6 = (function () { try { return JSON.parse(localStorage.getItem("zf-x6") || "null") || {}; } catch (e) { return {}; } })();
         var x6Hooks = [];
         function x6Get(sec, def) { X6[sec] = Object.assign({}, def, X6[sec] && typeof X6[sec] === "object" ? X6[sec] : {}); return X6[sec]; }
-        function x6Save() { try { localStorage.setItem("zf-x6", JSON.stringify(X6)); } catch (e) {} x6Hooks.forEach(function (f) { try { f(); } catch (e) {} }); }
+        function x6Save() { try { localStorage.setItem("zf-x6", JSON.stringify(X6)); } catch (e) { zfQuiet(e); } x6Hooks.forEach(function (f) { try { f(); } catch (e) { zfQuiet(e); } }); }
         /* two-way bind cfg keys to inputs (checkbox → bool, number/range → number, else string); onch(key) after each change */
         function x6Bind(cfg, map, onch) {
           if (typeof x6Reg !== "undefined" && map !== DS_MAP) x6Reg.push({ cfg: cfg, map: map, onch: onch });
@@ -14313,7 +14290,7 @@
               if (typeof v === "number" && !isFinite(v)) { put(); return; }
               if (typeof v === "number") { if (el.min !== "" && v < +el.min) v = +el.min; if (el.max !== "" && v > +el.max) v = +el.max; }
               cfg[k] = v; x6Save(); if (onch) onch(k);
-              if (cfg !== X6.ds) try { dsTouched(); } catch (e) {}
+              if (cfg !== X6.ds) try { dsTouched(); } catch (e) { zfQuiet(e); }
             };
             el.addEventListener("change", take);
             if (el.type === "range" || el.type === "color") el.addEventListener("input", take);
@@ -14326,7 +14303,7 @@
         var DUAL_DEF = { on: false, src: "orig", main: "fa", pos: "above", size: 75, color: "#e6e6e6", op: 85, gap: 1, burn: true, ass: true };
         var dual = x6Get("dual", DUAL_DEF);
         var dualCues = { file: [], fileName: "" };
-        try { var dcs = JSON.parse(localStorage.getItem("zf-dual-file") || "null"); if (dcs && Array.isArray(dcs.cues)) { dualCues.file = dcs.cues; dualCues.fileName = dcs.name || ""; } } catch (e) {}
+        try { var dcs = JSON.parse(localStorage.getItem("zf-dual-file") || "null"); if (dcs && Array.isArray(dcs.cues)) { dualCues.file = dcs.cues; dualCues.fileName = dcs.name || ""; } } catch (e) { zfQuiet(e); }
         var DUAL_MAP = { on: "dualOn", src: "dualSrc", main: "dualMain", pos: "dualPos", size: "dualSize", color: "dualColor", op: "dualOp", gap: "dualGap", burn: "dualBurn", ass: "dualAss" };
         function dualActive() { return !!(dual.on && state.segments.length); }
         /* the second track as timed cues: from the segments (original text / another language) or from a separate track */
@@ -14433,8 +14410,8 @@
         function dualSrcOptions() {
           var sel = $("dualSrc"); if (!sel) return;
           var cur = dual.src, opts = [["orig", "متن اصلی خط‌های ترجمه‌شده"]];
-          try { mlAll().forEach(function (L) { if (L !== mlActive()) opts.push(["ml:" + L, "ترجمهٔ " + (ML[L] ? ML[L][0] : L)]); }); } catch (e) {}
-          try { pjTracks.forEach(function (t, i) { opts.push(["trk:" + t.id, "ترک استخراج‌شده " + toFa(i + 1) + " (" + (t.name || t.lang) + ")"]); }); } catch (e) {}
+          try { mlAll().forEach(function (L) { if (L !== mlActive()) opts.push(["ml:" + L, "ترجمهٔ " + (ML[L] ? ML[L][0] : L)]); }); } catch (e) { zfQuiet(e); }
+          try { pjTracks.forEach(function (t, i) { opts.push(["trk:" + t.id, "ترک استخراج‌شده " + toFa(i + 1) + " (" + (t.name || t.lang) + ")"]); }); } catch (e) { zfQuiet(e); }
           opts.push(["file", "فایل زیرنویس دوم" + (dualCues.fileName ? " (" + dualCues.fileName + ")" : "")]);
           if (opts.every(function (o) { return o[0] !== cur; })) opts.push([cur, "منبع قبلی (در دسترس نیست)"]);
           sel.textContent = "";
@@ -14448,7 +14425,7 @@
           n.textContent = state.segments.length ? toFa(list.length) + " خط در زیرنویس دوم" + (list.length ? "" : " — این منبع متنی ندارد") : "بعد از ساخت یا ورود زیرنویس نشان داده می‌شود";
           $("dualPill").textContent = dual.on ? "روشن" : "خاموش";
         }
-        function dualChanged() { dualInfo(); $("dualPill").textContent = dual.on ? "روشن" : "خاموش"; if (state.segments.length) { refreshSrt(); updateCap(); try { pvSoon(); } catch (e) {} } }
+        function dualChanged() { dualInfo(); $("dualPill").textContent = dual.on ? "روشن" : "خاموش"; if (state.segments.length) { refreshSrt(); updateCap(); try { pvSoon(); } catch (e) { zfQuiet(e); } } }
         function dualInit() {
           dualSrcOptions();
           x6Bind(dual, DUAL_MAP, dualChanged);
@@ -14460,7 +14437,7 @@
               if (!segs.length) throw new Error("no cues");
               dualCues.file = segs.map(function (c) { return { start: c.start, end: c.end, t: String(c.original || c.text || "").trim() }; });
               dualCues.fileName = f.name;
-              try { localStorage.setItem("zf-dual-file", JSON.stringify({ name: f.name, cues: dualCues.file })); } catch (e) {}
+              try { localStorage.setItem("zf-dual-file", JSON.stringify({ name: f.name, cues: dualCues.file })); } catch (e) { zfQuiet(e); }
               dual.src = "file"; dual.on = true; x6Save(); dualSrcOptions(); x6Refresh(DUAL_MAP); dualChanged();
               showNote($("dualNote"), "«" + f.name + "» با " + toFa(segs.length) + " خط زیرنویس دوم شد.");
             } catch (e) { showNote($("dualNote"), "زیرنویسی در این فایل پیدا نشد."); }
@@ -14589,11 +14566,11 @@
         var shot = { cuts: null, key: "", job: null };
         function shotKey(f) { return f ? [f.name, f.size, f.lastModified || 0].join("|") : ""; }
         function shotCache(key, cuts) {
-          var all = {}; try { all = JSON.parse(localStorage.getItem("zf-shots") || "{}") || {}; } catch (e) {}
+          var all = {}; try { all = JSON.parse(localStorage.getItem("zf-shots") || "{}") || {}; } catch (e) { zfQuiet(e); }
           if (cuts === undefined) return all[key] ? all[key].cuts : null;
           all[key] = { cuts: cuts.map(function (c) { return Math.round(c * 1000); }), at: Date.now() };
           var ks = Object.keys(all).sort(function (a, b) { return all[b].at - all[a].at; }); ks.slice(30).forEach(function (k) { delete all[k]; });
-          try { localStorage.setItem("zf-shots", JSON.stringify(all)); } catch (e) {}
+          try { localStorage.setItem("zf-shots", JSON.stringify(all)); } catch (e) { zfQuiet(e); }
         }
         function shotCur() {
           var k = shotKey(state.file); if (!k) return null;
@@ -14661,7 +14638,7 @@
             }
             if (job.stop) throw cancelErr();
             return cuts;
-          } finally { v.pause(); v.removeAttribute("src"); try { v.load(); } catch (e) {} v.remove(); if (shot.job === job) shot.job = null; }
+          } finally { v.pause(); v.removeAttribute("src"); try { v.load(); } catch (e) { zfQuiet(e); } v.remove(); if (shot.job === job) shot.job = null; }
         }
         function shotSay(t, frac) { var n = $("shStatus"); n.textContent = t; n.hidden = false; if (frac != null) setBar($("shBar"), frac); }
         function shotUi() {
@@ -14669,7 +14646,7 @@
           $("shPill").textContent = c ? toFa(c.length) + " کات" : "پیدا نشده";
           $("shSnap").disabled = !(c && c.length && state.segments.length);
           $("shClear").hidden = !c;
-          try { drawTlSoon(); } catch (e) {}
+          try { drawTlSoon(); } catch (e) { zfQuiet(e); }
           return has;
         }
         /* snap: start → the cut itself; end → N frames before the cut; keep min gap and min duration */
@@ -14703,11 +14680,11 @@
           } finally { $("shRun").disabled = false; $("shCancel").hidden = true; shotUi(); }
         }
         function shotInit() {
-          x6Bind(shotCfg, SHOT_MAP, function () { try { drawTlSoon(); } catch (e) {} });
+          x6Bind(shotCfg, SHOT_MAP, function () { try { drawTlSoon(); } catch (e) { zfQuiet(e); } });
           $("shRun").addEventListener("click", shotRun);
           $("shCancel").addEventListener("click", function () { if (shot.job) shot.job.stop = true; });
           $("shSnap").addEventListener("click", function () { var n = shotSnap(); renderList(); refreshSrt(); updateCap(); markDirty(); rsRender(); showNote($("shNote"), toFa(n) + " زیرنویس به کات‌ها چسبید (با «برگرداندن» در ویرایشگر قابل برگشت است)."); });
-          $("shClear").addEventListener("click", function () { var all = {}; try { all = JSON.parse(localStorage.getItem("zf-shots") || "{}"); } catch (e) {} delete all[shotKey(state.file)]; try { localStorage.setItem("zf-shots", JSON.stringify(all)); } catch (e) {} shot.key = ""; shot.cuts = null; shotUi(); });
+          $("shClear").addEventListener("click", function () { var all = {}; try { all = JSON.parse(localStorage.getItem("zf-shots") || "{}"); } catch (e) { zfQuiet(e); } delete all[shotKey(state.file)]; try { localStorage.setItem("zf-shots", JSON.stringify(all)); } catch (e) { zfQuiet(e); } shot.key = ""; shot.cuts = null; shotUi(); });
           ["srcVideo", "prevVideo"].forEach(function (id) { $(id).addEventListener("loadedmetadata", shotUi); });
           shotUi();
         }
@@ -14720,7 +14697,7 @@
           var f = q.file, rel = parseRelease(f.name), p = findEp(q.epId);
           var season = rel.season || (p && p.e.season ? String(p.e.season) : ""), ep = rel.episode || (p && p.e.num != null ? String(p.e.num) : "");
           var Q = { q: rel.title || (p ? p.s.name : ""), year: rel.year || "", season: season, ep: ep, imdb: "", langs: bqLangList(), hash: "", size: f.size };
-          if (bq.hash) { try { Q.hash = await osHash(f); } catch (e) {} }
+          if (bq.hash) { try { Q.hash = await osHash(f); } catch (e) { zfQuiet(e); } }
           if (!Q.q && !Q.hash) return null;
           var prov = $("fsProv").value, jobs = [];
           if (prov === "auto" || prov === "os") jobs.push(fsOs);
@@ -14924,8 +14901,8 @@
         function dsPayload(withKeys) {
           saveCurrent();
           var x6 = {}; Object.keys(X6).forEach(function (k) { if (k !== "ds") x6[k] = X6[k]; });
-          var ls = {}; ["zf-snc", "zf-of", "zf-ui", "hark-theme", "zf-dual-file"].forEach(function (k) { try { var v = localStorage.getItem(k); if (v != null) ls[k] = v; } catch (e) {} });
-          try { var f = JSON.parse(localStorage.getItem("zf-fs") || "null"); if (f) { if (!withKeys) { delete f.osKey; delete f.sdKey; delete f.token; } ls["zf-fs"] = JSON.stringify(f); } } catch (e) {}
+          var ls = {}; ["zf-snc", "zf-of", "zf-ui", "hark-theme", "zf-dual-file"].forEach(function (k) { try { var v = localStorage.getItem(k); if (v != null) ls[k] = v; } catch (e) { zfQuiet(e); } });
+          try { var f = JSON.parse(localStorage.getItem("zf-fs") || "null"); if (f) { if (!withKeys) { delete f.osKey; delete f.sdKey; delete f.token; } ls["zf-fs"] = JSON.stringify(f); } } catch (e) { zfQuiet(e); }
           var o = { app: "zirnevis-farsi", kind: "sync", version: 1, savedAt: new Date(Math.max(ds.localAt || 0, 1)).toISOString(), pushedAt: new Date().toISOString(), device: ds.dev, lib: libPayload(), x6: x6, ls: ls, hasKeys: !!withKeys };
           if (withKeys) o.keys = keyMap();
           return o;
@@ -14933,22 +14910,22 @@
         function dsApply(d) {
           if (!d || d.app !== "zirnevis-farsi" || (d.kind !== "sync" && d.kind !== "library")) throw new ApiError("این فایل یا داده متعلق به این برنامه نیست.", "bad payload", 0);
           var L = d.kind === "library" ? d : d.lib;
-          if (L && Array.isArray(L.series)) { applyLib(L, false); if (L.loose && !L.current) try { applyProject(L.loose); } catch (e) {} }
+          if (L && Array.isArray(L.series)) { applyLib(L, false); if (L.loose && !L.current) try { applyProject(L.loose); } catch (e) { zfQuiet(e); } }
           if (d.x6) Object.keys(d.x6).forEach(function (k) { if (k === "ds" || !d.x6[k] || typeof d.x6[k] !== "object") return; X6[k] = X6[k] || {}; Object.keys(d.x6[k]).forEach(function (q) { X6[k][q] = d.x6[k][q]; }); });
           x6Save();
-          x6Reg.forEach(function (r) { x6Refresh(r.map); if (r.onch) try { r.onch(null); } catch (e) {} });
+          x6Reg.forEach(function (r) { x6Refresh(r.map); if (r.onch) try { r.onch(null); } catch (e) { zfQuiet(e); } });
           if (d.ls) Object.keys(d.ls).forEach(function (k) {
             if (!/^(zf-|hark-theme)/.test(k)) return;
             var v = d.ls[k];
-            if (k === "zf-fs") { try { var inc = JSON.parse(v), cur = JSON.parse(localStorage.getItem("zf-fs") || "null") || {}; ["osKey", "sdKey", "token"].forEach(function (q) { if (!inc[q] && cur[q]) inc[q] = cur[q]; }); v = JSON.stringify(inc); } catch (e) {} }
-            try { localStorage.setItem(k, v); } catch (e) {}
+            if (k === "zf-fs") { try { var inc = JSON.parse(v), cur = JSON.parse(localStorage.getItem("zf-fs") || "null") || {}; ["osKey", "sdKey", "token"].forEach(function (q) { if (!inc[q] && cur[q]) inc[q] = cur[q]; }); v = JSON.stringify(inc); } catch (e) { zfQuiet(e); } }
+            try { localStorage.setItem(k, v); } catch (e) { zfQuiet(e); }
           });
           var nk = 0;
           if (d.keys && typeof d.keys === "object") {
             state.profiles.forEach(function (p) { var k = d.keys[normBase(p.base)]; if (k) { profKeys[p.id] = k; nk++; } });
             var cp = curProf(); if (cp && profKeys[cp.id]) $("apiKey").value = profKeys[cp.id];
           }
-          try { if (dualSrcOptions) dualSrcOptions(); rsRender(); } catch (e) {}
+          try { if (dualSrcOptions) dualSrcOptions(); rsRender(); } catch (e) { zfQuiet(e); }
           return nk;
         }
         /* --- backends --- */
@@ -14956,7 +14933,7 @@
           if (!ds.token) throw new ApiError("توکن GitHub (دسترسی gist) را وارد کنید.", "no token", 0);
           var h = Object.assign({ Authorization: "Bearer " + ds.token.trim(), Accept: "application/vnd.github+json" }, (init && init.headers) || {}), r, t, d = null;
           try { r = await fetch("https://api.github.com" + path, Object.assign({}, init, { headers: h })); } catch (e) { throw new ApiError("به GitHub وصل نشد.", String(e), 0); }
-          t = await r.text(); try { d = JSON.parse(t); } catch (e) {}
+          t = await r.text(); try { d = JSON.parse(t); } catch (e) { zfQuiet(e); }
           if (r.status === 401) throw new ApiError("توکن GitHub نامعتبر یا منقضی است.", t.slice(0, 200), 401);
           if (r.status === 403 || r.status === 404 && path.indexOf("/gists/") === 0 && init && init.method === "PATCH") throw new ApiError("توکن اجازهٔ gist ندارد یا سهمیهٔ GitHub تمام شده.", t.slice(0, 200), r.status);
           if (!r.ok) { var e = new ApiError("GitHub خطا داد (" + toFa(r.status) + ").", t.slice(0, 300), r.status); e.data = d; throw e; }
@@ -15096,7 +15073,7 @@
         }
         /* local edits stamp localAt; auto-sync on change (debounced) or on an interval */
         function dsTouched() {
-          ds.localAt = Date.now(); try { localStorage.setItem("zf-x6", JSON.stringify(X6)); } catch (e) {}
+          ds.localAt = Date.now(); try { localStorage.setItem("zf-x6", JSON.stringify(X6)); } catch (e) { zfQuiet(e); }
           if (ds.prov !== "none" && ds.auto === "change") { clearTimeout(dsAutoT); dsAutoT = setTimeout(function () { if (!dsPending && !state.busy) dsRun(dsSyncNow, "همگام‌سازی خودکار"); }, 20000); }
         }
         function dsSchedule() {
@@ -15150,7 +15127,7 @@
           if (link) {
             $("mediaUrl").value = link; showTab("make");
             showNote($("urlNote"), "لینک از " + via + " رسید" + (text ? " («" + text.slice(0, 80) + "»)" : "") + ". برای دریافت فایل «بارگذاری» را بزنید.");
-            try { $("mediaUrl").scrollIntoView({ block: "center" }); } catch (e) {}
+            try { $("mediaUrl").scrollIntoView({ block: "center" }); } catch (e) { zfQuiet(e); }
             if (shareCfg.autoUrl && !vid) $("urlLoad").click();
           } else if (text && !vid && !sub) { showTab("make"); showNote($("urlNote"), "متن از " + via + " رسید: «" + text.slice(0, 200) + "». لینک یا فایل ویدیو در آن نبود."); }
           if (!vid && !sub && !link && !text) { toast("چیزی برای وارد کردن نرسید."); return; }
@@ -15158,7 +15135,7 @@
           /* the follow-up chosen in settings */
           if (vid && shareCfg.act !== "import") {
             await new Promise(function (r) { var v = $("srcVideo"); if (v.readyState >= 1) return r(); v.addEventListener("loadedmetadata", r, { once: true }); setTimeout(r, 4000); });
-            if (shareCfg.act === "search") { showTab("make"); try { await fsPrepFile(); $("fsSearch").click(); try { $("fsCard").scrollIntoView({ block: "start" }); } catch (e) {} } catch (e) {} }
+            if (shareCfg.act === "search") { showTab("make"); try { await fsPrepFile(); $("fsSearch").click(); try { $("fsCard").scrollIntoView({ block: "start" }); } catch (e) { zfQuiet(e); } } catch (e) { zfQuiet(e); } }
             else if (shareCfg.act === "transcribe" && !sub) { showTab("make"); generate({}); }
           }
           if (sub && shareCfg.subTr && state.segments.length && !state.busy) { showTab("make"); generate({}); }
@@ -15167,14 +15144,14 @@
           var q = null;
           try { q = new URLSearchParams(location.search); } catch (e) { return; }
           if (!q || q.get("shared") !== "1") return;
-          try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) {}
+          try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) { zfQuiet(e); }
           if (!window.caches) { toast("فایل اشتراک‌گذاشته‌شده خوانده نشد (Cache API در دسترس نیست)."); return; }
           var cache = await caches.open("share-target"), reqs = await cache.keys(), files = [], meta = {};
           for (var i = 0; i < reqs.length; i++) {
             var r = await cache.match(reqs[i]); if (!r) continue;
-            if (/\/shared\/meta\.json$/.test(reqs[i].url)) { try { meta = await r.json(); } catch (e) {} await cache.delete(reqs[i]); continue; }
+            if (/\/shared\/meta\.json$/.test(reqs[i].url)) { try { meta = await r.json(); } catch (e) { zfQuiet(e); } await cache.delete(reqs[i]); continue; }
             var b = await r.blob(), raw = r.headers.get("x-file-name") || reqs[i].url.split("/").pop() || "shared";
-            var name = raw; try { name = decodeURIComponent(raw.split("?")[0]); } catch (e) {}
+            var name = raw; try { name = decodeURIComponent(raw.split("?")[0]); } catch (e) { zfQuiet(e); }
             files.push(new File([b], name, { type: b.type || r.headers.get("content-type") || "" }));
             await cache.delete(reqs[i]);
           }
@@ -15197,7 +15174,7 @@
         var CR = (function () { try { return JSON.parse(localStorage.getItem("zf-cost") || "null") || {}; } catch (e) { return {}; } })();
         CR.days = CR.days || {}; CR.names = CR.names || {}; CR.bal = CR.bal || {};
         var crT = 0, costWarned = "";
-        function crSave() { clearTimeout(crT); crT = setTimeout(function () { try { localStorage.setItem("zf-cost", JSON.stringify(CR)); } catch (e) {} }, 300); }
+        function crSave() { clearTimeout(crT); crT = setTimeout(function () { try { localStorage.setItem("zf-cost", JSON.stringify(CR)); } catch (e) { zfQuiet(e); } }, 300); }
         function dayKey(t) { var d = new Date(t || Date.now()); return d.getFullYear() + "-" + pad(d.getMonth() + 1, 2) + "-" + pad(d.getDate(), 2); }
         function costParsePrices(txt) {
           var out = {};
@@ -15219,7 +15196,7 @@
           var isAsr = /\/tools\/asr$/.test(path), isTr = isAsr || /\/audio\/transcriptions$/.test(path), isChat = /\/chat\/completions$/.test(path);
           if (!isTr && !isChat) return;
           var body = null, model = "";
-          try { if (typeof init.body === "string") body = JSON.parse(init.body); else if (init.body && init.body.get) model = String(init.body.get("model") || ""); } catch (e) {}
+          try { if (typeof init.body === "string") body = JSON.parse(init.body); else if (init.body && init.body.get) model = String(init.body.get("model") || ""); } catch (e) { zfQuiet(e); }
           if (body) model = String(body.model || "");
           model = isAsr ? "deepseek-asr" : model || (data && data.model) || "?";
           var u = data && data.usage, inT = 0, outT = 0, sec = 0, est = false;
@@ -15232,7 +15209,7 @@
             var chars = 0;
             ((body && body.messages) || []).forEach(function (m) { var c = m && m.content; if (typeof c === "string") chars += c.length; else if (Array.isArray(c)) c.forEach(function (p) { if (p && p.type === "text") chars += String(p.text || "").length; else if (p && p.type === "input_audio" && p.input_audio) sec += Math.max(0, (String(p.input_audio.data || "").length * 0.75 - 44) / (RATE * 2)); }); });
             if (u && (u.prompt_tokens != null || u.input_tokens != null)) { inT = +(u.prompt_tokens != null ? u.prompt_tokens : u.input_tokens) || 0; outT = +(u.completion_tokens != null ? u.completion_tokens : u.output_tokens) || 0; }
-            else { est = true; var out = ""; try { out = contentOf({ data: data, text: txt }); } catch (e) {} inT = Math.ceil(chars / 3.5) + Math.round(sec * 25); outT = Math.ceil(String(out).length / 3.5); }
+            else { est = true; var out = ""; try { out = contentOf({ data: data, text: txt }); } catch (e) { zfQuiet(e); } inT = Math.ceil(chars / 3.5) + Math.round(sec * 25); outT = Math.ceil(String(out).length / 3.5); }
           }
           var P = priceOf(model), c = 0;
           if (u && isFinite(+u.cost) && +u.cost > 0) c = +u.cost; /* OpenRouter-style: the provider reports the real charge */
@@ -15243,7 +15220,7 @@
           B.req++; B.sec += sec; B.inT += inT; B.outT += outT; B.cost += c; if (est) B.est++;
           B.m[model].req++; B.m[model].cost += c;
           crSave(); costCheckBudget(false);
-          clearTimeout(costRecord.t); costRecord.t = setTimeout(function () { try { costRender(); } catch (e) {} }, 500);
+          clearTimeout(costRecord.t); costRecord.t = setTimeout(function () { try { costRender(); } catch (e) { zfQuiet(e); } }, 500);
         }
         function costSum(filter) {
           var t = { req: 0, sec: 0, inT: 0, outT: 0, cost: 0, est: 0 };
@@ -15264,7 +15241,7 @@
           var a = $("costAlert"); $("costAlertText").textContent = msg; a.hidden = false; a.classList.toggle("is-bad", !!bad);
           toast(msg); logRun("هزینه · " + msg);
         }
-        var CREDIT_RE = /insufficient[_ ]?(quota|credit|funds|balance)|credit balance|out of credits?|not enough credits?|payment required|billing|exceeded your current quota|balance is (too )?low|requires more credits|top ?up/i;
+        var CREDIT_RE = ZFC.CREDIT_RE;
         /* a failed response that means the account ran out of money */
         function costCreditFail(status, msg, prof) {
           if (!(status === 402 || CREDIT_RE.test(String(msg || "")))) return null;
@@ -15290,7 +15267,7 @@
               else if (k === "ds" && d && Array.isArray(d.balance_infos) && d.balance_infos[0]) v = { left: +d.balance_infos[0].total_balance, cur: d.balance_infos[0].currency };
               else if (k === "oai" && d && d.total_available != null) v = { left: +d.total_available, total: +d.total_granted };
               if (v && (isFinite(v.left) || isFinite(v.used))) { v.at = Date.now(); v.src = u; return v; }
-            } catch (e) {}
+            } catch (e) { zfQuiet(e); }
           }
           return null;
         }
@@ -15430,13 +15407,13 @@
             if (file.stream && window.TransformStream && w.getWriter) {
               await file.stream().pipeThrough(new TransformStream({ transform: function (chunk, ctl) { cp.done += chunk.byteLength || 0; prjCopyUi(); ctl.enqueue(chunk); } })).pipeTo(w);
             } else { await w.write(file); await w.close(); }
-          } catch (e) { try { await w.abort(); } catch (x) {} throw e; }
+          } catch (e) { try { await w.abort(); } catch (x) { zfQuiet(x); } throw e; }
         }
         async function prjDropFile(vid, where) {
           try {
             if (where === "opfs") { var dir = await prjOpfsDir(); await dir.removeEntry(vid); }
             else await prjDel("blobs", vid);
-          } catch (e) {}
+          } catch (e) { zfQuiet(e); }
         }
         /* copy the picked video onto the device once; later picks of the same file reuse it */
         async function prjStoreVideo(file) {
@@ -15449,8 +15426,8 @@
               showNote($("prjNote"), "فضای ذخیره‌سازی برنامه برای نگه داشتن «" + file.name + "» (" + prjSize(file.size) + ") کافی نیست؛ زیرنویس‌ها ذخیره می‌شوند ولی ویدیو نه. با «فقط حذف ویدیو» در پروژه‌های قدیمی جا باز کنید.");
               return "";
             }
-          } catch (e) {}
-          if (!prj.persisted) { prj.persisted = true; try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) {} }
+          } catch (e) { zfQuiet(e); }
+          if (!prj.persisted) { prj.persisted = true; try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) { zfQuiet(e); } }
           var where = prj.where, cp = prj.copying[vid] = { name: file.name, done: 0, size: file.size || 1 };
           var v = { id: vid, name: file.name, type: file.type || "", size: file.size || 0, lm: file.lastModified || 0, where: where, ok: false, at: Date.now() };
           prj.vids[vid] = v;
@@ -15473,7 +15450,7 @@
           } catch (e) {
             await prjDropFile(vid, where);
             delete prj.vids[vid];
-            try { await prjDel("videos", vid); } catch (x) {}
+            try { await prjDel("videos", vid); } catch (x) { zfQuiet(x); }
             var q = /quota/i.test(String((e && e.name) || "") + String((e && e.message) || ""));
             showNote($("prjNote"), (q ? "فضای ذخیره‌سازی پر است؛ " : "ذخیرهٔ ویدیو روی دستگاه ممکن نشد؛ ") + "زیرنویس‌های پروژه ذخیره می‌شوند ولی ویدیو را بعداً باید دوباره انتخاب کنید.");
             logRun("ذخیرهٔ ویدیو برای «پروژه‌ها» ممکن نشد: " + String((e && e.message) || e).slice(0, 160));
@@ -15497,7 +15474,7 @@
           var v = prj.vids[vid]; if (!v) return;
           await prjDropFile(vid, v.where);
           delete prj.vids[vid];
-          try { await prjDel("videos", vid); } catch (e) {}
+          try { await prjDel("videos", vid); } catch (e) { zfQuiet(e); }
         }
         /* a small JPEG frame (about 10% in, at most 8 s) and the duration, from a throw-away video element */
         function prjThumb(file) {
@@ -15507,7 +15484,7 @@
             function fin(thumb) {
               if (done) return; done = true; clearTimeout(t);
               var d = dur();
-              try { v.removeAttribute("src"); v.load(); } catch (e) {}
+              try { v.removeAttribute("src"); v.load(); } catch (e) { zfQuiet(e); }
               if (u) URL.revokeObjectURL(u);
               res({ thumb: thumb || "", dur: d });
             }
@@ -15558,7 +15535,7 @@
           prj.list.push(p);
           return p;
         }
-        function prjSetCur(id, keepHold) { prj.cur = id; if (!keepHold) prj.epHold = false; try { if (id) localStorage.setItem("zf-prj-cur", id); } catch (e) {} }
+        function prjSetCur(id, keepHold) { prj.cur = id; if (!keepHold) prj.epHold = false; try { if (id) localStorage.setItem("zf-prj-cur", id); } catch (e) { zfQuiet(e); } }
         /* library episode changed by a path other than openEpisode (snapshot restore, sync, delete): follow it */
         function prjFollowEp() {
           if (prj.lastCur === undefined) { prj.lastCur = state.cur; return; }
@@ -15605,7 +15582,7 @@
           if (!state.file) return;
           if (state.url) URL.revokeObjectURL(state.url);
           state.file = null; state.url = null; state.duration = 0; state.estMono = null; state.estFile = null;
-          ["srcVideo", "prevVideo", "burnVideo"].forEach(function (id) { var v = $(id); try { v.removeAttribute("src"); v.load(); } catch (e) {} });
+          ["srcVideo", "prevVideo", "burnVideo"].forEach(function (id) { var v = $(id); try { v.removeAttribute("src"); v.load(); } catch (e) { zfQuiet(e); } });
           $("fileName").textContent = ""; $("fileSize").textContent = ""; $("fileDur").textContent = "";
           $("dropText").textContent = "انتخاب ویدیو یا صدا";
           $("srcBox").hidden = true;
@@ -15737,7 +15714,7 @@
           if (prj.copying[p.vid]) { showNote($("prjNote"), "ویدیوی این پروژه در حال ذخیره است؛ کمی بعد دوباره امتحان کنید."); return; }
           prj.list = prj.list.filter(function (x) { return x.id !== p.id; });
           delete prj.lastJ[p.id];
-          try { await prjDel("projects", p.id); } catch (e) {}
+          try { await prjDel("projects", p.id); } catch (e) { zfQuiet(e); }
           if (p.vid && !prj.list.some(function (x) { return x.vid === p.vid; })) await prjDropVideo(p.vid);
           if (prj.cur === p.id) {
             /* the open work stays in the editor; it becomes a project again only after a new change */
@@ -15843,7 +15820,7 @@
           logRun("پروژهٔ «" + p.name + "» به " + epLabel(s, e) + " منتقل شد.");
         }
         function prjRender() {
-          clearTimeout(prjRender.lt); prjRender.lt = setTimeout(function () { try { renderLib(); } catch (e) {} }, 120);
+          clearTimeout(prjRender.lt); prjRender.lt = setTimeout(function () { try { renderLib(); } catch (e) { zfQuiet(e); } }, 120);
           var box = $("prjList"); box.textContent = "";
           $("prjPill").textContent = toFa(prj.list.length) + " پروژه";
           if (!prj.ok) return;
@@ -15877,7 +15854,7 @@
           try {
             var e = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null;
             if (e && e.quota) t += " · فضای برنامه: " + prjSize(e.usage || 0) + " از " + prjSize(e.quota) + " (" + toFa(Math.round(100 * (e.usage || 0) / e.quota)) + "٪)";
-          } catch (x) {}
+          } catch (x) { zfQuiet(x); }
           if (prj.where === "idb") t += " · این مرورگر OPFS ندارد؛ ویدیوها در IndexedDB ذخیره می‌شوند.";
           $("prjStore").textContent = t;
         }
@@ -15898,7 +15875,7 @@
           /* a copy cut short (tab closed mid-way) is dropped */
           for (var i = 0; i < (vs || []).length; i++) {
             var v = vs[i]; if (!v || !v.id) continue;
-            if (v.ok) prj.vids[v.id] = v; else { await prjDropFile(v.id, v.where); try { await prjDel("videos", v.id); } catch (e) {} }
+            if (v.ok) prj.vids[v.id] = v; else { await prjDropFile(v.id, v.where); try { await prjDel("videos", v.id); } catch (e) { zfQuiet(e); } }
           }
           /* stray OPFS files with no record */
           try {
@@ -15906,16 +15883,16 @@
               var dir = await prjOpfsDir();
               if (dir.keys) {
                 var it = dir.keys(), r;
-                while (!(r = await it.next()).done) { if (!prj.vids[r.value]) { try { await dir.removeEntry(r.value); } catch (e) {} } }
+                while (!(r = await it.next()).done) { if (!prj.vids[r.value]) { try { await dir.removeEntry(r.value); } catch (e) { zfQuiet(e); } } }
               }
             }
-          } catch (e) {}
+          } catch (e) { zfQuiet(e); }
           prj.ok = true;
           if (!prj.where) showNote($("prjNote"), "این مرورگر جایی برای نگه داشتن ویدیو ندارد؛ پروژه‌ها فقط زیرنویس را نگه می‌دارند و ویدیو را باید دوباره انتخاب کنید.");
           prjRender();
-          try { await store.ready; } catch (e) {}
+          try { await store.ready; } catch (e) { zfQuiet(e); }
           /* after a reload: the restored work gets its project back, and its stored video */
-          var last = null; try { last = localStorage.getItem("zf-prj-cur"); } catch (e) {}
+          var last = null; try { last = localStorage.getItem("zf-prj-cur"); } catch (e) { zfQuiet(e); }
           var p = prjById(last);
           if (!(p && ((p.epId && p.epId === state.cur) || (!p.epId && !state.cur)))) p = state.cur ? prj.list.filter(function (x) { return x.epId === state.cur; })[0] || null : null;
           /* never tie an empty editor (nothing was restored) to a project that has subtitles: it would overwrite them */
@@ -16106,7 +16083,7 @@
             var need = estUsd(trM(), chars / 3.5 + nb * 500, chars / 3.5 * 1.8);
             if (need > 0) {
               showNote(note, "در حال بررسی اعتبار…");
-              var bal = null; try { bal = await tmo(costBalance(), 8000); } catch (e) {}
+              var bal = null; try { bal = await tmo(costBalance(), 8000); } catch (e) { zfQuiet(e); }
               note.hidden = true;
               if (bal && isFinite(bal.left) && (!bal.cur || bal.cur === "USD") && bal.left < need * 1.1) {
                 SB.credOk = true; setTimeout(function () { SB.credOk = false; }, 60000);
@@ -16117,7 +16094,7 @@
           }
           SB.credOk = false;
           while (prj.saving) await sbSleep(50);
-          try { await prjSave(false); } catch (e) {}
+          try { await prjSave(false); } catch (e) { zfQuiet(e); }
           SB.run = true; SB.stop = false; queueRunning = true; state.queueCancel = false; state.queuePause = false;
           renderQueue(); sbRender(); note.hidden = true;
           logRun("ترجمهٔ گروهی: شروع (" + toFa(SB.items.filter(function (x) { return x.st === "wait"; }).length) + " فایل)");
@@ -16143,7 +16120,7 @@
               } catch (e) { ok = false; it.msg = String((e && e.message) || e).slice(0, 80); }
               while (prj.saving) await sbSleep(50);
               if (it.kind === "ep") saveCurrent();
-              try { await prjSave(true); } catch (e) {}
+              try { await prjSave(true); } catch (e) { zfQuiet(e); }
               if (it.kind === "file" && prj.cur) { it.kind = "prj"; it.ref = prj.cur; delete it.segs; }
               cur = null;
               if (ok && state.segments.length) {
@@ -16170,7 +16147,7 @@
             clearInterval(tick);
             if (state.queueCancel) SB.items.forEach(function (x) { if (x.st === "run") x.st = "cancel"; });
             queueRunning = false; state.queueCancel = false; state.queuePause = false; SB.run = false;
-            renderQueue(); sbRender(); try { subsRender(); } catch (e) {}
+            renderQueue(); sbRender(); try { subsRender(); } catch (e) { zfQuiet(e); }
           }
           var left = SB.items.filter(function (x) { return x.st === "wait"; }).length;
           showNote(note, (stopWhy ? "متوقف شد: " + stopWhy + " " : "") + toFa(okN) + " فایل آماده شد" + (failN ? "، " + toFa(failN) + " خطا" : "") + (left ? "، " + toFa(left) + " مانده" : "") + "." + (okN ? " «دانلود همه (ZIP)» را بزنید؛ در «کتابخانه › زیرنویس‌ها» هم هستند." : ""));
@@ -16206,7 +16183,7 @@
           });
           return out.sort(function (a, b) { return b.updated - a.updated; });
         }
-        function subsRenderSoon() { clearTimeout(subsRenderSoon.t); subsRenderSoon.t = setTimeout(function () { try { subsRender(); } catch (e) {} }, 150); }
+        function subsRenderSoon() { clearTimeout(subsRenderSoon.t); subsRenderSoon.t = setTimeout(function () { try { subsRender(); } catch (e) { zfQuiet(e); } }, 150); }
         function subsOpen(x) {
           if (x.kind === "prj") { prjOpen(x.ref); return; }
           if (state.busy) { showNote($("subsNote"), "تا پایان ساخت زیرنویس نمی‌توانید زیرنویس را عوض کنید."); return; }
@@ -16295,7 +16272,7 @@
         var TM_PUNCT = (function () { try { return new RegExp("[\\p{P}\\p{S}]+", "gu"); } catch (e) { return /[!-\/:-@\[-`{-~\u00a1-\u00bf\u2000-\u206f\u060c\u061b\u061f\u066a-\u066d\u06d4\u00ab\u00bb]+/g; } })();
         function tmNorm(s) {
           var t = String(s == null ? "" : s).replace(/<[^>]*>|\{\\[^}]*\}/g, " ").replace(/\\[Nn]/g, " ").replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e]/g, " ");
-          try { t = t.normalize("NFKC"); } catch (e) {}
+          try { t = t.normalize("NFKC"); } catch (e) { zfQuiet(e); }
           return t.toLowerCase().replace(TM_PUNCT, " ").replace(/\s+/g, " ").trim();
         }
         function tmKey(l, c, n) { return l + "\u0001" + c + "\u0001" + n; }
@@ -16311,8 +16288,8 @@
         }
         function tmChanged() {
           tmIdx = null; tmLenIdx = null; tmPrune();
-          try { autoSoon(); } catch (e) {}
-          try { dsTouched(); } catch (e) {}
+          try { autoSoon(); } catch (e) { zfQuiet(e); }
+          try { dsTouched(); } catch (e) { zfQuiet(e); }
           tmPageSoon();
         }
         /* one source → target pair; a user edit always wins over machine output and machine output never overwrites a user edit */
@@ -16391,7 +16368,7 @@
           Object.keys(plan.fill).forEach(function (i) { nf++; ch += String(texts[+i] || "").length; });
           if (!nf) return;
           var req = Math.ceil(texts.length / TM_BATCH) - Math.ceil(plan.rest.length / TM_BATCH), c = 0;
-          try { if (!offEng()) { var P = priceOf(model); if (P) c = (Math.ceil(ch / 3.5) * P[0] + Math.ceil(ch * 1.3 / 3.5) * P[1]) / 1e6; } } catch (e) {}
+          try { if (!offEng()) { var P = priceOf(model); if (P) c = (Math.ceil(ch / 3.5) * P[0] + Math.ceil(ch * 1.3 / 3.5) * P[1]) / 1e6; } } catch (e) { zfQuiet(e); }
           tm.st.lines += nf; tm.st.chars += ch; tm.st.req += Math.max(0, req); tm.st.cost += c; tm.st.runs++;
           plan.saved = { lines: nf, req: Math.max(0, req), cost: c };
         }
@@ -16479,7 +16456,7 @@
               var ep = p.epId ? findEp(p.epId) : null;
               n += tmHarvestSegs(p.data.segments, ep && tm.cfg.save !== "global" ? ep.s.id : "", false);
             });
-          } catch (e) {}
+          } catch (e) { zfQuiet(e); }
           if (state.segments.length && !state.cur) n += tmHarvestSegs(state.segments, "", false);
           tmChanged();
           return n;
@@ -16515,7 +16492,7 @@
         /* ---- settings page: «تنظیمات › حافظهٔ ترجمه» ---- */
         var TM_MAP = { on: "tmOn", fuzzy: "tmFuzzy", thr: "tmThr", cross: "tmCross", userOnly: "tmUserOnly", save: "tmSave", sameTone: "tmSameTone" };
         function tmCfgUi() { Object.keys(TM_MAP).forEach(function (k) { var e = $(TM_MAP[k]); if (e.type === "checkbox") e.checked = !!tm.cfg[k]; else e.value = String(tm.cfg[k]); }); }
-        function tmPageSoon() { clearTimeout(tmPageT); tmPageT = setTimeout(function () { try { if (ZUI.current() === "memory") tmRender(); else if (ZUI.current() === "usage") tmUseRender(); } catch (e) {} }, 300); }
+        function tmPageSoon() { clearTimeout(tmPageT); tmPageT = setTimeout(function () { try { if (ZUI.current() === "memory") tmRender(); else if (ZUI.current() === "usage") tmUseRender(); } catch (e) { zfQuiet(e); } }, 300); }
         function tmMoney(c) { return !(c > 0) ? "—" : c < 0.0001 ? "کمتر از $" + toFa("0.0001") : "≈ $" + toFa(c < 0.01 ? c.toFixed(4) : c.toFixed(2)); }
         function tmUseRender() {
           var S = tm.st;
@@ -16623,7 +16600,7 @@
           });
           $("ssClear").addEventListener("click", function () { $("styleSample").value = ""; ssSet(""); });
           ssUi();
-          try { var cp = ZUI.current(); if (cp === "memory") tmRender(); else if (cp === "usage") tmUseRender(); } catch (e) {}
+          try { var cp = ZUI.current(); if (cp === "memory") tmRender(); else if (cp === "usage") tmUseRender(); } catch (e) { zfQuiet(e); }
         }
 
         /* ---- tones ---- */
@@ -16725,7 +16702,7 @@
           return out.sort(function (a, b) { return a.i - b.i; });
         }
         var regNow = null;
-        function regRefresh() { var m = {}; try { regScan().forEach(function (x) { m[x.i] = x.msg; }); } catch (e) {} regNow = { segs: state.segments, m: m }; return m; }
+        function regRefresh() { var m = {}; try { regScan().forEach(function (x) { m[x.i] = x.msg; }); } catch (e) { zfQuiet(e); } regNow = { segs: state.segments, m: m }; return m; }
         /* prompt: characters in this batch (by speaker label) and their rules; every character when the batch has no labels */
         function charPrompt(spk) {
           var p = curPair(); if (!p || tgt() !== "fa") return "";
@@ -16817,8 +16794,8 @@
 
         /* ---- pause + resume: the run state of «PASS A: resume» saved to IndexedDB per episode / project ---- */
         function pauseErr() { return new ApiError("کار متوقف شد؛ بعداً از همین‌جا ادامه می‌دهید.", "paused", -2); }
-        function runScope() { if (state.cur) return "ep:" + state.cur; try { if (prj && prj.cur) return "prj:" + prj.cur; } catch (e) {} return "loose"; }
-        function runScopes() { var k = []; if (state.cur) k.push("ep:" + state.cur); else { try { if (prj && prj.cur) k.push("prj:" + prj.cur); } catch (e) {} k.push("loose"); } return k; }
+        function runScope() { if (state.cur) return "ep:" + state.cur; try { if (prj && prj.cur) return "prj:" + prj.cur; } catch (e) { zfQuiet(e); } return "loose"; }
+        function runScopes() { var k = []; if (state.cur) k.push("ep:" + state.cur); else { try { if (prj && prj.cur) k.push("prj:" + prj.cur); } catch (e) { zfQuiet(e); } k.push("loose"); } return k; }
         function runInfo(r) {
           if (!r) return { any: false };
           var ch = Object.keys(r.chunks || {}).length, nC = r.nChunks || 0, tr = r.tr || {}, done = 0, tot = 0;
@@ -16839,12 +16816,12 @@
           r.scope = r.scope || runScope();
           var rec = { v: 1, job: "gen", why: why, at: Date.now(), scope: r.scope, run: JSON.parse(JSON.stringify(r)), file: state.file ? { name: state.file.name, size: state.file.size } : null, imported: !!state.imported };
           state.runRec = rec;
-          try { saveCurrent(); } catch (e) {}
+          try { saveCurrent(); } catch (e) { zfQuiet(e); }
           if (store.ok) {
             try { await idbPut("kv", "run:" + rec.scope, rec); } catch (e) { logRun("ذخیرهٔ پیشرفت ممکن نشد: " + String((e && e.message) || e).slice(0, 120)); }
-            try { await autosave(true); } catch (e) {}
+            try { await autosave(true); } catch (e) { zfQuiet(e); }
           }
-          try { prjSave(true); } catch (e) {}
+          try { prjSave(true); } catch (e) { zfQuiet(e); }
           logRun("پیشرفت ذخیره شد (" + runLabel(r) + ").");
           updateResumeBtn();
           return true;
@@ -16860,7 +16837,7 @@
           r.scope = r.scope || runScope();
           var rec = { v: 1, job: "gen", why: "auto", at: Date.now(), scope: r.scope, run: JSON.parse(JSON.stringify(r)), file: state.file ? { name: state.file.name, size: state.file.size } : null, imported: !!state.imported };
           try { await idbPut("kv", "run:" + rec.scope, rec); } catch (e) { return false; }
-          if (state.run !== r || r.done) { try { await idbDel("kv", "run:" + rec.scope); } catch (e) {} return false; }
+          if (state.run !== r || r.done) { try { await idbDel("kv", "run:" + rec.scope); } catch (e) { zfQuiet(e); } return false; }
           return true;
         }
         document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") runCheckpoint(true).catch(function () {}); });
@@ -16869,13 +16846,13 @@
           if (state.run && state.run.scope && ks.indexOf(state.run.scope) < 0) ks.push(state.run.scope);
           state.runRec = null;
           if (!store.ok) return;
-          for (var i = 0; i < ks.length; i++) { try { await idbDel("kv", "run:" + ks[i]); } catch (e) {} }
+          for (var i = 0; i < ks.length; i++) { try { await idbDel("kv", "run:" + ks[i]); } catch (e) { zfQuiet(e); } }
         }
         var runToastSeen = {};
         async function runRestore() {
           if (!store.ok || state.busy) { updateResumeBtn(); return; }
           var ks = runScopes(), rec = null;
-          for (var i = 0; i < ks.length && !rec; i++) { try { rec = await idbGet("kv", "run:" + ks[i]); } catch (e) {} }
+          for (var i = 0; i < ks.length && !rec; i++) { try { rec = await idbGet("kv", "run:" + ks[i]); } catch (e) { zfQuiet(e); } }
           if (state.busy) return;
           if (rec && rec.run && !rec.run.done) {
             if (!state.run || state.run.done || state.run.key !== rec.run.key) state.run = rec.run;
@@ -16896,7 +16873,7 @@
             choices.forEach(function (c) { var b = el("button", c[2] || "btn x-btn", c[1]); b.type = "button"; b.dataset.v = c[0]; acts.appendChild(b); });
             d.appendChild(acts);
             var done = false;
-            function fin(v) { if (done) return; done = true; try { d.close(); } catch (e) {} d.remove(); resolve(v); }
+            function fin(v) { if (done) return; done = true; try { d.close(); } catch (e) { zfQuiet(e); } d.remove(); resolve(v); }
             d.addEventListener("click", function (e) { var b = e.target.closest ? e.target.closest("[data-v]") : null; if (b) fin(b.dataset.v); else if (e.target === d) fin(choices[0][0]); });
             d.addEventListener("cancel", function (e) { e.preventDefault(); fin(choices[0][0]); });
             document.body.appendChild(d);
@@ -16908,13 +16885,13 @@
         function hsKey() { return "hs:" + runScope(); }
         async function hsPersist(rec) {
           hs.saved = rec;
-          if (store.ok) { try { await idbPut("kv", hsKey(), rec); } catch (e) {} }
+          if (store.ok) { try { await idbPut("kv", hsKey(), rec); } catch (e) { zfQuiet(e); } }
           hsResumeUi();
         }
-        async function hsForget() { hs.saved = null; if (store.ok) { try { await idbDel("kv", hsKey()); } catch (e) {} } hsResumeUi(); }
+        async function hsForget() { hs.saved = null; if (store.ok) { try { await idbDel("kv", hsKey()); } catch (e) { zfQuiet(e); } } hsResumeUi(); }
         async function hsRestore() {
           if (!store.ok || hs.running) { hsResumeUi(); return; }
-          try { var r = await idbGet("kv", hsKey()); if (r && r.cues) hs.saved = r; } catch (e) {}
+          try { var r = await idbGet("kv", hsKey()); if (r && r.cues) hs.saved = r; } catch (e) { zfQuiet(e); }
           hsResumeUi();
         }
         function hsResumeOk() { var r = hs.saved; return !!(r && hs.file && r.name === hs.file.name && r.size === hs.file.size); }
@@ -16946,7 +16923,7 @@
           var now = Date.now();
           if (now - insG.at < 800) return insG.list;
           insG.at = now;
-          var lines = []; try { lines = effGlossary(); } catch (e) {}
+          var lines = []; try { lines = effGlossary(); } catch (e) { zfQuiet(e); }
           var key = lines.join("\n");
           if (key === insG.key) return insG.list;
           insG.key = key;
@@ -16978,7 +16955,7 @@
         function qjCue(s) {
           var o = ctxCue(s), why = [];
           if (qjBad(s) && s.qj.why) why.push(s.qj.why);
-          try { insIssues(s, (s.text || "").trim()).forEach(function (x) { if (x[0] !== "qj") why.push(x[1]); }); } catch (e) {}
+          try { insIssues(s, (s.text || "").trim()).forEach(function (x) { if (x[0] !== "qj") why.push(x[1]); }); } catch (e) { zfQuiet(e); }
           if (why.length) o.issue = why.join("؛ ");
           return o;
         }
@@ -16997,7 +16974,7 @@
           var segs = state.segments.filter(function (s) { return (s.text || "").trim(); });
           if (!segs.length) return "";
           var n = segs.length, b = Math.ceil(n / QJ_N), ch = segs.reduce(function (a, s) { return a + (s.text || "").length + (s.original || "").length + 24; }, 0);
-          var gl = 0; try { gl = effGlossary().slice(0, 60).join("; ").length; } catch (e) {}
+          var gl = 0; try { gl = effGlossary().slice(0, 60).join("; ").length; } catch (e) { zfQuiet(e); }
           var inT = ch / 3.2 + b * (420 + gl / 3), outT = n * 16, m = qjModelName() || trM(), u = m ? estUsd(m, inT, outT) : null;
           return "برآورد: " + toFa(b) + " درخواست برای " + toFa(n) + " خط · ورودی ≈ " + approx(inT) + " و خروجی ≈ " + approx(outT) + " توکن" + (u != null ? " · ≈ " + fmtUsd(u) + " با «" + m + "»" : m ? " · قیمت «" + m + "» را نمی‌دانم" : "");
         }
@@ -17019,7 +16996,7 @@
           if (!items.length) throw new ApiError("زیرنویس ترجمه‌شده‌ای برای بازبینی نیست.", "", 0);
           var jm = qjModelName() || model, batches = [];
           for (var k = 0; k < items.length; k += QJ_N) batches.push(items.slice(k, k + QJ_N));
-          var gl = []; try { gl = effGlossary().slice(0, 60); } catch (e) {}
+          var gl = []; try { gl = effGlossary().slice(0, 60); } catch (e) { zfQuiet(e); }
           var sys = "You are a strict, experienced reviewer of " + tgtName() + " subtitle translations. The user message is JSON {glossary, previous, cues}; each cue has id, source (the original, may be null), text (the translation), sec (seconds on screen) and maybe speaker. Score every cue from 1 to 5: 5 = accurate and natural, 4 = minor nit, 3 = noticeable problem, 2 = wrong or clumsy, 1 = mistranslated or untranslated. Look for: meaning errors or omissions; English or source words left in the translation; idioms, sarcasm or slang translated word for word (calques) instead of with a natural equivalent; unnatural, bookish or translated-sounding wording in dialogue; names or terms rendered differently from the glossary or from other cues; a speaker's register or form of address changing for no reason; text too long to read in its time. Return ONLY a JSON array with one object per cue, same order: {\"id\": <id>, \"score\": 1-5, \"issue\": the main problem in Persian, at most 12 words, empty when score >= 4}. No extra text.";
           var done = 0, scored = 0, failed = 0, next = 0, lastErr = null, pool = Math.max(1, Math.min(3, concurrency()));
           setStatus(st, "بازبینی کیفیت… " + toFa(batches.length) + " دسته", "مدل داور: " + jm);
@@ -17131,12 +17108,12 @@
           return out;
         }
         function chapSeek(t) {
-          try { if (window.ZUI) ZUI.go("editor"); } catch (e) {}
+          try { if (window.ZUI) ZUI.go("editor"); } catch (e) { zfQuiet(e); }
           var v = $("prevVideo"), S = state.segments, i = 0;
           while (i < S.length - 1 && S[i].end <= t) i++;
           if (S[i]) jumpTo(i);
           if (v.readyState >= 1) v.currentTime = t;
-          setTimeout(function () { try { v.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) {} }, 60);
+          setTimeout(function () { try { v.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) { zfQuiet(e); } }, 60);
         }
         function renderChapList() {
           var box = $("aiChapList"); if (!box) return;
@@ -17172,14 +17149,14 @@
         function sumEst() {
           var e = $("aiSumEst"); if (!e) return;
           if (!state.segments.length) { e.textContent = ""; return; }
-          var L = 0; try { L = transcriptFor(14000).length; } catch (x) {}
+          var L = 0; try { L = transcriptFor(14000).length; } catch (x) { zfQuiet(x); }
           var inT = L / 3.2 + 400, u = trM() ? estUsd(trM(), inT, 700) : null;
           e.textContent = "برآورد: ۱ درخواست · ورودی ≈ " + approx(inT) + " توکن" + (u != null ? " · ≈ " + fmtUsd(u) + " با «" + trM() + "»" : "");
         }
         function insInit() {
-          try { var v = localStorage.getItem("zf-qjauto"); if (v != null) $("qjAuto").checked = v === "1"; $("qjModel").value = localStorage.getItem("zf-qjmodel") || ""; } catch (e) {}
-          $("qjAuto").addEventListener("change", function () { try { localStorage.setItem("zf-qjauto", this.checked ? "1" : "0"); } catch (e) {} });
-          $("qjModel").addEventListener("change", function () { try { localStorage.setItem("zf-qjmodel", this.value.trim()); } catch (e) {} qjSyncUi(); });
+          try { var v = localStorage.getItem("zf-qjauto"); if (v != null) $("qjAuto").checked = v === "1"; $("qjModel").value = localStorage.getItem("zf-qjmodel") || ""; } catch (e) { zfQuiet(e); }
+          $("qjAuto").addEventListener("change", function () { try { localStorage.setItem("zf-qjauto", this.checked ? "1" : "0"); } catch (e) { zfQuiet(e); } });
+          $("qjModel").addEventListener("change", function () { try { localStorage.setItem("zf-qjmodel", this.value.trim()); } catch (e) { zfQuiet(e); } qjSyncUi(); });
           $("qjRunBtn").addEventListener("click", qjStart);
           $("qjOnly").addEventListener("click", function () {
             $("flt").value = "flag"; applyFilter();
@@ -17250,7 +17227,7 @@
           /* the guide never opens by itself as a modal: a modal makes the rest of the page ignore taps */
           if (!bootSeen) {
             setTimeout(function () { toast("تازه‌وارد هستید؟ «راهنمای شروع» در «تنظیمات › نمایش و راهنما» است."); }, 600);
-            try { localStorage.setItem("zf-guide", "1"); } catch (e) {}
+            try { localStorage.setItem("zf-guide", "1"); } catch (e) { zfQuiet(e); }
           }
         });
         /* «ارسال به تلگرام» (zf-telegram.js) reads the current work through this bridge; it never writes app state */

@@ -25,7 +25,7 @@
   ];
 
   function lsGet(k, d) { try { var v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }
-  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { zfQuiet(e); } }
   function $(id) { return document.getElementById(id); }
   function fa(n) { return String(n).replace(/\d/g, function (d) { return "۰۱۲۳۴۵۶۷۸۹"[d]; }); }
   function app() { return window.zfApp || null; }
@@ -53,7 +53,7 @@
       if (!window.Notification || Notification.permission !== "granted" || !notifOn()) return false;
       var opt = { body: body || "", lang: "fa", dir: "rtl", tag: tag || "zf-err", icon: "./icon-192.png", badge: "./icon-192.png", renotify: true, data: { url: location.href } };
       if (navigator.serviceWorker && navigator.serviceWorker.controller) {
-        navigator.serviceWorker.ready.then(function (reg) { reg.showNotification(title, opt); }).catch(function () { try { new Notification(title, opt); } catch (e) {} });
+        navigator.serviceWorker.ready.then(function (reg) { reg.showNotification(title, opt); }).catch(function () { try { new Notification(title, opt); } catch (e) { zfQuiet(e); } });
         return true;
       }
       new Notification(title, opt); return true;
@@ -73,7 +73,7 @@
     if (!P || !keepOn()) return;
     S.svc = true; S.last = 0; S.sig = "";
     P.start({ title: op.name, text: op.stage || "در حال آماده‌سازی…", sub: "", pct: -1, kind: kindOf(op.name), cancellable: true }).then(function (r) {
-      if (r && r.ok === false) { S.svc = false; try { app() && app().log("سرویس پس‌زمینهٔ اندروید شروع نشد؛ کار ادامه دارد ولی با خاموش شدن صفحه ممکن است متوقف شود."); } catch (e) {} }
+      if (r && r.ok === false) { S.svc = false; try { app() && app().log("سرویس پس‌زمینهٔ اندروید شروع نشد؛ کار ادامه دارد ولی با خاموش شدن صفحه ممکن است متوقف شود."); } catch (e) { zfQuiet(e); } }
     }).catch(function () { S.svc = false; });
     firstJobPrompts();
   }
@@ -104,7 +104,7 @@
         lsSet(LS_BHINT, "1");
         if (app()) app().toast("برای اینکه کارهای طولانی با صفحهٔ خاموش قطع نشوند، در «تنظیمات › پردازش» گزینهٔ «معاف کردن از بهینه‌سازی باتری» را بزنید.");
       }
-    } catch (e) {}
+    } catch (e) { zfQuiet(e); }
     bgRender();
   }
 
@@ -143,10 +143,10 @@
       P.addListener("open", function (e) { var pg = e && e.page; if (pg && /^[a-z0-9-]+$/.test(pg)) location.hash = "#/" + pg; });
       P.addListener("fg", function (e) {
         fg = !!(e && e.on);
-        if (!fg && S.op && app()) { try { app().checkpoint(); } catch (er) {} }
+        if (!fg && S.op && app()) { try { app().checkpoint(); } catch (er) { zfQuiet(er); } }
         if (fg) bgRender();
       });
-    } catch (e) {}
+    } catch (e) { zfQuiet(e); }
   }
 
   /* ---------- settings card: «اعلان‌ها و کار در پس‌زمینه» (تنظیمات › پردازش) ---------- */
@@ -185,14 +185,14 @@
       if (P) { await P.requestNotif({ settings: !!fromButton }); }
       else if (window.Notification && Notification.permission === "default") await Notification.requestPermission();
       else if (fromButton && window.Notification && Notification.permission === "denied") alert("اجازهٔ اعلان در تنظیمات مرورگر برای این سایت بسته شده است؛ از نماد قفل کنار نشانی آن را باز کنید.");
-    } catch (e) {}
+    } catch (e) { zfQuiet(e); }
     bgRender();
   }
   async function bgRender() {
     var st = $("bgState"); if (!st) return;
     var parts = [], perm = $("bgPerm"), batt = $("bgBatt");
     if (P) {
-      var s = null; try { s = await P.notifState(); } catch (e) {}
+      var s = null; try { s = await P.notifState(); } catch (e) { zfQuiet(e); }
       var g = !!(s && s.granted), ib = !!(s && s.ignoringBattery);
       parts.push(g ? "اجازهٔ اعلان: داده شده ✓" : "اجازهٔ اعلان: داده نشده؛ اعلان‌ها دیده نمی‌شوند");
       parts.push(ib ? "بهینه‌سازی باتری: معاف ✓" : "بهینه‌سازی باتری: فعال (ممکن است کار با صفحهٔ خاموش قطع شود)");
@@ -245,7 +245,7 @@
     } catch (e) {
       if (A.stopAsked() || (e && e.code === "CANCELLED")) throw A.cancelErr();
       throw A.apiError("گفتار به متن روی گوشی ممکن نشد: " + errMsg(e), errMsg(e), 0);
-    } finally { clearInterval(poll); try { hP.remove(); } catch (e) {} }
+    } finally { clearInterval(poll); try { hP.remove(); } catch (e) { zfQuiet(e); } }
     if (res && res.lang) A.setLang(res.lang);
     var sec = (res && res.sec) || chunkDur || 0, took = ((res && res.ms) || (Date.now() - t0)) / 1000;
     A.log("گفتار به متن روی گوشی (" + id + (res && res.variant === "zfwhisper_v82" ? "، شتاب dotprod" : "") + "): " + durFa(sec) + " صدا در " + durFa(took) +
@@ -282,7 +282,7 @@
     $("wdDel").addEventListener("click", async function () {
       var m = sel.value;
       if (!confirm("مدل «" + m + "» از گوشی حذف شود؟")) return;
-      try { await P.wDelete({ id: m }); } catch (e) {}
+      try { await P.wDelete({ id: m }); } catch (e) { zfQuiet(e); }
       await wInfo(true); wdRender();
     });
     $("wdImp").addEventListener("click", function () { $("wdFile").click(); });
@@ -337,7 +337,7 @@
     try { await P.wDownload({ id: id }); msg = "مدل «" + id + "» دانلود شد و آماده است ✓"; if (hidden()) hook("done", { title: "مدل گفتار آفلاین آماده شد", body: (meta ? meta.fa : id) }); }
     catch (e) { msg = e && e.code === "CANCELLED" ? "دانلود متوقف شد؛ بعداً از همان‌جا ادامه پیدا می‌کند." : "دانلود ممکن نشد: " + errMsg(e) + " — اتصال را بررسی کنید و دوباره «ادامهٔ دانلود» را بزنید، یا فایل مدل را جداگانه دانلود و با «وارد کردن فایل مدل» اضافه کنید."; }
     finally {
-      try { h.remove(); } catch (e) {}
+      try { h.remove(); } catch (e) { zfQuiet(e); }
       S.dl = null;
       if (ownSvc && !S.op) { S.svc = false; P.stop({ grace: 500 }).catch(function () {}); }
     }
@@ -366,7 +366,7 @@
     bgInit();
     if (P) {
       wdInit();
-      try { var app0 = app(); if (app0 && app0.sttProfId() === "@device") wdShow(true); } catch (e) {}
+      try { var app0 = app(); if (app0 && app0.sttProfId() === "@device") wdShow(true); } catch (e) { zfQuiet(e); }
     }
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
