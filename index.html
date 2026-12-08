@@ -3561,12 +3561,28 @@
           return null;
         }
         async function chatCall(body, onRetry) { return (await chatCallFull(body, onRetry)).text; }
+        /* temperature: reasoning models (o1/o3/o4, gpt-5…) take only the default and answer 400 to any other value (ZTR.noTemp);
+           a model that refuses one anyway is asked once more without it and remembered for this session (tempBad) */
+        var tempBad = {};
+        function tempOff(b) {
+          if (!b || b.temperature == null || !(tempBad[bareModel0(b.model)] || ZTR.noTemp(b.model))) return b;
+          var c = Object.assign({}, b); delete c.temperature; return c;
+        }
         /* the answer's text and why it stopped ("length" = cut at max_tokens) */
         async function chatCallFull(body, onRetry) {
           var r = await viaProviders("tr", function (prof, m) {
-            var b = m ? Object.assign({}, body, { model: m }) : body;
+            var b = tempOff(m ? Object.assign({}, body, { model: m }) : body);
             var tp = noThinkOn() ? thinkParams(b.model) : thinkOnParams(b.model);
-            var go = function (x) { return apiCall("/chat/completions", { method: "POST", headers: authHeaders(true, prof), body: JSON.stringify(x) }, prof); };
+            var go0 = function (x) { return apiCall("/chat/completions", { method: "POST", headers: authHeaders(true, prof), body: JSON.stringify(x) }, prof); };
+            var go = function (x) {
+              return go0(x).catch(function (e) {
+                if (!(e instanceof ApiError) || x.temperature == null || !ZTR.tempRefused(e.status, e.raw)) throw e;
+                tempBad[bareModel0(x.model)] = 1; b = tempOff(b);
+                logRun("«" + x.model + "» دمای (temperature) غیرپیش‌فرض را نپذیرفت؛ بدون آن فرستاده شد.");
+                var y = Object.assign({}, x); delete y.temperature;
+                return go0(y);
+              });
+            };
             if (!tp) return go(b);
             return go(Object.assign({}, b, tp)).catch(function (e) {
               if (!(e instanceof ApiError) || e.status !== 400) throw e;
@@ -3723,12 +3739,15 @@
         /* `texts` (the batch's source lines) narrows the glossary, the characters and the style sample to what this batch needs;
            without it (audio mode, one-off tools) everything goes, as before */
         function promptExtras(spk, texts) {
-          var x = tgt() === "fa" ? FA_CRAFT + " Tone: write " + (TONES[cxVal("tone", "tone")] || TONES.natural).p + "." : "";
+          /* the craft rules' examples follow the tone's register (ZPR.faCraft: spoken / written / for children) */
+          var tk = TONES[cxVal("tone", "tone")] ? cxVal("tone", "tone") : "natural";
+          var x = tgt() === "fa" ? ZPR.faCraft(tk) + " Tone: write " + TONES[tk].p + "." : "";
           var ss = tgt() === "fa" ? ssEff() : "";
           if (ss && texts) ss = ZTR.sampleTrim(ss, 1200);
           if (ss) x += ssRules();
           if (ss) x += " Style reference: below are lines from a Persian subtitle whose voice the user wants. Match its register, verb forms, word choices, forms of address and overall feel (this overrides the tone above where they differ), but translate the actual source; never copy these lines:\n<<<\n" + ss + "\n>>>\n";
-          var g = effGlossary();
+          /* a term without a translation is not sent; terms match whole words, case-sensitive for capitalised ones (ZTR.glossFor) */
+          var g = ZTR.glossUsable(effGlossary());
           if (texts) g = ZTR.glossFor(g, texts);
           if (g.length) x += " Always use this glossary (source = " + tgtName() + "): " + g.join("; ") + ".";
           var c = effContext();
@@ -3738,8 +3757,9 @@
           x += ZPR.fitRule(R, ZTR.cpsOf(R, isRtlTgt()), tgt());
           return x + qExtras() + charPrompt(spk, texts) + spkMetaPrompt(spk);
         }
-        /* a lowercase Latin word of 3+ letters inside a right-to-left translation is almost always an untranslated word (names and brands are capitalised; sound tags and URLs are skipped) */
-        function leakLatin(t) { t = String(t || "").replace(/https?:\/\/\S+|\S+@\S+|\[[^\]]*\]/g, ""); return /[\u0600-\u06FF]/.test(t) && /(^|[^A-Za-z])[a-z]{3,}(?![A-Za-z])/.test(t); }
+        /* a lowercase Latin word of 3+ letters inside a right-to-left translation is almost always an untranslated word (names and brands are capitalised; sound tags and URLs are skipped);
+           tone «آموزشی» asks for the English term in parentheses, which is not a leak there (ZTR.leakLatin, shared with the bot) */
+        function leakLatin(t) { return ZTR.leakLatin(t, tgt() === "fa" ? cxVal("tone", "tone") : ""); }
 
         /* ---- the ID protocol: in [{id,text,dur,max,spk}], out {"t":[{id,fa}]}; a missing or broken id is asked again alone, with its neighbours ---- */
         var TR_SIZE = 40, TR_PREV = 6, TR_NEXT = 3;
@@ -3789,8 +3809,9 @@
             text = r.text; finish = r.finish;
           }
           var m = ZTR.matchIds(ZTR.parseIdOut(text), ids);
-          /* an echo of the source is not a translation (for a right-to-left target) */
-          if (isRtlTgt()) items.forEach(function (x) { var t = m.got[x.id]; if (t && !HAS_FA.test(t) && flat(t) === flat(x.text) && /[A-Za-z]{3}/.test(t)) { delete m.got[x.id]; m.missing.push(x.id); } });
+          /* an echo of the source is not a translation (for a right-to-left target), unless the line is only names/brands
+             (Netflix, NASA!), which correctly stay as they are (ZTR.keepAsIs) */
+          if (isRtlTgt()) items.forEach(function (x) { var t = m.got[x.id]; if (t && !HAS_FA.test(t) && ZTR.echoOf(t, x.text) && /[A-Za-z]{3}/.test(t) && !ZTR.keepAsIs(x.text)) { delete m.got[x.id]; m.missing.push(x.id); } });
           if (!m.missing.length && !ZTR.finishLen(finish) && !rcMem[key]) rcPut(key, text);
           return { got: m.got, missing: m.missing, finish: finish, raw: text };
         }
@@ -14372,7 +14393,7 @@
           var Z = window.ZTG;
           if (!Z || !Z.botTranslate || !Z.bot() || !Z.bot().translate) throw new ApiError("«ترجمه با اعتبار ربات» در دسترس نیست: اول در «تنظیمات › تلگرام» به ربات وصل شوید (ربات باید ترجمه را فعال کرده باشد) یا موتور ترجمهٔ دیگری انتخاب کنید.", "bot translate unavailable", 0);
           var pair = null; try { pair = curPair(); } catch (e) { zfQuiet(e); }
-          var settings = { glossary: effGlossary().join("\n") };
+          var settings = { glossary: ZTR.glossUsable(effGlossary()).join("\n") };
           if (pair && pair.s && pair.s.name) settings.series = pair.s.name;
           logRun("ترجمه با اعتبار " + ofLabel() + " · " + toFa(texts.length) + " خط");
           try {
@@ -17884,7 +17905,7 @@
           var key = lines.join("\n");
           if (key === insG.key) return insG.list;
           insG.key = key;
-          insG.list = lines.map(function (l) { var k = l.indexOf("="); if (k < 1) return null; var a = l.slice(0, k).trim(), b = l.slice(k + 1).trim(); return a && b ? { a: a, b: b, re: new RegExp("(^|[^A-Za-z])" + a.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "($|[^A-Za-z])", "i") } : null; }).filter(Boolean);
+          insG.list = lines.map(function (l) { var k = l.indexOf("="); if (k < 1) return null; var a = l.slice(0, k).trim(), b = l.slice(k + 1).trim(); return a && b ? { a: a, b: b, re: ZTR.wordRe(a, "", true) } : null; }).filter(Boolean);
           return insG.list;
         }
         function qjBad(s) { return !!(s && s.qj && s.qj.t === s.text && s.qj.sc <= QJ_FLAG); }
@@ -17954,7 +17975,7 @@
           if (!items.length) throw new ApiError("زیرنویس ترجمه‌شده‌ای برای بازبینی نیست.", "", 0);
           var jm = qjModelName() || model, batches = [];
           for (var k = 0; k < items.length; k += QJ_N) batches.push(items.slice(k, k + QJ_N));
-          var gl = []; try { gl = effGlossary().slice(0, 60); } catch (e) { zfQuiet(e); }
+          var gl = []; try { gl = ZTR.glossUsable(effGlossary()).slice(0, 60); } catch (e) { zfQuiet(e); }
           var sys = "You are a strict, experienced reviewer of " + tgtName() + " subtitle translations. The user message is JSON {glossary, previous, cues}; each cue has id, source (the original, may be null), text (the translation), sec (seconds on screen) and maybe speaker. Score every cue from 1 to 5: 5 = accurate and natural, 4 = minor nit, 3 = noticeable problem, 2 = wrong or clumsy, 1 = mistranslated or untranslated. Look for: meaning errors or omissions; English or source words left in the translation; idioms, sarcasm or slang translated word for word (calques) instead of with a natural equivalent; unnatural, bookish or translated-sounding wording in dialogue; names or terms rendered differently from the glossary or from other cues; a speaker's register or form of address changing for no reason; text too long to read in its time. Return ONLY a JSON array with exactly one object per cue, same order: {\"id\": <the cue's id, copied exactly>, \"score\": 1-5, \"issue\": the main problem in Persian, at most 12 words, empty when score >= 4}. Every object MUST carry the id of its cue; never skip a cue, never merge cues, never invent ids. No extra text.";
           var done = 0, scored = 0, failed = 0, unmatched = 0, next = 0, lastErr = null, promoted = 0, pool = Math.max(1, Math.min(3, concurrency()));
           setStatus(st, "بازبینی کیفیت… " + toFa(batches.length) + " دسته", "مدل داور: " + jm);

@@ -10,7 +10,9 @@
    - judgeMatch: the quality judge's scores matched to cues strictly by id
    - glossFor / charsFor / sampleTrim: only what a batch needs goes into its prompt
    - normCharSugs: characters suggested by the terms extractor
-   - offline engine helpers: sentGroups, splitByWeights, lockNames, unlockNames
+   - offline engine helpers: sentGroups, splitByWeights, lockNames, unlockNames (whole words, whole numbers)
+   - keepAsIs (a names/brands-only line may come back unchanged), leakLatin (English left in a translation), noTemp /
+     tempRefused (models that refuse a temperature)
    - chrF: the score used by scripts/eval.mjs */
 (function (root) {
   "use strict";
@@ -263,11 +265,14 @@
     commaFa: new RegExp("(" + L + "[\\s\\u200c]*|[«»)!]\\s*),", "g")
   };
 
-  /* o: { arabic, zwnj, punct, digits: "keep"|"fa"|"en" } — tags (<i>, {\an8}) are left alone */
+  /* tags (<i>, {\an8}), URLs (http://, https://, www.) and e-mail addresses are left alone: a "?" or "," inside a link is not
+     Persian punctuation. A URL ends before a closing mark or Persian punctuation that follows it. */
+  var KEEP_RE = /(<[^>]*>|\{\\[^}]*\}|(?:https?:\/\/|www\.)[^\s<>{}«»"]*[^\s<>{}«»".,!?;:)\]،؛؟…]|[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/;
+  /* o: { arabic, zwnj, punct, digits: "keep"|"fa"|"en" } — tags (<i>, {\an8}) and links are left alone */
   function normalize(text, o) {
     o = o || { arabic: true, zwnj: true, punct: true, digits: "keep" };
     return String(text == null ? "" : text).split("\n").map(function (line) {
-      var parts = line.split(/(<[^>]*>|\{\\[^}]*\})/);
+      var parts = line.split(KEEP_RE);
       for (var i = 0; i < parts.length; i += 2) parts[i] = normPlain(parts[i], o, line);
       var out = parts.join("");
       return out.replace(/ {2,}/g, " ").trim();
@@ -329,17 +334,34 @@
 
   /* ---------- only what a batch needs ---------- */
   function esc(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
-  /* does `name` occur in `text`? Latin names on word boundaries (with a plural/possessive tail), others as a substring */
+  /* the letters and digits of scripts that put spaces between words (Latin, Greek, Cyrillic, Arabic/Persian, Hebrew…), plus
+     ZWNJ/ZWJ: inside a Persian word ZWNJ joins (علی‌رضا، علی‌ها are other words than «علی»), so it is never a boundary.
+     Han, kana and Thai are not in it: those scripts write words without spaces, so a name there matches as a substring. */
+  var WCH = "A-Za-z0-9_\\u00C0-\\u024F\\u0370-\\u03FF\\u0400-\\u04FF\\u0590-\\u05FF\\u0610-\\u061A\\u0620-\\u0669\\u066E-\\u06D3\\u06D5-\\u06FF\\u0750-\\u077F\\u08A0-\\u08FF\\uFB50-\\uFDFF\\uFE70-\\uFEFC\\u200C\\u200D";
+  /* a name or glossary term as a whole word: case-sensitive when it has a capital letter (a proper noun: «Rose» is not the
+     verb "rose"), case-insensitive when it is all lower-case; Latin names also match with a plural/possessive tail when `tail` */
+  function wordRe(name, flags, tail) {
+    name = String(name || "").trim();
+    var ci = !/[A-Z\u00C0-\u00DE\u0391-\u03A9\u0400-\u042F]/.test(name) && /[a-z\u00DF-\u00FF\u03B1-\u03C9\u0430-\u044F]/.test(name);
+    var t = tail && /[A-Za-z]$/.test(name) ? "|s(?![" + WCH + "])|['’]s(?![" + WCH + "])" : "";
+    return new RegExp("(^|[^" + WCH + "])" + esc(name) + "(?=$|[^" + WCH + "]" + t + ")", (flags || "") + (ci ? "i" : ""));
+  }
+  /* does `name` occur in `text` as a whole word? */
   function mentions(text, name) {
     name = String(name || "").trim(); if (!name) return false;
-    text = String(text || "");
-    if (/[A-Za-z0-9]/.test(name)) return new RegExp("(^|[^A-Za-z0-9])" + esc(name) + "(?=$|[^A-Za-z0-9]|s\\b|'s\\b|’s\\b)", "i").test(text);
-    return text.indexOf(name) >= 0;
+    return wordRe(name, "", true).test(String(text || ""));
   }
+  /* "term = translation # note" → {term, tr}; a line without a translation (an import with an empty column) is not an instruction */
+  function glossSplit(l) {
+    l = String(l == null ? "" : l); var h = l.indexOf(" # "); if (h >= 0) l = l.slice(0, h);
+    var k = l.indexOf("="); return k < 1 ? { term: l.trim(), tr: "" } : { term: l.slice(0, k).trim(), tr: l.slice(k + 1).trim() };
+  }
+  /* the glossary lines that can go into a prompt: a term and a translation */
+  function glossUsable(lines) { return (lines || []).filter(function (l) { var o = glossSplit(l); return !!(o.term && o.tr); }); }
   /* glossary lines ("source = target") whose source occurs in the batch */
   function glossFor(lines, texts) {
     var all = (texts || []).join("\n");
-    return (lines || []).filter(function (l) { var k = String(l).indexOf("="); if (k < 1) return false; return mentions(all, String(l).slice(0, k).trim()); });
+    return glossUsable(lines).filter(function (l) { return mentions(all, glossSplit(l).term); });
   }
   /* character ids the batch needs: a speaker label that names them, or their name/alias in the text; a two-person rule
      brings both people along */
@@ -429,15 +451,18 @@
     out.push(words.slice(from).join(" "));
     return out;
   }
-  /* names → numeric placeholders the MT model copies through (9001, 9002…), restored with the glossary's spelling */
+  /* names → numeric placeholders the MT model copies through (9001, 9002…), restored with the glossary's spelling.
+     Names match whole words only (wordRe: «علی» never inside «علیرضا»), and a placeholder is a number the text does not
+     already contain. A private-use character would never collide, but the offline MT tokenizers drop unknown characters, so
+     digits stay; unlockNames restores a code only as a whole number (90012 is not 9001 + 2), and the code never sits right
+     next to a digit because a name next to a digit is not a whole word. */
   function lockNames(text, gloss) {
     var t = String(text || ""), map = [], code = 9001;
     (gloss || []).slice().sort(function (a, b) { return String(b.a).length - String(a.a).length; }).forEach(function (g) {
-      if (!g || !g.a || !g.b) return;
+      if (!g || !g.a || !g.b || !String(g.a).trim()) return;
       while (t.indexOf(String(code)) >= 0) code++;
-      var re = /[A-Za-z0-9]/.test(g.a) ? new RegExp("(^|[^A-Za-z0-9])" + esc(g.a) + "(?=$|[^A-Za-z0-9])", "gi") : new RegExp("()" + esc(g.a), "g");
       var hit = false;
-      t = t.replace(re, function (m, pre) { hit = true; return pre + code; });
+      t = t.replace(wordRe(g.a, "g", false), function (m, pre) { hit = true; return pre + code; });
       if (hit) { map.push({ code: String(code), b: g.b }); code++; }
     });
     return { text: t, map: map };
@@ -446,7 +471,56 @@
   function unlockNames(text, map) {
     var t = String(text || "");
     if (!map || !map.length) return t;
-    return t.replace(/[0-9۰-۹٠-٩]{4}/g, function (m) { var L = digitsLatin(m); for (var i = 0; i < map.length; i++) if (map[i].code === L) return map[i].b; return m; });
+    /* a whole number only: a run of exactly four digits (Latin, Persian or Arabic) with no digit on either side */
+    return t.replace(/(^|[^0-9۰-۹٠-٩])([0-9۰-۹٠-٩]{4})(?![0-9۰-۹٠-٩])/g, function (m, pre, d) { var L = digitsLatin(d); for (var i = 0; i < map.length; i++) if (map[i].code === L) return pre + map[i].b; return m; });
+  }
+
+  /* ---------- lines that stay as they are ----------
+     a line that is only names, brands, numbers and punctuation («Netflix», «NASA!», «iPhone 15», «R2-D2») is correct when the
+     model returns it unchanged (the prompt says to keep Latin brands): every Latin word has a capital letter or a digit, it is
+     not a common word that starts a sentence, and there are at most four of them */
+  var COMMON = {};
+  ("hello hi hey yes yeah yep no nope ok okay oh ah wow what why who where when how which wait stop come go help sorry please thanks thank " +
+   "well right good fine great really look listen run hurry now later here there this that these those it its i i'm im you we they he she " +
+   "me my your our his her their mom dad mommy daddy sir madam ma'am bye goodbye goodnight morning night welcome cheers enough again never " +
+   "always maybe sure exactly seriously damn shit fuck god jesus hell what's whats don't dont can't cant let's lets is are was am be do did " +
+   "not and or but so if then the a an of to in on at for with from by up down out off over all everyone everybody nothing something " +
+   "anyone someone guys man dude bro sis honey baby darling love dear friend boss captain doctor doc mister miss mrs mr ms dr").split(" ").forEach(function (w) { if (w) COMMON[w] = 1; });
+  function keepAsIs(src) {
+    var t = flat(String(src || "").replace(/<[^>]*>|\{\\[^}]*\}|\[[^\]]*\]|\([^)]*\)/g, " "));
+    if (!t || /[^\x00-\x7F\u00A0-\u024F\u2010-\u2027\u266A\u266B]/.test(t)) return false;   /* only Latin text, digits and punctuation */
+    var words = t.match(/[A-Za-z0-9\u00C0-\u024F][A-Za-z0-9\u00C0-\u024F'’.&+-]*/g) || [];
+    if (!words.length) return true;
+    if (words.length > 4) return false;
+    return words.every(function (w) {
+      var b = w.replace(/[.'’-]+$/, "");
+      if (COMMON[b.toLowerCase()] && !/^[A-Z0-9]{2,}$/.test(b)) return false;   /* "Hello", "Wait" — but "OK" spelled as an acronym too */
+      if (COMMON[b.toLowerCase()] && /^(OK|NO|HI|GO|IT|US|ME)$/.test(b)) return false;
+      return /[A-Z0-9\u00C0-\u00DE]/.test(b);
+    });
+  }
+  /* the model's answer equals the source (no target-script letter in it) */
+  function echoOf(t, src) { return flat(t) === flat(src); }
+
+  /* ---------- English left in a right-to-left translation ----------
+     a lowercase Latin word of 3+ letters inside a Persian line is almost always an untranslated word (names and brands are
+     capitalised; sound tags, URLs and e-mail addresses are skipped). Tone «آموزشی» (edu) asks for the English term in
+     parentheses after the Persian one («نورون (neuron)»), so a short Latin parenthesis is not a leak there. */
+  function leakLatin(t, tone) {
+    t = String(t || "").replace(/https?:\/\/\S+|www\.\S+|\S+@\S+|\[[^\]]*\]/g, "");
+    if (tone === "edu") t = t.replace(/\(\s*[A-Za-z][A-Za-z0-9 .,'’\/-]{0,48}\)/g, "");
+    return /[\u0600-\u06FF]/.test(t) && /(^|[^A-Za-z])[a-z]{3,}(?![A-Za-z])/.test(t);
+  }
+
+  /* ---------- temperature ----------
+     OpenAI reasoning models (o1/o3/o4…, gpt-5 except the chat ids) accept only the default temperature and answer 400 to any
+     other value, so it is left out for them; a 400 naming temperature (or an unsupported parameter) on any other model is
+     retried once without it and remembered for that model. */
+  function noTemp(model) { var m = String(model || "").toLowerCase().replace(/^.*\//, ""); return /^o\d/.test(m) || (/^gpt-5/.test(m) && !/chat/.test(m)); }
+  function tempRefused(status, raw) {
+    if (status !== 400 && status !== 422) return false;
+    raw = String(raw || "");
+    return /temperature/i.test(raw) || (/unsupported[_ ](parameter|value)/i.test(raw) && !/response_format|max_(completion_|output_)?tokens|reasoning|thinking|effort/i.test(raw));
   }
 
   /* ---------- chrF (character n-gram F-score, n = 1..6, β = 2), 0..100 ---------- */
@@ -500,8 +574,9 @@
     stable: stable, cacheKey: cacheKey,
     rules: rules, visLen: visLen, cpsOf: cpsOf, cueMax: cueMax,
     breakCost: breakCost, faBreak: faBreak, normalize: normalize, faNormalize: faNormalize, judgeMatch: judgeMatch,
-    mentions: mentions, glossFor: glossFor, charsFor: charsFor, sampleTrim: sampleTrim, normCharSugs: normCharSugs,
+    mentions: mentions, wordRe: wordRe, glossSplit: glossSplit, glossUsable: glossUsable, glossFor: glossFor, charsFor: charsFor, sampleTrim: sampleTrim, normCharSugs: normCharSugs,
     sentGroups: sentGroups, splitByWeights: splitByWeights, lockNames: lockNames, unlockNames: unlockNames,
+    keepAsIs: keepAsIs, echoOf: echoOf, leakLatin: leakLatin, noTemp: noTemp, tempRefused: tempRefused,
     chrF: chrF
   };
   root.ZTR = ZTR;

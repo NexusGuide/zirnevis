@@ -39,7 +39,7 @@ class Engine {
   }
   ready(modelId) { return !!this.profile(this.model(modelId)); }
   /* cues: [{start, end, original}] · o: {model (id), tone, style, seriesId, userId, normalize, context, glossary (extra lines)}
-     → {out: [fitted fa | ""], translated, usage, usd, model, provider} ; onProgress(done, total) */
+     → {out: [fitted fa | the source line when untranslated], translated, usage, usd, model, provider} ; onProgress(done, total) */
   async translate(cues, o, onProgress, cancelled) {
     const m = this.model(o.model), prof = this.profile(m);
     if (!prof) { const e = new ZLLM.ApiError("سرویس ترجمه هنوز راه‌اندازی نشده (کلید مدل تنظیم نیست).", "no provider key", 503); e.config = true; throw e; }
@@ -71,7 +71,9 @@ class Engine {
     }));
     const usd = ZLLM.usd(m.model, usage, this.settings.get("model_prices") || []);
     if (job.st !== "done") { const e = job.error || new Error(job.msg || "failed"); e.usage = usage; e.usd = usd; e.model = m.model; throw e; }
-    const out = job.segments.map((s) => String(s.text || ""));
+    /* never an empty subtitle: a line the model left untranslated keeps its source text (still counted as untranslated in
+       `translated`, so it is not charged) */
+    const out = job.segments.map((s) => String(s.text || "") || String(s.original || ""));
     return { out, translated: job.lines, usage, usd, model: m.model, provider: m.provider };
   }
 }
