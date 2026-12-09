@@ -195,7 +195,16 @@ const DEFAULTS = {
   panel_max_days: 7,             // and after this long in any case
   panel_require_2fa: false,      // every admin must turn on two-step verification before using the panel (the security page stays open)
   panel_password_login: true,    // the owner's password account (setup link) can sign in; off = only the Telegram code
-  audit_retention_days: 0        // audit entries older than this are purged once a day (0 = kept forever)
+  audit_retention_days: 0,       // audit entries older than this are purged once a day (0 = kept forever)
+  /* phase 5A: the Telegram Mini App at PUBLIC_URL/app (miniapp.js) */
+  miniapp_enabled: true,         // the mini app answers (it needs an https PUBLIC_URL, set as the bot's Mini App / menu button in BotFather or here)
+  miniapp_menu_button: true,     // the bot's menu button (next to the text field) opens the mini app; the «باز کردن برنامه» button is in the menu either way
+  miniapp_auth_max_age: 86400,   // seconds: initData older than this (auth_date) is refused
+  miniapp_session_min: 60,       // minutes a mini app session lasts; then the app signs in again with fresh initData
+  miniapp_upload_mb: 50,         // the largest file the mini app uploads over HTTP (MB); larger → sent through the bot (its own limit)
+  miniapp_brand_name: "",        // the name in the app's header ("" = the bot's name)
+  miniapp_brand_logo: "",        // an https:// image URL for the header ("" = none)
+  miniapp_accent: ""             // the accent color #rrggbb ("" = Telegram's button color)
 };
 
 /* the settings that now live in their own tables (migration 4): Settings reads and writes them there, in the old shape,

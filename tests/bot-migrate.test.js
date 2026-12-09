@@ -380,7 +380,7 @@ test("migration 10: a phase-4B database gets admins, roles, invites, login codes
   s0.run("INSERT INTO web_users(username,pass_hash,created_at,pass_changed_at) VALUES('owner','h',0,0)");
   assert.equal(M.current(s0.db), 9);
   s0.close();
-  const s = new Store(file, { env: ENV, log: quiet });
+  const s = new Store(file, { env: ENV, log: quiet, migrations: M.MIGRATIONS.filter((m) => m.v <= 10) });
   assert.deepEqual(s.migration.applied, [10]);
   assert.ok(s.migration.backup && /bot-pre-v10-/.test(s.migration.backup), "backup before migrating");
   for (const t of ["admins", "admin_roles", "admin_invites", "admin_logins", "admin_audit_purge"]) assert.ok(cols(s.db, t).length, t);
@@ -404,11 +404,33 @@ test("migration 10: a phase-4B database gets admins, roles, invites, login codes
   assert.throws(() => s.run("DELETE FROM admin_audit"), /append-only/);
   assert.throws(() => s.run("INSERT INTO admins(tg_id,status,added_at,updated_at) VALUES(5,'weird',0,0)"), /CHECK/);
   s.close();
-  const s2 = new Store(file, { env: ENV, log: quiet });
+  const s2 = new Store(file, { env: ENV, log: quiet, migrations: M.MIGRATIONS.filter((m) => m.v <= 10) });
   assert.deepEqual(s2.migration.applied, []); s2.close();
   /* idempotent: running it again changes nothing (and the backfill does not touch the append-only log) */
   const db = new DatabaseSync(file);
   M.MIGRATIONS.find((m) => m.v === 10).up(db, {});
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM admin_roles").get().n, 5);
+  db.close();
+});
+
+test("migration 11: a phase-4C database gets the mini app sessions and uploads; batches and media say where they came from (old rows: bot)", () => {
+  const dir = tmp(), file = path.join(dir, "bot.db");
+  const s0 = new Store(file, { env: ENV, log: quiet, migrations: M.MIGRATIONS.filter((m) => m.v <= 10) });
+  s0.run("INSERT INTO batches(user_id,chat_id,opts,created_at) VALUES(5,5,'{}',0)");
+  s0.run("INSERT INTO media(user_id,chat_id,file_id,name,created_at) VALUES(5,5,'F1','a.mp4',0)");
+  assert.equal(M.current(s0.db), 10);
+  s0.close();
+  const s = new Store(file, { env: ENV, log: quiet });
+  assert.deepEqual(s.migration.applied, [11]);
+  assert.ok(s.migration.backup && /bot-pre-v11-/.test(s.migration.backup), "backup before migrating");
+  for (const c of ["hash", "user_id", "csrf", "expires_at", "last_at"]) assert.ok(cols(s.db, "app_sessions").includes(c), c);
+  for (const c of ["id", "user_id", "kind", "size", "offset", "path", "target", "status"]) assert.ok(cols(s.db, "app_uploads").includes(c), c);
+  assert.equal(s.get("SELECT src FROM batches").src, "bot");
+  assert.equal(s.get("SELECT src FROM media").src, "bot");
+  assert.throws(() => s.run("INSERT INTO app_uploads(id,user_id,kind,name,size,path,created_at,updated_at) VALUES('u',1,'weird','a',1,'/x',0,0)"), /CHECK/);
+  s.close();
+  const db = new DatabaseSync(file);
+  M.MIGRATIONS.find((m) => m.v === 11).up(db, {});
+  assert.ok(cols(db, "batches").includes("src"));
   db.close();
 });

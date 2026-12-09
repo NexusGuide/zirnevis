@@ -69,6 +69,20 @@ class Billing {
       payload: this.planPayload(p, uid), provider_token: "", currency: "XTR", prices: [{ label: p.title.slice(0, 32), amount: p.stars }]
     });
   }
+  /* the same invoices as a link (createInvoiceLink) for the mini app's Telegram.WebApp.openInvoice; the payment then
+     arrives as the usual pre_checkout_query / successful_payment with the same payload → the link, or null */
+  async invoiceLink(uid, what, id) {
+    if (what === "plan") {
+      const p = this.starsPlan(id);
+      if (!p) return null;
+      return this.tg.call("createInvoiceLink", { title: this.t("pay.starsTitle", { title: p.title }).slice(0, 32), description: this.t("pay.starsDesc", { title: p.title, days: fa(p.days) }).slice(0, 255),
+        payload: this.planPayload(p, uid), provider_token: "", currency: "XTR", prices: [{ label: p.title.slice(0, 32), amount: p.stars }] });
+    }
+    const p = this.settings.get("pay_stars_enabled") === false ? null : this.pkg(id);
+    if (!p) return null;
+    return this.tg.call("createInvoiceLink", { title: (p.title || this.t("stars.pkgTitle")).slice(0, 32), description: this.t("stars.pkgDesc", { credits: fa(p.credits) }).slice(0, 255),
+      payload: this.payload(p, uid), provider_token: "", currency: "XTR", prices: [{ label: this.t("stars.pkgLabel", { credits: fa(p.credits) }).slice(0, 32), amount: p.stars }] });
+  }
   parsePayload(p) {
     const m = /^pkg:([^:]+):(\d+):(\d+):(\d+)$/.exec(String(p || ""));
     return m ? { id: m[1], uid: Number(m[2]), stars: Number(m[3]), credits: Number(m[4]) } : null;

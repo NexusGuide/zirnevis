@@ -360,6 +360,11 @@ class App {
     this.media.resumeAll();
   }
   track(p) { this.bg.add(p); p.finally(() => this.bg.delete(p)); return p; }
+  /* sending a finished job's files to the chat: for a job started in the mini app («app») a failure is logged, not thrown */
+  async deliver(src, fn) {
+    if (src !== "app") return fn();
+    try { return await fn(); } catch (e) { this.log("deliver to chat:", e && e.message); return null; }
+  }
   async idle() { while (this.bg.size) await Promise.allSettled([...this.bg]); }
   /* every message the bot sends carries a way back: «↩️ منو» unless it has its own buttons (extra.noMenu: none at all) */
   send(chatId, text, extra) {
@@ -611,33 +616,62 @@ class App {
   }
 
   /* ---------- a subtitle file → the open batch ---------- */
-  openBatch(uid) { return this.store.get("SELECT * FROM batches WHERE user_id=? AND status='open' ORDER BY id DESC LIMIT 1", uid); }
+  openBatch(uid, src = "bot") { return this.store.get("SELECT * FROM batches WHERE user_id=? AND status='open' AND COALESCE(src,'bot')=? ORDER BY id DESC LIMIT 1", uid, src); }
+  /* the largest subtitle file uid may send (the plan's / user's max_file_kb) */
+  subMaxBytes(uid) { return Number(this.planconf.view(this.rcFor(uid)).get("max_file_kb")) * 1024; }
+  /* a subtitle file (bytes) → a draft in the user's open batch of that source («bot»: the chat's card, «app»: the mini
+     app's) → {batch, draft} or {error: text, plans: true when a plan would help}. The same limits for both: the file
+     size and line count (plan / user / settings), the plan's per-file rules, the batch size. */
+  addDraft(uid, name, buf, size, chatId, src = "bot") {
+    const lim = this.planconf.view(this.rcFor(uid));
+    if (!subs.isSubName(name)) return { error: this.t("notSub") };
+    if (size > Number(lim.get("max_file_kb")) * 1024) return { error: this.t("tooBig") };
+    let cues;
+    try { cues = subs.parse(subs.decode(buf)); } catch { return { error: this.t("notSub") }; }
+    if (!cues.length) return { error: this.t("empty") };
+    const maxL = Number(lim.get("max_lines"));
+    if (cues.length > maxL) return { error: fmt(this.t("tooMany"), { n: fa(maxL) }) };
+    /* the per-file limits of the user's plan (when a plan would pay for it) */
+    const pe = this.settings.plans.decide(uid, { each: { max_file_kb: Math.ceil((size || 0) / 1024), max_lines: cues.length }, features: ["sub_translate"] }, { admin: this.isAdmin(uid) });
+    if (pe.deny) return { error: pe.deny === "need_plan" ? this.t("pay.needPlan") : "⚠️ " + pe.deny, plans: true };
+    let b = this.openBatch(uid, src);
+    if (b && nowS() - b.created_at > 6 * 3600) { this.store.run("UPDATE batches SET status='cancelled' WHERE id=?", b.id); b = null; }
+    if (b && this.store.get("SELECT COUNT(*) AS n FROM drafts WHERE batch_id=?", b.id).n >= Number(this.settings.get("max_batch_files"))) return { error: fmt(this.t("batchFull"), { n: fa(this.settings.get("max_batch_files")) }) };
+    if (!b) {
+      const p = this.store.prefs(uid);
+      const opts = Object.assign({ tone: p.tone || "natural", model: p.model || this.settings.get("default_model"), mp: !!p.mp, series: p.series || 0, norm: p.norm !== false }, fromPrefs(p, this.settings));
+      const id = Number(this.store.run("INSERT INTO batches(user_id,chat_id,opts,created_at,src) VALUES(?,?,?,?,?)", uid, chatId, JSON.stringify(opts), nowS(), src).lastInsertRowid);
+      b = this.store.get("SELECT * FROM batches WHERE id=?", id);
+    }
+    const sz = sourceSize(cues);
+    const did = Number(this.store.run("INSERT INTO drafts(batch_id,user_id,name,cues,lines,chars,created_at) VALUES(?,?,?,?,?,?,?)", b.id, uid, name, JSON.stringify(cues.map((c) => ({ start: c.start, end: c.end, original: c.original }))), sz.lines, sz.chars, nowS()).lastInsertRowid);
+    return { batch: b, draft: did };
+  }
+  /* the card options both cards share (tone, model, glossary, spelling normalization): act + val → true when o changed */
+  cardAct(o, uid, act, val) {
+    if (act === "t" && ZLLM.TONES[val]) { o.tone = val; return true; }
+    if (act === "m" && this.engine.models(uid).some((x) => x.id === val)) { o.model = val; o.mp = true; return true; }
+    if (act === "s") { const id = Number(val) || 0; o.series = id && this.store.get("SELECT id FROM series WHERE id=? AND user_id=?", id, uid) ? id : 0; return true; }
+    if (act === "n") { o.norm = !o.norm; return true; }
+    return false;
+  }
+  /* a batch card's options were changed: saved on the batch and as the user's prefs (the next card starts from them) */
+  saveBatchOpts(b, o) {
+    this.store.run("UPDATE batches SET opts=? WHERE id=?", JSON.stringify(o), b.id);
+    const p = this.store.prefs(b.user_id); Object.assign(p, { tone: o.tone, model: o.model, mp: !!o.mp, series: o.series, norm: o.norm }); toPrefs(o, p); this.store.setPrefs(b.user_id, p);
+  }
   async onDocument(m) {
     const uid = m.from.id, d = m.document, name = d.file_name || "subtitle.srt";
     if (/\.(json|csv|txt)$/i.test(name)) return this.send(uid, this.t("ui.glossFileHint"));
     if (!subs.isSubName(name)) return this.send(uid, this.t("notSub"));
-    const lim = this.planconf.view(this.rcFor(uid)), maxB = Number(lim.get("max_file_kb")) * 1024;
+    const maxB = this.subMaxBytes(uid);
     if (d.file_size && d.file_size > maxB) return this.send(uid, this.t("tooBig"));
-    let cues;
-    try { cues = subs.parse(subs.decode(await this.tg.download(d.file_id, maxB))); }
+    let buf;
+    try { buf = await this.tg.download(d.file_id, maxB); }
     catch (e) { if (e instanceof TgError && e.code === 413) return this.send(uid, this.t("tooBig")); throw e; }
-    if (!cues.length) return this.send(uid, this.t("empty"));
-    const maxL = Number(lim.get("max_lines"));
-    if (cues.length > maxL) return this.send(uid, fmt(this.t("tooMany"), { n: fa(maxL) }));
-    /* the per-file limits of the user's plan (when a plan would pay for it) */
-    const pe = this.settings.plans.decide(uid, { each: { max_file_kb: Math.ceil((d.file_size || 0) / 1024), max_lines: cues.length }, features: ["sub_translate"] }, { admin: this.isAdmin(uid) });
-    if (pe.deny) return this.send(uid, pe.deny === "need_plan" ? this.t("pay.needPlan") : "⚠️ " + pe.deny, { reply_markup: { inline_keyboard: [[{ text: this.t("btn.plans"), callback_data: "p:l" }, { text: this.t("btn.menu"), callback_data: "u:menu" }]] } });
-    let b = this.openBatch(uid);
-    if (b && nowS() - b.created_at > 6 * 3600) { this.store.run("UPDATE batches SET status='cancelled' WHERE id=?", b.id); b = null; }
-    if (b && this.store.get("SELECT COUNT(*) AS n FROM drafts WHERE batch_id=?", b.id).n >= Number(this.settings.get("max_batch_files"))) return this.send(uid, fmt(this.t("batchFull"), { n: fa(this.settings.get("max_batch_files")) }));
-    if (!b) {
-      const p = this.store.prefs(uid);
-      const opts = Object.assign({ tone: p.tone || "natural", model: p.model || this.settings.get("default_model"), mp: !!p.mp, series: p.series || 0, norm: p.norm !== false }, fromPrefs(p, this.settings));
-      const id = Number(this.store.run("INSERT INTO batches(user_id,chat_id,opts,created_at) VALUES(?,?,?,?)", uid, m.chat.id, JSON.stringify(opts), nowS()).lastInsertRowid);
-      b = this.store.get("SELECT * FROM batches WHERE id=?", id);
-    }
-    const sz = sourceSize(cues);
-    this.store.run("INSERT INTO drafts(batch_id,user_id,name,cues,lines,chars,created_at) VALUES(?,?,?,?,?,?,?)", b.id, uid, name, JSON.stringify(cues.map((c) => ({ start: c.start, end: c.end, original: c.original }))), sz.lines, sz.chars, nowS());
+    const r = this.addDraft(uid, name, buf, d.file_size || buf.length, m.chat.id, "bot");
+    if (r.error) return this.send(uid, r.error, r.plans ? { reply_markup: { inline_keyboard: [[{ text: this.t("btn.plans"), callback_data: "p:l" }, { text: this.t("btn.menu"), callback_data: "u:menu" }]] } } : undefined);
+    const b = r.batch;
     /* one summary message per batch: the old one is replaced so the buttons stay at the bottom of the chat */
     if (b.msg_id) { try { await this.tg.call("deleteMessage", { chat_id: b.chat_id, message_id: b.msg_id }); } catch { /* too old */ } }
     const v = this.batchView(b.id);
@@ -735,13 +769,10 @@ class App {
       if (!b) return ans(this.t("gone"));
       if (act === "c") { const r = this.running.get(id); if (r) { r.cancel = true; return ans(this.t("media.cancelling")); } return ans(this.t("gone")); }
       if (b.status !== "open") return ans(b.status === "running" ? this.t("ui.batchRunning") : this.t("gone"));
-      const o = JSON.parse(b.opts), save = () => { this.store.run("UPDATE batches SET opts=? WHERE id=?", JSON.stringify(o), id); const p = this.store.prefs(uid); Object.assign(p, { tone: o.tone, model: o.model, mp: !!o.mp, series: o.series, norm: o.norm }); toPrefs(o, p); this.store.setPrefs(uid, p); };
+      const o = JSON.parse(b.opts), save = () => this.saveBatchOpts(b, o);
       let view = null;
       if (act === "tm") view = "tone"; else if (act === "mm") view = "model"; else if (act === "sm") view = "series";
-      else if (act === "t" && ZLLM.TONES[val]) { o.tone = val; save(); }
-      else if (act === "m" && this.engine.models(uid).some((x) => x.id === val)) { o.model = val; o.mp = true; save(); }
-      else if (act === "s") { o.series = Number(val) || 0; save(); }
-      else if (act === "n") { o.norm = !o.norm; save(); }
+      else if (this.cardAct(o, uid, act, val)) save();
       else if (act === "o") {
         const r = this.options.act(data.split(":").slice(3), o, uid, false);
         if (r.alert) return ans(r.alert, true);
@@ -763,16 +794,26 @@ class App {
 
   /* ---------- running a batch ---------- */
   async startBatch(b, q, ans) {
+    const chat = q.message.chat.id, mid = q.message.message_id, r = this.beginBatch(b, chat, mid);
+    if (r.error) return ans(r.error, true);
+    await ans(this.t("started"));
+    await this.edit(chat, mid, this.t("queued"));
+    r.run();
+  }
+  /* «شروع» of a batch card, from the chat or the mini app: every check, the charge (credits or the plan's quotas) and the
+     job rows → {error: text} or {ok, jobs, total, run()}; run() starts the work (after the caller has shown «queued»).
+     mid: the progress message to edit (null from the mini app: progress is read from app.live) */
+  beginBatch(b, chat, mid) {
     const uid = b.user_id, v = this.batchView(b.id);
-    if (!v.drafts.length) return ans(this.t("gone"));
-    if (v.ent.deny) return ans(v.ent.deny === "need_plan" ? this.t("pay.needPlan") : v.ent.deny, true);
-    if (v.refused.length) return ans(this.options.refusedLine(v.opts, uid, false, true).line, true);
-    const s = this.store, plan = v.ent.via === "plan" ? v.ent.sub : null, chat = q.message.chat.id, mid = q.message.message_id;
+    if (b.status !== "open" || !v.drafts.length) return { error: this.t("gone") };
+    if (v.ent.deny) return { error: v.ent.deny === "need_plan" ? this.t("pay.needPlan") : v.ent.deny };
+    if (v.refused.length) return { error: this.options.refusedLine(v.opts, uid, false, true).line };
+    const s = this.store, plan = v.ent.via === "plan" ? v.ent.sub : null;
     /* the models and quality this job uses, fixed now (the paying subscription's plan, the user's override, settings) */
     const rc = v.rc = this.rcFor(uid, v.opts, plan), trm = rc.models.translate || {};
-    if (!trm.id || !this.engine.ready(trm.id)) return ans(this.t("notReady"), true);
+    if (!trm.id || !this.engine.ready(trm.id)) return { error: this.t("notReady") };
     const lim = this.users.limitDeny(uid, rc, v.drafts.length);
-    if (lim) return ans(lim, true);
+    if (lim) return { error: lim };
     try {
       s.tx(() => {
         if (!plan) s.addCredits(uid, -v.total, "batch", b.id);
@@ -790,13 +831,15 @@ class App {
         if (plan) v.drafts.forEach((d) => this.settings.plans.consume(plan, uid, { sub_files: 1, sub_lines: d.lines, sub_chars: d.chars, jobs_day: 1 }, "job:" + d.jobId));
       });
     } catch (e) {
-      if (e.code === "NO_CREDIT") return ans(fmt(this.t("noCredit"), { c: fa(v.total), b: fa(e.balance) }), true);
+      if (e.code === "NO_CREDIT") return { error: fmt(this.t("noCredit"), { c: fa(v.total), b: fa(e.balance) }) };
       throw e;
     }
-    await ans(this.t("started"));
-    await this.edit(chat, mid, this.t("queued"));
-    this.track(this.runBatch(b.id, chat, mid, v));
+    return { ok: true, total: v.total, jobs: v.drafts.map((d) => d.jobId), run: () => this.track(this.runBatch(b.id, chat, mid, v)) };
   }
+  /* the live progress of running jobs for the mini app: job id → {p (0…1), stage, at} (in memory; the job row has the rest) */
+  setLive(jid, p, stage) { if (!this.live) this.live = new Map(); const o = this.live.get(jid) || {}; this.live.set(jid, { p: Math.max(o.p || 0, Math.min(1, p || 0)), stage: stage != null ? stage : o.stage || "", at: Date.now() }); }
+  liveOf(jid) { return (this.live && this.live.get(jid)) || null; }
+  endLive(jid) { if (this.live) this.live.delete(jid); }
   /* one file in every target language → [{lang, out, translated, reviewed}], usage, usd; a later language that fails is
      left out (its share comes back), the first one failing fails the file */
   async translateAll(cues, o0, uid, name, onProgress, cancelled, jid, rc) {
@@ -849,6 +892,7 @@ class App {
       return rows.join("\n");
     };
     const flush = async (force) => {
+      if (!mid) return; // the mini app reads app.live
       const t = Date.now();
       if (!force && t - lastEdit < 3000) { if (!timer) timer = setTimeout(() => { timer = null; flush(true).catch(() => {}); }, 3000 - (t - lastEdit)); return; }
       lastEdit = t;
@@ -867,7 +911,8 @@ class App {
       st[i] = "🔄"; flush(false);
       try {
         if (cancelled()) throw Object.assign(new ZLLM.ApiError(this.t("cancelled"), "cancelled", -1), { cancelled: true });
-        const r = await this.translateAll(cues, o, v.batch.user_id, d.name, (f) => { prog[i] = f; flush(false); }, cancelled, d.jobId, rc);
+        this.setLive(d.jobId, 0, "running");
+        const r = await this.translateAll(cues, o, v.batch.user_id, d.name, (f) => { prog[i] = f; this.setLive(d.jobId, f); flush(false); }, cancelled, d.jobId, rc);
         const first = r.tracks[0], tracks = r.tracks.map((x) => ({ lang: x.lang, track: cues.map((c, k) => ({ start: c.start, end: c.end, text: x.out[k] })) }));
         const translated = Math.min(...r.tracks.map((x) => x.translated));
         const srt = subs.toSrt(cues, first.out), srcTrack = cues.map((c) => ({ start: c.start, end: c.end, text: c.original }));
@@ -885,11 +930,14 @@ class App {
         if (back > 0) this.jobLog.add(d.jobId, this.t("job.log_refund", { n: fa(back) }));
         prog[i] = 1; st[i] = "✅";
         const caption = this.t(back > 0 ? "ui.fileCaptionBack" : "ui.fileCaption", { name: d.name, done: fa(translated), lines: fa(d.lines), back: fa(back) });
-        const sent = await this.sendTracks(chat, subs.faName(d.name).replace(/\.fa\.srt$/, ""), tracks, srcTrack, o, caption);
+        this.endLive(d.jobId);
+        /* a mini app job is done once it is stored: a chat the bot cannot write to (never started) does not undo it */
+        const sent = await this.deliver(v.batch.src, () => this.sendTracks(chat, subs.faName(d.name).replace(/\.fa\.srt$/, ""), tracks, srcTrack, o, caption));
         if (sent && sent.document) s.run("UPDATE jobs SET result_file_id=? WHERE id=?", sent.document.file_id, d.jobId);
         return r;
       } catch (e) {
         const u = e.usage || { in: 0, out: 0 }, stopped = ctl.cancel;
+        this.endLive(d.jobId);
         s.tx(() => {
           s.run("UPDATE jobs SET status=?, error=?, tokens_in=?, tokens_out=?, usd=?, refunded=cost, finished_at=? WHERE id=? AND status IN ('queued','running')", stopped ? "cancelled" : "failed", String(e.fa || e.message || e).slice(0, 300), u.in, u.out, e.usd || 0, nowS(), d.jobId);
           if (v.costs[i] > 0) s.addCredits(v.batch.user_id, v.costs[i], stopped ? "refund_cancel" : "refund_failed", d.jobId, true);
@@ -898,7 +946,7 @@ class App {
         this.jobLog.add(d.jobId, stopped ? this.t("job.log_cancelled") : this.t("job.log_failed", { error: String(e.fa || e.message || e).slice(0, 200) }));
         st[i] = stopped ? "✖️" : "❌"; prog[i] = 1;
         this.log("job", d.jobId, stopped ? "cancelled" : "failed:", e.raw || e.message);
-        if (!stopped) { try { await this.send(chat, this.t("ui.fileFailed", { name: d.name, error: String(e.fa || this.t("ui.serviceError")), refund: v.costs[i] > 0 ? this.t("ui.refundCredits", { n: fa(v.costs[i]) }) : this.t("ui.refundPlan") })); } catch { /* ok */ } }
+        if (!stopped && (mid || v.batch.src !== "app")) { try { await this.send(chat, this.t("ui.fileFailed", { name: d.name, error: String(e.fa || this.t("ui.serviceError")), refund: v.costs[i] > 0 ? this.t("ui.refundCredits", { n: fa(v.costs[i]) }) : this.t("ui.refundPlan") })); } catch { /* ok */ } }
         if (e.config || e.quota) for (const a of this.cfg.admins) { try { await this.send(a, "⚠️ ترجمه به‌خاطر کلید یا اعتبار سرویس مدل انجام نشد: " + String(e.raw || e.fa).slice(0, 300)); } catch { /* ok */ } }
         throw e;
       }
@@ -911,7 +959,7 @@ class App {
     const rows = [this.t(ok === n ? "ui.doneAll" : "ui.doneSome", { ok: fa(ok), n: fa(n) }), ""];
     v.drafts.slice(0, 25).forEach((d, i) => rows.push(st[i] + " " + d.name));
     rows.push("", this.t("ui.doneFoot", { b: fa(s.user(v.batch.user_id).credits) }));
-    try { await this.edit(chat, mid, rows.join("\n"), { reply_markup: this.backKb() }); } catch (e) { this.log("final edit:", e.message); }
+    if (mid) { try { await this.edit(chat, mid, rows.join("\n"), { reply_markup: this.backKb() }); } catch (e) { this.log("final edit:", e.message); } }
   }
   /* a queued or running job (the job screen's «لغو», the panel): the batch or media job is told to stop → true */
   cancelJob(j) {
@@ -925,20 +973,28 @@ class App {
     const j = this.store.get("SELECT * FROM jobs WHERE id=? AND user_id=?", id, uid);
     if (!j) return this.send(uid, this.t("gone"));
     if (j.source === "stt") return this.media.rerun(uid, j);
-    const inp = this.jobLog.input(j.id);
-    if (!inp || inp.kind !== "cues" || !inp.data.length) return this.send(uid, this.t("job.noInput"));
-    const o = JSON.parse(j.opts || "{}");
-    let b = this.openBatch(uid);
-    if (!b) {
-      const bid = Number(this.store.run("INSERT INTO batches(user_id,chat_id,opts,created_at) VALUES(?,?,?,?)", uid, uid, JSON.stringify(Object.assign({}, o, { ctx: o.ctx || "" })), nowS()).lastInsertRowid);
-      b = this.store.get("SELECT * FROM batches WHERE id=?", bid);
-    }
-    const cues = inp.data, sz = sourceSize(cues);
-    this.store.run("INSERT INTO drafts(batch_id,user_id,name,cues,lines,chars,created_at) VALUES(?,?,?,?,?,?,?)", b.id, uid, j.name, JSON.stringify(cues), sz.lines, sz.chars, nowS());
+    const b = this.rerunDraft(uid, j, "bot");
+    if (!b) return this.send(uid, this.t("job.noInput"));
     if (b.msg_id) { try { await this.tg.call("deleteMessage", { chat_id: b.chat_id, message_id: b.msg_id }); } catch { /* too old */ } }
     const v = this.batchView(b.id), sent = await this.send(b.chat_id, v.text, { parse_mode: "HTML", reply_markup: v.kb });
     this.store.run("UPDATE batches SET msg_id=? WHERE id=?", sent.message_id, b.id);
     return sent;
+  }
+
+  /* a subtitle job's stored input as a new draft in the open batch of source src (a new batch with the job's options
+     when there is none) → the batch, or null without a stored input */
+  rerunDraft(uid, j, src) {
+    const inp = this.jobLog.input(j.id);
+    if (!inp || inp.kind !== "cues" || !inp.data.length) return null;
+    const o = JSON.parse(j.opts || "{}");
+    let b = this.openBatch(uid, src);
+    if (!b) {
+      const bid = Number(this.store.run("INSERT INTO batches(user_id,chat_id,opts,created_at,src) VALUES(?,?,?,?,?)", uid, uid, JSON.stringify(Object.assign({}, o, { ctx: o.ctx || "" })), nowS(), src).lastInsertRowid);
+      b = this.store.get("SELECT * FROM batches WHERE id=?", bid);
+    }
+    const cues = inp.data, sz = sourceSize(cues);
+    this.store.run("INSERT INTO drafts(batch_id,user_id,name,cues,lines,chars,created_at) VALUES(?,?,?,?,?,?,?)", b.id, uid, j.name, JSON.stringify(cues), sz.lines, sz.chars, nowS());
+    return b;
   }
 
   /* ---------- library ---------- */

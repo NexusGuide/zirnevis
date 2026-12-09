@@ -82,7 +82,8 @@ const NAV = [
     { href: "/admin/settings/price", label: "قیمت‌ها و بسته‌ها", icon: "tag" }] },
   { title: "لینک و اتصال", items: [
     { href: "/admin/links", label: "لینک‌های فایل", icon: "link", also: ["/admin/settings/links"] },
-    { href: "/admin/apikeys", label: "اتصال برنامه (API)", icon: "plug" }] },
+    { href: "/admin/apikeys", label: "اتصال برنامه (API)", icon: "plug" },
+    { href: "/admin/settings/miniapp", label: "مینی‌اپ تلگرام", icon: "bot" }] },
   { title: "سیستم", items: [
     { href: "/admin/settings/other", label: "تنظیمات عمومی", icon: "sliders" },
     { href: "/admin/texts", label: "متن‌ها و دکمه‌های ربات", icon: "message" },
