@@ -71,7 +71,19 @@ function parse(s, tz = TZ) {
   const n = new Date(Date.UTC(gy, gm - 1, gd + 1));
   return { jy, jm, jd, start, end: midnight(n.getUTCFullYear(), n.getUTCMonth() + 1, n.getUTCDate(), tz) };
 }
+/* a Jalali date and a wall-clock time in tz ("1405/09/20", "21:30") → unix seconds, or null */
+function parseAt(date, time, tz = TZ) {
+  const d = parse(date, tz);
+  if (!d) return null;
+  const t = String(time == null || time === "" ? "00:00" : time).replace(/[۰-۹]/g, (x) => "۰۱۲۳۴۵۶۷۸۹".indexOf(x)).replace(/[٠-٩]/g, (x) => "٠١٢٣٤٥٦٧٨٩".indexOf(x)).trim();
+  const m = /^(\d{1,2})[:.٫](\d{2})$/.exec(t);
+  if (!m || +m[1] > 23 || +m[2] > 59) return null;
+  const [gy, gm, gd] = toGregorian(d.jy, d.jm, d.jd), guess = Date.UTC(gy, gm - 1, gd, +m[1], +m[2]) / 1000;
+  let u = guess - offset(guess, tz);
+  u = guess - offset(u, tz);
+  return u;
+}
 /* the Jalali month of unix t → {from, to} as "YYYY/MM/DD" strings */
 function monthOf(t, tz = TZ) { const [jy, jm] = jday(t, tz).split("/").map(Number); return { from: jy + "/" + p2(jm) + "/01", to: jy + "/" + p2(jm) + "/" + p2(monthDays(jy, jm)) }; }
 
-module.exports = { toJalali, toGregorian, isLeapJ, monthDays, zoned, offset, midnight, jday, jdatetime, hhmm, parse, monthOf, TZ };
+module.exports = { toJalali, toGregorian, isLeapJ, monthDays, zoned, offset, midnight, jday, jdatetime, hhmm, parse, parseAt, monthOf, TZ };

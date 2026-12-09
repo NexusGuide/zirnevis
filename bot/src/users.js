@@ -182,7 +182,8 @@ class Users {
 
   /* ---------- search ----------
      f: {q, tag, plan (an active subscription's plan id, or "none"), status (active | banned | blocked | admin), seen (active
-     in the last N days), idle (not seen for N days), cmin, cmax (credits), wmin, wmax (toman wallet), sort} → {where, args} */
+     in the last N days), idle (not seen for N days), cmin, cmax (credits), wmin, wmax (toman wallet), lang (the Telegram
+     language, e.g. fa or en; «none» = unknown), sort} → {where, args} */
   filter(f = {}) {
     const w = [], a = [], t = nowS(), int = (v) => { const s = digits(v); if (s === "" || !/^-?\d+$/.test(s)) return null; return Number(s); };
     const q = String(f.q || "").trim();
@@ -198,6 +199,9 @@ class Users {
     const seen = int(f.seen), idle = int(f.idle);
     if (seen != null && seen > 0) { w.push("u.last_seen>?"); a.push(t - seen * 86400); }
     if (idle != null && idle > 0) { w.push("u.last_seen<=?"); a.push(t - idle * 86400); }
+    const lang = String(f.lang || "").trim().toLowerCase();
+    if (lang === "none") w.push("(u.lang IS NULL OR u.lang='')");
+    else if (/^[a-z]{2,3}(-[a-z0-9]{2,8})?$/.test(lang)) { w.push("(lower(u.lang)=? OR lower(u.lang) LIKE ?)"); a.push(lang, lang + "-%"); }
     for (const [k, col, op] of [["cmin", "credits", ">="], ["cmax", "credits", "<="], ["wmin", "wallet", ">="], ["wmax", "wallet", "<="]]) {
       const n = int(f[k]);
       if (n != null) { w.push("u." + col + op + "?"); a.push(n); }

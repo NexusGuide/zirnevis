@@ -87,7 +87,9 @@ const DEFAULTS = {
   protect: null,
   api_translate: false,
   link_ttl_days: 0,
-  broadcast_rate: 20,            // messages per second
+  broadcast_rate: 20,            // messages per second (at most 25: Telegram allows about 30)
+  bc_retries: 2,                 // a broadcast message that fails for another reason than a blocked bot is tried this many more times
+  bc_require_test: true,         // a broadcast starts (or is scheduled) only after a test send to the admins
   /* speech to text (video/audio → subtitle). Defaults chosen for the best subtitle, not the cheapest: Whisper large-v3
      (not turbo) with word timestamps; an engine without a key is skipped */
   stt_enabled: true,

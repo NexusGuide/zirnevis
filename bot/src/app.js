@@ -25,6 +25,7 @@ const { JobLog, JobScreens } = require("./jobs");
 const FMT = require("./formats");
 const { Users } = require("./users");
 const { Tickets, fileOf } = require("./tickets");
+const { Broadcasts } = require("./broadcast");
 
 const T = {
   welcome: "سلام! 👋 من ربات «زیرنویس فارسی» هستم.\n\n🎬 «ترجمهٔ زیرنویس»: فایل SRT، VTT یا ASS را به فارسی روان ترجمه می‌کنم (یک فصل کامل را هم با هم).\n🎙 «ویدیو/صدا به زیرنویس»: از گفتار ویدیو یا صدا زیرنویس می‌سازم (زبان اصلی و فارسی).\n\nیکی از دو دکمهٔ بالا را بزنید تا قدم‌به‌قدم راهنمایی‌تان کنم؛ یا فایل را مستقیم بفرستید.",
@@ -198,6 +199,7 @@ class App {
     this.jobScreens = new JobScreens(this);
     this.users = new Users(this);
     this.tickets = new Tickets(this);
+    this.broadcasts = new Broadcasts(this);
     this.billing.texts = this.texts;
     this.me = null;
     this.queues = new Map();   // user id → promise chain
@@ -263,6 +265,9 @@ class App {
       const n = cleanTmp(this.cfg.dataDir);
       if (n) this.log("temp folders removed:", n);
       this.resumeAll();
+      /* broadcasts: a running one goes on from its next pending user, a due schedule starts */
+      this.broadcasts.startTimer();
+      this.broadcasts.tick();
       this.stt.whisperAvailable().catch(() => {});
       require("./features").probeBurn().catch(() => {});
     }
@@ -350,6 +355,8 @@ class App {
     if (!m || !m.from || !m.chat || m.chat.type !== "private") return;
     const uid = m.from.id, text = String(m.text || "").trim();
     const { user, isNew } = this.store.touchUser(m.from);
+    const lc = m.from.language_code ? String(m.from.language_code).slice(0, 16) : null;
+    if (lc && user.lang !== lc) { this.store.run("UPDATE users SET lang=? WHERE id=?", lc, uid); user.lang = lc; }
     if (isNew) {
       const ref = /^\/start\s+ref_(\d+)/.exec(text);
       const sp = /^\/start(?:@\S+)?\s+(\S+)/.exec(text);
