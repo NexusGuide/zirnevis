@@ -186,7 +186,7 @@ class Users {
   filter(f = {}) {
     const w = [], a = [], t = nowS(), int = (v) => { const s = digits(v); if (s === "" || !/^-?\d+$/.test(s)) return null; return Number(s); };
     const q = String(f.q || "").trim();
-    if (q) { const d = digits(q).replace(/^@/, ""); w.push("(lower(u.username) LIKE lower(?) OR lower(u.first_name) LIKE lower(?) OR CAST(u.id AS TEXT) LIKE ?)"); a.push("%" + d + "%", "%" + d + "%", d + "%"); }
+    if (q) { const d = q.replace(/[۰-۹]/g, (x) => "۰۱۲۳۴۵۶۷۸۹".indexOf(x)).replace(/^@/, ""); w.push("(lower(u.username) LIKE lower(?) OR lower(u.first_name) LIKE lower(?) OR CAST(u.id AS TEXT) LIKE ?)"); a.push("%" + d + "%", "%" + d + "%", d + "%"); }
     if (f.tag) { w.push("EXISTS (SELECT 1 FROM user_tags g WHERE g.user_id=u.id AND g.tag=?)"); a.push(String(f.tag)); }
     if (f.plan === "none") { w.push("NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id=u.id AND s.status='active' AND s.starts_at<=? AND s.ends_at>?)"); a.push(t, t); }
     else if (f.plan) { w.push("EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id=u.id AND s.status='active' AND s.starts_at<=? AND s.ends_at>? AND s.plan_id=?)"); a.push(t, t, String(f.plan)); }

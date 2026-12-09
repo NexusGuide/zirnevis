@@ -30,7 +30,7 @@ const PAGES = ["/admin", "/admin/reports", "/admin/users", "/admin/users/1001", 
   "/admin/keys", "/admin/settings/models", "/admin/settings/stt", "/admin/stt", "/admin/settings/price", "/admin/links", "/admin/settings/links", "/admin/apikeys",
   "/admin/settings/other", "/admin/backups", "/admin/update", "/admin/security",
   "/admin/providers", "/admin/providers/deepseek", "/admin/catalog", "/admin/usage", "/admin/usage?d=7", "/admin/audit",
-  "/admin/orders", "/admin/orders?status=", "/admin/plans", "/admin/cards", "/admin/codes", "/admin/finance", "/admin/texts", "/admin/texts?g=pay", "/admin/settings/pay", "/admin/features", "/admin/settings/feat"];
+  "/admin/orders", "/admin/orders?status=", "/admin/plans", "/admin/cards", "/admin/codes", "/admin/finance", "/admin/texts", "/admin/texts?g=pay", "/admin/settings/pay", "/admin/features", "/admin/settings/feat", "/admin/tickets", "/admin/tickets?status=all"];
 
 test("views: every sidebar link is a page; helpers escape and format Persian numbers and dates", () => {
   const hrefs = V.NAV.flatMap((g) => g.items.map((i) => i.href));
@@ -114,6 +114,8 @@ test("panel pages: shell, CSP, real data, users, jobs, payments, admins, setting
     r = await c.post("/admin/users/credit", { csrf, id: "1001", amount: "abc" });
     assert.equal(r.status, 400); assert.match(r.text, /مقدار معتبر نیست/);
     r = await c.post("/admin/users/ban", { csrf, id: "1004", on: "1" });
+    assert.equal(r.status, 400, "a block needs a reason"); assert.equal(store.user(1004).banned, 0);
+    r = await c.post("/admin/users/ban", { csrf, id: "1004", on: "1", reason: "اسپم" });
     assert.equal(r.loc, "/admin/users/1004?m=ban"); assert.equal(store.user(1004).banned, 1);
 
     /* jobs and payments filters */
