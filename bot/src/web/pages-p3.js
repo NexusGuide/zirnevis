@@ -351,7 +351,7 @@ const methods = {
     let html = '<div class="toolbar"><div class="chips">' + groups.map((x) => { const one = all.find((t) => t.group === x); return '<a class="chip' + (x === g ? " on" : "") + '" href="/admin/texts?g=' + encodeURIComponent(x) + '">' + esc(one.groupTitle) + '<span class="n">' + faNum(all.filter((t) => t.group === x && t.custom).length) + "</span></a>"; }).join("") + "</div></div>";
     const items = all.filter((x) => x.group === g);
     html += '<form method="post" action="/admin/texts">' + V.csrf(c.sess) + hidden({ g }) + card(items.length ? items[0].groupTitle : "", items.map((x) => {
-      const btnKey = x.key.includes("btn.");
+      const btnKey = x.button;
       return '<div class="field full">' + '<label for="t_' + esc(x.key.replace(/\W/g, "_")) + '">' + esc(x.label) + ' <span class="mono small muted">' + esc(x.key) + "</span>" + (x.custom ? " " + badge(false, "ویرایش‌شده", "info") : "") + "</label>" +
         (btnKey ? '<input class="input" id="t_' + esc(x.key.replace(/\W/g, "_")) + '" name="t:' + esc(x.key) + '" value="' + esc(x.value) + '" placeholder="' + esc(x.def) + '" maxlength="64">'
           : '<textarea class="textarea" id="t_' + esc(x.key.replace(/\W/g, "_")) + '" name="t:' + esc(x.key) + '" rows="' + Math.min(8, Math.max(2, x.def.split("\n").length + 1)) + '" dir="rtl" placeholder="' + esc(x.def) + '">' + esc(x.value) + "</textarea>") +

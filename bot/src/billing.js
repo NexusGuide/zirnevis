@@ -4,6 +4,20 @@
    - Stars: sendInvoice (currency XTR, empty provider_token), pre_checkout_query check, successful_payment (idempotent on
      telegram_payment_charge_id), refundStarPayment (takes the credits back, may leave the balance below zero) */
 "use strict";
+const TX = require("./texts");
+
+/* the Stars invoice for a credit package and the answers to a refused checkout (editable in the panel) */
+const STARS = {
+  pkgTitle: "اعتبار ترجمه", pkgDesc: "خرید {credits} اعتبار ترجمهٔ زیرنویس", pkgLabel: "{credits} اعتبار",
+  planGone: "این صورت‌حساب دیگر معتبر نیست؛ دوباره پلن را انتخاب کنید.", planPrice: "قیمت این پلن تغییر کرده؛ دوباره انتخاب کنید.",
+  pkgGone: "این صورت‌حساب دیگر معتبر نیست؛ دوباره از «🛒 خرید اعتبار» بسته را انتخاب کنید.", pkgPrice: "قیمت این بسته تغییر کرده؛ دوباره از «🛒 خرید اعتبار» انتخاب کنید.",
+  banned: "حساب شما محدود شده است."
+};
+TX.register("stars", "صورت‌حساب Telegram Stars", "stars.", STARS, {
+  pkgTitle: "عنوان صورت‌حساب بسته (اگر بسته نام ندارد)", pkgDesc: "توضیح صورت‌حساب بسته ({credits})", pkgLabel: "برچسب مبلغ ({credits})", planGone: "پلن دیگر معتبر نیست", planPrice: "قیمت پلن عوض شده",
+  pkgGone: "بسته دیگر معتبر نیست", pkgPrice: "قیمت بسته عوض شده", banned: "حساب محدود"
+});
+const DEFAULT_TEXTS = new TX.Texts(null);
 
 function cost(settings, lines, chars, mult) {
   const mode = settings.get("price_mode");
@@ -49,7 +63,7 @@ class Billing {
   async sendPlanInvoice(chatId, uid, planId) {
     const p = this.starsPlan(planId);
     if (!p) return null;
-    const t = (k, o) => (this.texts ? this.texts.get(k, o) : k);
+    const t = (k, o) => this.t(k, o);
     return this.tg.call("sendInvoice", {
       chat_id: chatId, title: t("pay.starsTitle", { title: p.title }).slice(0, 32), description: t("pay.starsDesc", { title: p.title, days: fa(p.days) }).slice(0, 255),
       payload: this.planPayload(p, uid), provider_token: "", currency: "XTR", prices: [{ label: p.title.slice(0, 32), amount: p.stars }]
@@ -59,17 +73,19 @@ class Billing {
     const m = /^pkg:([^:]+):(\d+):(\d+):(\d+)$/.exec(String(p || ""));
     return m ? { id: m[1], uid: Number(m[2]), stars: Number(m[3]), credits: Number(m[4]) } : null;
   }
+  /* a text from the panel's registry (the app sets this.texts; without it, the defaults) */
+  t(k, o) { return (this.texts || DEFAULT_TEXTS).get(k, o); }
   async sendInvoice(chatId, uid, pkgId) {
     const p = this.pkg(pkgId);
     if (!p) return null;
     return this.tg.call("sendInvoice", {
       chat_id: chatId,
-      title: (p.title || "اعتبار ترجمه").slice(0, 32),
-      description: ("خرید " + fa(p.credits) + " اعتبار ترجمهٔ زیرنویس").slice(0, 255),
+      title: (p.title || this.t("stars.pkgTitle")).slice(0, 32),
+      description: this.t("stars.pkgDesc", { credits: fa(p.credits) }).slice(0, 255),
       payload: this.payload(p, uid),
       provider_token: "",
       currency: "XTR",
-      prices: [{ label: (fa(p.credits) + " اعتبار").slice(0, 32), amount: p.stars }]
+      prices: [{ label: this.t("stars.pkgLabel", { credits: fa(p.credits) }).slice(0, 32), amount: p.stars }]
     });
   }
   /* pre_checkout_query → answer; ok only for a package that still exists at that price, for the payer, who is not banned */
@@ -78,17 +94,17 @@ class Billing {
     if (PP) {
       const plan = this.starsPlan(PP.id), u = this.store.user(q.from.id);
       let err = "";
-      if (!plan || PP.uid !== q.from.id) err = "این صورت‌حساب دیگر معتبر نیست؛ دوباره پلن را انتخاب کنید.";
-      else if (q.currency !== "XTR" || q.total_amount !== plan.stars || PP.stars !== plan.stars) err = "قیمت این پلن تغییر کرده؛ دوباره انتخاب کنید.";
-      else if (u && u.banned) err = "حساب شما محدود شده است.";
+      if (!plan || PP.uid !== q.from.id) err = this.t("stars.planGone");
+      else if (q.currency !== "XTR" || q.total_amount !== plan.stars || PP.stars !== plan.stars) err = this.t("stars.planPrice");
+      else if (u && u.banned) err = this.t("stars.banned");
       await this.tg.call("answerPreCheckoutQuery", err ? { pre_checkout_query_id: q.id, ok: false, error_message: err } : { pre_checkout_query_id: q.id, ok: true });
       return !err;
     }
     const P = this.parsePayload(q.invoice_payload), p = P && this.pkg(P.id), u = this.store.user(q.from.id);
     let err = "";
-    if (!P || !p || P.uid !== q.from.id) err = "این صورت‌حساب دیگر معتبر نیست؛ دوباره از «🛒 خرید اعتبار» بسته را انتخاب کنید.";
-    else if (q.currency !== "XTR" || q.total_amount !== p.stars || P.stars !== p.stars || P.credits !== p.credits) err = "قیمت این بسته تغییر کرده؛ دوباره از «🛒 خرید اعتبار» انتخاب کنید.";
-    else if (u && u.banned) err = "حساب شما محدود شده است.";
+    if (!P || !p || P.uid !== q.from.id) err = this.t("stars.pkgGone");
+    else if (q.currency !== "XTR" || q.total_amount !== p.stars || P.stars !== p.stars || P.credits !== p.credits) err = this.t("stars.pkgPrice");
+    else if (u && u.banned) err = this.t("stars.banned");
     await this.tg.call("answerPreCheckoutQuery", err ? { pre_checkout_query_id: q.id, ok: false, error_message: err } : { pre_checkout_query_id: q.id, ok: true });
     return !err;
   }

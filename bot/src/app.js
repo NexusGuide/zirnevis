@@ -69,6 +69,101 @@ TX.register("btn", "دکمه‌های منوی اصلی", "btn.", BTN, {
   translate: "ترجمهٔ زیرنویس", media: "ویدیو/صدا به زیرنویس", library: "کتابخانه", balance: "اعتبار من", buy: "خرید اعتبار (Stars)", invite: "دعوت دوستان", glossary: "واژه‌نامه‌ها", help: "راهنما",
   terms: "شرایط استفاده", support: "پشتیبانی پرداخت", plans: "خرید پلن", wallet: "کیف پول و اشتراک", menu: "بازگشت به منو", cancel: "انصراف"
 });
+/* everything else a user sees in the chat: the guides, the subtitle card, progress, captions, the library and glossaries.
+   {x} placeholders are filled by the code; a placeholder whose part does not apply is filled with nothing. Texts of the
+   card («ui.batch*», «ui.card*», «ui.glossView») are sent as HTML: keep < and & out of them, or write &lt; and &amp;. */
+const UI = {
+  giftStart: "🎁 {n} اعتبار هدیه برای شروع به حساب شما اضافه شد.",
+  termsText: "📜 شرایط استفاده\n\n{terms}",
+  refPaid: "🎉 یکی از دوستانی که دعوت کرده بودید خرید کرد؛ {n} اعتبار هدیه گرفتید.",
+  priceLine: "{n} اعتبار برای هر خط زیرنویس",
+  priceKchar: "{n} اعتبار برای هر ۱۰۰۰ نویسهٔ متن اصلی",
+  priceStt: "ویدیو/صدا: {src} اعتبار برای هر دقیقه (فقط زبان اصلی)، {fa} اعتبار با ترجمهٔ فارسی",
+  buyInfo: "اعتبار فعلی: {b}\nهزینه: {price}",
+  glossFileHint: "برای افزودن واژه‌نامه، اول «📖 واژه‌نامه‌ها» را در منو بزنید و مجموعه را انتخاب کنید، بعد همین فایل را بفرستید.",
+  guideTr: "🎬 ترجمهٔ زیرنویس به فارسی\n\n📄 فایل زیرنویس را همین‌جا بفرستید: SRT، VTT، ASS یا SSA\n• هر فایل تا {maxKb} کیلوبایت و {maxLines} خط\n• یک فصل کامل؟ تا {maxFiles} فایل را با هم بفرستید\n\n💳 هزینه: {price} (کمترین {min}){mult}؛ پیش از شروع دقیق نشان داده می‌شود.\n💰 اعتبار شما: {balance}\n\n⚙️ {settings}\n\n👇 تنظیمات را اگر خواستید عوض کنید، بعد فایل را بفرستید.",
+  guideTrLine: "{n} اعتبار برای هر خط",
+  guideTrKchar: "{n} اعتبار برای هر ۱۰۰۰ نویسه",
+  guideTrMult: " × {mult} برای این مدل",
+  guideSt: "🎙 ویدیو/صدا به زیرنویس\n\n📤 ویدیو، فایل صوتی، یادداشت صوتی یا فایل ویدیو/صدا (MP4، MKV، MOV، MP3، M4A، WAV، OGG و…) بفرستید.\n• حجم تا {maxMb} مگابایت · مدت تا {maxMin} دقیقه\n• چند فایل؟ هر کدام جدا کارت و هزینهٔ خودش را می‌گیرد.\n\n💳 هزینه برای هر دقیقه: {price} اعتبار فقط زبان اصلی، {priceFa} اعتبار با ترجمهٔ فارسی{mult}؛ پیش از شروع دقیق نشان داده می‌شود.\n💰 اعتبار شما: {balance}\n\n⚙️ خروجی: {output} · زبان گفتار: {lang}{settings}{warn}\n\n👇 تنظیمات را اگر خواستید عوض کنید، بعد فایل را بفرستید.",
+  guideStMult: " (× {mult} برای مدل ترجمه)",
+  guideStSettings: "\n⚙️ {settings}",
+  guideStOff: "🎙 ویدیو/صدا به زیرنویس\n\nاین بخش فعلاً خاموش است.",
+  guideSttNotReady: "\n\n⚠️ سرویس گفتار به متن هنوز راه‌اندازی نشده؛ کمی بعد امتحان کنید.",
+  guideSettings: "لحن: {tone} · مدل: {model}{mult} · واژه‌نامه: {gloss}",
+  guideMult: " (×{mult})",
+  guideNoGloss: "ندارد",
+  outFa: "زیرنویس فارسی + زبان اصلی",
+  outSrc: "فقط زیرنویس زبان اصلی",
+  batchOne: "🎬 <b>ترجمهٔ زیرنویس</b>",
+  batchMany: "🎬 <b>ترجمهٔ گروهی: {n} فایل</b>",
+  batchFile: "• {name} — {lines} خط — {cost} اعتبار",
+  cardTone: "لحن: {tone} — <i>{hint}</i>",
+  cardModel: "مدل: {model}",
+  cardGloss: "واژه‌نامه: {gloss}",
+  cardNorm: "یکدست‌سازی املایی: {state}",
+  on: "روشن",
+  off: "خاموش",
+  noGloss: "بدون واژه‌نامه",
+  byPlan: "💎 از سهمیهٔ پلن «{plan}»",
+  planWhy: "ℹ️ {why} (از اعتبار کم می‌شود)",
+  batchCost: "هزینه: <b>{cost}</b> اعتبار · اعتبار شما: {balance}",
+  lowCredit: "⚠️ اعتبار کافی نیست؛ اول «🛒 خرید اعتبار».",
+  batchRunning: "این دسته در حال ترجمه است.",
+  cardCancelled: "✖️ لغو شد.",
+  progress: "🔄 در حال ترجمه… {p}٪",
+  fileCaption: "✅ {name}\n{done} از {lines} خط ترجمه شد",
+  fileCaptionBack: "✅ {name}\n{done} از {lines} خط ترجمه شد · {back} اعتبار برگشت",
+  fileFailed: "❌ {name}: ترجمه انجام نشد ({error}).\n{refund}",
+  refundCredits: "اعتبار این فایل ({n}) برگشت داده شد.",
+  refundPlan: "سهمیهٔ پلنِ این فایل برگشت داده شد.",
+  serviceError: "خطای سرویس ترجمه",
+  doneAll: "✅ ترجمه تمام شد: {ok} از {n} فایل",
+  doneSome: "ترجمه تمام شد: {ok} از {n} فایل",
+  doneFoot: "اعتبار فعلی: {b} · دانلود دوباره از «📚 کتابخانهٔ من»",
+  glossView: "📖 <b>{name}</b>\n{terms} واژه · {chars} شخصیت\n\n{list}",
+  glossEmpty: "(خالی)",
+  glossCreated: "مجموعهٔ «{name}» ساخته شد.",
+  glossBad: "این فایل یا متن خوانده نشد. «term = ترجمه» در هر خط، یا فایل JSON/CSV بستهٔ مجموعه بفرستید.",
+  glossNoTerms: "واژه‌ای پیدا نشد. قالب هر خط: «term = ترجمه»",
+  glossUpdated: "✅ واژه‌نامهٔ «{name}» به‌روز شد: {terms} واژه و {chars} شخصیت ({added} مورد تازه).\nهنگام ترجمه از دکمهٔ «📖 واژه‌نامه» انتخابش کنید.",
+  supEmpty: "متن پیام را بنویسید، یا «انصراف»."
+};
+TX.register("ui", "راهنماها، کارت ترجمه و پیشرفت", "ui.", UI, {
+  giftStart: "هدیهٔ شروع ({n})", termsText: "شرایط استفاده ({terms})", refPaid: "خرید دوست دعوت‌شده ({n})", priceLine: "قیمت هر خط ({n})", priceKchar: "قیمت هر ۱۰۰۰ نویسه ({n})",
+  priceStt: "قیمت ویدیو/صدا ({src} {fa})", buyInfo: "زیر فهرست بسته‌های Stars ({b} {price})", glossFileHint: "فایل واژه‌نامه بدون انتخاب مجموعه",
+  guideTr: "راهنمای ترجمهٔ زیرنویس ({maxKb} {maxLines} {maxFiles} {price} {min} {mult} {balance} {settings})", guideTrLine: "راهنما: قیمت هر خط ({n})", guideTrKchar: "راهنما: قیمت هر ۱۰۰۰ نویسه ({n})",
+  guideTrMult: "راهنما: ضریب مدل ({mult})", guideSt: "راهنمای ویدیو/صدا ({maxMb} {maxMin} {price} {priceFa} {mult} {balance} {output} {lang} {settings} {warn})", guideStMult: "راهنمای ویدیو: ضریب مدل ({mult})",
+  guideStSettings: "راهنمای ویدیو: خط تنظیمات ترجمه ({settings})", guideStOff: "راهنمای ویدیو: خاموش", guideSttNotReady: "راهنمای ویدیو: گفتار به متن آماده نیست",
+  guideSettings: "خط تنظیمات (لحن، مدل، واژه‌نامه) ({tone} {model} {mult} {gloss})", guideMult: "ضریب مدل در خط تنظیمات ({mult})", guideNoGloss: "بدون واژه‌نامه (در خط تنظیمات)",
+  outFa: "خروجی: فارسی + اصلی", outSrc: "خروجی: فقط زبان اصلی", batchOne: "کارت ترجمه: عنوان (HTML)", batchMany: "کارت ترجمهٔ گروهی: عنوان ({n}، HTML)", batchFile: "کارت ترجمه: هر فایل ({name} {lines} {cost})",
+  cardTone: "کارت: لحن ({tone} {hint}، HTML)", cardModel: "کارت: مدل ({model})", cardGloss: "کارت: واژه‌نامه ({gloss})", cardNorm: "کارت: یکدست‌سازی ({state})", on: "روشن", off: "خاموش", noGloss: "بدون واژه‌نامه (در کارت)",
+  byPlan: "پرداخت از پلن ({plan})", planWhy: "چرا پلن پرداخت نمی‌کند ({why})", batchCost: "کارت: هزینه ({cost} {balance}، HTML)", lowCredit: "اعتبار کافی نیست (در کارت)", batchRunning: "دسته در حال ترجمه",
+  cardCancelled: "کارت لغو شد", progress: "پیشرفت ترجمه ({p})", fileCaption: "توضیح فایل ترجمه‌شده ({name} {done} {lines})", fileCaptionBack: "توضیح فایل با اعتبار برگشتی ({name} {done} {lines} {back})",
+  fileFailed: "ترجمهٔ یک فایل انجام نشد ({name} {error} {refund})", refundCredits: "اعتبار فایل برگشت ({n})", refundPlan: "سهمیهٔ پلن برگشت", serviceError: "خطای سرویس (پیش‌فرض)",
+  doneAll: "پایان ترجمه، همه ({ok} {n})", doneSome: "پایان ترجمه، بعضی ({ok} {n})", doneFoot: "پایان ترجمه: اعتبار فعلی ({b})", glossView: "صفحهٔ یک واژه‌نامه ({name} {terms} {chars} {list}، HTML)",
+  glossEmpty: "واژه‌نامهٔ خالی", glossCreated: "مجموعه ساخته شد ({name})", glossBad: "واژه‌نامه خوانده نشد", glossNoTerms: "واژه‌ای پیدا نشد", glossUpdated: "واژه‌نامه به‌روز شد ({name} {terms} {chars} {added})",
+  supEmpty: "پیام پشتیبانی خالی"
+});
+/* the buttons of the guides, the cards, the library and the glossaries ({label} in «selected» is the chosen item) */
+const UI_BTN = {
+  back: "↩️ بازگشت", selected: "✓ {label}", toneMenu: "🎭 لحن: {tone}", modelMenu: "🤖 {model}", modelNone: "🤖 مدل", model: "{title}", modelMult: "{title} (×{mult})",
+  glossMenu: "📖 {name}", glossNone: "📖 واژه‌نامه", noGloss: "بدون واژه‌نامه", normOn: "✅ یکدست‌سازی", normOff: "⬜ یکدست‌سازی", modeFa: "🇮🇷 فارسی + اصلی", modeSrc: "📝 فقط زبان اصلی",
+  langMenu: "🗣 زبان گفتار: {lang}", cancelJob: "✖️ لغو", start: "▶️ شروع ترجمه ({cost} اعتبار)", startPlan: "▶️ شروع ترجمه (از پلن)", pkg: "⭐ {stars} ← {credits} اعتبار",
+  pkgTitled: "⭐ {stars} ← {credits} اعتبار ({title})", libDone: "⬇️ {name} · {lines} خط", libFailed: "❌ {name} · {lines} خط", libWait: "⏳ {name} · {lines} خط", newer: "« جدیدتر", older: "قدیمی‌تر »",
+  glossItem: "{name} ({terms} واژه، {chars} شخصیت)", glossNew: "➕ مجموعهٔ تازه", glossAdd: "➕ افزودن واژه یا فایل", glossExport: "⬇️ خروجی JSON", glossDelete: "🗑 حذف", admin: "🛠 مدیریت", panel: "🌐 پنل وب"
+};
+TX.register("uibtn", "دکمه‌های راهنما، کارت‌ها، کتابخانه و واژه‌نامه", "ui.btn.", UI_BTN, {
+  back: "بازگشت", selected: "نشان گزینهٔ انتخاب‌شده ({label})", toneMenu: "دکمهٔ لحن ({tone})", modelMenu: "دکمهٔ مدل ({model})", modelNone: "دکمهٔ مدل (بی‌مدل)", model: "هر مدل در فهرست ({title})",
+  modelMult: "هر مدل با ضریب ({title} {mult})", glossMenu: "دکمهٔ واژه‌نامه ({name})", glossNone: "دکمهٔ واژه‌نامه (بی‌واژه‌نامه)", noGloss: "گزینهٔ بدون واژه‌نامه", normOn: "یکدست‌سازی روشن", normOff: "یکدست‌سازی خاموش",
+  modeFa: "خروجی فارسی + اصلی", modeSrc: "خروجی فقط زبان اصلی", langMenu: "دکمهٔ زبان گفتار ({lang})", cancelJob: "لغو کارت", start: "شروع ترجمه ({cost})", startPlan: "شروع ترجمه از پلن",
+  pkg: "بستهٔ Stars ({stars} {credits})", pkgTitled: "بستهٔ Stars با نام ({stars} {credits} {title})", libDone: "کتابخانه: آماده ({name} {lines})", libFailed: "کتابخانه: ناموفق ({name} {lines})",
+  libWait: "کتابخانه: در جریان ({name} {lines})", newer: "کتابخانه: جدیدتر", older: "کتابخانه: قدیمی‌تر", glossItem: "هر مجموعه ({name} {terms} {chars})", glossNew: "مجموعهٔ تازه", glossAdd: "افزودن واژه",
+  glossExport: "خروجی JSON", glossDelete: "حذف مجموعه", admin: "مدیریت (فقط ادمین)", panel: "پنل وب (فقط ادمین)"
+});
+/* the tones: their names (buttons and cards) and the short description on the card; the prompts stay in zf-prompt.js */
+TX.register("tone", "نام لحن‌ها", "tone.btn.", Object.fromEntries(Object.entries(ZLLM.TONES).map(([k, v]) => [k, v.fa])), Object.fromEntries(Object.entries(ZLLM.TONES).map(([k, v]) => [k, v.fa + " (" + k + ")"])));
+TX.register("tonehint", "توضیح لحن‌ها (روی کارت)", "tone.hint.", Object.fromEntries(Object.entries(ZLLM.TONES).map(([k, v]) => [k, v.h || ""])), Object.fromEntries(Object.entries(ZLLM.TONES).map(([k, v]) => [k, v.fa + " (" + k + ")"])));
 const TONE_ORDER = ["natural", "colloquial", "tehrani", "formal", "cinematic", "humor", "teen", "anime", "kids", "dub", "literary", "news", "edu"];
 function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 function fmt(s, o) { return String(s).replace(/\{(\w+)\}/g, (m, k) => (o[k] != null ? o[k] : m)); }
@@ -103,6 +198,22 @@ class App {
   isAdmin(uid) { return this.cfg.admins.includes(Number(uid)); }
   /* a user-facing text or button label: the admin's version from the panel, else the default (texts.js) */
   t(key, vars) { return this.texts.get(key, vars); }
+  /* the names the admin edits for a tone, a spoken language and a model's button; «✓» around the chosen one */
+  toneName(k) { return this.t("tone.btn." + (ZLLM.TONES[k] ? k : "natural")); }
+  toneHint(k) { return this.t("tone.hint." + (ZLLM.TONES[k] ? k : "natural")); }
+  langName(code) { const k = "lang.btn." + code; return TX.REG.has(k) ? this.t(k) : code; }
+  sel(on, label) { return on ? this.t("ui.btn.selected", { label }) : label; }
+  modelLabel(x) { return x.mult !== 1 ? this.t("ui.btn.modelMult", { title: x.title, mult: fa(x.mult) }) : this.t("ui.btn.model", { title: x.title }); }
+  /* the rows of a tone / model / glossary picker; P is the callback prefix, cur the current values */
+  toneKb(P, cur, back) { return TONE_ORDER.map((k) => ({ text: this.sel(cur === k, this.toneName(k)), callback_data: P + "t:" + k })).reduce((rows, x, i) => { if (i % 3 === 0) rows.push([]); rows[rows.length - 1].push(x); return rows; }, []).concat([back]); }
+  modelKb(P, uid, cur, back) { return this.engine.models(uid).map((x) => [{ text: this.sel(cur === x.id, this.modelLabel(x)), callback_data: P + "m:" + x.id }]).concat([back]); }
+  seriesKb(P, uid, cur, back) { return [[{ text: this.sel(!cur, this.t("ui.btn.noGloss")), callback_data: P + "s:0" }]].concat(this.store.all("SELECT id,name FROM series WHERE user_id=? ORDER BY id DESC LIMIT 20", uid).map((x) => [{ text: this.sel(cur === x.id, x.name), callback_data: P + "s:" + x.id }])).concat([back]); }
+  /* the option buttons shared by the guide and the cards: tone, model, glossary, spelling normalization */
+  optRows(P, toneId, mdl, ser, norm) {
+    return [[{ text: this.t("ui.btn.toneMenu", { tone: this.toneName(toneId) }), callback_data: P + "tm" }, { text: mdl ? this.t("ui.btn.modelMenu", { model: mdl.title }) : this.t("ui.btn.modelNone"), callback_data: P + "mm" }],
+      [{ text: ser ? this.t("ui.btn.glossMenu", { name: ser.name }) : this.t("ui.btn.glossNone"), callback_data: P + "sm" }, { text: this.t(norm ? "ui.btn.normOn" : "ui.btn.normOff"), callback_data: P + "n" }]];
+  }
+  backBtn(data) { return { text: this.t("ui.btn.back"), callback_data: data }; }
   get username() { return (this.me && this.me.username) || ""; }
   async init() {
     this.me = await this.tg.call("getMe");
@@ -146,10 +257,11 @@ class App {
   }
   priceText() {
     const s = this.settings;
-    const sub = s.get("price_mode") === "kchar" ? fa(s.get("price_per_kchar")) + " اعتبار برای هر ۱۰۰۰ نویسهٔ متن اصلی" : fa(s.get("price_per_line")) + " اعتبار برای هر خط زیرنویس";
+    const sub = s.get("price_mode") === "kchar" ? this.t("ui.priceKchar", { n: fa(s.get("price_per_kchar")) }) : this.t("ui.priceLine", { n: fa(s.get("price_per_line")) });
     if (s.get("stt_enabled") === false) return sub;
-    return sub + "\nویدیو/صدا: " + fa(s.get("stt_price_min")) + " اعتبار برای هر دقیقه (فقط زبان اصلی)، " + fa(s.get("stt_tr_price_min")) + " اعتبار با ترجمهٔ فارسی";
+    return sub + "\n" + this.t("ui.priceStt", { src: fa(s.get("stt_price_min")), fa: fa(s.get("stt_tr_price_min")) });
   }
+  termsText() { return this.t("ui.termsText", { terms: this.settings.get("terms") }); }
 
   /* ---------- updates ---------- */
   handleUpdate(u) {
@@ -173,7 +285,7 @@ class App {
     if (isNew) {
       const ref = /^\/start\s+ref_(\d+)/.exec(text);
       const w = this.billing.welcomeNew(uid, ref ? Number(ref[1]) : null);
-      if (w.trial || w.refBonus) await this.send(uid, "🎁 " + fa(w.trial + w.refBonus) + " اعتبار هدیه برای شروع به حساب شما اضافه شد.", { noMenu: true }); // the menu comes right after
+      if (w.trial || w.refBonus) await this.send(uid, this.t("ui.giftStart", { n: fa(w.trial + w.refBonus) }), { noMenu: true }); // the menu comes right after
     }
     if (m.successful_payment) return this.onPaid(m);
     const cmd = text.startsWith("/") ? text.split(/\s+/)[0].split("@")[0].toLowerCase() : "";
@@ -187,7 +299,7 @@ class App {
     }
     if (cmd === "/menu") return this.showMenu(uid);
     if (cmd === "/help") return this.send(uid, this.t("help"), { reply_markup: this.backKb() });
-    if (cmd === "/terms") return this.send(uid, "📜 شرایط استفاده\n\n" + this.settings.get("terms"), { reply_markup: this.backKb() });
+    if (cmd === "/terms") return this.send(uid, this.termsText(), { reply_markup: this.backKb() });
     if (cmd === "/paysupport") return this.paySupport(m, arg);
     if (cmd === "/balance") return this.send(uid, this.balanceText(uid), { reply_markup: this.balanceKb() });
     if (cmd === "/buy") return this.showBuy(uid);
@@ -219,8 +331,8 @@ class App {
       [{ text: B("terms"), callback_data: "u:terms" }, { text: B("support"), callback_data: "u:sup" }]
     );
     if (this.isAdmin(uid)) {
-      const row = [{ text: "🛠 مدیریت", callback_data: "a:main" }];
-      if (/^https:\/\//.test(this.cfg.publicUrl || "")) row.push({ text: "🌐 پنل وب", url: this.cfg.publicUrl + "/admin" });
+      const row = [{ text: this.t("ui.btn.admin"), callback_data: "a:main" }];
+      if (/^https:\/\//.test(this.cfg.publicUrl || "")) row.push({ text: this.t("ui.btn.panel"), url: this.cfg.publicUrl + "/admin" });
       kb.push(row);
     }
     return { inline_keyboard: kb };
@@ -242,63 +354,50 @@ class App {
     if (act === "bal") return show(this.balanceText(uid), this.balanceKb());
     if (act === "inv") return show(this.inviteText(uid), this.backKb());
     if (act === "help") return show(this.t("help"), this.backKb());
-    if (act === "terms") return show("📜 شرایط استفاده\n\n" + this.settings.get("terms"), this.backKb());
+    if (act === "terms") return show(this.termsText(), this.backKb());
     if (act === "my") return this.showLibrary(uid, 0, msg);
     if (act === "gl") return this.showGlossary(uid, msg);
-    if (act === "sup") { this.state.set(uid, { kind: "paysupport" }); return show(fmt(this.t("supAsk"), { text: this.settings.get("support") }), { inline_keyboard: [[{ text: "✖️ انصراف", callback_data: "u:menu" }]] }); }
+    if (act === "sup") { this.state.set(uid, { kind: "paysupport" }); return show(fmt(this.t("supAsk"), { text: this.settings.get("support") }), { inline_keyboard: [[{ text: this.t("btn.cancel"), callback_data: "u:menu" }]] }); }
   }
 
   /* ---------- the guided start of the two main jobs (w:tr subtitle translation, w:st video/audio → subtitle) ----------
      A short screen says what to send, the limits and the price (from settings), the user's credit, and lets them set the
      options the cards already have; the choices are saved as the user's prefs (the same ones the batch/media cards
      start from) and a waiting state takes the next file. A file sent without the guide works as before. */
-  guideCancelKb() { return { inline_keyboard: [[{ text: "✖️ انصراف", callback_data: "w:x" }, { text: "↩️ منو", callback_data: "u:menu" }]] }; }
+  guideCancelKb() { return { inline_keyboard: [[{ text: this.t("btn.cancel"), callback_data: "w:x" }, { text: this.t("btn.menu"), callback_data: "u:menu" }]] }; }
   guideView(uid, kind, sub) {
     const s = this.settings, p = this.store.prefs(uid), bal = fa(this.store.user(uid).credits);
-    const tone = ZLLM.TONES[p.tone] || ZLLM.TONES.natural, toneId = ZLLM.TONES[p.tone] ? p.tone : "natural";
+    const toneId = ZLLM.TONES[p.tone] ? p.tone : "natural";
     const mdl = this.engine.model(p.model, uid), modelId = mdl ? mdl.id : s.get("default_model");
     const ser = p.series ? this.store.get("SELECT name FROM series WHERE id=? AND user_id=?", p.series, uid) : null;
     const norm = p.norm !== false;
-    const P = "w:" + kind + ":", back = [{ text: "↩️ بازگشت", callback_data: P + "bk" }];
+    const P = "w:" + kind + ":", back = [this.backBtn(P + "bk")];
     const grid = (items) => items.reduce((rows, x, i) => { if (i % 3 === 0) rows.push([]); rows[rows.length - 1].push(x); return rows; }, []);
-    if (sub === "tone") return { kb: grid(TONE_ORDER.map((k) => ({ text: (toneId === k ? "✓ " : "") + ZLLM.TONES[k].fa, callback_data: P + "t:" + k }))).concat([back]) };
-    if (sub === "model") return { kb: this.engine.models(uid).map((x) => [{ text: (modelId === x.id ? "✓ " : "") + x.title + (x.mult !== 1 ? " (×" + fa(x.mult) + ")" : ""), callback_data: P + "m:" + x.id }]).concat([back]) };
-    if (sub === "series") return { kb: [[{ text: (!ser ? "✓ " : "") + "بدون واژه‌نامه", callback_data: P + "s:0" }]].concat(this.store.all("SELECT id,name FROM series WHERE user_id=? ORDER BY id DESC LIMIT 20", uid).map((x) => [{ text: (p.series === x.id ? "✓ " : "") + x.name, callback_data: P + "s:" + x.id }])).concat([back]) };
-    const langs = Object.fromEntries(LANGS);
+    if (sub === "tone") return { kb: this.toneKb(P, toneId, back) };
+    if (sub === "model") return { kb: this.modelKb(P, uid, modelId, back) };
+    if (sub === "series") return { kb: this.seriesKb(P, uid, p.series, back) };
     const sttLang = p.sttLang || s.get("stt_lang") || "auto";
-    if (sub === "lang") return { kb: grid(LANGS.map(([k, t]) => ({ text: (sttLang === k ? "✓ " : "") + t, callback_data: P + "l:" + k }))).concat([back]) };
-    const trRows = [[{ text: "🎭 لحن: " + tone.fa, callback_data: P + "tm" }, { text: "🤖 " + (mdl ? mdl.title : "مدل"), callback_data: P + "mm" }],
-      [{ text: "📖 " + (ser ? ser.name : "واژه‌نامه"), callback_data: P + "sm" }, { text: (norm ? "✅" : "⬜") + " یکدست‌سازی", callback_data: P + "n" }]];
-    const trLines = ["لحن: " + tone.fa + " · مدل: " + (mdl ? mdl.title : "—") + (mdl && mdl.mult !== 1 ? " (×" + fa(mdl.mult) + ")" : "") + " · واژه‌نامه: " + (ser ? ser.name : "ندارد")];
-    let lines, kb;
+    if (sub === "lang") return { kb: grid(LANGS.map(([k]) => ({ text: this.sel(sttLang === k, this.langName(k)), callback_data: P + "l:" + k }))).concat([back]) };
+    const trRows = this.optRows(P, toneId, mdl, ser, norm);
+    const settings = this.t("ui.guideSettings", { tone: this.toneName(toneId), model: mdl ? mdl.title : "—", mult: mdl && mdl.mult !== 1 ? this.t("ui.guideMult", { mult: fa(mdl.mult) }) : "", gloss: ser ? ser.name : this.t("ui.guideNoGloss") });
+    let text, kb;
     if (kind === "tr") {
-      const mode = s.get("price_mode") === "kchar" ? fa(s.get("price_per_kchar")) + " اعتبار برای هر ۱۰۰۰ نویسه" : fa(s.get("price_per_line")) + " اعتبار برای هر خط";
-      lines = ["🎬 ترجمهٔ زیرنویس به فارسی", "",
-        "📄 فایل زیرنویس را همین‌جا بفرستید: SRT، VTT، ASS یا SSA",
-        "• هر فایل تا " + fa(s.get("max_file_kb")) + " کیلوبایت و " + fa(s.get("max_lines")) + " خط",
-        "• یک فصل کامل؟ تا " + fa(s.get("max_batch_files")) + " فایل را با هم بفرستید",
-        "", "💳 هزینه: " + mode + " (کمترین " + fa(s.get("min_cost")) + ")" + (mdl && mdl.mult !== 1 ? " × " + fa(mdl.mult) + " برای این مدل" : "") + "؛ پیش از شروع دقیق نشان داده می‌شود.",
-        "💰 اعتبار شما: " + bal, "", "⚙️ " + trLines[0], "", "👇 تنظیمات را اگر خواستید عوض کنید، بعد فایل را بفرستید."];
+      const price = s.get("price_mode") === "kchar" ? this.t("ui.guideTrKchar", { n: fa(s.get("price_per_kchar")) }) : this.t("ui.guideTrLine", { n: fa(s.get("price_per_line")) });
+      text = this.t("ui.guideTr", { maxKb: fa(s.get("max_file_kb")), maxLines: fa(s.get("max_lines")), maxFiles: fa(s.get("max_batch_files")), price, min: fa(s.get("min_cost")),
+        mult: mdl && mdl.mult !== 1 ? this.t("ui.guideTrMult", { mult: fa(mdl.mult) }) : "", balance: bal, settings });
       kb = trRows;
     } else {
-      if (s.get("stt_enabled") === false) return { text: "🎙 ویدیو/صدا به زیرنویس\n\nاین بخش فعلاً خاموش است.", kb: [[{ text: "↩️ منو", callback_data: "u:menu" }]] };
-      const faMode = (p.sttMode || "fa") === "fa";
-      lines = ["🎙 ویدیو/صدا به زیرنویس", "",
-        "📤 ویدیو، فایل صوتی، یادداشت صوتی یا فایل ویدیو/صدا (MP4، MKV، MOV، MP3، M4A، WAV، OGG و…) بفرستید.",
-        "• حجم تا " + fa(this.cfg.maxDownloadMb) + " مگابایت · مدت تا " + fa(s.get("stt_max_min")) + " دقیقه",
-        "• چند فایل؟ هر کدام جدا کارت و هزینهٔ خودش را می‌گیرد.",
-        "", "💳 هزینه برای هر دقیقه: " + fa(s.get("stt_price_min")) + " اعتبار فقط زبان اصلی، " + fa(s.get("stt_tr_price_min")) + " اعتبار با ترجمهٔ فارسی" + (mdl && mdl.mult !== 1 ? " (× " + fa(mdl.mult) + " برای مدل ترجمه)" : "") + "؛ پیش از شروع دقیق نشان داده می‌شود.",
-        "💰 اعتبار شما: " + bal, "",
-        "⚙️ خروجی: " + (faMode ? "زیرنویس فارسی + زبان اصلی" : "فقط زیرنویس زبان اصلی") + " · زبان گفتار: " + (langs[sttLang] || sttLang)];
-      if (faMode) lines.push("⚙️ " + trLines[0]);
-      if (!this.stt.ready()) lines.push("", "⚠️ سرویس گفتار به متن هنوز راه‌اندازی نشده؛ کمی بعد امتحان کنید.");
-      lines.push("", "👇 تنظیمات را اگر خواستید عوض کنید، بعد فایل را بفرستید.");
-      kb = [[{ text: (faMode ? "✓ " : "") + "🇮🇷 فارسی + اصلی", callback_data: P + "md:fa" }, { text: (!faMode ? "✓ " : "") + "📝 فقط زبان اصلی", callback_data: P + "md:src" }],
-        [{ text: "🗣 زبان گفتار: " + (langs[sttLang] || sttLang), callback_data: P + "lm" }]];
+      if (s.get("stt_enabled") === false) return { text: this.t("ui.guideStOff"), kb: [[{ text: this.t("btn.menu"), callback_data: "u:menu" }]] };
+      const faMode = (p.sttMode || "fa") === "fa", langName = this.langName(sttLang);
+      text = this.t("ui.guideSt", { maxMb: fa(this.cfg.maxDownloadMb), maxMin: fa(s.get("stt_max_min")), price: fa(s.get("stt_price_min")), priceFa: fa(s.get("stt_tr_price_min")),
+        mult: mdl && mdl.mult !== 1 ? this.t("ui.guideStMult", { mult: fa(mdl.mult) }) : "", balance: bal, output: this.t(faMode ? "ui.outFa" : "ui.outSrc"), lang: langName,
+        settings: faMode ? this.t("ui.guideStSettings", { settings }) : "", warn: this.stt.ready() ? "" : this.t("ui.guideSttNotReady") });
+      kb = [[{ text: this.sel(faMode, this.t("ui.btn.modeFa")), callback_data: P + "md:fa" }, { text: this.sel(!faMode, this.t("ui.btn.modeSrc")), callback_data: P + "md:src" }],
+        [{ text: this.t("ui.btn.langMenu", { lang: langName }), callback_data: P + "lm" }]];
       if (faMode) kb = kb.concat(trRows);
     }
     kb = kb.concat(this.guideCancelKb().inline_keyboard);
-    return { text: lines.join("\n"), kb };
+    return { text, kb };
   }
   /* kind "tr" | "st": the guide screen (a new message, or the menu message edited in place) + the waiting state */
   showGuide(uid, kind, msg) {
@@ -340,8 +439,8 @@ class App {
     if (this.settings.get("pay_stars_enabled") === false) return this.send(uid, this.t("noPkg"));
     const p = this.billing.packages();
     if (!p.length) return this.send(uid, this.t("noPkg"));
-    return this.send(uid, this.t("buy") + "\n\nاعتبار فعلی: " + fa(this.store.user(uid).credits) + "\nهزینه: " + this.priceText(), {
-      reply_markup: { inline_keyboard: p.map((x) => [{ text: "⭐ " + fa(x.stars) + " ← " + fa(x.credits) + " اعتبار" + (x.title ? " (" + x.title + ")" : ""), callback_data: "buy:" + x.id }]) }
+    return this.send(uid, this.t("buy") + "\n\n" + this.t("ui.buyInfo", { b: fa(this.store.user(uid).credits), price: this.priceText() }), {
+      reply_markup: { inline_keyboard: p.map((x) => [{ text: this.t(x.title ? "ui.btn.pkgTitled" : "ui.btn.pkg", { stars: fa(x.stars), credits: fa(x.credits), title: x.title || "" }), callback_data: "buy:" + x.id }]) }
     });
   }
   async onPaid(m) {
@@ -353,16 +452,16 @@ class App {
       return;
     }
     await this.send(m.from.id, fmt(this.t("paid"), { c: fa(r.credits), b: fa(r.balance) }));
-    if (r.refPaid) { try { await this.send(r.refPaid.to, "🎉 یکی از دوستانی که دعوت کرده بودید خرید کرد؛ " + fa(r.refPaid.bonus) + " اعتبار هدیه گرفتید."); } catch { /* inviter left */ } }
+    if (r.refPaid) { try { await this.send(r.refPaid.to, this.t("ui.refPaid", { n: fa(r.refPaid.bonus) })); } catch { /* inviter left */ } }
     for (const a of this.cfg.admins) { try { await this.send(a, "⭐ پرداخت تازه: " + fa(r.stars) + " Stars از " + (m.from.username ? "@" + m.from.username : m.from.id) + " (" + fa(r.credits) + " اعتبار)\nشناسهٔ پرداخت: " + m.successful_payment.telegram_payment_charge_id); } catch { /* ok */ } }
   }
   async paySupport(m, arg) {
     const uid = m.from.id;
-    if (!arg) { this.state.set(uid, { kind: "paysupport" }); return this.send(uid, fmt(this.t("supAsk"), { text: this.settings.get("support") }), { reply_markup: { inline_keyboard: [[{ text: "✖️ انصراف", callback_data: "u:menu" }]] } }); }
+    if (!arg) { this.state.set(uid, { kind: "paysupport" }); return this.send(uid, fmt(this.t("supAsk"), { text: this.settings.get("support") }), { reply_markup: { inline_keyboard: [[{ text: this.t("btn.cancel"), callback_data: "u:menu" }]] } }); }
     const pays = this.store.all("SELECT * FROM payments WHERE user_id=? ORDER BY id DESC LIMIT 5", uid);
     const who = (m.from.username ? "@" + m.from.username + " " : "") + m.from.id;
     this.store.supportAdd(uid, "in", arg, { tgMessageId: m.message_id });
-    const txt = "🧾 پشتیبانی پرداخت از " + who + ":\n" + arg + "\n\nپرداخت‌ها:\n" + (pays.map((p) => "• " + fa(p.stars) + "⭐ " + p.status + " " + p.charge_id).join("\n") || "—");
+    const txt = "🧾 پشتیبانی پرداخت از " + who + ":\n" + arg + "\n\nپرداخت‌ها:\n" + (pays.map((p) => "• " + fa(p.stars) + "⭐ " + p.status + " " + p.charge_id).join("\n") || "—"); // admin-only
     for (const a of this.cfg.admins) { try { await this.send(a, txt, { reply_markup: { inline_keyboard: [[{ text: "💬 پاسخ", callback_data: "a:rp:" + m.from.id }, { text: "👤 کاربر", callback_data: "a:ui:" + m.from.id }]] } }); } catch { /* ok */ } }
     return this.send(uid, this.t("paySupportSent"), { reply_markup: this.backKb() });
   }
@@ -371,7 +470,7 @@ class App {
   openBatch(uid) { return this.store.get("SELECT * FROM batches WHERE user_id=? AND status='open' ORDER BY id DESC LIMIT 1", uid); }
   async onDocument(m) {
     const uid = m.from.id, d = m.document, name = d.file_name || "subtitle.srt";
-    if (/\.(json|csv|txt)$/i.test(name)) return this.send(uid, "برای افزودن واژه‌نامه، اول «📖 واژه‌نامه‌ها» را در منو بزنید و مجموعه را انتخاب کنید، بعد همین فایل را بفرستید.");
+    if (/\.(json|csv|txt)$/i.test(name)) return this.send(uid, this.t("ui.glossFileHint"));
     if (!subs.isSubName(name)) return this.send(uid, this.t("notSub"));
     const maxB = Number(this.settings.get("max_file_kb")) * 1024;
     if (d.file_size && d.file_size > maxB) return this.send(uid, this.t("tooBig"));
@@ -417,30 +516,29 @@ class App {
     const ent = drafts.length ? this.settings.plans.decide(b.user_id, this.batchNeed(b, drafts), { admin: this.isAdmin(b.user_id) }) : { via: "credits" };
     const byPlan = ent.via === "plan";
     const costs = byPlan ? drafts.map(() => 0) : this.batchCost(b, drafts), total = costs.reduce((a, c) => a + c, 0), bal = this.store.user(b.user_id).credits;
-    const m = this.engine.model(o.model, b.user_id), tone = ZLLM.TONES[o.tone] || ZLLM.TONES.natural;
+    const m = this.engine.model(o.model, b.user_id), toneId = ZLLM.TONES[o.tone] ? o.tone : "natural";
     const ser = o.series ? this.store.get("SELECT name FROM series WHERE id=? AND user_id=?", o.series, b.user_id) : null;
-    const lines = [drafts.length > 1 ? "🎬 <b>ترجمهٔ گروهی: " + fa(drafts.length) + " فایل</b>" : "🎬 <b>ترجمهٔ زیرنویس</b>", ""];
-    drafts.slice(0, 30).forEach((d, i) => lines.push("• " + esc(d.name) + " — " + fa(d.lines) + " خط — " + fa(costs[i]) + " اعتبار"));
-    lines.push("", "لحن: " + tone.fa + " — <i>" + esc(tone.h) + "</i>", "مدل: " + esc(m ? m.title : "—"), "واژه‌نامه: " + esc(ser ? ser.name : "بدون واژه‌نامه"), "یکدست‌سازی املایی: " + (o.norm ? "روشن" : "خاموش"));
-    if (byPlan) lines.push("", "💎 از سهمیهٔ پلن «" + esc(ent.sub.title) + "»");
+    const lines = [drafts.length > 1 ? this.t("ui.batchMany", { n: fa(drafts.length) }) : this.t("ui.batchOne"), ""];
+    drafts.slice(0, 30).forEach((d, i) => lines.push(this.t("ui.batchFile", { name: esc(d.name), lines: fa(d.lines), cost: fa(costs[i]) })));
+    lines.push("", this.t("ui.cardTone", { tone: esc(this.toneName(toneId)), hint: esc(this.toneHint(toneId)) }), this.t("ui.cardModel", { model: esc(m ? m.title : "—") }),
+      this.t("ui.cardGloss", { gloss: esc(ser ? ser.name : this.t("ui.noGloss")) }), this.t("ui.cardNorm", { state: this.t(o.norm ? "ui.on" : "ui.off") }));
+    if (byPlan) lines.push("", this.t("ui.byPlan", { plan: esc(ent.sub.title) }));
     else if (ent.deny) lines.push("", "⚠️ " + esc(ent.deny === "need_plan" ? this.t("pay.needPlan") : ent.deny));
     else {
-      lines.push("", "هزینه: <b>" + fa(total) + "</b> اعتبار · اعتبار شما: " + fa(bal));
-      if (ent.why) lines.push("ℹ️ " + esc(ent.why) + " (از اعتبار کم می‌شود)");
-      if (bal < total) lines.push("⚠️ اعتبار کافی نیست؛ اول «🛒 خرید اعتبار».");
+      lines.push("", this.t("ui.batchCost", { cost: fa(total), balance: fa(bal) }));
+      if (ent.why) lines.push(this.t("ui.planWhy", { why: esc(ent.why) }));
+      if (bal < total) lines.push(this.t("ui.lowCredit"));
     }
-    const P = "b:" + id + ":";
+    const P = "b:" + id + ":", back = [this.backBtn(P + "bk")], cancel = { text: this.t("ui.btn.cancelJob"), callback_data: P + "x" };
     let kb;
-    if (view === "tone") kb = TONE_ORDER.map((k) => ({ text: (o.tone === k ? "✓ " : "") + ZLLM.TONES[k].fa, callback_data: P + "t:" + k })).reduce((rows, x, i) => { if (i % 3 === 0) rows.push([]); rows[rows.length - 1].push(x); return rows; }, []).concat([[{ text: "↩️ بازگشت", callback_data: P + "bk" }]]);
-    else if (view === "model") kb = this.engine.models(b.user_id).map((x) => [{ text: (o.model === x.id ? "✓ " : "") + x.title + (x.mult !== 1 ? " (×" + fa(x.mult) + ")" : ""), callback_data: P + "m:" + x.id }]).concat([[{ text: "↩️ بازگشت", callback_data: P + "bk" }]]);
-    else if (view === "series") kb = [[{ text: (!o.series ? "✓ " : "") + "بدون واژه‌نامه", callback_data: P + "s:0" }]].concat(this.store.all("SELECT id,name FROM series WHERE user_id=? ORDER BY id DESC LIMIT 20", b.user_id).map((x) => [{ text: (o.series === x.id ? "✓ " : "") + x.name, callback_data: P + "s:" + x.id }])).concat([[{ text: "↩️ بازگشت", callback_data: P + "bk" }]]);
-    else kb = [
-      [{ text: "🎭 لحن: " + tone.fa, callback_data: P + "tm" }, { text: "🤖 " + (m ? m.title : "مدل"), callback_data: P + "mm" }],
-      [{ text: "📖 " + (ser ? ser.name : "واژه‌نامه"), callback_data: P + "sm" }, { text: (o.norm ? "✅" : "⬜") + " یکدست‌سازی", callback_data: P + "n" }],
-      ent.deny ? [{ text: this.t("btn.plans"), callback_data: "p:l" }, { text: "✖️ لغو", callback_data: P + "x" }]
-        : byPlan ? [{ text: "▶️ شروع ترجمه (از پلن)", callback_data: P + "go" }, { text: "✖️ لغو", callback_data: P + "x" }]
-          : bal < total ? [{ text: "🛒 خرید اعتبار", callback_data: "buyl" }, { text: "✖️ لغو", callback_data: P + "x" }] : [{ text: "▶️ شروع ترجمه (" + fa(total) + " اعتبار)", callback_data: P + "go" }, { text: "✖️ لغو", callback_data: P + "x" }]
-    ];
+    if (view === "tone") kb = this.toneKb(P, o.tone, back);
+    else if (view === "model") kb = this.modelKb(P, b.user_id, o.model, back);
+    else if (view === "series") kb = this.seriesKb(P, b.user_id, o.series, back);
+    else kb = this.optRows(P, toneId, m, ser, o.norm).concat([
+      ent.deny ? [{ text: this.t("btn.plans"), callback_data: "p:l" }, cancel]
+        : byPlan ? [{ text: this.t("ui.btn.startPlan"), callback_data: P + "go" }, cancel]
+          : bal < total ? [{ text: this.t("btn.buy"), callback_data: "buyl" }, cancel] : [{ text: this.t("ui.btn.start", { cost: fa(total) }), callback_data: P + "go" }, cancel]
+    ]);
     return { text: lines.join("\n"), kb: { inline_keyboard: kb }, total, drafts, costs, opts: o, batch: b, ent };
   }
 
@@ -465,7 +563,7 @@ class App {
       const [, sid, act, val] = data.split(":"), id = Number(sid);
       const b = this.store.get("SELECT * FROM batches WHERE id=? AND user_id=?", id, uid);
       if (!b) return ans(this.t("gone"));
-      if (b.status !== "open") return ans(b.status === "running" ? "این دسته در حال ترجمه است." : this.t("gone"));
+      if (b.status !== "open") return ans(b.status === "running" ? this.t("ui.batchRunning") : this.t("gone"));
       const o = JSON.parse(b.opts), save = () => { this.store.run("UPDATE batches SET opts=? WHERE id=?", JSON.stringify(o), id); const p = this.store.prefs(uid); Object.assign(p, { tone: o.tone, model: o.model, series: o.series, norm: o.norm }); this.store.setPrefs(uid, p); };
       let view = null;
       if (act === "tm") view = "tone"; else if (act === "mm") view = "model"; else if (act === "sm") view = "series";
@@ -477,7 +575,7 @@ class App {
         this.store.run("UPDATE batches SET status='cancelled' WHERE id=?", id);
         this.store.run("DELETE FROM drafts WHERE batch_id=?", id);
         await ans(this.t("cancelled"));
-        return this.edit(msg.chat.id, msg.message_id, "✖️ " + this.t("cancelled"), { reply_markup: this.backKb() });
+        return this.edit(msg.chat.id, msg.message_id, this.t("ui.cardCancelled"), { reply_markup: this.backKb() });
       } else if (act === "go") return this.startBatch(b, q, ans);
       await ans();
       const v = this.batchView(id, view);
@@ -516,7 +614,7 @@ class App {
     let lastEdit = 0, timer = null;
     const render = () => {
       const done = prog.reduce((a, x) => a + x, 0) / n;
-      const rows = ["🔄 در حال ترجمه… " + fa(Math.round(done * 100)) + "٪", bar(done), ""];
+      const rows = [this.t("ui.progress", { p: fa(Math.round(done * 100)) }), bar(done), ""];
       v.drafts.slice(0, 25).forEach((d, i) => rows.push(st[i] + " " + d.name + (st[i] === "🔄" ? " — " + fa(Math.round(prog[i] * 100)) + "٪" : "")));
       return rows.join("\n");
     };
@@ -541,7 +639,7 @@ class App {
         const ps = this.settings.plans.paidBy("job:" + d.jobId);
         if (ps) this.settings.plans.consume({ id: ps }, v.batch.user_id, { tokens: r.usage.in + r.usage.out }, "job:" + d.jobId + ":tok");
         prog[i] = 1; st[i] = "✅";
-        const sent = await this.tg.upload("sendDocument", { chat_id: chat, caption: "✅ " + d.name + "\n" + fa(r.translated) + " از " + fa(d.lines) + " خط ترجمه شد" + (back > 0 ? " · " + fa(back) + " اعتبار برگشت" : "") }, { document: { buffer: Buffer.from("\ufeff" + srt, "utf8"), name: subs.faName(d.name), type: "application/x-subrip" } });
+        const sent = await this.tg.upload("sendDocument", { chat_id: chat, caption: this.t(back > 0 ? "ui.fileCaptionBack" : "ui.fileCaption", { name: d.name, done: fa(r.translated), lines: fa(d.lines), back: fa(back) }) }, { document: { buffer: Buffer.from("\ufeff" + srt, "utf8"), name: subs.faName(d.name), type: "application/x-subrip" } });
         if (sent && sent.document) s.run("UPDATE jobs SET result_file_id=? WHERE id=?", sent.document.file_id, d.jobId);
         return r;
       } catch (e) {
@@ -553,7 +651,7 @@ class App {
         });
         st[i] = "❌"; prog[i] = 1;
         this.log("job", d.jobId, "failed:", e.raw || e.message);
-        try { await this.send(chat, "❌ " + d.name + ": ترجمه انجام نشد (" + String(e.fa || "خطای سرویس ترجمه") + ").\n" + (v.costs[i] > 0 ? "اعتبار این فایل (" + fa(v.costs[i]) + ") برگشت داده شد." : "سهمیهٔ پلنِ این فایل برگشت داده شد.")); } catch { /* ok */ }
+        try { await this.send(chat, this.t("ui.fileFailed", { name: d.name, error: String(e.fa || this.t("ui.serviceError")), refund: v.costs[i] > 0 ? this.t("ui.refundCredits", { n: fa(v.costs[i]) }) : this.t("ui.refundPlan") })); } catch { /* ok */ }
         if (e.config || e.quota) for (const a of this.cfg.admins) { try { await this.send(a, "⚠️ ترجمه به‌خاطر کلید یا اعتبار سرویس مدل انجام نشد: " + String(e.raw || e.fa).slice(0, 300)); } catch { /* ok */ } }
         throw e;
       }
@@ -562,9 +660,9 @@ class App {
     s.run("UPDATE batches SET status='done' WHERE id=?", batchId);
     s.run("DELETE FROM drafts WHERE batch_id=?", batchId);
     const ok = res.filter((r) => r && r.ok).length;
-    const rows = [(ok === n ? "✅ ترجمه تمام شد: " : "ترجمه تمام شد: ") + fa(ok) + " از " + fa(n) + " فایل", ""];
+    const rows = [this.t(ok === n ? "ui.doneAll" : "ui.doneSome", { ok: fa(ok), n: fa(n) }), ""];
     v.drafts.slice(0, 25).forEach((d, i) => rows.push(st[i] + " " + d.name));
-    rows.push("", "اعتبار فعلی: " + fa(s.user(v.batch.user_id).credits) + " · دانلود دوباره از «📚 کتابخانهٔ من»");
+    rows.push("", this.t("ui.doneFoot", { b: fa(s.user(v.batch.user_id).credits) }));
     try { await this.edit(chat, mid, rows.join("\n"), { reply_markup: this.backKb() }); } catch (e) { this.log("final edit:", e.message); }
   }
 
@@ -573,12 +671,12 @@ class App {
     const rows = this.store.all("SELECT id,name,status,lines,translated,created_at FROM jobs WHERE user_id=? AND source IN ('bot','stt') ORDER BY created_at DESC, rowid DESC LIMIT 11 OFFSET ?", uid, off);
     if (!rows.length && !off) return msg ? this.edit(msg.chat.id, msg.message_id, this.t("libEmpty"), { reply_markup: this.backKb() }) : this.send(uid, this.t("libEmpty"), { reply_markup: this.backKb() });
     const more = rows.length > 10, list = rows.slice(0, 10);
-    const kb = list.map((j) => [{ text: (j.status === "done" ? "⬇️ " : j.status === "failed" ? "❌ " : "⏳ ") + j.name.slice(0, 40) + " · " + fa(j.lines) + " خط", callback_data: j.status === "done" ? "dl:" + j.id : "my:" + off }]);
+    const kb = list.map((j) => [{ text: this.t(j.status === "done" ? "ui.btn.libDone" : j.status === "failed" ? "ui.btn.libFailed" : "ui.btn.libWait", { name: j.name.slice(0, 40), lines: fa(j.lines) }), callback_data: j.status === "done" ? "dl:" + j.id : "my:" + off }]);
     const nav = [];
-    if (off > 0) nav.push({ text: "« جدیدتر", callback_data: "my:" + Math.max(0, off - 10) });
-    if (more) nav.push({ text: "قدیمی‌تر »", callback_data: "my:" + (off + 10) });
+    if (off > 0) nav.push({ text: this.t("ui.btn.newer"), callback_data: "my:" + Math.max(0, off - 10) });
+    if (more) nav.push({ text: this.t("ui.btn.older"), callback_data: "my:" + (off + 10) });
     if (nav.length) kb.push(nav);
-    kb.push([{ text: "↩️ منو", callback_data: "u:menu" }]);
+    kb.push([{ text: this.t("btn.menu"), callback_data: "u:menu" }]);
     const extra = { reply_markup: { inline_keyboard: kb } };
     if (msg) return this.edit(msg.chat.id, msg.message_id, this.t("lib"), extra);
     return this.send(uid, this.t("lib"), extra);
@@ -612,8 +710,8 @@ class App {
   /* ---------- glossaries ---------- */
   async showGlossary(uid, msg) {
     const list = this.store.all("SELECT id,name,glossary,chars FROM series WHERE user_id=? ORDER BY id DESC LIMIT 30", uid);
-    const kb = list.map((x) => [{ text: x.name + " (" + fa(gloss.glossLines(x.glossary).length) + " واژه، " + fa(JSON.parse(x.chars || "[]").length) + " شخصیت)", callback_data: "g:o:" + x.id }]);
-    kb.push([{ text: "➕ مجموعهٔ تازه", callback_data: "g:new" }], [{ text: "↩️ منو", callback_data: "u:menu" }]);
+    const kb = list.map((x) => [{ text: this.t("ui.btn.glossItem", { name: x.name, terms: fa(gloss.glossLines(x.glossary).length), chars: fa(JSON.parse(x.chars || "[]").length) }), callback_data: "g:o:" + x.id }]);
+    kb.push([{ text: this.t("ui.btn.glossNew"), callback_data: "g:new" }], [{ text: this.t("btn.menu"), callback_data: "u:menu" }]);
     const extra = { reply_markup: { inline_keyboard: kb } };
     return msg ? this.edit(msg.chat.id, msg.message_id, this.t("glossMenu"), extra) : this.send(uid, this.t("glossMenu"), extra);
   }
@@ -626,8 +724,8 @@ class App {
     if (!s) return this.send(uid, this.t("gone"));
     if (act === "o") {
       const g = gloss.glossLines(s.glossary), chars = JSON.parse(s.chars || "[]");
-      const text = "📖 <b>" + esc(s.name) + "</b>\n" + fa(g.length) + " واژه · " + fa(chars.length) + " شخصیت\n\n" + esc(g.slice(0, 40).join("\n") || "(خالی)") + (g.length > 40 ? "\n…" : "");
-      return this.edit(msg.chat.id, msg.message_id, text, { parse_mode: "HTML", reply_markup: { inline_keyboard: [[{ text: "➕ افزودن واژه یا فایل", callback_data: "g:add:" + id }], [{ text: "⬇️ خروجی JSON", callback_data: "g:exp:" + id }, { text: "🗑 حذف", callback_data: "g:del:" + id }], [{ text: "↩️ بازگشت", callback_data: "g:back" }]] } });
+      const text = this.t("ui.glossView", { name: esc(s.name), terms: fa(g.length), chars: fa(chars.length), list: esc(g.slice(0, 40).join("\n") || this.t("ui.glossEmpty")) + (g.length > 40 ? "\n…" : "") });
+      return this.edit(msg.chat.id, msg.message_id, text, { parse_mode: "HTML", reply_markup: { inline_keyboard: [[{ text: this.t("ui.btn.glossAdd"), callback_data: "g:add:" + id }], [{ text: this.t("ui.btn.glossExport"), callback_data: "g:exp:" + id }, { text: this.t("ui.btn.glossDelete"), callback_data: "g:del:" + id }], [this.backBtn("g:back")]] } });
     }
     if (act === "add") { this.state.set(uid, { kind: "series_add", id }); return this.send(uid, this.t("glossAdd")); }
     if (act === "del") { this.store.run("DELETE FROM series WHERE id=? AND user_id=?", id, uid); return this.showGlossary(uid, msg); }
@@ -649,7 +747,7 @@ class App {
       return this.send(uid, st.kind === "want_sub" ? this.t("wantSub") : this.t("wantMedia"), { reply_markup: this.guideCancelKb() });
     }
     if (st.kind === "paysupport") {
-      if (!text) return this.send(uid, "متن پیام را بنویسید، یا «انصراف».", { reply_markup: { inline_keyboard: [[{ text: "✖️ انصراف", callback_data: "u:menu" }]] } });
+      if (!text) return this.send(uid, this.t("ui.supEmpty"), { reply_markup: { inline_keyboard: [[{ text: this.t("btn.cancel"), callback_data: "u:menu" }]] } });
       this.state.delete(uid);
       return this.paySupport(m, text.slice(0, 3000));
     }
@@ -657,7 +755,7 @@ class App {
       if (!text) return this.send(uid, this.t("glossAskName"));
       const id = Number(this.store.run("INSERT INTO series(user_id,name,created_at) VALUES(?,?,?)", uid, text.slice(0, 60), nowS()).lastInsertRowid);
       this.state.set(uid, { kind: "series_add", id });
-      return this.send(uid, "مجموعهٔ «" + text.slice(0, 60) + "» ساخته شد.\n\n" + this.t("glossAdd"));
+      return this.send(uid, this.t("ui.glossCreated", { name: text.slice(0, 60) }) + "\n\n" + this.t("glossAdd"));
     }
     if (st.kind === "series_add") {
       const s = this.store.get("SELECT * FROM series WHERE id=? AND user_id=?", st.id, uid);
@@ -668,12 +766,12 @@ class App {
           if (m.document.file_size > 1024 * 1024) return this.send(uid, this.t("tooBig"));
           P = gloss.readPack(subs.decode(await this.tg.download(m.document.file_id, 1024 * 1024)), m.document.file_name);
         } else P = gloss.readPack(text);
-      } catch { return this.send(uid, "این فایل یا متن خوانده نشد. «term = ترجمه» در هر خط، یا فایل JSON/CSV بستهٔ مجموعه بفرستید."); }
-      if (!P.glossary.length && !P.chars.length) return this.send(uid, "واژه‌ای پیدا نشد. قالب هر خط: «term = ترجمه»");
+      } catch { return this.send(uid, this.t("ui.glossBad")); }
+      if (!P.glossary.length && !P.chars.length) return this.send(uid, this.t("ui.glossNoTerms"));
       const mg = gloss.merge({ glossary: s.glossary, chars: JSON.parse(s.chars || "[]"), pairs: JSON.parse(s.pairs || "[]") }, P);
       this.store.run("UPDATE series SET glossary=?, chars=?, pairs=? WHERE id=?", mg.glossary, JSON.stringify(mg.chars), JSON.stringify(mg.pairs), s.id);
       this.state.delete(uid);
-      return this.send(uid, "✅ واژه‌نامهٔ «" + s.name + "» به‌روز شد: " + fa(P.glossary.length) + " واژه و " + fa(P.chars.length) + " شخصیت (" + fa(mg.added) + " مورد تازه).\nهنگام ترجمه از دکمهٔ «📖 واژه‌نامه» انتخابش کنید.");
+      return this.send(uid, this.t("ui.glossUpdated", { name: s.name, terms: fa(P.glossary.length), chars: fa(P.chars.length), added: fa(mg.added) }));
     }
     this.state.delete(uid);
     return this.send(uid, this.t("unknown"));

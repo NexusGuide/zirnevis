@@ -45,11 +45,23 @@ const PAY = {
   error: "⚠️ {msg}",
   starsTitle: "پلن {title}",
   starsDesc: "خرید پلن «{title}» ({days} روز) در ربات زیرنویس",
-  starsPaid: "✅ پلن «{title}» با Telegram Stars خریده و فعال شد (تا {until})."
+  starsPaid: "✅ پلن «{title}» با Telegram Stars خریده و فعال شد (تا {until}).",
+  quotaLine: "• {title}: {value}",
+  quotaLineDay: "• {title}: {value} در روز",
+  quotaValue: "{n} {unit}",
+  unlimited: "نامحدود",
+  subQuota: "  • {title}: {value}",
+  subQuotaDay: "  • {title}: {value} (امروز)",
+  subLeft: "{left} از {limit} {unit} مانده",
+  iban: "شبا: {iban}",
+  status: "وضعیت: {status}",
+  orderLine: "• {code} — {title} — {status} — {date}",
+  orderLineAmount: "• {code} — {title} — {amount} تومان — {status} — {date}"
 };
 const PAY_BTN = {
   card: "💳 کارت به کارت", wallet: "👛 پرداخت از کیف پول ({balance})", stars: "⭐ پرداخت با Stars ({stars})", discount: "🏷 کد تخفیف", send: "📤 ارسال رسید", submit: "✅ ثبت نهایی",
-  cancelOrder: "✖️ لغو سفارش", gift: "🎁 کد هدیه", myOrders: "🧾 سفارش‌های من", plans: "💎 خرید پلن", back: "↩️ بازگشت"
+  cancelOrder: "✖️ لغو سفارش", gift: "🎁 کد هدیه", myOrders: "🧾 سفارش‌های من", plans: "💎 خرید پلن", back: "↩️ بازگشت",
+  planItem: "{title} — {price} تومان", planItemBadge: "{badge} {title} — {price} تومان", orderItem: "🧾 {code}"
 };
 TX.register("pay", "پلن، پرداخت و کیف پول", "pay.", PAY, {
   plans: "فهرست پلن‌ها", noPlans: "پلنی نیست", plan: "صفحهٔ پلن ({title} {description} {price} {special} {days} {quotas})", special: "نشان قیمت ویژه", discountLine: "خط تخفیف ({code} {discount} {net})",
@@ -58,11 +70,25 @@ TX.register("pay", "پلن، پرداخت و کیف پول", "pay.", PAY, {
   cancelled: "لغو سفارش ({code})", reversed: "برگشت پرداخت ({code} {reason})", walletPaid: "خرید با کیف پول ({title} {until} {balance})", wallet: "کیف پول ({balance} {subs})", subLine: "خط اشتراک ({title} {until})",
   noSub: "اشتراک ندارد", giftAsk: "درخواست کد هدیه", giftOk: "کد هدیه پذیرفته شد ({amount} {balance})", discountAsk: "درخواست کد تخفیف", discountOk: "کد تخفیف پذیرفته شد ({code} {discount})",
   needPlan: "پلن لازم است", myOrders: "سفارش‌های من", noOrders: "سفارشی نیست", error: "خطا ({msg})", starsTitle: "عنوان صورت‌حساب Stars ({title})", starsDesc: "توضیح صورت‌حساب Stars ({title} {days})",
-  starsPaid: "خرید پلن با Stars ({title} {until})"
+  starsPaid: "خرید پلن با Stars ({title} {until})", quotaLine: "سهمیهٔ پلن ({title} {value})", quotaLineDay: "سهمیهٔ روزانهٔ پلن ({title} {value})", quotaValue: "مقدار سهمیه ({n} {unit})", unlimited: "نامحدود",
+  subQuota: "مانده از سهمیهٔ اشتراک ({title} {value})", subQuotaDay: "مانده از سهمیهٔ امروز ({title} {value})", subLeft: "مقدار مانده ({left} {limit} {unit})", iban: "شبا در سفارش ({iban})",
+  status: "وضعیت سفارش ({status})", orderLine: "هر سفارش در «سفارش‌های من» ({code} {title} {status} {date})", orderLineAmount: "هر سفارش با مبلغ ({code} {title} {amount} {status} {date})"
 });
 TX.register("paybtn", "دکمه‌های پرداخت", "pay.btn.", PAY_BTN, {
   card: "کارت به کارت", wallet: "پرداخت از کیف پول ({balance})", stars: "پرداخت با Stars ({stars})", discount: "کد تخفیف", send: "ارسال رسید", submit: "ثبت نهایی", cancelOrder: "لغو سفارش", gift: "کد هدیه",
-  myOrders: "سفارش‌های من", plans: "خرید پلن", back: "بازگشت"
+  myOrders: "سفارش‌های من", plans: "خرید پلن", back: "بازگشت", planItem: "هر پلن در فهرست ({title} {price})", planItemBadge: "هر پلن با نشان ({badge} {title} {price})", orderItem: "سفارش باز ({code})"
+});
+/* what the user sees when a payment step is refused (the same codes the panel's JSON routes return) */
+const PAY_ERR = {
+  NO_PLAN: "این پلن در دسترس نیست.", METHOD_OFF: "این روش پرداخت فعلاً فعال نیست.", BANNED: "حساب شما محدود شده است.", NO_FUNDS: "موجودی کیف پول کافی نیست.",
+  TOO_MANY: "سفارش باز دیگری دارید؛ اول آن را تمام یا لغو کنید.", NO_CARD: "الان کارتی برای پرداخت آماده نیست؛ کمی بعد دوباره امتحان کنید.", NOT_OPEN: "این سفارش دیگر باز نیست.",
+  NO_ORDER: "این سفارش پیدا نشد.", MAX_TEXT: "متن رسید را قبلاً فرستاده‌اید.", SHORT: "متن رسید خیلی کوتاه است؛ کل پیامک بانک را بچسبانید.", DUP: "این رسید قبلاً برای سفارش دیگری فرستاده شده است.",
+  NO_RECEIPT: "اول عکس رسید یا متن پیامک بانک را بفرستید.", EXPIRED: "مهلت این کد تمام شده.", USED_UP: "ظرفیت این کد تمام شده.", USED: "شما قبلاً از این کد استفاده کرده‌اید.", PLAN: "این کد برای این پلن نیست."
+};
+TX.register("payerr", "خطاهای پرداخت و کد", "pay.err.", PAY_ERR, {
+  NO_PLAN: "پلن در دسترس نیست", METHOD_OFF: "روش پرداخت خاموش", BANNED: "حساب محدود", NO_FUNDS: "موجودی کیف پول کم", TOO_MANY: "سفارش باز دیگر", NO_CARD: "کارتی آماده نیست", NOT_OPEN: "سفارش دیگر باز نیست",
+  NO_ORDER: "سفارش پیدا نشد", MAX_TEXT: "متن رسید تکراری", SHORT: "متن رسید کوتاه", DUP: "رسید تکراری", NO_RECEIPT: "رسیدی فرستاده نشده", EXPIRED: "کد منقضی", USED_UP: "ظرفیت کد تمام", USED: "کد قبلاً استفاده شده",
+  PLAN: "کد برای این پلن نیست"
 });
 
 const RISK_ICON = { low: "🟢", medium: "🟡", high: "🔴" };
@@ -87,7 +113,9 @@ class PayBot {
     const extra = { reply_markup: { inline_keyboard: kb } };
     return msg ? this.app.edit(msg.chat.id, msg.message_id, text, extra).catch(() => this.app.send(uid, text, extra)) : this.app.send(uid, text, extra);
   }
-  err(e) { return this.t("pay.error", { msg: e && e.message ? e.message : String(e) }); }
+  /* a refused step: the admin's text for its code (pay.err.*), else the message itself */
+  errMsg(e) { const k = e && e.code ? "pay.err." + e.code : ""; return k && TX.REG.has(k) ? this.t(k) : e && e.message ? e.message : String(e); }
+  err(e) { return this.t("pay.error", { msg: this.errMsg(e) }); }
   /* the bot's messages follow what happens anywhere (the panel, a sweep, another admin) */
   wireEvents() {
     const ev = this.app.payments.events;
@@ -103,14 +131,14 @@ class PayBot {
     for (const [k, d] of Object.entries(QUOTAS)) {
       const v = q[k];
       if (!v || !v.on) continue;
-      lines.push("• " + d.t + ": " + (v.limit == null ? "نامحدود" : n(v.limit) + " " + d.u) + (d.k === "day" ? " در روز" : ""));
+      lines.push(this.t(d.k === "day" ? "pay.quotaLineDay" : "pay.quotaLine", { title: d.t, value: v.limit == null ? this.t("pay.unlimited") : this.t("pay.quotaValue", { n: n(v.limit), unit: d.u }) }));
     }
     return lines.join("\n");
   }
   async showPlans(uid, msg) {
     const list = this.plans.list(true);
     if (!list.length) return this.show(uid, msg, this.t("pay.noPlans"), [[{ text: this.t("btn.menu"), callback_data: "u:menu" }]]);
-    const kb = list.map((p) => [{ text: (p.badge ? p.badge + " " : "") + p.title + " — " + n(this.plans.priceFor(uid, p)) + " تومان", callback_data: "p:v:" + p.id }]);
+    const kb = list.map((p) => [{ text: this.b(p.badge ? "planItemBadge" : "planItem", { badge: p.badge || "", title: p.title, price: n(this.plans.priceFor(uid, p)) }), callback_data: "p:v:" + p.id }]);
     kb.push([{ text: this.t("btn.wallet"), callback_data: "p:wal" }, { text: this.t("btn.menu"), callback_data: "u:menu" }]);
     return this.show(uid, msg, this.t("pay.plans"), kb);
   }
@@ -135,15 +163,15 @@ class PayBot {
   orderView(o) {
     const c = o.card_id ? this.pay.cardRow(o.card_id) : null, left = Math.max(0, Math.ceil((o.expires_at - nowS()) / 60));
     let text = this.t("pay.order", { code: o.code, title: o.title, amount: n(o.amount), card: c ? fmtCard(c.number) : "—", holder: c ? c.holder : "", bank: c && c.bank ? " (" + c.bank + ")" : "",
-      iban: c && c.iban ? "شبا: " + c.iban + "\n" : "", until: fa(J.hhmm(o.expires_at)), min: fa(left) });
+      iban: c && c.iban ? this.t("pay.iban", { iban: c.iban }) + "\n" : "", until: fa(J.hhmm(o.expires_at)), min: fa(left) });
     if (o.wallet_used > 0) text += "\n\n" + this.t("pay.orderWallet", { wallet: n(o.wallet_used) });
     if (o.discount > 0) text += "\n" + this.t("pay.discountLine", { code: o.discount_code, discount: n(o.discount), net: n(o.price - o.discount) });
     const kb = o.status === "open" ? [[{ text: this.b("send"), callback_data: "p:r:" + o.id }], [{ text: this.b("cancelOrder"), callback_data: "p:x:" + o.id }, { text: this.t("btn.menu"), callback_data: "u:menu" }]] : [[{ text: this.t("btn.menu"), callback_data: "u:menu" }]];
-    if (o.status !== "open") text += "\n\nوضعیت: " + (STATUS_FA[o.status] || o.status);
+    if (o.status !== "open") text += "\n\n" + this.t("pay.status", { status: STATUS_FA[o.status] || o.status });
     return { text, kb };
   }
   walletView(uid) {
-    const subs = this.plans.summary(uid).map((x) => this.t("pay.subLine", { title: x.sub.title, until: jd(x.sub.endsAt) }) + (x.quotas.length ? "\n" + x.quotas.map((q) => "  • " + q.title + ": " + (q.left == null ? "نامحدود" : n(q.left) + " از " + n(q.limit) + " " + q.unit + " مانده") + (q.kind === "day" ? " (امروز)" : "")).join("\n") : "")).join("\n\n");
+    const subs = this.plans.summary(uid).map((x) => this.t("pay.subLine", { title: x.sub.title, until: jd(x.sub.endsAt) }) + (x.quotas.length ? "\n" + x.quotas.map((q) => this.t(q.kind === "day" ? "pay.subQuotaDay" : "pay.subQuota", { title: q.title, value: q.left == null ? this.t("pay.unlimited") : this.t("pay.subLeft", { left: n(q.left), limit: n(q.limit), unit: q.unit }) })).join("\n") : "")).join("\n\n");
     const text = this.t("pay.wallet", { balance: n(this.wallet.balance(uid)), subs: subs || this.t("pay.noSub") });
     const kb = [[{ text: this.b("plans"), callback_data: "p:l" }]];
     const row = [];
@@ -166,8 +194,8 @@ class PayBot {
         await ans();
         const rows = this.s.all("SELECT * FROM orders WHERE user_id=? ORDER BY id DESC LIMIT 10", uid);
         if (!rows.length) return this.show(uid, msg, this.t("pay.noOrders"), [[{ text: this.b("back"), callback_data: "p:wal" }]]);
-        const text = this.t("pay.myOrders") + "\n\n" + rows.map((o) => "• " + o.code + " — " + o.title + " — " + (o.amount ? n(o.amount) + " تومان — " : "") + (STATUS_FA[o.status] || o.status) + " — " + jd(o.created_at)).join("\n");
-        return this.show(uid, msg, text, rows.filter((o) => o.status === "open").map((o) => [{ text: "🧾 " + o.code, callback_data: "p:o:" + o.id }]).concat([[{ text: this.b("back"), callback_data: "p:wal" }]]));
+        const text = this.t("pay.myOrders") + "\n\n" + rows.map((o) => this.t(o.amount ? "pay.orderLineAmount" : "pay.orderLine", { code: o.code, title: o.title, amount: n(o.amount), status: STATUS_FA[o.status] || o.status, date: jd(o.created_at) })).join("\n");
+        return this.show(uid, msg, text, rows.filter((o) => o.status === "open").map((o) => [{ text: this.b("orderItem", { code: o.code }), callback_data: "p:o:" + o.id }]).concat([[{ text: this.b("back"), callback_data: "p:wal" }]]));
       }
       if (act === "c" || act === "w") {
         const dc = this.discounts.get(uid), code = dc && dc.plan === a1 ? dc.code : null;
@@ -201,7 +229,7 @@ class PayBot {
       return ans();
     } catch (e) {
       if (!e.user) throw e;
-      return ans(e.message, true);
+      return ans(this.errMsg(e), true);
     }
   }
   /* a message while waiting for a receipt, a gift code or a discount code → true when handled */
@@ -333,4 +361,4 @@ class PayBot {
   }
 }
 
-module.exports = { PayBot, PAY, PAY_BTN };
+module.exports = { PayBot, PAY, PAY_BTN, PAY_ERR };
