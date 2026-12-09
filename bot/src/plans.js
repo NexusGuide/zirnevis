@@ -12,6 +12,10 @@
    job), concurrent (jobs running at once). For period/day quotas «off» means the plan does not cover it; for each /
    concurrent quotas «off» means the plan sets no limit of its own (the bot's global limits still apply).
 
+   Which catalog model each role uses and the quality settings (review pass, line rules, batch size, temperature,
+   thinking, retries, speech chunking, file limits, burn-in quality, queue priority…) are the plan's `config`
+   (migration 7), resolved by planconf.js: a user's special override > the plan > the global settings.
+
    The model catalog's «plans» visibility (phase 1) is answered here: an entry with visibility "plans" is shown to users
    with an active subscription of one of its plans. */
 "use strict";
@@ -92,7 +96,7 @@ class Plans {
   view(r) {
     if (!r) return null;
     return { id: r.id, title: r.title, description: r.description, price: r.price, stars: r.stars, days: r.days, quotas: normQuotas(jparse(r.quotas, {})), features: normFeatures(jparse(r.features, {})),
-      models: jparse(r.models, []), badge: r.badge, enabled: !!r.enabled, sort: r.sort };
+      models: jparse(r.models, []), badge: r.badge, enabled: !!r.enabled, sort: r.sort, config: jparse(r.config, { models: {}, q: {} }) };
   }
   list(onlyEnabled) { return this.s.all("SELECT * FROM plans" + (onlyEnabled ? " WHERE enabled=1" : "") + " ORDER BY sort, id").map((r) => this.view(r)); }
   get(id) { return this.view(this.row(id)); }
@@ -114,13 +118,18 @@ class Plans {
     const models = p.models != null ? (Array.isArray(p.models) ? p.models : String(p.models).split(/[\s,،]+/)).map((x) => String(x).trim()).filter(Boolean) : prev.models || [];
     const cat = this.settings && this.settings.catalog;
     if (cat) for (const m of models) if (!cat.get(m)) throw new UserError("مدل «" + m + "» در کاتالوگ نیست.");
+    /* per-plan models and quality (planconf.js); the plan's translation model must be one of its allowed models */
+    const pcf = this.settings && this.settings.planconf;
+    const config = p.config != null ? (pcf ? pcf.normalize(p.config, { prev: prev.config }) : p.config) : prev.config || { models: {}, q: {} };
+    const trm = config.models && config.models.translate;
+    if (trm && trm.id && models.filter((m) => cat && cat.get(m) && cat.get(m).role === "translate").length && !models.includes(trm.id)) throw new UserError("مدل ترجمهٔ پلن («" + trm.id + "») باید یکی از «مدل‌های مجاز» همین پلن باشد.");
     const row = [title, p.description != null ? String(p.description).slice(0, 1000) : prev.description || "", price, stars, days, JSON.stringify(quotas), JSON.stringify(features), JSON.stringify(models),
-      p.badge != null ? String(p.badge).slice(0, 30) : prev.badge || "", p.enabled != null ? (p.enabled === true || p.enabled === "on" || p.enabled === 1 || p.enabled === "1" ? 1 : 0) : old ? old.enabled : 1];
+      p.badge != null ? String(p.badge).slice(0, 30) : prev.badge || "", p.enabled != null ? (p.enabled === true || p.enabled === "on" || p.enabled === 1 || p.enabled === "1" ? 1 : 0) : old ? old.enabled : 1, JSON.stringify(config)];
     const t = nowS();
-    if (old) this.s.run("UPDATE plans SET title=?, description=?, price=?, stars=?, days=?, quotas=?, features=?, models=?, badge=?, enabled=?, updated_at=? WHERE id=?", ...row, t, id);
+    if (old) this.s.run("UPDATE plans SET title=?, description=?, price=?, stars=?, days=?, quotas=?, features=?, models=?, badge=?, enabled=?, config=?, updated_at=? WHERE id=?", ...row, t, id);
     else {
       const sort = (this.s.get("SELECT COALESCE(MAX(sort),0) AS s FROM plans").s || 0) + 1;
-      this.s.run("INSERT INTO plans(title,description,price,stars,days,quotas,features,models,badge,enabled,sort,created_at,updated_at,id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)", ...row, sort, t, t, id);
+      this.s.run("INSERT INTO plans(title,description,price,stars,days,quotas,features,models,badge,enabled,config,sort,created_at,updated_at,id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", ...row, sort, t, t, id);
     }
     this.audit.log(who, old ? "plan.update" : "plan.add", id, old ? prev : undefined, this.get(id));
     return this.get(id);

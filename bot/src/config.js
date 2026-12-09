@@ -64,6 +64,14 @@ const DEFAULTS = {
     { id: "pro", title: "باکیفیت", provider: "deepseek", model: "deepseek-v4-pro", mult: 2 }
   ],
   default_model: "eco",
+  /* the models of the other roles and the LLM quality knobs (per plan / per user overrides: planconf.js) */
+  review_model: "",              // catalog id for the review pass of a translation; "" = the translation model
+  proofread_model: "",           // catalog id for the transcript proofread; "" = the first ready «proofread» entry, else the translation model
+  speakers_model: "",            // catalog id for speaker labels; "" = the translation model
+  tr_batch_size: 40,             // subtitle lines per translation request
+  llm_temperature: "",           // "" = the prompt's own (0.2 for translation and review); a number 0–2
+  llm_no_think: true,            // ask reasoning models not to think (cheaper, faster); off = thinking where the provider supports it
+  llm_retries: 0,                // extra attempts of a whole model chain after a passing error (429, 5xx, a dropped connection)
   providers: {},                 // { deepseek: {key}, openai: {key}, …, custom: {base, key} }
   model_prices: [],              // [[pattern, usd per 1M input, usd per 1M output], …] before zf-llm's table
   batch_parallel: 2,             // files of one season at a time
@@ -178,6 +186,8 @@ class Settings {
       this.wallet = new Wallet(store, this);
       const { Features } = require("./features");
       this.features = new Features(this);
+      const { PlanConf } = require("./planconf");
+      this.planconf = new PlanConf(this);
       this.catalog.planSees = (e, uid) => { try { return this.plans.seesEntry(e, uid); } catch { return false; } };
       try { this.pool.seedEnv(this.cfg.seedKeys); } catch { /* a store without the tables (an old test double) */ }
     }

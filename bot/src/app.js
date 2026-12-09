@@ -223,6 +223,27 @@ class App {
   /* target languages (the admin's list): the name users see, the name the model reads, right-to-left */
   targetName(code) { if (code === "synced") return this.t("job.synced"); const x = this.settings.features.target(code); return x ? x.name : code === "fa" ? this.langName("fa") : String(code); }
   targetEn(code) { const x = this.settings.features.target(code); return x ? x.en : ZLLM.targetName(code); }
+  /* ---------- per-plan / per-user models and quality (planconf.js) ---------- */
+  get planconf() { return this.settings.planconf; }
+  /* the resolved models and quality for uid's job with card options o (sub: the subscription that pays, when known) */
+  rcFor(uid, o, sub) { return this.planconf.resolve(uid, { opts: o, sub }); }
+  /* the translation model a card shows and prices: the resolved one, in Engine.models' shape */
+  effModel(uid, o, rc) {
+    const r = (rc || this.rcFor(uid, o)).models.translate;
+    return r ? Object.assign({}, r) : this.engine.model(o && o.model, uid);
+  }
+  /* what a plan check needs to know about the model: only a model the user picked is checked against the plan's list */
+  needModel(rc) { const t = rc.models.translate; return t && t.src === "user_choice" ? t.id : null; }
+  /* the job log lines of a resolved configuration: the models used, and every configured model that was skipped */
+  logResolved(jid, rc) {
+    const R = require("./planconf").ROLES;
+    const list = Object.keys(R).filter((r) => rc.models[r]).map((r) => this.t("job.role_" + r) + ": " + rc.models[r].title).join(" · ");
+    if (list) this.jobLog.add(jid, this.t("job.log_models", { list }));
+    for (const f of rc.fb || []) {
+      this.jobLog.add(jid, this.t("job.log_modelFb", { role: this.t("job.role_" + f.role), from: f.from, to: f.to || this.t("job.noModel") }));
+      this.log("planconf: job", jid, "role", f.role, "model", f.from, "is not usable (removed, off or wrong role) →", f.to || "none");
+    }
+  }
   targetRtl(code) { const x = this.settings.features.target(code); return x ? !!x.rtl : ZLLM.targetRtl(code); }
   /* the ASS style of a downloaded .ass (the burn-in style at 1080p) */
   assStyle() { const s = this.settings, h = 1080; return { font: String(s.get("burn_font") || "Noto Sans Arabic"), size: Math.round(h * (Number(s.get("burn_font_size")) || 5) / 100), outline: Number(s.get("burn_outline")) || 0, margin: Math.round(h * (Number(s.get("burn_margin")) || 0) / 100), width: 1920, height: h }; }
@@ -279,7 +300,7 @@ class App {
       if (!b) { jobs.forEach((j) => this.failJob(j, "restart")); continue; }
       const all = this.store.all("SELECT * FROM jobs WHERE batch_id=? ORDER BY rowid", bid);
       const drafts = all.map((j) => ({ id: j.draft_id, jobId: j.id, name: j.name, lines: j.lines, chars: j.chars }));
-      const v = { drafts, costs: all.map((j) => j.cost), opts: JSON.parse(all[0].opts || b.opts || "{}"), batch: b };
+      const v = { drafts, costs: all.map((j) => j.cost), opts: JSON.parse(all[0].opts || b.opts || "{}"), batch: b, rc: all[0].resolved ? JSON.parse(all[0].resolved) : null };
       const att = Math.max(...jobs.map((j) => j.attempts + 1));
       this.track(this.runBatch(bid, all[0].chat_id, all[0].msg_id, v, att).catch((e) => this.log("resume batch", bid, e && e.message)));
     }
@@ -411,7 +432,7 @@ class App {
   guideView(uid, kind, sub) {
     const s = this.settings, p = this.store.prefs(uid), bal = fa(this.store.user(uid).credits);
     const toneId = ZLLM.TONES[p.tone] ? p.tone : "natural";
-    const mdl = this.engine.model(p.model, uid), modelId = mdl ? mdl.id : s.get("default_model");
+    const mdl = this.effModel(uid, { model: p.model, mp: p.mp }), modelId = mdl ? mdl.id : s.get("default_model");
     const ser = p.series ? this.store.get("SELECT name FROM series WHERE id=? AND user_id=?", p.series, uid) : null;
     const norm = p.norm !== false;
     const P = "w:" + kind + ":", back = [this.backBtn(P + "bk")];
@@ -432,7 +453,7 @@ class App {
     } else {
       if (s.get("stt_enabled") === false) return { text: this.t("ui.guideStOff"), kb: [[{ text: this.t("btn.menu"), callback_data: "u:menu" }]] };
       const faMode = (p.sttMode || "fa") === "fa", langName = this.langName(sttLang);
-      text = this.t("ui.guideSt", { maxMb: fa(this.cfg.maxDownloadMb), maxMin: fa(s.get("stt_max_min")), price: fa(s.get("stt_price_min")), priceFa: fa(s.get("stt_tr_price_min")),
+      text = this.t("ui.guideSt", { maxMb: fa(this.cfg.maxDownloadMb), maxMin: fa(this.planconf.view(this.rcFor(uid)).get("stt_max_min")), price: fa(s.get("stt_price_min")), priceFa: fa(s.get("stt_tr_price_min")),
         mult: mdl && mdl.mult !== 1 ? this.t("ui.guideStMult", { mult: fa(mdl.mult) }) : "", balance: bal, output: this.t(faMode ? "ui.outFa" : "ui.outSrc"), lang: langName,
         settings: faMode ? this.t("ui.guideStSettings", { settings }) : "", warn: this.stt.ready() ? "" : this.t("ui.guideSttNotReady") });
       kb = [[{ text: this.sel(faMode, this.t("ui.btn.modeFa")), callback_data: P + "md:fa" }, { text: this.sel(!faMode, this.t("ui.btn.modeSrc")), callback_data: P + "md:src" }],
@@ -464,7 +485,7 @@ class App {
     let sub = null;
     if (act === "tm") sub = "tone"; else if (act === "mm") sub = "model"; else if (act === "sm") sub = "series"; else if (act === "lm" && kind === "st") sub = "lang";
     else if (act === "t" && ZLLM.TONES[val]) p.tone = val;
-    else if (act === "m" && this.engine.models(uid).some((x) => x.id === val)) p.model = val;
+    else if (act === "m" && this.engine.models(uid).some((x) => x.id === val)) { p.model = val; p.mp = true; }
     else if (act === "s") { const id = Number(val) || 0; p.series = id && this.store.get("SELECT id FROM series WHERE id=? AND user_id=?", id, uid) ? id : 0; }
     else if (act === "n") p.norm = p.norm === false;
     else if (act === "md" && kind === "st" && (val === "fa" || val === "src")) p.sttMode = val;
@@ -515,13 +536,13 @@ class App {
     const uid = m.from.id, d = m.document, name = d.file_name || "subtitle.srt";
     if (/\.(json|csv|txt)$/i.test(name)) return this.send(uid, this.t("ui.glossFileHint"));
     if (!subs.isSubName(name)) return this.send(uid, this.t("notSub"));
-    const maxB = Number(this.settings.get("max_file_kb")) * 1024;
+    const lim = this.planconf.view(this.rcFor(uid)), maxB = Number(lim.get("max_file_kb")) * 1024;
     if (d.file_size && d.file_size > maxB) return this.send(uid, this.t("tooBig"));
     let cues;
     try { cues = subs.parse(subs.decode(await this.tg.download(d.file_id, maxB))); }
     catch (e) { if (e instanceof TgError && e.code === 413) return this.send(uid, this.t("tooBig")); throw e; }
     if (!cues.length) return this.send(uid, this.t("empty"));
-    const maxL = Number(this.settings.get("max_lines"));
+    const maxL = Number(lim.get("max_lines"));
     if (cues.length > maxL) return this.send(uid, fmt(this.t("tooMany"), { n: fa(maxL) }));
     /* the per-file limits of the user's plan (when a plan would pay for it) */
     const pe = this.settings.plans.decide(uid, { each: { max_file_kb: Math.ceil((d.file_size || 0) / 1024), max_lines: cues.length }, features: ["sub_translate"] }, { admin: this.isAdmin(uid) });
@@ -531,7 +552,7 @@ class App {
     if (b && this.store.get("SELECT COUNT(*) AS n FROM drafts WHERE batch_id=?", b.id).n >= Number(this.settings.get("max_batch_files"))) return this.send(uid, fmt(this.t("batchFull"), { n: fa(this.settings.get("max_batch_files")) }));
     if (!b) {
       const p = this.store.prefs(uid);
-      const opts = Object.assign({ tone: p.tone || "natural", model: p.model || this.settings.get("default_model"), series: p.series || 0, norm: p.norm !== false }, fromPrefs(p, this.settings));
+      const opts = Object.assign({ tone: p.tone || "natural", model: p.model || this.settings.get("default_model"), mp: !!p.mp, series: p.series || 0, norm: p.norm !== false }, fromPrefs(p, this.settings));
       const id = Number(this.store.run("INSERT INTO batches(user_id,chat_id,opts,created_at) VALUES(?,?,?,?)", uid, m.chat.id, JSON.stringify(opts), nowS()).lastInsertRowid);
       b = this.store.get("SELECT * FROM batches WHERE id=?", id);
     }
@@ -547,14 +568,15 @@ class App {
   batchQuote(o, d, base) { return this.settings.features.quote(quoteOpts(o, false), { cost: base, lines: d.lines, translate: true }); }
   /* what a batch needs from a plan (plans.js decide) */
   batchNeed(b, drafts) {
-    const o = JSON.parse(b.opts), m = this.engine.model(o.model, b.user_id), n = drafts.length, sum = (k) => drafts.reduce((a, d) => a + (d[k] || 0), 0);
+    const o0 = JSON.parse(b.opts), rc = this.rcFor(b.user_id, o0), o = this.planconf.apply(rc, o0), n = drafts.length, sum = (k) => drafts.reduce((a, d) => a + (d[k] || 0), 0);
     const q = this.settings.features.quote(quoteOpts(o, false), { translate: true });
     return { metrics: { sub_files: n, sub_lines: sum("lines"), sub_chars: sum("chars"), jobs_day: n }, each: { max_batch: n, max_lines: drafts.reduce((a, d) => Math.max(a, d.lines || 0), 0) },
-      features: ["sub_translate"].concat(o.series ? ["glossary"] : [], q.features), tone: o.tone, model: m ? m.id : null, jobs: n, tokens: true, langs: q.langs, formats: q.formats };
+      features: ["sub_translate"].concat(o.series ? ["glossary"] : [], q.features), tone: o.tone, model: this.needModel(rc), jobs: n, tokens: true, langs: q.langs, formats: q.formats };
   }
-  /* each file: one language's cost (the price mode × the model's multiplier) + the options' prices */
+  /* each file: one language's cost (the price mode × the resolved model's multiplier) + the options' prices (with the
+     plan's forced review / line rules applied) */
   batchCost(b, drafts) {
-    const o = JSON.parse(b.opts), m = this.engine.model(o.model, b.user_id), mult = m ? m.mult : 1;
+    const o0 = JSON.parse(b.opts), rc = this.rcFor(b.user_id, o0), o = this.planconf.apply(rc, o0), m = this.effModel(b.user_id, o0, rc), mult = m ? m.mult : 1;
     return drafts.map((d) => { const base = cost(this.settings, d.lines, d.chars, mult); return base + this.batchQuote(o, d, base).extra; });
   }
   batchView(id, view) {
@@ -563,17 +585,17 @@ class App {
     const ent = drafts.length ? this.settings.plans.decide(b.user_id, this.batchNeed(b, drafts), { admin: this.isAdmin(b.user_id) }) : { via: "credits" };
     const byPlan = ent.via === "plan";
     const costs = byPlan ? drafts.map(() => 0) : this.batchCost(b, drafts), total = costs.reduce((a, c) => a + c, 0), bal = this.store.user(b.user_id).credits;
-    const m = this.engine.model(o.model, b.user_id), toneId = ZLLM.TONES[o.tone] ? o.tone : "natural";
+    const rc = this.rcFor(b.user_id, o), oa = this.planconf.apply(rc, o), m = this.effModel(b.user_id, o, rc), toneId = ZLLM.TONES[o.tone] ? o.tone : "natural";
     const ser = o.series ? this.store.get("SELECT name FROM series WHERE id=? AND user_id=?", o.series, b.user_id) : null;
     const lines = [drafts.length > 1 ? this.t("ui.batchMany", { n: fa(drafts.length) }) : this.t("ui.batchOne"), ""];
     drafts.slice(0, 30).forEach((d, i) => lines.push(this.t("ui.batchFile", { name: esc(d.name), lines: fa(d.lines), cost: fa(costs[i]) })));
     lines.push("", this.t("ui.cardTone", { tone: esc(this.toneName(toneId)), hint: esc(this.toneHint(toneId)) }), this.t("ui.cardModel", { model: esc(m ? m.title : "—") }),
       this.t("ui.cardGloss", { gloss: esc(ser ? ser.name : this.t("ui.noGloss")) }), this.t("ui.cardNorm", { state: this.t(o.norm ? "ui.on" : "ui.off") }));
-    lines.push(...this.options.summary(o, false));
+    lines.push(...this.options.summary(oa, false));
     const ref = this.options.refusedLine(o, b.user_id, false, true);
     if (ref.line) lines.push(ref.line);
     if (!byPlan && drafts.length) {
-      const mult = m ? m.mult : 1, extra = drafts.reduce((a, d) => a + this.batchQuote(o, d, cost(this.settings, d.lines, d.chars, mult)).extra, 0);
+      const mult = m ? m.mult : 1, extra = drafts.reduce((a, d) => a + this.batchQuote(oa, d, cost(this.settings, d.lines, d.chars, mult)).extra, 0);
       if (extra > 0) lines.push(this.t("opt.sumExtra", { n: fa(extra) }));
     }
     if (byPlan) lines.push("", this.t("ui.byPlan", { plan: esc(ent.sub.title) }));
@@ -586,7 +608,7 @@ class App {
     const P = "b:" + id + ":", back = [this.backBtn(P + "bk")], cancel = { text: this.t("ui.btn.cancelJob"), callback_data: P + "x" };
     let kb;
     if (view === "tone") kb = this.toneKb(P, o.tone, back);
-    else if (view === "model") kb = this.modelKb(P, b.user_id, o.model, back);
+    else if (view === "model") kb = this.modelKb(P, b.user_id, m ? m.id : o.model, back);
     else if (view === "series") kb = this.seriesKb(P, b.user_id, o.series, back);
     else if (view && view.startsWith("o")) kb = this.options.keyboard(P, o, b.user_id, false, view.slice(1), true);
     else kb = this.optRows(P, toneId, m, ser, o.norm).concat([[{ text: this.t("opt.btn.more"), callback_data: P + "o" }],
@@ -594,7 +616,7 @@ class App {
         : byPlan ? [{ text: this.t("ui.btn.startPlan"), callback_data: P + "go" }, cancel]
           : bal < total ? [{ text: this.t("btn.buy"), callback_data: "buyl" }, cancel] : [{ text: this.t("ui.btn.start", { cost: fa(total) }), callback_data: P + "go" }, cancel]
     ]);
-    return { text: lines.join("\n"), kb: { inline_keyboard: kb }, total, drafts, costs, opts: o, batch: b, ent, refused: ref.bad };
+    return { text: lines.join("\n"), kb: { inline_keyboard: kb }, total, drafts, costs, opts: o, batch: b, ent, refused: ref.bad, rc };
   }
 
   /* ---------- callbacks ---------- */
@@ -625,11 +647,11 @@ class App {
       if (!b) return ans(this.t("gone"));
       if (act === "c") { const r = this.running.get(id); if (r) { r.cancel = true; return ans(this.t("media.cancelling")); } return ans(this.t("gone")); }
       if (b.status !== "open") return ans(b.status === "running" ? this.t("ui.batchRunning") : this.t("gone"));
-      const o = JSON.parse(b.opts), save = () => { this.store.run("UPDATE batches SET opts=? WHERE id=?", JSON.stringify(o), id); const p = this.store.prefs(uid); Object.assign(p, { tone: o.tone, model: o.model, series: o.series, norm: o.norm }); toPrefs(o, p); this.store.setPrefs(uid, p); };
+      const o = JSON.parse(b.opts), save = () => { this.store.run("UPDATE batches SET opts=? WHERE id=?", JSON.stringify(o), id); const p = this.store.prefs(uid); Object.assign(p, { tone: o.tone, model: o.model, mp: !!o.mp, series: o.series, norm: o.norm }); toPrefs(o, p); this.store.setPrefs(uid, p); };
       let view = null;
       if (act === "tm") view = "tone"; else if (act === "mm") view = "model"; else if (act === "sm") view = "series";
       else if (act === "t" && ZLLM.TONES[val]) { o.tone = val; save(); }
-      else if (act === "m" && this.engine.models(uid).some((x) => x.id === val)) { o.model = val; save(); }
+      else if (act === "m" && this.engine.models(uid).some((x) => x.id === val)) { o.model = val; o.mp = true; save(); }
       else if (act === "s") { o.series = Number(val) || 0; save(); }
       else if (act === "n") { o.norm = !o.norm; save(); }
       else if (act === "o") {
@@ -655,20 +677,24 @@ class App {
   async startBatch(b, q, ans) {
     const uid = b.user_id, v = this.batchView(b.id);
     if (!v.drafts.length) return ans(this.t("gone"));
-    if (!this.engine.ready(v.opts.model)) return ans(this.t("notReady"), true);
     if (v.ent.deny) return ans(v.ent.deny === "need_plan" ? this.t("pay.needPlan") : v.ent.deny, true);
     if (v.refused.length) return ans(this.options.refusedLine(v.opts, uid, false, true).line, true);
     const s = this.store, plan = v.ent.via === "plan" ? v.ent.sub : null, chat = q.message.chat.id, mid = q.message.message_id;
+    /* the models and quality this job uses, fixed now (the paying subscription's plan, the user's override, settings) */
+    const rc = v.rc = this.rcFor(uid, v.opts, plan), trm = rc.models.translate || {};
+    if (!trm.id || !this.engine.ready(trm.id)) return ans(this.t("notReady"), true);
     try {
       s.tx(() => {
         if (!plan) s.addCredits(uid, -v.total, "batch", b.id);
         s.run("UPDATE batches SET status='running', cost=? WHERE id=?", v.total, b.id);
         v.drafts.forEach((d, i) => {
           s.run("INSERT INTO jobs(id,user_id,batch_id,source,name,status,lines,chars,cost,model,provider,opts,draft_id,chat_id,msg_id,created_at) VALUES(?,?,?,'bot',?,'queued',?,?,?,?,?,?,?,?,?,?)",
-            d.jobId = jobId(), uid, b.id, d.name, d.lines, d.chars, v.costs[i], (this.engine.model(v.opts.model) || {}).model || "", (this.engine.model(v.opts.model) || {}).provider || "", JSON.stringify(v.opts), d.id, chat, mid, nowS());
+            d.jobId = jobId(), uid, b.id, d.name, d.lines, d.chars, v.costs[i], trm.model || "", trm.provider || "", JSON.stringify(v.opts), d.id, chat, mid, nowS());
+          s.run("UPDATE jobs SET resolved=? WHERE id=?", JSON.stringify(rc), d.jobId);
           /* the source is kept with the job: «اجرای دوباره» and resuming after a restart read it */
           this.jobLog.saveInput(d.jobId, "cues", s.get("SELECT cues FROM drafts WHERE id=?", d.id).cues);
           this.jobLog.add(d.jobId, this.t("job.log_queued"));
+          this.logResolved(d.jobId, rc);
         });
         /* paid by the plan: each file's share of its quotas, one ledger entry per job (released if the job fails) */
         if (plan) v.drafts.forEach((d) => this.settings.plans.consume(plan, uid, { sub_files: 1, sub_lines: d.lines, sub_chars: d.chars, jobs_day: 1 }, "job:" + d.jobId));
@@ -683,14 +709,17 @@ class App {
   }
   /* one file in every target language → [{lang, out, translated, reviewed}], usage, usd; a later language that fails is
      left out (its share comes back), the first one failing fails the file */
-  async translateAll(cues, o, uid, name, onProgress, cancelled, jid) {
+  async translateAll(cues, o0, uid, name, onProgress, cancelled, jid, rc) {
+    /* rc (planconf.js): the job's resolved models and quality — the plan's forced review / line rules, the review model,
+       temperature, thinking, retries, batch size and priority; without it (an old job) the card's options as they are */
+    const o = rc ? this.planconf.apply(rc, o0) : o0, conf = rc ? this.planconf.llm(rc) : null, modelId = rc && rc.models.translate ? rc.models.translate.id : o.model;
     const langs = o.langs && o.langs.length ? o.langs : ["fa"], prof = o.rules ? this.settings.features.profile(o.rules) : null, res = [], usage = { in: 0, out: 0 };
     let usd = 0, lost = 0, model = "", provider = "";
     for (let k = 0; k < langs.length; k++) {
       const lang = langs[k];
       try {
-        const r = await this.engine.translate(cues, { model: o.model, tone: o.tone, seriesId: o.series, userId: uid, normalize: o.norm, name, lang, langName: this.targetEn(lang), rtl: this.targetRtl(lang),
-          rules: prof, review: !!o.review, style: o.style, profanity: o.prof, context: o.ctx }, (d, n) => onProgress((k + (n ? d / n : 1)) / langs.length), cancelled);
+        const r = await this.engine.translate(cues, { model: modelId, tone: o.tone, seriesId: o.series, userId: uid, normalize: o.norm, name, lang, langName: this.targetEn(lang), rtl: this.targetRtl(lang),
+          rules: prof, review: !!o.review, style: o.style, profanity: o.prof, context: o.ctx, conf }, (d, n) => onProgress((k + (n ? d / n : 1)) / langs.length), cancelled);
         res.push({ lang, out: r.out, translated: r.translated, reviewed: r.reviewed });
         usage.in += r.usage.in; usage.out += r.usage.out; usd += r.usd; model = r.model; provider = r.provider;
         if (jid) { this.jobLog.add(jid, this.t("job.log_lang", { lang: this.targetName(lang), done: fa(r.translated), lines: fa(cues.length) })); if (r.reviewed) this.jobLog.add(jid, this.t("job.log_review", { lang: this.targetName(lang), n: fa(r.reviewed) })); }
@@ -735,7 +764,7 @@ class App {
       lastEdit = t;
       try { await this.edit(chat, mid, render(), { reply_markup: cancelKb }); } catch (e) { this.log("progress edit:", e.message); }
     };
-    const par = Math.max(1, Number(this.settings.get("batch_parallel")) || 2), o = v.opts;
+    const rc = v.rc || null, par = Math.max(1, Number(rc ? rc.q.batch_parallel : this.settings.get("batch_parallel")) || 2), o = v.opts;
     const res = await ZFJ.runAll(v.drafts, par, async (d, i) => {
       const j0 = s.get("SELECT status FROM jobs WHERE id=?", d.jobId);
       if (j0 && (j0.status === "done" || j0.status === "failed" || j0.status === "cancelled")) { st[i] = j0.status === "done" ? "✅" : "❌"; prog[i] = 1; if (j0.status === "done") return { ok: true }; throw new Error(j0.status); }
@@ -746,7 +775,7 @@ class App {
       st[i] = "🔄"; flush(false);
       try {
         if (cancelled()) throw Object.assign(new ZLLM.ApiError(this.t("cancelled"), "cancelled", -1), { cancelled: true });
-        const r = await this.translateAll(cues, o, v.batch.user_id, d.name, (f) => { prog[i] = f; flush(false); }, cancelled, d.jobId);
+        const r = await this.translateAll(cues, o, v.batch.user_id, d.name, (f) => { prog[i] = f; flush(false); }, cancelled, d.jobId, rc);
         const first = r.tracks[0], tracks = r.tracks.map((x) => ({ lang: x.lang, track: cues.map((c, k) => ({ start: c.start, end: c.end, text: x.out[k] })) }));
         const translated = Math.min(...r.tracks.map((x) => x.translated));
         const srt = subs.toSrt(cues, first.out), srcTrack = cues.map((c) => ({ start: c.start, end: c.end, text: c.original }));
@@ -755,7 +784,7 @@ class App {
         const back = Math.max(0, v.costs[i] - keep);
         const outputs = { tracks: Object.fromEntries(r.tracks.map((x) => [x.lang, subs.toSrt(cues, x.out)])), src: subs.toSrt(cues, cues.map((c) => c.original)) };
         s.tx(() => {
-          s.run("UPDATE jobs SET status='done', done=lines, translated=?, tokens_in=?, tokens_out=?, usd=?, result=?, outputs=?, refunded=?, finished_at=? WHERE id=?", translated, r.usage.in, r.usage.out, r.usd, srt, JSON.stringify(outputs), back, nowS(), d.jobId);
+          s.run("UPDATE jobs SET status='done', done=lines, translated=?, tokens_in=?, tokens_out=?, usd=?, result=?, outputs=?, refunded=?, model=COALESCE(NULLIF(?,''),model), provider=COALESCE(NULLIF(?,''),provider), finished_at=? WHERE id=?", translated, r.usage.in, r.usage.out, r.usd, srt, JSON.stringify(outputs), back, r.model || "", r.provider || "", nowS(), d.jobId);
           if (back > 0) s.addCredits(v.batch.user_id, back, "refund_partial", d.jobId);
         });
         const ps = this.settings.plans.paidBy("job:" + d.jobId);

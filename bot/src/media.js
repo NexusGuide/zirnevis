@@ -143,7 +143,11 @@ class MediaFlow {
   get st() { return this.app.settings; }
   get maxBytes() { return (Number(this.app.cfg.maxDownloadMb) || 20) * 1048576; }
   translateReady(modelId) { return this.app.engine.ready(modelId); }
-  proofOn(modelId) { const v = this.st.get("stt_proofread"); return v === true || ((v === "auto" || v == null) && this.translateReady(modelId)); }
+  /* the transcript proofread: rc's stt_proofread (plan / user / settings) — on, off, or auto (on when the translation
+     model is ready) */
+  proofOn(rc) { const v = rc.q.stt_proofread, t = rc.models.translate; return v === "on" || (v === "auto" && !!t && this.translateReady(t.id)); }
+  /* the catalog entry of the resolved speech-to-text model (null: the global chain) */
+  sttEntry(rc) { const m = rc && rc.models.stt; return m && this.app.settings.catalog ? this.app.settings.catalog.get(m.id) : null; }
   dir(id) { return jobDir(this.app.cfg.dataDir, "m" + id); }
   rmDir(id) { try { fs.rmSync(path.join(this.app.cfg.dataDir, "tmp", "m" + id), { recursive: true, force: true }); } catch { /* gone */ } }
 
@@ -152,9 +156,10 @@ class MediaFlow {
     const uid = m.from.id, info = S.mediaOf(m), app = this.app;
     if (this.st.get("stt_enabled") === false) return app.send(uid, this.app.t("media.off"));
     if (info.size && info.size > this.maxBytes) return app.send(uid, fmt(app.cfg.localApi ? this.app.t("media.tooBigLocal") : this.app.t("media.tooBigPublic"), { s: mb(info.size), m: fa(app.cfg.maxDownloadMb) }));
-    if (!app.stt.ready()) return app.send(uid, this.app.t("media.notReady"));
+    const rc0 = app.rcFor(uid);
+    if (!app.stt.ready(this.sttEntry(rc0))) return app.send(uid, this.app.t("media.notReady"));
     const p = this.s.prefs(uid);
-    const opts = Object.assign({ mode: p.sttMode === "src" ? "src" : "fa", lang: p.sttLang || this.st.get("stt_lang") || "auto", tone: p.tone || "natural", model: p.model || this.st.get("default_model"), series: p.series || 0, norm: p.norm !== false }, fromPrefs(p, this.st));
+    const opts = Object.assign({ mode: p.sttMode === "src" ? "src" : "fa", lang: p.sttLang || this.st.get("stt_lang") || "auto", tone: p.tone || "natural", model: p.model || this.st.get("default_model"), mp: !!p.mp, series: p.series || 0, norm: p.norm !== false }, fromPrefs(p, this.st));
     const id = Number(this.s.run("INSERT INTO media(user_id,chat_id,file_id,size,name,kind,duration,opts,created_at) VALUES(?,?,?,?,?,?,?,?,?)", uid, m.chat.id, info.file_id, info.size, info.name, info.kind, info.duration, JSON.stringify(opts), nowS()).lastInsertRowid);
     let duration = info.duration, wait = null;
     if (!duration) {
@@ -174,7 +179,7 @@ class MediaFlow {
         return app.edit(uid, wait.message_id, t, { reply_markup: app.backKb() });
       }
     }
-    const maxMin = Number(this.st.get("stt_max_min")) || 240;
+    const maxMin = Number(app.planconf.view(rc0).get("stt_max_min")) || 240;
     if (duration > maxMin * 60) { this.s.run("UPDATE media SET status='cancelled' WHERE id=?", id); this.rmDir(id); const t = fmt(this.app.t("media.tooLong"), { d: fa(Math.ceil(duration / 60)), m: fa(maxMin) }); return wait ? app.edit(uid, wait.message_id, t, { reply_markup: app.backKb() }) : app.send(uid, t); }
     const v = this.view(id);
     let sent;
@@ -185,21 +190,22 @@ class MediaFlow {
   /* the price of a job: the minutes (source only, or with the translation × the model's multiplier) + each option's price
      (features.js; a percentage option counts on the translation part) → {total, base, trPart, extra, q}. A sync job costs
      only its options (no speech to text, no model). secs: another length than the card's (the measured one). */
-  costParts(row, o, secs) {
+  costParts(row, o0, secs, rc0) {
     const dur = secs != null ? secs : row.duration, mins = Math.max(1, Math.ceil((Number(dur) || 0) / 60 - 1e-9)), F = this.st.features;
+    const rc = rc0 || this.app.rcFor(row.user_id, o0), o = this.app.planconf.apply(rc, o0);
     if (o.mode === "sync") { const q = F.quote(quoteOpts(o, true), { mins, translate: false }); return { total: q.extra, base: 0, trPart: 0, extra: q.extra, q }; }
-    const faMode = o.mode === "fa", mdl = this.app.engine.model(o.model, row.user_id), mult = mdl ? mdl.mult : 1;
+    const faMode = o.mode === "fa", mdl = this.app.effModel(row.user_id, o0, rc), mult = mdl ? mdl.mult : 1;
     const base = S.sttCost(this.st, dur, faMode, mult), trPart = faMode ? Math.max(0, base - S.sttCost(this.st, dur, false, 1)) : 0;
     const q = F.quote(quoteOpts(o, true), { cost: trPart, mins, translate: faMode });
     return { total: base + q.extra, base, trPart, extra: q.extra, q };
   }
-  cost(row, o, secs) { return this.costParts(row, o, secs).total; }
+  cost(row, o, secs, rc) { return this.costParts(row, o, secs, rc).total; }
   /* what this job needs from a plan (plans.js decide) */
   need(row, o) {
-    const mins = Math.max(1, Math.ceil((Number(row.duration) || 0) / 60 - 1e-9)), faMode = o.mode === "fa", mdl = faMode ? this.app.engine.model(o.model, row.user_id) : null;
-    const q = this.costParts(row, o).q;
+    const mins = Math.max(1, Math.ceil((Number(row.duration) || 0) / 60 - 1e-9)), faMode = o.mode === "fa", rc = this.app.rcFor(row.user_id, o);
+    const q = this.costParts(row, o, null, rc).q;
     return { metrics: { media_min: mins, media_min_day: mins, jobs_day: 1 }, each: { max_media_min: mins, max_media_mb: Math.ceil((Number(row.size) || 0) / 1048576) },
-      features: [faMode ? "media_fa" : "media_src"].concat(faMode && o.series ? ["glossary"] : [], q.features), tone: faMode ? o.tone : null, model: mdl ? mdl.id : null, jobs: 1, tokens: faMode || !!o.spk,
+      features: [faMode ? "media_fa" : "media_src"].concat(faMode && o.series ? ["glossary"] : [], q.features), tone: faMode ? o.tone : null, model: faMode ? this.app.needModel(rc) : null, jobs: 1, tokens: faMode || !!o.spk,
       langs: q.langs, formats: q.formats };
   }
   entitle(row, o) { return this.app.settings.plans.decide(row.user_id, this.need(row, o), { admin: this.app.isAdmin(row.user_id) }); }
@@ -207,7 +213,7 @@ class MediaFlow {
     const row = this.s.get("SELECT * FROM media WHERE id=?", id), o = JSON.parse(row.opts), app = this.app;
     const ent = this.entitle(row, o), byPlan = ent.via === "plan";
     const total = byPlan ? 0 : this.cost(row, o), bal = this.s.user(row.user_id).credits, faMode = o.mode === "fa", sync = o.mode === "sync";
-    const mdl = app.engine.model(o.model, row.user_id), toneId = ZLLM.TONES[o.tone] ? o.tone : "natural", T = (k, v) => app.t(k, v);
+    const rc = app.rcFor(row.user_id, o), oa = app.planconf.apply(rc, o), mdl = app.effModel(row.user_id, o, rc), toneId = ZLLM.TONES[o.tone] ? o.tone : "natural", T = (k, v) => app.t(k, v);
     const ser = o.series ? this.s.get("SELECT name FROM series WHERE id=? AND user_id=?", o.series, row.user_id) : null;
     const mins = fa(Math.max(1, Math.ceil(row.duration / 60 - 1e-9)));
     const inp = sync && row.input ? JSON.parse(row.input) : null;
@@ -217,7 +223,7 @@ class MediaFlow {
     else lines.push(T("media.lang", { lang: esc(app.langName(o.lang)) }));
     if (faMode) lines.push(T("ui.cardTone", { tone: esc(app.toneName(toneId)), hint: esc(app.toneHint(toneId)) }), T("media.model", { model: esc(mdl ? mdl.title : "—") }),
       T("ui.cardGloss", { gloss: esc(ser ? ser.name : T("ui.noGloss")) }), T("ui.cardNorm", { state: T(o.norm ? "ui.on" : "ui.off") }));
-    lines.push(...app.options.summary(faMode ? o : Object.assign({}, o, { langs: ["fa"], style: "balanced", prof: "keep", ctx: "", review: false, rules: "", dual: false }), true));
+    lines.push(...app.options.summary(faMode ? oa : Object.assign({}, oa, { langs: ["fa"], style: "balanced", prof: "keep", ctx: "", review: false, rules: "", dual: false }), true));
     const ref = app.options.refusedLine(o, row.user_id, true, faMode);
     if (ref.line) lines.push(ref.line);
     const extra = byPlan ? 0 : this.costParts(row, o).extra;
@@ -225,13 +231,13 @@ class MediaFlow {
     if (byPlan) lines.push("", T("media.byPlan", { plan: esc(ent.sub.title), min: mins }));
     else if (ent.deny) lines.push("", "⚠️ " + esc(ent.deny === "need_plan" ? app.t("pay.needPlan") : ent.deny));
     else lines.push("", T("media.cost", { cost: fa(total), min: mins, balance: fa(bal) }) + (ent.why ? "\n" + T("ui.planWhy", { why: esc(ent.why) }) : ""));
-    if (faMode && !this.translateReady(o.model)) lines.push(T("media.modelNotReady"));
+    if (faMode && !(mdl && this.translateReady(mdl.id))) lines.push(T("media.modelNotReady"));
     if (!byPlan && !ent.deny && bal < total) lines.push(T("ui.lowCredit"));
     const P = "v:" + id + ":", back = [app.backBtn(P + "bk")], cancel = { text: T("media.btn.cancel"), callback_data: P + "x" };
     let kb;
     if (sub === "lang") kb = LANGS.map(([k]) => ({ text: app.sel(o.lang === k, app.langName(k)), callback_data: P + "l:" + k })).reduce((rows, x, i) => { if (i % 3 === 0) rows.push([]); rows[rows.length - 1].push(x); return rows; }, []).concat([back]);
     else if (sub === "tone") kb = app.toneKb(P, o.tone, back);
-    else if (sub === "model") kb = app.modelKb(P, row.user_id, o.model, back);
+    else if (sub === "model") kb = app.modelKb(P, row.user_id, mdl ? mdl.id : o.model, back);
     else if (sub === "series") kb = app.seriesKb(P, row.user_id, o.series, back);
     else if (sub && sub.startsWith("o")) kb = app.options.keyboard(P, o, row.user_id, true, sub.slice(1), faMode);
     else {
@@ -263,7 +269,7 @@ class MediaFlow {
     const o = JSON.parse(row.opts);
     const save = () => {
       this.s.run("UPDATE media SET opts=? WHERE id=?", JSON.stringify(o), id);
-      const p = this.s.prefs(uid); Object.assign(p, { sttMode: o.mode === "sync" ? p.sttMode : o.mode, sttLang: o.lang, tone: o.tone, model: o.model, series: o.series, norm: o.norm }); toPrefs(o, p); this.s.setPrefs(uid, p);
+      const p = this.s.prefs(uid); Object.assign(p, { sttMode: o.mode === "sync" ? p.sttMode : o.mode, sttLang: o.lang, tone: o.tone, model: o.model, mp: !!o.mp, series: o.series, norm: o.norm }); toPrefs(o, p); this.s.setPrefs(uid, p);
     };
     let sub = null;
     if (act === "lm") sub = "lang"; else if (act === "tm") sub = "tone"; else if (act === "mm") sub = "model"; else if (act === "sm") sub = "series";
@@ -285,7 +291,7 @@ class MediaFlow {
     }
     else if (act === "l" && LANG_FA[val]) { o.lang = val; save(); }
     else if (act === "t" && ZLLM.TONES[val]) { o.tone = val; save(); }
-    else if (act === "m" && app.engine.models(uid).some((x) => x.id === val)) { o.model = val; save(); }
+    else if (act === "m" && app.engine.models(uid).some((x) => x.id === val)) { o.model = val; o.mp = true; save(); }
     else if (act === "s") { o.series = Number(val) || 0; save(); }
     else if (act === "n") { o.norm = !o.norm; save(); }
     else if (act === "x") {
@@ -300,8 +306,10 @@ class MediaFlow {
 
   async start(row, q, ans) {
     const app = this.app, s = this.s, v = this.view(row.id), o = v.opts;
-    if (!app.stt.ready()) return ans(this.app.t("media.notReady"), true);
-    if (o.mode === "fa" && !this.translateReady(o.model)) return ans(this.app.t("media.modelNotReadyShort"), true);
+    /* the models and quality this job uses, fixed now: the paying subscription's plan, the user's override, settings */
+    const rc = app.rcFor(row.user_id, o, v.ent.via === "plan" ? v.ent.sub : null), trm = rc.models.translate || {};
+    if (o.mode !== "sync" && !app.stt.ready(this.sttEntry(rc))) return ans(this.app.t("media.notReady"), true);
+    if (o.mode === "fa" && !(trm.id && this.translateReady(trm.id))) return ans(this.app.t("media.modelNotReadyShort"), true);
     if (o.mode === "sync" && !row.input) return ans(this.app.t("media.syncNeed"), true);
     if (v.refused.length) return ans(app.options.refusedLine(o, row.user_id, true, o.mode === "fa").line, true);
     const bcap = this.st.features.cap("burn_in");
@@ -311,7 +319,7 @@ class MediaFlow {
     if (busy >= (Number.isFinite(qmax) ? qmax : 10)) return ans(this.app.t("media.busy"), true);
     if (v.ent.deny) return ans(v.ent.deny === "need_plan" ? app.t("pay.needPlan") : v.ent.deny, true);
     const plan = v.ent.via === "plan" ? v.ent.sub : null;
-    const jid = "s" + crypto.randomBytes(6).toString("hex"), mdl = app.engine.model(o.model) || {};
+    const jid = "s" + crypto.randomBytes(6).toString("hex"), mdl = trm;
     try {
       s.tx(() => {
         if (plan) app.settings.plans.consume(plan, row.user_id, v.ent.amounts, "job:" + jid);
@@ -319,7 +327,9 @@ class MediaFlow {
         s.run("UPDATE media SET status='queued', cost=?, job_id=? WHERE id=?", v.total, jid, row.id);
         s.run("INSERT INTO jobs(id,user_id,source,name,status,cost,model,provider,opts,secs,chat_id,msg_id,created_at) VALUES(?,?,'stt',?,'queued',?,?,?,?,?,?,?,?)",
           jid, row.user_id, row.name, v.total, o.mode === "fa" ? mdl.model || "" : "", o.mode === "fa" ? mdl.provider || "" : "", JSON.stringify(o), row.duration, q.message.chat.id, q.message.message_id, nowS());
+        s.run("UPDATE jobs SET resolved=? WHERE id=?", JSON.stringify(rc), jid);
         app.jobLog.add(jid, app.t("job.log_queued"));
+        app.logResolved(jid, rc);
       });
     } catch (e) {
       if (e.code === "NO_CREDIT") return ans(fmt(this.app.t("media.noCredit"), { c: fa(v.total), b: fa(e.balance) }), true);
@@ -339,6 +349,9 @@ class MediaFlow {
     this.running.set(id, ctl);
     const row0 = s.get("SELECT * FROM media WHERE id=?", id);
     const T = (k, v) => app.t(k, v), L = (k, v) => app.jobLog.add(jid, T(k, v));
+    /* the job's resolved models and quality (fixed at start; an older job without them resolves now) */
+    const jr = s.get("SELECT resolved FROM jobs WHERE id=?", jid), rc = jr && jr.resolved ? JSON.parse(jr.resolved) : app.rcFor(row0.user_id, o);
+    const sv = app.planconf.view(rc), conf = app.planconf.llm(rc), oa = app.planconf.apply(rc, o);
     let stage = T("media.stQueue"), p = 0, lastEdit = 0, timer = null, finished = false;
     const render = () => T("media.progress", { name: esc(row0.name), p: fa(Math.round(p * 100)) }) + "\n" + bar(p) + "\n\n" + stage;
     const flush = async (force) => {
@@ -373,7 +386,7 @@ class MediaFlow {
         }
         /* the length Telegram gave is what the sender's app said (a video can claim 1 s and be 4 hours): measure the file,
            charge the difference or stop, and never transcribe more than was paid for */
-        const paid = await this.checkLength(file, row0, o, jid, cost);
+        const paid = await this.checkLength(file, row0, o, jid, cost, sv);
         cost = paid.cost;
         const notes = [], base = S.baseName(row0.name), usage = { in: 0, out: 0 };
         let tracks = [], srcCues = null, srcLang = "src", secs = paid.secs, usd = 0, translated = 0, back = 0, engineName = "", spkIds = null;
@@ -391,9 +404,10 @@ class MediaFlow {
           tracks = [{ lang: "synced", track: r.cues.map((c) => ({ start: c.start, end: c.end, text: c.text })) }];
         } else {
           const lang = o.lang && o.lang !== "auto" ? o.lang : "";
-          const useChat = !!o.chat && !!app.stt.chatModel();
+          const chatId = rc.models.stt_chat ? rc.models.stt_chat.id : null, useChat = !!o.chat && !!app.stt.chatModel(chatId);
           const tOpts = {
-            lang, words: this.st.get("stt_words") !== false, vad: o.vad != null ? o.vad !== false : this.st.get("stt_vad") !== false, chunkSec: this.st.get("stt_chunk_sec"), dir, cancelled, duration: paid.secs, maxSecs: paid.maxSecs,
+            lang, words: sv.get("stt_words") !== false, vad: oa.vad != null ? oa.vad !== false : this.st.get("stt_vad") !== false, chunkSec: sv.get("stt_chunk_sec"), dir, cancelled, duration: paid.secs, maxSecs: paid.maxSecs,
+            entry: this.sttEntry(rc), chatModel: chatId, chatChunkSec: sv.get("stt_chat_chunk_sec"), retries: conf.retries,
             onProgress: (stg, d, n) => {
               if (stg === "extract") set(T("media.stExtract"), 0.03 + 0.07 * (n ? Math.min(1, d / n) : 0));
               else set(n > 1 ? T("media.stSttPart", { i: fa(Math.min(d + 1, n)), n: fa(n) }) : T("media.stStt"), 0.1 + (srcEnd - 0.1) * (n ? d / n : 0));
@@ -405,7 +419,7 @@ class MediaFlow {
           if (!tr.cues.length) throw new SttError(T("media.noSpeech"), "no speech", { noSpeech: true });
           secs = tr.secs;
           /* the real length (Telegram's may be rounded or missing): never charge more, give back what a shorter file costs less */
-          realCost = Math.min(cost, this.cost(row0, o, tr.secs));
+          realCost = Math.min(cost, this.cost(row0, o, tr.secs, rc));
           back = cost - realCost;
           srcLang = tr.lang || lang || "src";
           let cues = tr.cues;
@@ -413,15 +427,16 @@ class MediaFlow {
           notes.push(...tr.notes);
           if (tr.removed > 0.05) notes.push(T("media.silence", { p: fa(Math.round(tr.removed * 100)) }));
           L("job.log_stt", { n: fa(cues.length), engine: engineName });
-          if (faMode && this.proofOn(o.model)) {
+          if (faMode && this.proofOn(rc)) {
             set(T("media.stProof"), srcEnd);
-            const pr = await app.stt.proofread(cues, o.model, srcLang === "src" ? "" : srcLang, (d, n) => set(T("media.stProofN", { d: fa(d), n: fa(n) }), srcEnd + 0.07 * (d / n)), cancelled);
+            const pr = await app.stt.proofread(cues, rc.models.translate ? rc.models.translate.id : o.model, srcLang === "src" ? "" : srcLang, (d, n) => set(T("media.stProofN", { d: fa(d), n: fa(n) }), srcEnd + 0.07 * (d / n)), cancelled,
+              { model: rc.models.proofread ? rc.models.proofread.id : null, retries: conf.retries, noThink: conf.noThink });
             if (!pr.skipped) { cues = cues.map((c, i) => Object.assign({}, c, { text: pr.texts[i] })); usage.in += pr.usage.in; usage.out += pr.usage.out; if (pr.changed) notes.push(T("media.proofed", { n: fa(pr.changed) })); }
           }
           stop();
           if (o.spk) {
             set(T("media.stSpk"), faMode ? 0.72 : srcEnd);
-            const sp = await app.engine.speakers(cues, o.model, cancelled);
+            const sp = await app.engine.speakers(cues, rc.models.speakers ? rc.models.speakers.id : rc.models.translate ? rc.models.translate.id : o.model, cancelled, null, conf);
             usage.in += sp.usage.in; usage.out += sp.usage.out;
             if (sp.ids.some(Boolean)) { spkIds = sp.ids; cues = cues.map((c, i) => Object.assign({}, c, { spk: sp.ids[i] || "" })); const nS = new Set(sp.ids.filter(Boolean)).size; notes.push(T("media.spkFound", { n: fa(nS) })); L("job.log_spk", { n: fa(nS) }); }
           }
@@ -430,18 +445,18 @@ class MediaFlow {
             set(T("media.stTr"), 0.73);
             const segs = cues.map((c) => ({ start: c.start, end: c.end, original: c.text, spk: c.spk }));
             try {
-              const r = await app.translateAll(segs, o, row0.user_id, row0.name, (f) => set(T("media.stTrN", { d: fa(Math.round(f * 100)), n: fa(100) }), 0.73 + (o.burn ? 0.12 : 0.24) * f), cancelled, jid);
+              const r = await app.translateAll(segs, o, row0.user_id, row0.name, (f) => set(T("media.stTrN", { d: fa(Math.round(f * 100)), n: fa(100) }), 0.73 + (o.burn ? 0.12 : 0.24) * f), cancelled, jid, rc);
               translated = Math.min(...r.tracks.map((x) => x.translated)); usage.in += r.usage.in; usage.out += r.usage.out; usd = r.usd;
               tracks = r.tracks.map((x) => ({ lang: x.lang, track: cues.map((c, k) => ({ start: c.start, end: c.end, text: x.out[k], spk: c.spk })), spk: !!spkIds }));
               /* lines that did not translate, and languages that failed: their share of the translation part comes back */
-              const trAll = Math.max(0, realCost - this.cost(row0, Object.assign({}, o, { mode: "src" }), tr.secs));
+              const trAll = Math.max(0, realCost - this.cost(row0, Object.assign({}, o, { mode: "src" }), tr.secs, rc));
               if (segs.length && translated < segs.length) back += Math.floor(trAll * (segs.length - translated) / segs.length);
               if (r.lost) back += Math.floor(trAll * r.lost / r.langs);
             } catch (e) {
               if (cancelled()) throw new SttError(this.app.t("media.cancelled"), "cancelled", { cancelled: true });
               /* the transcript is still worth sending: the translation part is refunded */
               app.log("stt job", jid, "translation failed:", e.raw || e.message);
-              back = cost - Math.min(realCost, this.cost(row0, Object.assign({}, o, { mode: "src" }), tr.secs));
+              back = cost - Math.min(realCost, this.cost(row0, Object.assign({}, o, { mode: "src" }), tr.secs, rc));
               notes.push(T("media.trFailed", { error: String(e.fa || T("media.trError")) }));
               L("job.log_failed", { error: String(e.fa || e.message || e).slice(0, 200) });
               if (e.config || e.quota) this.alertAdmins("⚠️ ترجمهٔ زیرنویس ویدیو به‌خاطر کلید یا اعتبار سرویس مدل انجام نشد: " + String(e.raw || e.fa).slice(0, 300));
@@ -459,7 +474,7 @@ class MediaFlow {
           set(T("media.stBurn", { p: fa(0) }), 0.86);
           try {
             const out = path.join(dir, "burned.mp4");
-            const r = await burnIn(file, o.dual && tracks.length ? FMT.zip(btrack.track, srcTrack) : btrack.track, out, { settings: this.st, dir, cancelled, maxSecs: paid.maxSecs, duration: secs, rtl: app.targetRtl(btrack.lang), bilingual: !!(o.dual && tracks.length), speakers: spkIds ? this.st.get("spk_format") : null, onProgress: (f) => set(T("media.stBurn", { p: fa(Math.round(f * 100)) }), 0.86 + 0.1 * f) });
+            const r = await burnIn(file, o.dual && tracks.length ? FMT.zip(btrack.track, srcTrack) : btrack.track, out, { settings: sv, dir, cancelled, maxSecs: paid.maxSecs, duration: secs, rtl: app.targetRtl(btrack.lang), bilingual: !!(o.dual && tracks.length), speakers: spkIds ? this.st.get("spk_format") : null, onProgress: (f) => set(T("media.stBurn", { p: fa(Math.round(f * 100)) }), 0.86 + 0.1 * f) });
             const lim = (Number(app.cfg.maxUploadMb) || 50) * 1048576;
             if (r.size > lim) { back += payBurn; notes.push(T("media.burnTooBig", { s: mb(r.size), m: fa(app.cfg.maxUploadMb), n: fa(payBurn) })); L("job.log_burnFail", { error: "size " + mb(r.size) + " MB" }); }
             else video = r;
@@ -513,7 +528,7 @@ class MediaFlow {
         if (back > 0) done.push(T("media.doneBack", { n: fa(back) }));
         done.push("", T("media.doneFoot", { b: fa(s.user(row0.user_id).credits) }));
         try { await app.edit(chat, mid, done.join("\n"), { reply_markup: app.backKb() }); } catch (e) { app.log("stt final edit:", e.message); }
-      });
+      }, conf.priority);
     } catch (e) {
       finished = true; if (timer) clearTimeout(timer);
       const j = s.get("SELECT cost, refunded FROM jobs WHERE id=?", jid) || { cost, refunded: 0 }, backAll = j.cost - j.refunded;
@@ -536,9 +551,9 @@ class MediaFlow {
   /* → {cost, secs, maxSecs}: ffprobe's length of the file; longer than what the card charged → the extra minutes are
      charged now (or the job stops with a full refund); longer than stt_max_min → stops. An unknown length (some
      streams) → transcribe at most the minutes already paid. */
-  async checkLength(file, row, o, jid, cost) {
+  async checkLength(file, row, o, jid, cost, sv) {
     const app = this.app, s = this.s;
-    const maxMin = Number(this.st.get("stt_max_min")) || 240;
+    const maxMin = Number((sv || this.st).get("stt_max_min")) || 240;
     const paidSecs = Math.max(1, Math.ceil((Number(row.duration) || 0) / 60 - 1e-9)) * 60;
     let pr = null;
     try { pr = await probe(file); } catch (e) { app.log("stt probe:", e.raw || e.message); }
@@ -560,7 +575,8 @@ class MediaFlow {
       }
       return { cost, secs: real, maxSecs: Math.max(real + 2, paidMin * 60) };
     }
-    const need = this.cost(row, o, Math.max(Number(row.duration) || 0, real - 3));
+    const jr = s.get("SELECT resolved FROM jobs WHERE id=?", jid), rcj = jr && jr.resolved ? JSON.parse(jr.resolved) : null;
+    const need = this.cost(row, o, Math.max(Number(row.duration) || 0, real - 3), rcj || undefined);
     if (need > cost) {
       try {
         s.tx(() => {

@@ -44,6 +44,15 @@ const J = {
   log_burn: "ویدیوی زیرنویس‌دار ساخته شد ({mb} مگابایت)",
   log_burnFail: "زیرنویس سوخته ساخته نشد: {error}",
   log_note: "{text}",
+  log_models: "مدل‌ها: {list}",
+  log_modelFb: "مدل «{from}» برای {role} در دسترس نبود؛ «{to}» به کار رفت",
+  noModel: "هیچ",
+  role_translate: "ترجمه",
+  role_review: "بازبینی",
+  role_stt: "گفتار به متن",
+  role_stt_chat: "چت صوتی",
+  role_proofread: "بازبینی متن گفتار",
+  role_speakers: "برچسب گوینده",
   synced: "زیرنویس همگام‌شده"
 };
 TX.register("job", "کارها: صفحهٔ کار، گزارش و صف", "job.", J, {
@@ -52,7 +61,8 @@ TX.register("job", "کارها: صفحهٔ کار، گزارش و صف", "job.",
   cancelAsked: "لغو ثبت شد", notRunning: "کار در جریان نیست", noInput: "ورودی کار نیست", notAllowed: "قالب/زبان مجاز نیست",
   log_queued: "گزارش: در صف", log_started: "گزارش: شروع", log_resumed: "گزارش: ادامه پس از ری‌استارت ({n})", log_done: "گزارش: پایان ({n})", log_failed: "گزارش: ناموفق ({error})", log_cancelled: "گزارش: لغو",
   log_refund: "گزارش: برگشت اعتبار ({n})", log_lang: "گزارش: ترجمهٔ یک زبان ({lang} {done} {lines})", log_review: "گزارش: بازبینی ({lang} {n})", log_stt: "گزارش: گفتار به متن ({n} {engine})", log_spk: "گزارش: گوینده‌ها ({n})",
-  log_sync: "گزارش: همگام‌سازی ({offset} {conf})", log_burn: "گزارش: زیرنویس سوخته ({mb})", log_burnFail: "گزارش: زیرنویس سوخته نشد ({error})", log_note: "گزارش: یادداشت ({text})", synced: "نام خروجی همگام‌سازی"
+  log_sync: "گزارش: همگام‌سازی ({offset} {conf})", log_burn: "گزارش: زیرنویس سوخته ({mb})", log_burnFail: "گزارش: زیرنویس سوخته نشد ({error})", log_note: "گزارش: یادداشت ({text})", log_models: "گزارش: مدل‌های به‌کاررفته ({list})", log_modelFb: "گزارش: جایگزینی مدل حذف/خاموش‌شده ({from} {role} {to})", noModel: "نام «هیچ مدلی»",
+  role_translate: "نام نقش: ترجمه", role_review: "نام نقش: بازبینی", role_stt: "نام نقش: گفتار به متن", role_stt_chat: "نام نقش: چت صوتی", role_proofread: "نام نقش: بازبینی متن گفتار", role_speakers: "نام نقش: برچسب گوینده", synced: "نام خروجی همگام‌سازی"
 });
 const J_BTN = { dl: "⬇️ {lang} · {fmt}", dlDual: "⬇️ دوزبانه · {fmt}", dlSrc: "⬇️ متن اصلی · {fmt}", dlVideo: "🎬 ویدیوی زیرنویس‌دار", rerun: "🔁 اجرای دوباره", cancel: "✖️ لغو کار", refresh: "🔄 تازه کردن", back: "↩️ کتابخانه" };
 TX.register("jobbtn", "کارها: دکمه‌ها", "job.btn.", J_BTN, { dl: "دانلود یک زبان و قالب ({lang} {fmt})", dlDual: "دانلود دوزبانه ({fmt})", dlSrc: "دانلود متن اصلی ({fmt})", dlVideo: "ویدیوی زیرنویس‌دار", rerun: "اجرای دوباره", cancel: "لغو کار", refresh: "تازه کردن", back: "بازگشت به کتابخانه" });

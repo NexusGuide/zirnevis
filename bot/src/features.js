@@ -91,18 +91,23 @@ class Features {
     return out;
   }
   /* what this server can do: "" or why not (Persian, for the panel and the user) */
-  available(id) {
+  available(id, uid) {
     if (id === "dubbing") return "این سرور موتور تبدیل متن به گفتار (TTS) ندارد.";
     if (id === "ocr") return "این سرور موتور خواندن متن از تصویر (OCR) ندارد.";
     if (id === "burn_in" && burnOk === false) return "ffmpeg این سرور فیلتر subtitles (libass) ندارد.";
-    if (id === "stt_chat") { const m = this.settings.get("stt_chat_model"); if (!m) return "مدل چت صوتی در تنظیمات انتخاب نشده."; }
+    if (id === "stt_chat") {
+      /* the audio-chat model of the user's plan or special override counts too (planconf.js) */
+      let m = this.settings.get("stt_chat_model");
+      if (!m && uid != null && this.settings.planconf) { try { const r = this.settings.planconf.resolve(uid).models.stt_chat; m = r ? r.id : ""; } catch { /* no tables yet */ } }
+      if (!m) return "مدل چت صوتی در تنظیمات انتخاب نشده.";
+    }
     return "";
   }
   /* may uid use feature id → {ok: true} | {ok: false, why: off | admin | plan | unavailable, text} */
   allowed(id, uid, isAdmin) {
     const c = this.conf(id), d = FEATS[id];
     if (!c) return { ok: false, why: "off" };
-    const na = this.available(id);
+    const na = this.available(id, uid);
     if (na) return { ok: false, why: "unavailable", text: na };
     if (!c.on) return { ok: false, why: "off" };
     if (c.access === "admin" && !isAdmin) return { ok: false, why: "admin" };

@@ -14,16 +14,26 @@ function noKeyError(t) {
   return e;
 }
 
+/* at most n at once; waiting work leaves the queue by priority (higher first: a plan's «priority in the queue»), then in
+   the order it came */
 class Semaphore {
-  constructor(n) { this.n = n; this.busy = 0; this.q = []; }
+  constructor(n) { this.n = n; this.busy = 0; this.q = []; this.seq = 0; }
   setLimit(n) { this.n = Math.max(1, n | 0); this.pump(); }
-  pump() { while (this.busy < this.n && this.q.length) { this.busy++; this.q.shift()(); } }
-  async use(fn) {
-    await new Promise((r) => { this.q.push(r); this.pump(); });
+  pump() {
+    while (this.busy < this.n && this.q.length) {
+      let b = 0;
+      for (let i = 1; i < this.q.length; i++) if (this.q[i].p > this.q[b].p) b = i;
+      this.busy++; this.q.splice(b, 1)[0].r();
+    }
+  }
+  async use(fn, prio) {
+    await new Promise((r) => { this.q.push({ r, p: Number(prio) || 0, s: this.seq++ }); this.pump(); });
     try { return await fn(); } finally { this.busy--; this.pump(); }
   }
   get waiting() { return this.q.length; }
 }
+/* an error worth another try of the whole model chain (llm_retries): rate limit, server error, dropped connection */
+function passing(e) { return !!e && e.status !== -1 && !e.config && !e.quota && (e.status === 429 || e.status >= 500 || e.status === 0); }
 
 class Engine {
   /* isAdmin(uid): admins see every catalog entry */
@@ -32,6 +42,7 @@ class Engine {
     this.sem = new Semaphore(Number(settings.get("max_parallel")) || 4);
     this.prefs = new ZLLM.Prefs();   // what each model refused (JSON mode, max_tokens, thinking switch), shared by all jobs
     this.rules = ZTR.rules(null, {}); // the app's defaults: 2 lines × 42 characters, 17 characters a second
+    this.retryDelayMs = 3000;         // the wait before the n-th extra try (× n) of llm_retries
   }
   get pool() { return this.settings.pool; }
   get catalog() { return this.settings.catalog; }
@@ -72,6 +83,17 @@ class Engine {
      job, so a target that failed for a lasting reason (key, quota, missing model) is not tried again in that job. */
   async ask(m, body, f, st) {
     st = st || { skip: new Set() };
+    const retries = Math.max(0, Math.min(5, Number(st.retries) || 0));
+    for (let a = 0; ; a++) {
+      try { return await this.askOnce(m, body, f, st); }
+      catch (e) {
+        if (a >= retries || !passing(e)) throw e;
+        this.log("retry " + (a + 1) + "/" + retries + " of", m && m.id, "after:", e && (e.raw || e.message));
+        await new Promise((r) => { const t = setTimeout(r, this.retryDelayMs * (a + 1)); if (t.unref) t.unref(); });
+      }
+    }
+  }
+  async askOnce(m, body, f, st) {
     if (!st.skip) st.skip = new Set();
     const list = this.catalog.targets(m);
     let last = null;
@@ -106,12 +128,13 @@ class Engine {
   }
   /* cues: [{start, end, original, spk?}] · o: {model (id), tone, style, profanity, sdh, seriesId, userId, normalize, context,
      glossary (extra lines), lang (target code, default fa), langName (the name the model reads), rtl, rules ({cpl, lines,
-     cps, minDur, maxDur}: a line-rule profile; default the app's), review (a second pass by a senior editor)}
+     cps, minDur, maxDur}: a line-rule profile; default the app's), review (a second pass by a senior editor),
+     conf (planconf.js llm(): {review: catalog id of the review model, temperature, noThink, retries, size, priority})}
      → {out: [fitted line | the source line when untranslated], translated, reviewed, usage, usd, model, provider} ; onProgress(done, total) */
   async translate(cues, o, onProgress, cancelled) {
-    const m = this.model(o.model);
+    const m = this.model(o.model), C = o.conf || {};
     if (!this.profile(m)) { const e = new ZLLM.ApiError("سرویس ترجمه هنوز راه‌اندازی نشده (کلید مدل تنظیم نیست).", "no provider key", 503); e.config = true; throw e; }
-    const st = { skip: new Set(), used: null };
+    const st = { skip: new Set(), used: null, retries: C.retries };
     this.sem.setLimit(Number(this.settings.get("max_parallel")) || 4);
     let series = null;
     if (o.seriesId) {
@@ -126,11 +149,14 @@ class Engine {
     const R = o.rules ? ZTR.rules(null, o.rules) : this.rules, faTgt = ZLLM.isFaTarget(o.lang), normalize = o.normalize !== false && faTgt;
     const tq = { lang: o.lang || "fa", langName: o.langName, rtl: o.rtl };
     const fit = (t) => { let x = ZLLM.fit(t, R, tq.lang); if (normalize) { try { x = zfa().normalize(x); } catch { /* keep the line as fitted */ } } return x; };
-    const ask = (body, f) => this.ask(m, body, f, st);
+    const tune = (b) => (C.temperature != null ? Object.assign({}, b, { temperature: C.temperature }) : b);
+    const nt = C.noThink != null ? { noThink: C.noThink } : {};
+    const ask = (body, f) => this.ask(m, tune(body), Object.assign({}, f, nt), st);
     await this.sem.use(() => ZFJ.translateJob(job, {
       translate: async (texts, _job, prog) => {
         const r = await ZLLM.translateTexts(texts, job.segments, Object.assign({
           model: m.model, tone: o.tone, style: o.style, glossary, chars: parts.chars, pairs: parts.pairs, context: o.context, profanity: o.profanity, sdh: o.sdh, rules: R,
+          size: C.size || undefined, noThink: C.noThink,
           onProgress: (d, n) => { prog(d, n); if (onProgress) onProgress(d, n); },
           cancelled, ask
         }, tq));
@@ -138,7 +164,7 @@ class Engine {
         return r.out;
       },
       fit
-    }));
+    }), C.priority);
     const usd0 = ZLLM.usd(m.model, usage, this.settings.get("model_prices") || []);
     if (job.st !== "done") { const e = job.error || new Error(job.msg || "failed"); e.usage = usage; e.usd = usd0; e.model = m.model; throw e; }
     /* never an empty subtitle: a line the model left untranslated keeps its source text (still counted as untranslated in
@@ -148,7 +174,10 @@ class Engine {
     if (o.review) {
       const done = job.segments.map((s) => String(s.text || ""));
       try {
-        const rv = await this.sem.use(() => ZLLM.reviewTexts(cues.map((c) => c.original), done, Object.assign({ ask, model: m.model, glossary, rules: R, tone: o.tone, cancelled, onProgress: o.onReview }, tq)));
+        /* the review model of the plan / user / settings (planconf.js); the translation model when none */
+        const rm = C.review && C.review !== m.id ? this.model(C.review) : m, stR = rm === m ? st : { skip: new Set(), retries: C.retries };
+        const askR = rm === m ? ask : (body, f) => this.ask(rm, tune(body), Object.assign({}, f, nt), stR);
+        const rv = await this.sem.use(() => ZLLM.reviewTexts(cues.map((c) => c.original), done, Object.assign({ ask: askR, model: rm.model, glossary, rules: R, tone: o.tone, cancelled, onProgress: o.onReview }, tq)), C.priority);
         usage.in += rv.usage.in; usage.out += rv.usage.out;
         rv.out.forEach((t, i) => { if (done[i] && t !== done[i]) { out[i] = fit(t); reviewed++; } });
       } catch (e) { if (e && e.status === -1) throw e; this.log("review failed:", e && (e.raw || e.message)); }
@@ -157,12 +186,13 @@ class Engine {
     return { out, translated: job.lines, reviewed, usage, usd: ZLLM.usd(used.model, usage, this.settings.get("model_prices") || []), model: used.model, provider: used.provider };
   }
   /* who speaks each cue (ZLLM.labelSpeakers) with catalog entry modelId → {ids, ok, usage} */
-  async speakers(cues, modelId, cancelled, onProgress) {
-    const m = this.model(modelId);
+  async speakers(cues, modelId, cancelled, onProgress, conf) {
+    const m = this.model(modelId), C = conf || {};
     if (!this.profile(m)) return { ids: cues.map(() => ""), ok: false, usage: { in: 0, out: 0 } };
-    const st = { skip: new Set() };
-    return this.sem.use(() => ZLLM.labelSpeakers(cues, { ask: (b, f) => this.ask(m, b, f, st), model: m.model, cancelled, onProgress }));
+    const st = { skip: new Set(), retries: C.retries }, nt = C.noThink != null ? { noThink: C.noThink } : {};
+    const r = await this.sem.use(() => ZLLM.labelSpeakers(cues, { ask: (b, f) => this.ask(m, b, Object.assign({}, f, nt), st), model: m.model, cancelled, onProgress }), C.priority);
+    return Object.assign(r, { model: m.id });
   }
 }
 
-module.exports = { Engine, Semaphore };
+module.exports = { Engine, Semaphore, passing };
