@@ -54,6 +54,7 @@ async function main() {
     try { const n = app.media.sweep(); if (n) log("old temp folders:", n); } catch (e) { log("tmp sweep:", e.message); }
     try { api.panel.sweep(); } catch (e) { log("session sweep:", e.message); }
     try { app.jobLog.sweep(app.settings.get("job_log_keep_days")); } catch (e) { log("job log sweep:", e.message); }
+    try { app.admins.sweep(); const n = app.settings.audit && app.settings.audit.purge(app.settings.get("audit_retention_days"), "system"); if (n) log("audit entries past retention:", n); } catch (e) { log("audit sweep:", e.message); }
   }, 3600 * 1000).unref();
 }
 
