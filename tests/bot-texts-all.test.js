@@ -43,8 +43,8 @@ function inlineFa(file, from, to) {
   return bad;
 }
 
-test("no user-facing text or button is written inline: app, media, paybot (user side), uploader (delivery), billing", () => {
-  const bad = [].concat(inlineFa("app.js"), inlineFa("media.js"), inlineFa("paybot.js", null, /admins: review/), inlineFa("uploader.js", null, /^\s*statsText\(\)/), inlineFa("billing.js"));
+test("no user-facing text or button is written inline: app, media, paybot (user side), uploader (delivery), billing, options, jobs", () => {
+  const bad = [].concat(inlineFa("app.js"), inlineFa("media.js"), inlineFa("paybot.js", null, /admins: review/), inlineFa("uploader.js", null, /^\s*statsText\(\)/), inlineFa("billing.js"), inlineFa("options.js"), inlineFa("jobs.js"));
   assert.deepEqual(bad, []);
 });
 

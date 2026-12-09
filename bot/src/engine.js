@@ -104,8 +104,10 @@ class Engine {
     }
     throw last || noKeyError(list[0] || {});
   }
-  /* cues: [{start, end, original}] · o: {model (id), tone, style, profanity, seriesId, userId, normalize, context, glossary (extra lines)}
-     → {out: [fitted fa | the source line when untranslated], translated, usage, usd, model, provider} ; onProgress(done, total) */
+  /* cues: [{start, end, original, spk?}] · o: {model (id), tone, style, profanity, sdh, seriesId, userId, normalize, context,
+     glossary (extra lines), lang (target code, default fa), langName (the name the model reads), rtl, rules ({cpl, lines,
+     cps, minDur, maxDur}: a line-rule profile; default the app's), review (a second pass by a senior editor)}
+     → {out: [fitted line | the source line when untranslated], translated, reviewed, usage, usd, model, provider} ; onProgress(done, total) */
   async translate(cues, o, onProgress, cancelled) {
     const m = this.model(o.model);
     if (!this.profile(m)) { const e = new ZLLM.ApiError("سرویس ترجمه هنوز راه‌اندازی نشده (کلید مدل تنظیم نیست).", "no provider key", 503); e.config = true; throw e; }
@@ -121,28 +123,45 @@ class Engine {
     const glossary = parts.glossary.concat(extra.filter((l) => String(l).indexOf("=") > 0));
     const job = ZFJ.createJob({ key: o.key || "", name: o.name || "", segments: cues.map((c) => ({ start: c.start, end: c.end, original: c.original, text: "", spk: c.spk })) });
     const usage = { in: 0, out: 0 };
-    const R = this.rules, normalize = o.normalize !== false;
-    const fit = (t) => { let x = ZLLM.fit(t, R); if (normalize) { try { x = zfa().normalize(x); } catch { /* keep the line as fitted */ } } return x; };
+    const R = o.rules ? ZTR.rules(null, o.rules) : this.rules, faTgt = ZLLM.isFaTarget(o.lang), normalize = o.normalize !== false && faTgt;
+    const tq = { lang: o.lang || "fa", langName: o.langName, rtl: o.rtl };
+    const fit = (t) => { let x = ZLLM.fit(t, R, tq.lang); if (normalize) { try { x = zfa().normalize(x); } catch { /* keep the line as fitted */ } } return x; };
+    const ask = (body, f) => this.ask(m, body, f, st);
     await this.sem.use(() => ZFJ.translateJob(job, {
       translate: async (texts, _job, prog) => {
-        const r = await ZLLM.translateTexts(texts, job.segments, {
-          model: m.model, tone: o.tone, style: o.style, glossary, chars: parts.chars, pairs: parts.pairs, context: o.context, profanity: o.profanity, rules: R,
+        const r = await ZLLM.translateTexts(texts, job.segments, Object.assign({
+          model: m.model, tone: o.tone, style: o.style, glossary, chars: parts.chars, pairs: parts.pairs, context: o.context, profanity: o.profanity, sdh: o.sdh, rules: R,
           onProgress: (d, n) => { prog(d, n); if (onProgress) onProgress(d, n); },
-          cancelled,
-          ask: (body, f) => this.ask(m, body, f, st)
-        });
+          cancelled, ask
+        }, tq));
         usage.in += r.usage.in; usage.out += r.usage.out;
         return r.out;
       },
       fit
     }));
-    const usd = ZLLM.usd(m.model, usage, this.settings.get("model_prices") || []);
-    if (job.st !== "done") { const e = job.error || new Error(job.msg || "failed"); e.usage = usage; e.usd = usd; e.model = m.model; throw e; }
+    const usd0 = ZLLM.usd(m.model, usage, this.settings.get("model_prices") || []);
+    if (job.st !== "done") { const e = job.error || new Error(job.msg || "failed"); e.usage = usage; e.usd = usd0; e.model = m.model; throw e; }
     /* never an empty subtitle: a line the model left untranslated keeps its source text (still counted as untranslated in
        `translated`, so it is not charged) */
-    const out = job.segments.map((s) => String(s.text || "") || String(s.original || ""));
+    let out = job.segments.map((s) => String(s.text || "") || String(s.original || ""));
+    let reviewed = 0;
+    if (o.review) {
+      const done = job.segments.map((s) => String(s.text || ""));
+      try {
+        const rv = await this.sem.use(() => ZLLM.reviewTexts(cues.map((c) => c.original), done, Object.assign({ ask, model: m.model, glossary, rules: R, tone: o.tone, cancelled, onProgress: o.onReview }, tq)));
+        usage.in += rv.usage.in; usage.out += rv.usage.out;
+        rv.out.forEach((t, i) => { if (done[i] && t !== done[i]) { out[i] = fit(t); reviewed++; } });
+      } catch (e) { if (e && e.status === -1) throw e; this.log("review failed:", e && (e.raw || e.message)); }
+    }
     const used = st.used || { provider: m.provider, model: m.model };
-    return { out, translated: job.lines, usage, usd: ZLLM.usd(used.model, usage, this.settings.get("model_prices") || []), model: used.model, provider: used.provider };
+    return { out, translated: job.lines, reviewed, usage, usd: ZLLM.usd(used.model, usage, this.settings.get("model_prices") || []), model: used.model, provider: used.provider };
+  }
+  /* who speaks each cue (ZLLM.labelSpeakers) with catalog entry modelId → {ids, ok, usage} */
+  async speakers(cues, modelId, cancelled, onProgress) {
+    const m = this.model(modelId);
+    if (!this.profile(m)) return { ids: cues.map(() => ""), ok: false, usage: { in: 0, out: 0 } };
+    const st = { skip: new Set() };
+    return this.sem.use(() => ZLLM.labelSpeakers(cues, { ask: (b, f) => this.ask(m, b, f, st), model: m.model, cancelled, onProgress }));
   }
 }
 

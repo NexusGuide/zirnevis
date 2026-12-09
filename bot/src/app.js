@@ -20,6 +20,9 @@ const { ZFJ, ZLLM } = require("./shared");
 const { Payments } = require("./payments");
 const { PayBot } = require("./paybot");
 const TX = require("./texts");
+const { Options, fromPrefs, toPrefs, quoteOpts } = require("./options");
+const { JobLog, JobScreens } = require("./jobs");
+const FMT = require("./formats");
 
 const T = {
   welcome: "سلام! 👋 من ربات «زیرنویس فارسی» هستم.\n\n🎬 «ترجمهٔ زیرنویس»: فایل SRT، VTT یا ASS را به فارسی روان ترجمه می‌کنم (یک فصل کامل را هم با هم).\n🎙 «ویدیو/صدا به زیرنویس»: از گفتار ویدیو یا صدا زیرنویس می‌سازم (زبان اصلی و فارسی).\n\nیکی از دو دکمهٔ بالا را بزنید تا قدم‌به‌قدم راهنمایی‌تان کنم؛ یا فایل را مستقیم بفرستید.",
@@ -150,7 +153,7 @@ const UI_BTN = {
   back: "↩️ بازگشت", selected: "✓ {label}", toneMenu: "🎭 لحن: {tone}", modelMenu: "🤖 {model}", modelNone: "🤖 مدل", model: "{title}", modelMult: "{title} (×{mult})",
   glossMenu: "📖 {name}", glossNone: "📖 واژه‌نامه", noGloss: "بدون واژه‌نامه", normOn: "✅ یکدست‌سازی", normOff: "⬜ یکدست‌سازی", modeFa: "🇮🇷 فارسی + اصلی", modeSrc: "📝 فقط زبان اصلی",
   langMenu: "🗣 زبان گفتار: {lang}", cancelJob: "✖️ لغو", start: "▶️ شروع ترجمه ({cost} اعتبار)", startPlan: "▶️ شروع ترجمه (از پلن)", pkg: "⭐ {stars} ← {credits} اعتبار",
-  pkgTitled: "⭐ {stars} ← {credits} اعتبار ({title})", libDone: "⬇️ {name} · {lines} خط", libFailed: "❌ {name} · {lines} خط", libWait: "⏳ {name} · {lines} خط", newer: "« جدیدتر", older: "قدیمی‌تر »",
+  pkgTitled: "⭐ {stars} ← {credits} اعتبار ({title})", libDone: "⬇️ {name} · {lines} خط", libFailed: "❌ {name} · {lines} خط", libWait: "⏳ {name} · {lines} خط", libInfo: "ℹ️ جزئیات", newer: "« جدیدتر", older: "قدیمی‌تر »",
   glossItem: "{name} ({terms} واژه، {chars} شخصیت)", glossNew: "➕ مجموعهٔ تازه", glossAdd: "➕ افزودن واژه یا فایل", glossExport: "⬇️ خروجی JSON", glossDelete: "🗑 حذف", admin: "🛠 مدیریت", panel: "🌐 پنل وب"
 };
 TX.register("uibtn", "دکمه‌های راهنما، کارت‌ها، کتابخانه و واژه‌نامه", "ui.btn.", UI_BTN, {
@@ -158,7 +161,7 @@ TX.register("uibtn", "دکمه‌های راهنما، کارت‌ها، کتا�
   modelMult: "هر مدل با ضریب ({title} {mult})", glossMenu: "دکمهٔ واژه‌نامه ({name})", glossNone: "دکمهٔ واژه‌نامه (بی‌واژه‌نامه)", noGloss: "گزینهٔ بدون واژه‌نامه", normOn: "یکدست‌سازی روشن", normOff: "یکدست‌سازی خاموش",
   modeFa: "خروجی فارسی + اصلی", modeSrc: "خروجی فقط زبان اصلی", langMenu: "دکمهٔ زبان گفتار ({lang})", cancelJob: "لغو کارت", start: "شروع ترجمه ({cost})", startPlan: "شروع ترجمه از پلن",
   pkg: "بستهٔ Stars ({stars} {credits})", pkgTitled: "بستهٔ Stars با نام ({stars} {credits} {title})", libDone: "کتابخانه: آماده ({name} {lines})", libFailed: "کتابخانه: ناموفق ({name} {lines})",
-  libWait: "کتابخانه: در جریان ({name} {lines})", newer: "کتابخانه: جدیدتر", older: "کتابخانه: قدیمی‌تر", glossItem: "هر مجموعه ({name} {terms} {chars})", glossNew: "مجموعهٔ تازه", glossAdd: "افزودن واژه",
+  libWait: "کتابخانه: در جریان ({name} {lines})", libInfo: "کتابخانه: جزئیات کار (گزارش، قالب‌ها، اجرای دوباره)", newer: "کتابخانه: جدیدتر", older: "کتابخانه: قدیمی‌تر", glossItem: "هر مجموعه ({name} {terms} {chars})", glossNew: "مجموعهٔ تازه", glossAdd: "افزودن واژه",
   glossExport: "خروجی JSON", glossDelete: "حذف مجموعه", admin: "مدیریت (فقط ادمین)", panel: "پنل وب (فقط ادمین)"
 });
 /* the tones: their names (buttons and cards) and the short description on the card; the prompts stay in zf-prompt.js */
@@ -188,11 +191,14 @@ class App {
     this.texts = new TX.Texts(this.settings);
     this.payments = new Payments({ store: this.store, settings: this.settings, wallet: this.settings.wallet, plans: this.settings.plans, log: this.log });
     this.paybot = new PayBot(this);
+    this.options = new Options(this);
+    this.jobLog = new JobLog(this.store);
+    this.jobScreens = new JobScreens(this);
     this.billing.texts = this.texts;
     this.me = null;
     this.queues = new Map();   // user id → promise chain
     this.state = new Map();    // user id → {kind, …} waiting for a text/file from that user
-    this.running = new Map();  // batch id → {cancel}
+    this.running = new Map();  // batch id → {cancel}: a running subtitle batch (the «لغو» button and the job screen's cancel)
     this.bg = new Set();       // background work (tests wait for it)
   }
   isAdmin(uid) { return this.cfg.admins.includes(Number(uid)); }
@@ -214,6 +220,12 @@ class App {
       [{ text: ser ? this.t("ui.btn.glossMenu", { name: ser.name }) : this.t("ui.btn.glossNone"), callback_data: P + "sm" }, { text: this.t(norm ? "ui.btn.normOn" : "ui.btn.normOff"), callback_data: P + "n" }]];
   }
   backBtn(data) { return { text: this.t("ui.btn.back"), callback_data: data }; }
+  /* target languages (the admin's list): the name users see, the name the model reads, right-to-left */
+  targetName(code) { if (code === "synced") return this.t("job.synced"); const x = this.settings.features.target(code); return x ? x.name : code === "fa" ? this.langName("fa") : String(code); }
+  targetEn(code) { const x = this.settings.features.target(code); return x ? x.en : ZLLM.targetName(code); }
+  targetRtl(code) { const x = this.settings.features.target(code); return x ? !!x.rtl : ZLLM.targetRtl(code); }
+  /* the ASS style of a downloaded .ass (the burn-in style at 1080p) */
+  assStyle() { const s = this.settings, h = 1080; return { font: String(s.get("burn_font") || "Noto Sans Arabic"), size: Math.round(h * (Number(s.get("burn_font_size")) || 5) / 100), outline: Number(s.get("burn_outline")) || 0, margin: Math.round(h * (Number(s.get("burn_margin")) || 0) / 100), width: 1920, height: h }; }
   get username() { return (this.me && this.me.username) || ""; }
   async init() {
     this.me = await this.tg.call("getMe");
@@ -222,26 +234,57 @@ class App {
     if (!this.recovered) {
       this.recovered = true;
       this.recover();
-      /* nothing survives a restart in DATA_DIR/tmp (jobs were failed and refunded above) */
+      /* nothing survives a restart in DATA_DIR/tmp (a resumed video job downloads its file again) */
       const n = cleanTmp(this.cfg.dataDir);
       if (n) this.log("temp folders removed:", n);
+      this.resumeAll();
       this.stt.whisperAvailable().catch(() => {});
+      require("./features").probeBurn().catch(() => {});
     }
     return this.me;
   }
-  /* jobs cut by a restart: marked failed and their credits returned (resuming is phase 2) */
-  recover() {
+  /* jobs cut by a restart: with job_resume on, a subtitle batch runs again from its stored input (charged once; files
+     already done are kept) at most job_resume_max times; otherwise — or past that — the job fails and its credits and
+     quota come back. Video/audio jobs: MediaFlow.recover. */
+  failJob(j, why) {
     const s = this.store;
-    for (const j of s.all("SELECT * FROM jobs WHERE status IN ('queued','running')")) {
-      s.tx(() => {
-        const back = j.cost - j.refunded;
-        s.run("UPDATE jobs SET status='failed', error='restart', refunded=cost, finished_at=? WHERE id=?", nowS(), j.id);
-        if (back > 0) s.addCredits(j.user_id, back, "refund_restart", j.id, true);
-        this.settings.plans.release("job:" + j.id); this.settings.plans.release("job:" + j.id + ":extra");
-      });
+    s.tx(() => {
+      const back = j.cost - j.refunded;
+      s.run("UPDATE jobs SET status='failed', error=?, refunded=cost, finished_at=? WHERE id=?", why || "restart", nowS(), j.id);
+      if (back > 0) s.addCredits(j.user_id, back, "refund_restart", j.id, true);
+      this.settings.plans.release("job:" + j.id); this.settings.plans.release("job:" + j.id + ":extra");
+    });
+    this.jobLog.add(j.id, this.t("job.log_failed", { error: why || "restart" }));
+  }
+  recover() {
+    const s = this.store, resume = this.settings.get("job_resume") !== false, max = Number(this.settings.get("job_resume_max"));
+    const cut = s.all("SELECT * FROM jobs WHERE status IN ('queued','running') AND source IN ('bot','api')");
+    const byBatch = new Map();
+    for (const j of cut) {
+      const inp = j.source === "bot" && j.batch_id ? this.jobLog.input(j.id) : null;
+      if (resume && inp && j.attempts < (Number.isFinite(max) ? max : 2) && j.chat_id) {
+        s.run("UPDATE jobs SET status='queued', attempts=attempts+1 WHERE id=?", j.id);
+        if (!byBatch.has(j.batch_id)) byBatch.set(j.batch_id, []);
+        byBatch.get(j.batch_id).push(j);
+      } else this.failJob(j, "restart");
     }
-    s.run("UPDATE batches SET status='failed' WHERE status='running'");
+    s.run("UPDATE batches SET status='failed' WHERE status='running' AND id NOT IN (" + ([...byBatch.keys()].map(Number).join(",") || "0") + ")");
+    this.resuming = [...byBatch.entries()];
     this.media.recover();
+  }
+  /* after init: the batches recover() kept run again (the progress message is the old card, edited in place) */
+  resumeAll() {
+    for (const [bid, jobs] of this.resuming || []) {
+      const b = this.store.get("SELECT * FROM batches WHERE id=?", bid);
+      if (!b) { jobs.forEach((j) => this.failJob(j, "restart")); continue; }
+      const all = this.store.all("SELECT * FROM jobs WHERE batch_id=? ORDER BY rowid", bid);
+      const drafts = all.map((j) => ({ id: j.draft_id, jobId: j.id, name: j.name, lines: j.lines, chars: j.chars }));
+      const v = { drafts, costs: all.map((j) => j.cost), opts: JSON.parse(all[0].opts || b.opts || "{}"), batch: b };
+      const att = Math.max(...jobs.map((j) => j.attempts + 1));
+      this.track(this.runBatch(bid, all[0].chat_id, all[0].msg_id, v, att).catch((e) => this.log("resume batch", bid, e && e.message)));
+    }
+    this.resuming = [];
+    this.media.resumeAll();
   }
   track(p) { this.bg.add(p); p.finally(() => this.bg.delete(p)); return p; }
   async idle() { while (this.bg.size) await Promise.allSettled([...this.bg]); }
@@ -488,7 +531,7 @@ class App {
     if (b && this.store.get("SELECT COUNT(*) AS n FROM drafts WHERE batch_id=?", b.id).n >= Number(this.settings.get("max_batch_files"))) return this.send(uid, fmt(this.t("batchFull"), { n: fa(this.settings.get("max_batch_files")) }));
     if (!b) {
       const p = this.store.prefs(uid);
-      const opts = { tone: p.tone || "natural", model: p.model || this.settings.get("default_model"), series: p.series || 0, norm: p.norm !== false };
+      const opts = Object.assign({ tone: p.tone || "natural", model: p.model || this.settings.get("default_model"), series: p.series || 0, norm: p.norm !== false }, fromPrefs(p, this.settings));
       const id = Number(this.store.run("INSERT INTO batches(user_id,chat_id,opts,created_at) VALUES(?,?,?,?)", uid, m.chat.id, JSON.stringify(opts), nowS()).lastInsertRowid);
       b = this.store.get("SELECT * FROM batches WHERE id=?", id);
     }
@@ -500,15 +543,19 @@ class App {
     const sent = await this.send(b.chat_id, v.text, { parse_mode: "HTML", reply_markup: v.kb });
     this.store.run("UPDATE batches SET msg_id=? WHERE id=?", sent.message_id, b.id);
   }
+  /* a batch's options as features.js quotes them, per file: base = one language's translation cost */
+  batchQuote(o, d, base) { return this.settings.features.quote(quoteOpts(o, false), { cost: base, lines: d.lines, translate: true }); }
   /* what a batch needs from a plan (plans.js decide) */
   batchNeed(b, drafts) {
     const o = JSON.parse(b.opts), m = this.engine.model(o.model, b.user_id), n = drafts.length, sum = (k) => drafts.reduce((a, d) => a + (d[k] || 0), 0);
+    const q = this.settings.features.quote(quoteOpts(o, false), { translate: true });
     return { metrics: { sub_files: n, sub_lines: sum("lines"), sub_chars: sum("chars"), jobs_day: n }, each: { max_batch: n, max_lines: drafts.reduce((a, d) => Math.max(a, d.lines || 0), 0) },
-      features: ["sub_translate"].concat(o.series ? ["glossary"] : []), tone: o.tone, model: m ? m.id : null, jobs: n, tokens: true };
+      features: ["sub_translate"].concat(o.series ? ["glossary"] : [], q.features), tone: o.tone, model: m ? m.id : null, jobs: n, tokens: true, langs: q.langs, formats: q.formats };
   }
+  /* each file: one language's cost (the price mode × the model's multiplier) + the options' prices */
   batchCost(b, drafts) {
     const o = JSON.parse(b.opts), m = this.engine.model(o.model, b.user_id), mult = m ? m.mult : 1;
-    return drafts.map((d) => cost(this.settings, d.lines, d.chars, mult));
+    return drafts.map((d) => { const base = cost(this.settings, d.lines, d.chars, mult); return base + this.batchQuote(o, d, base).extra; });
   }
   batchView(id, view) {
     const b = this.store.get("SELECT * FROM batches WHERE id=?", id), o = JSON.parse(b.opts);
@@ -522,6 +569,13 @@ class App {
     drafts.slice(0, 30).forEach((d, i) => lines.push(this.t("ui.batchFile", { name: esc(d.name), lines: fa(d.lines), cost: fa(costs[i]) })));
     lines.push("", this.t("ui.cardTone", { tone: esc(this.toneName(toneId)), hint: esc(this.toneHint(toneId)) }), this.t("ui.cardModel", { model: esc(m ? m.title : "—") }),
       this.t("ui.cardGloss", { gloss: esc(ser ? ser.name : this.t("ui.noGloss")) }), this.t("ui.cardNorm", { state: this.t(o.norm ? "ui.on" : "ui.off") }));
+    lines.push(...this.options.summary(o, false));
+    const ref = this.options.refusedLine(o, b.user_id, false, true);
+    if (ref.line) lines.push(ref.line);
+    if (!byPlan && drafts.length) {
+      const mult = m ? m.mult : 1, extra = drafts.reduce((a, d) => a + this.batchQuote(o, d, cost(this.settings, d.lines, d.chars, mult)).extra, 0);
+      if (extra > 0) lines.push(this.t("opt.sumExtra", { n: fa(extra) }));
+    }
     if (byPlan) lines.push("", this.t("ui.byPlan", { plan: esc(ent.sub.title) }));
     else if (ent.deny) lines.push("", "⚠️ " + esc(ent.deny === "need_plan" ? this.t("pay.needPlan") : ent.deny));
     else {
@@ -534,12 +588,13 @@ class App {
     if (view === "tone") kb = this.toneKb(P, o.tone, back);
     else if (view === "model") kb = this.modelKb(P, b.user_id, o.model, back);
     else if (view === "series") kb = this.seriesKb(P, b.user_id, o.series, back);
-    else kb = this.optRows(P, toneId, m, ser, o.norm).concat([
-      ent.deny ? [{ text: this.t("btn.plans"), callback_data: "p:l" }, cancel]
+    else if (view && view.startsWith("o")) kb = this.options.keyboard(P, o, b.user_id, false, view.slice(1), true);
+    else kb = this.optRows(P, toneId, m, ser, o.norm).concat([[{ text: this.t("opt.btn.more"), callback_data: P + "o" }],
+      ent.deny || ref.bad.length ? [{ text: this.t("btn.plans"), callback_data: "p:l" }, cancel]
         : byPlan ? [{ text: this.t("ui.btn.startPlan"), callback_data: P + "go" }, cancel]
           : bal < total ? [{ text: this.t("btn.buy"), callback_data: "buyl" }, cancel] : [{ text: this.t("ui.btn.start", { cost: fa(total) }), callback_data: P + "go" }, cancel]
     ]);
-    return { text: lines.join("\n"), kb: { inline_keyboard: kb }, total, drafts, costs, opts: o, batch: b, ent };
+    return { text: lines.join("\n"), kb: { inline_keyboard: kb }, total, drafts, costs, opts: o, batch: b, ent, refused: ref.bad };
   }
 
   /* ---------- callbacks ---------- */
@@ -556,6 +611,11 @@ class App {
     if (data.startsWith("u:")) return this.onMenuCb(q, data.slice(2), ans);
     if (data.startsWith("w:")) return this.onGuideCb(q, data.slice(2), ans);
     if (data.startsWith("dl:")) { await ans(); return this.redownload(uid, data.slice(3)); }
+    if (data.startsWith("jb:")) { await ans(); return this.jobScreens.show(uid, data.slice(3), msg); }
+    if (data.startsWith("jd:")) { await ans(); return this.jobScreens.download(uid, data.slice(3)); }
+    if (data.startsWith("jv:")) { await ans(); return this.jobScreens.video(uid, data.slice(3)); }
+    if (data.startsWith("jr:")) { await ans(); return this.rerun(uid, data.slice(3)); }
+    if (data.startsWith("jc:")) { const r = await this.jobScreens.cancel(uid, data.slice(3)); await ans(r.text, !r.ok); return r.ok ? this.jobScreens.show(uid, data.slice(3), msg) : null; }
     if (data.startsWith("my:")) { await ans(); return this.showLibrary(uid, Number(data.slice(3)) || 0, msg); }
     if (data.startsWith("g:")) return this.onGlossCb(q, data.slice(2), ans);
     if (data.startsWith("v:")) return this.media.onCallback(q, data, ans);
@@ -563,14 +623,21 @@ class App {
       const [, sid, act, val] = data.split(":"), id = Number(sid);
       const b = this.store.get("SELECT * FROM batches WHERE id=? AND user_id=?", id, uid);
       if (!b) return ans(this.t("gone"));
+      if (act === "c") { const r = this.running.get(id); if (r) { r.cancel = true; return ans(this.t("media.cancelling")); } return ans(this.t("gone")); }
       if (b.status !== "open") return ans(b.status === "running" ? this.t("ui.batchRunning") : this.t("gone"));
-      const o = JSON.parse(b.opts), save = () => { this.store.run("UPDATE batches SET opts=? WHERE id=?", JSON.stringify(o), id); const p = this.store.prefs(uid); Object.assign(p, { tone: o.tone, model: o.model, series: o.series, norm: o.norm }); this.store.setPrefs(uid, p); };
+      const o = JSON.parse(b.opts), save = () => { this.store.run("UPDATE batches SET opts=? WHERE id=?", JSON.stringify(o), id); const p = this.store.prefs(uid); Object.assign(p, { tone: o.tone, model: o.model, series: o.series, norm: o.norm }); toPrefs(o, p); this.store.setPrefs(uid, p); };
       let view = null;
       if (act === "tm") view = "tone"; else if (act === "mm") view = "model"; else if (act === "sm") view = "series";
       else if (act === "t" && ZLLM.TONES[val]) { o.tone = val; save(); }
       else if (act === "m" && this.engine.models(uid).some((x) => x.id === val)) { o.model = val; save(); }
       else if (act === "s") { o.series = Number(val) || 0; save(); }
       else if (act === "n") { o.norm = !o.norm; save(); }
+      else if (act === "o") {
+        const r = this.options.act(data.split(":").slice(3), o, uid, false);
+        if (r.alert) return ans(r.alert, true);
+        if (r.ask) { this.state.set(uid, { kind: "opt_ctx", card: "b", id, chat: msg.chat.id, mid: msg.message_id }); await ans(); return this.send(uid, this.t("opt.ctxAsk", { n: fa(this.settings.features.cap("context") || 1500) }), { reply_markup: { inline_keyboard: [[{ text: this.t("btn.cancel"), callback_data: "w:x" }]] } }); }
+        save(); view = "o" + (r.sub || "");
+      }
       else if (act === "x") {
         this.store.run("UPDATE batches SET status='cancelled' WHERE id=?", id);
         this.store.run("DELETE FROM drafts WHERE batch_id=?", id);
@@ -590,13 +657,19 @@ class App {
     if (!v.drafts.length) return ans(this.t("gone"));
     if (!this.engine.ready(v.opts.model)) return ans(this.t("notReady"), true);
     if (v.ent.deny) return ans(v.ent.deny === "need_plan" ? this.t("pay.needPlan") : v.ent.deny, true);
-    const s = this.store, plan = v.ent.via === "plan" ? v.ent.sub : null;
+    if (v.refused.length) return ans(this.options.refusedLine(v.opts, uid, false, true).line, true);
+    const s = this.store, plan = v.ent.via === "plan" ? v.ent.sub : null, chat = q.message.chat.id, mid = q.message.message_id;
     try {
       s.tx(() => {
         if (!plan) s.addCredits(uid, -v.total, "batch", b.id);
         s.run("UPDATE batches SET status='running', cost=? WHERE id=?", v.total, b.id);
-        v.drafts.forEach((d, i) => s.run("INSERT INTO jobs(id,user_id,batch_id,source,name,status,lines,chars,cost,model,provider,opts,created_at) VALUES(?,?,?,'bot',?,'queued',?,?,?,?,?,?,?)",
-          d.jobId = jobId(), uid, b.id, d.name, d.lines, d.chars, v.costs[i], (this.engine.model(v.opts.model) || {}).model || "", (this.engine.model(v.opts.model) || {}).provider || "", JSON.stringify(v.opts), nowS()));
+        v.drafts.forEach((d, i) => {
+          s.run("INSERT INTO jobs(id,user_id,batch_id,source,name,status,lines,chars,cost,model,provider,opts,draft_id,chat_id,msg_id,created_at) VALUES(?,?,?,'bot',?,'queued',?,?,?,?,?,?,?,?,?,?)",
+            d.jobId = jobId(), uid, b.id, d.name, d.lines, d.chars, v.costs[i], (this.engine.model(v.opts.model) || {}).model || "", (this.engine.model(v.opts.model) || {}).provider || "", JSON.stringify(v.opts), d.id, chat, mid, nowS());
+          /* the source is kept with the job: «اجرای دوباره» and resuming after a restart read it */
+          this.jobLog.saveInput(d.jobId, "cues", s.get("SELECT cues FROM drafts WHERE id=?", d.id).cues);
+          this.jobLog.add(d.jobId, this.t("job.log_queued"));
+        });
         /* paid by the plan: each file's share of its quotas, one ledger entry per job (released if the job fails) */
         if (plan) v.drafts.forEach((d) => this.settings.plans.consume(plan, uid, { sub_files: 1, sub_lines: d.lines, sub_chars: d.chars, jobs_day: 1 }, "job:" + d.jobId));
       });
@@ -605,12 +678,50 @@ class App {
       throw e;
     }
     await ans(this.t("started"));
-    const chat = q.message.chat.id, mid = q.message.message_id;
     await this.edit(chat, mid, this.t("queued"));
     this.track(this.runBatch(b.id, chat, mid, v));
   }
-  async runBatch(batchId, chat, mid, v) {
+  /* one file in every target language → [{lang, out, translated, reviewed}], usage, usd; a later language that fails is
+     left out (its share comes back), the first one failing fails the file */
+  async translateAll(cues, o, uid, name, onProgress, cancelled, jid) {
+    const langs = o.langs && o.langs.length ? o.langs : ["fa"], prof = o.rules ? this.settings.features.profile(o.rules) : null, res = [], usage = { in: 0, out: 0 };
+    let usd = 0, lost = 0, model = "", provider = "";
+    for (let k = 0; k < langs.length; k++) {
+      const lang = langs[k];
+      try {
+        const r = await this.engine.translate(cues, { model: o.model, tone: o.tone, seriesId: o.series, userId: uid, normalize: o.norm, name, lang, langName: this.targetEn(lang), rtl: this.targetRtl(lang),
+          rules: prof, review: !!o.review, style: o.style, profanity: o.prof, context: o.ctx }, (d, n) => onProgress((k + (n ? d / n : 1)) / langs.length), cancelled);
+        res.push({ lang, out: r.out, translated: r.translated, reviewed: r.reviewed });
+        usage.in += r.usage.in; usage.out += r.usage.out; usd += r.usd; model = r.model; provider = r.provider;
+        if (jid) { this.jobLog.add(jid, this.t("job.log_lang", { lang: this.targetName(lang), done: fa(r.translated), lines: fa(cues.length) })); if (r.reviewed) this.jobLog.add(jid, this.t("job.log_review", { lang: this.targetName(lang), n: fa(r.reviewed) })); }
+      } catch (e) {
+        if (!k || (e && e.status === -1)) { const u = e.usage || { in: 0, out: 0 }; e.usage = { in: usage.in + u.in, out: usage.out + u.out }; e.usd = usd + (e.usd || 0); throw e; }
+        lost++;
+        if (jid) this.jobLog.add(jid, this.t("job.log_failed", { error: this.targetName(lang) + ": " + String(e.fa || e.message || e).slice(0, 150) }));
+      }
+    }
+    return { tracks: res, usage, usd, lost, langs: langs.length, model, provider };
+  }
+  /* the files of one finished translation: every language × every format (bilingual when chosen); → the first sent message */
+  async sendTracks(chat, base, tracks, srcTrack, o, caption) {
+    let first = null;
+    const fmts = o.fmts && o.fmts.length ? o.fmts : ["srt"];
+    for (const tr of tracks) {
+      for (const f of fmts) {
+        let track = tr.track;
+        if (o.dual && srcTrack) track = FMT.zip(track, srcTrack);
+        const r = FMT.render(f, track, { bilingual: !!(o.dual && srcTrack), rtl: this.targetRtl(tr.lang), style: this.assStyle(), speakers: tr.spk ? this.settings.get("spk_format") : null });
+        const sent = await this.tg.upload("sendDocument", { chat_id: chat, caption }, { document: { buffer: Buffer.from(r.text, "utf8"), name: FMT.fileName(base, tr.lang, f, !!(o.dual && srcTrack)), type: r.mime } });
+        if (!first) first = sent;
+      }
+    }
+    return first;
+  }
+  async runBatch(batchId, chat, mid, v, resume) {
     const s = this.store, n = v.drafts.length, prog = v.drafts.map(() => 0), st = v.drafts.map(() => "⏳");
+    const ctl = { cancel: false }, cancelled = () => ctl.cancel;
+    this.running.set(batchId, ctl);
+    const cancelKb = { inline_keyboard: [[{ text: this.t("ui.btn.cancelJob"), callback_data: "b:" + batchId + ":c" }]] };
     let lastEdit = 0, timer = null;
     const render = () => {
       const done = prog.reduce((a, x) => a + x, 0) / n;
@@ -622,41 +733,57 @@ class App {
       const t = Date.now();
       if (!force && t - lastEdit < 3000) { if (!timer) timer = setTimeout(() => { timer = null; flush(true).catch(() => {}); }, 3000 - (t - lastEdit)); return; }
       lastEdit = t;
-      try { await this.edit(chat, mid, render()); } catch (e) { this.log("progress edit:", e.message); }
+      try { await this.edit(chat, mid, render(), { reply_markup: cancelKb }); } catch (e) { this.log("progress edit:", e.message); }
     };
-    const par = Math.max(1, Number(this.settings.get("batch_parallel")) || 2);
+    const par = Math.max(1, Number(this.settings.get("batch_parallel")) || 2), o = v.opts;
     const res = await ZFJ.runAll(v.drafts, par, async (d, i) => {
-      const cues = JSON.parse(s.get("SELECT cues FROM drafts WHERE id=?", d.id).cues);
+      const j0 = s.get("SELECT status FROM jobs WHERE id=?", d.jobId);
+      if (j0 && (j0.status === "done" || j0.status === "failed" || j0.status === "cancelled")) { st[i] = j0.status === "done" ? "✅" : "❌"; prog[i] = 1; if (j0.status === "done") return { ok: true }; throw new Error(j0.status); }
+      const inp = this.jobLog.input(d.jobId), dr = s.get("SELECT cues FROM drafts WHERE id=?", d.id);
+      const cues = inp && inp.kind === "cues" ? inp.data : JSON.parse(dr.cues);
       s.run("UPDATE jobs SET status='running' WHERE id=?", d.jobId);
+      this.jobLog.add(d.jobId, this.t(resume ? "job.log_resumed" : "job.log_started", { n: fa(resume || 0) }));
       st[i] = "🔄"; flush(false);
       try {
-        const r = await this.engine.translate(cues, { model: v.opts.model, tone: v.opts.tone, seriesId: v.opts.series, userId: v.batch.user_id, normalize: v.opts.norm, name: d.name }, (dn, tot) => { prog[i] = tot ? dn / tot : 1; flush(false); });
-        const srt = subs.toSrt(cues, r.out), keep = earned(v.costs[i], d.lines, r.translated), back = v.costs[i] - keep;
+        if (cancelled()) throw Object.assign(new ZLLM.ApiError(this.t("cancelled"), "cancelled", -1), { cancelled: true });
+        const r = await this.translateAll(cues, o, v.batch.user_id, d.name, (f) => { prog[i] = f; flush(false); }, cancelled, d.jobId);
+        const first = r.tracks[0], tracks = r.tracks.map((x) => ({ lang: x.lang, track: cues.map((c, k) => ({ start: c.start, end: c.end, text: x.out[k] })) }));
+        const translated = Math.min(...r.tracks.map((x) => x.translated));
+        const srt = subs.toSrt(cues, first.out), srcTrack = cues.map((c) => ({ start: c.start, end: c.end, text: c.original }));
+        let keep = earned(v.costs[i], d.lines, translated);
+        if (r.lost) keep = Math.max(0, keep - Math.floor(v.costs[i] * r.lost / r.langs));
+        const back = Math.max(0, v.costs[i] - keep);
+        const outputs = { tracks: Object.fromEntries(r.tracks.map((x) => [x.lang, subs.toSrt(cues, x.out)])), src: subs.toSrt(cues, cues.map((c) => c.original)) };
         s.tx(() => {
-          s.run("UPDATE jobs SET status='done', done=lines, translated=?, tokens_in=?, tokens_out=?, usd=?, result=?, refunded=?, finished_at=? WHERE id=?", r.translated, r.usage.in, r.usage.out, r.usd, srt, back, nowS(), d.jobId);
+          s.run("UPDATE jobs SET status='done', done=lines, translated=?, tokens_in=?, tokens_out=?, usd=?, result=?, outputs=?, refunded=?, finished_at=? WHERE id=?", translated, r.usage.in, r.usage.out, r.usd, srt, JSON.stringify(outputs), back, nowS(), d.jobId);
           if (back > 0) s.addCredits(v.batch.user_id, back, "refund_partial", d.jobId);
         });
         const ps = this.settings.plans.paidBy("job:" + d.jobId);
         if (ps) this.settings.plans.consume({ id: ps }, v.batch.user_id, { tokens: r.usage.in + r.usage.out }, "job:" + d.jobId + ":tok");
+        this.jobLog.add(d.jobId, this.t("job.log_done", { n: fa(translated) }));
+        if (back > 0) this.jobLog.add(d.jobId, this.t("job.log_refund", { n: fa(back) }));
         prog[i] = 1; st[i] = "✅";
-        const sent = await this.tg.upload("sendDocument", { chat_id: chat, caption: this.t(back > 0 ? "ui.fileCaptionBack" : "ui.fileCaption", { name: d.name, done: fa(r.translated), lines: fa(d.lines), back: fa(back) }) }, { document: { buffer: Buffer.from("\ufeff" + srt, "utf8"), name: subs.faName(d.name), type: "application/x-subrip" } });
+        const caption = this.t(back > 0 ? "ui.fileCaptionBack" : "ui.fileCaption", { name: d.name, done: fa(translated), lines: fa(d.lines), back: fa(back) });
+        const sent = await this.sendTracks(chat, subs.faName(d.name).replace(/\.fa\.srt$/, ""), tracks, srcTrack, o, caption);
         if (sent && sent.document) s.run("UPDATE jobs SET result_file_id=? WHERE id=?", sent.document.file_id, d.jobId);
         return r;
       } catch (e) {
-        const u = e.usage || { in: 0, out: 0 };
+        const u = e.usage || { in: 0, out: 0 }, stopped = ctl.cancel;
         s.tx(() => {
-          s.run("UPDATE jobs SET status='failed', error=?, tokens_in=?, tokens_out=?, usd=?, refunded=cost, finished_at=? WHERE id=?", String(e.fa || e.message || e).slice(0, 300), u.in, u.out, e.usd || 0, nowS(), d.jobId);
-          if (v.costs[i] > 0) s.addCredits(v.batch.user_id, v.costs[i], "refund_failed", d.jobId, true);
+          s.run("UPDATE jobs SET status=?, error=?, tokens_in=?, tokens_out=?, usd=?, refunded=cost, finished_at=? WHERE id=? AND status IN ('queued','running')", stopped ? "cancelled" : "failed", String(e.fa || e.message || e).slice(0, 300), u.in, u.out, e.usd || 0, nowS(), d.jobId);
+          if (v.costs[i] > 0) s.addCredits(v.batch.user_id, v.costs[i], stopped ? "refund_cancel" : "refund_failed", d.jobId, true);
           this.settings.plans.release("job:" + d.jobId);
         });
-        st[i] = "❌"; prog[i] = 1;
-        this.log("job", d.jobId, "failed:", e.raw || e.message);
-        try { await this.send(chat, this.t("ui.fileFailed", { name: d.name, error: String(e.fa || this.t("ui.serviceError")), refund: v.costs[i] > 0 ? this.t("ui.refundCredits", { n: fa(v.costs[i]) }) : this.t("ui.refundPlan") })); } catch { /* ok */ }
+        this.jobLog.add(d.jobId, stopped ? this.t("job.log_cancelled") : this.t("job.log_failed", { error: String(e.fa || e.message || e).slice(0, 200) }));
+        st[i] = stopped ? "✖️" : "❌"; prog[i] = 1;
+        this.log("job", d.jobId, stopped ? "cancelled" : "failed:", e.raw || e.message);
+        if (!stopped) { try { await this.send(chat, this.t("ui.fileFailed", { name: d.name, error: String(e.fa || this.t("ui.serviceError")), refund: v.costs[i] > 0 ? this.t("ui.refundCredits", { n: fa(v.costs[i]) }) : this.t("ui.refundPlan") })); } catch { /* ok */ } }
         if (e.config || e.quota) for (const a of this.cfg.admins) { try { await this.send(a, "⚠️ ترجمه به‌خاطر کلید یا اعتبار سرویس مدل انجام نشد: " + String(e.raw || e.fa).slice(0, 300)); } catch { /* ok */ } }
         throw e;
       }
     });
     if (timer) clearTimeout(timer);
+    this.running.delete(batchId);
     s.run("UPDATE batches SET status='done' WHERE id=?", batchId);
     s.run("DELETE FROM drafts WHERE batch_id=?", batchId);
     const ok = res.filter((r) => r && r.ok).length;
@@ -665,13 +792,40 @@ class App {
     rows.push("", this.t("ui.doneFoot", { b: fa(s.user(v.batch.user_id).credits) }));
     try { await this.edit(chat, mid, rows.join("\n"), { reply_markup: this.backKb() }); } catch (e) { this.log("final edit:", e.message); }
   }
+  /* a queued or running job (the job screen's «لغو», the panel): the batch or media job is told to stop → true */
+  cancelJob(j) {
+    if (j.source === "stt") { const m = this.store.get("SELECT id FROM media WHERE job_id=?", j.id); const r = m && this.media.running.get(m.id); if (r) { r.cancel = true; return true; } return false; }
+    const r = j.batch_id && this.running.get(j.batch_id);
+    if (r) { r.cancel = true; return true; }
+    return false;
+  }
+  /* «اجرای دوباره»: a new card from the job's stored input and options (charged again when started) */
+  async rerun(uid, id) {
+    const j = this.store.get("SELECT * FROM jobs WHERE id=? AND user_id=?", id, uid);
+    if (!j) return this.send(uid, this.t("gone"));
+    if (j.source === "stt") return this.media.rerun(uid, j);
+    const inp = this.jobLog.input(j.id);
+    if (!inp || inp.kind !== "cues" || !inp.data.length) return this.send(uid, this.t("job.noInput"));
+    const o = JSON.parse(j.opts || "{}");
+    let b = this.openBatch(uid);
+    if (!b) {
+      const bid = Number(this.store.run("INSERT INTO batches(user_id,chat_id,opts,created_at) VALUES(?,?,?,?)", uid, uid, JSON.stringify(Object.assign({}, o, { ctx: o.ctx || "" })), nowS()).lastInsertRowid);
+      b = this.store.get("SELECT * FROM batches WHERE id=?", bid);
+    }
+    const cues = inp.data, sz = sourceSize(cues);
+    this.store.run("INSERT INTO drafts(batch_id,user_id,name,cues,lines,chars,created_at) VALUES(?,?,?,?,?,?,?)", b.id, uid, j.name, JSON.stringify(cues), sz.lines, sz.chars, nowS());
+    if (b.msg_id) { try { await this.tg.call("deleteMessage", { chat_id: b.chat_id, message_id: b.msg_id }); } catch { /* too old */ } }
+    const v = this.batchView(b.id), sent = await this.send(b.chat_id, v.text, { parse_mode: "HTML", reply_markup: v.kb });
+    this.store.run("UPDATE batches SET msg_id=? WHERE id=?", sent.message_id, b.id);
+    return sent;
+  }
 
   /* ---------- library ---------- */
   async showLibrary(uid, off, msg) {
     const rows = this.store.all("SELECT id,name,status,lines,translated,created_at FROM jobs WHERE user_id=? AND source IN ('bot','stt') ORDER BY created_at DESC, rowid DESC LIMIT 11 OFFSET ?", uid, off);
     if (!rows.length && !off) return msg ? this.edit(msg.chat.id, msg.message_id, this.t("libEmpty"), { reply_markup: this.backKb() }) : this.send(uid, this.t("libEmpty"), { reply_markup: this.backKb() });
     const more = rows.length > 10, list = rows.slice(0, 10);
-    const kb = list.map((j) => [{ text: this.t(j.status === "done" ? "ui.btn.libDone" : j.status === "failed" ? "ui.btn.libFailed" : "ui.btn.libWait", { name: j.name.slice(0, 40), lines: fa(j.lines) }), callback_data: j.status === "done" ? "dl:" + j.id : "my:" + off }]);
+    const kb = list.map((j) => [{ text: this.t(j.status === "done" ? "ui.btn.libDone" : j.status === "failed" ? "ui.btn.libFailed" : "ui.btn.libWait", { name: j.name.slice(0, 40), lines: fa(j.lines) }), callback_data: j.status === "done" ? "dl:" + j.id : "jb:" + j.id }].concat(j.status === "done" ? [{ text: this.t("ui.btn.libInfo"), callback_data: "jb:" + j.id }] : []));
     const nav = [];
     if (off > 0) nav.push({ text: this.t("ui.btn.newer"), callback_data: "my:" + Math.max(0, off - 10) });
     if (more) nav.push({ text: this.t("ui.btn.older"), callback_data: "my:" + (off + 10) });
@@ -745,6 +899,24 @@ class App {
       if (stt.mediaOf(m)) { this.state.delete(uid); return this.media.onMedia(m); }
       if (m.document) { this.state.delete(uid); return this.onDocument(m); }
       return this.send(uid, st.kind === "want_sub" ? this.t("wantSub") : this.t("wantMedia"), { reply_markup: this.guideCancelKb() });
+    }
+    if (st.kind === "opt_ctx") {
+      if (!text) return this.send(uid, this.t("opt.ctxEmpty"), { reply_markup: { inline_keyboard: [[{ text: this.t("btn.cancel"), callback_data: "w:x" }]] } });
+      this.state.delete(uid);
+      const n = this.settings.features.cap("context") || 1500, ctx = text.slice(0, n);
+      if (st.card === "v") return this.media.setContext(uid, st, ctx);
+      const b = this.store.get("SELECT * FROM batches WHERE id=? AND user_id=? AND status='open'", st.id, uid);
+      if (!b) return this.send(uid, this.t("gone"));
+      const o = JSON.parse(b.opts); o.ctx = ctx;
+      this.store.run("UPDATE batches SET opts=? WHERE id=?", JSON.stringify(o), b.id);
+      await this.send(uid, this.t("opt.ctxSaved"), { noMenu: true });
+      const v = this.batchView(b.id);
+      try { await this.edit(st.chat, st.mid, v.text, { parse_mode: "HTML", reply_markup: v.kb }); } catch { /* the card is gone */ }
+      return;
+    }
+    if (st.kind === "sync_sub") {
+      if (m.document && subs.isSubName(m.document.file_name)) { this.state.delete(uid); return this.media.attachSync(m, st); }
+      return this.send(uid, this.t("media.syncAsk"), { reply_markup: this.guideCancelKb() });
     }
     if (st.kind === "paysupport") {
       if (!text) return this.send(uid, this.t("ui.supEmpty"), { reply_markup: { inline_keyboard: [[{ text: this.t("btn.cancel"), callback_data: "u:menu" }]] } });

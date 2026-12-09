@@ -129,6 +129,7 @@ class SttEngine {
       const i = o.attempt || 0; o.attempt = i + 1;
       const key = keys.length ? keys[i % keys.length] : "";
       const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), prof.timeoutMs > 0 ? prof.timeoutMs : 15 * 60 * 1000);
+      if (t.unref) t.unref(); // a request's timeout never keeps the process alive on its own
       let res, txt;
       try {
         res = await F(url, { method: "POST", headers: Object.assign({}, prof.headers || {}, key ? { Authorization: "Bearer " + key } : {}), body: fd, signal: ctl.signal });
@@ -230,6 +231,43 @@ class SttEngine {
     try { fs.unlinkSync(pcm); } catch { /* ok */ }
     const cues = S.stitch(lists, plan.chunks.map((c) => c.own), secs);
     return { cues, lang, engine: state.used, secs, notes: [...state.notes], removed: plan.removed, adminAlert: state.adminAlert };
+  }
+
+  /* phase 2 «گفتار با مدل چت صوتی» (the app's mode B, transcription only): each chunk (stt_chat_chunk_sec, cut at the
+     quietest moment, silences packed out like the Whisper path) goes as a WAV to the catalog model `stt_chat_model` with
+     ZLLM.audioPrompt; its [{start, end, text}] is checked with zf-core fixChatTimes and becomes cues by the same steps as a
+     Whisper answer without word times (sttPost → chunkCues). Same result shape as transcribeFile. */
+  chatModel() {
+    const id = this.settings.get("stt_chat_model"), cat = this.settings.catalog;
+    const e = id && cat ? cat.get(id) : null;
+    return e && e.enabled !== false && this.engine.profile(e) ? e : null;
+  }
+  async transcribeChat(file, o) {
+    const m = this.chatModel();
+    if (!m) throw new SttError("مدل چت صوتی آماده نیست.", "no stt_chat_model", { config: true });
+    const dir = o.dir, pcm = path.join(dir, "audio.pcm"), prog = o.onProgress || (() => {});
+    prog("extract", 0, 1);
+    const { env, secs } = await extractPcm(file, pcm, o.cancelled, (t) => prog("extract", t, o.duration || 0), o.maxSecs);
+    const R = S.cueRules(), st = { skip: new Set() };
+    const plan = S.planChunks(env, secs, { max: Math.min(600, Math.max(15, Number(this.settings.get("stt_chat_chunk_sec")) || 120)), vad: o.vad !== false, overlap: 1 });
+    const lists = [], notes = new Set();
+    for (let i = 0; i < plan.chunks.length; i++) {
+      if (o.cancelled && o.cancelled()) throw new SttError("لغو شد.", "cancelled", { cancelled: true });
+      prog("stt", i, plan.chunks.length);
+      const ch = plan.chunks[i], wav = chunkWav(pcm, ch), regs = S.chunkRegions(ch, plan.regions);
+      const body = { model: m.model, temperature: 0, messages: [{ role: "user", content: [{ type: "text", text: ZLLM.audioPrompt({ lang: o.lang }) }, { type: "input_audio", input_audio: { data: wav.toString("base64"), format: "wav" } }] }] };
+      let arr = null;
+      try { const r = await this.engine.ask(m, body, { json: false, onRetry: o.onRetry }, st); arr = ZLLM.parseArr(r.text); }
+      catch (er) { if (er && er.status === -1) throw new SttError("لغو شد.", "cancelled", { cancelled: true }); throw er; }
+      if (!arr) { notes.add("پاسخ مدل چت صوتی برای یک بخش خوانده نشد"); arr = []; }
+      const items = ZFC.fixChatTimes(arr, ch.dur).items;
+      const raw = { segments: items.map((x) => ({ start: x.start, end: isFinite(x.end) ? x.end : x.start + 2, text: String(x.text || x.src || "") })), words: [], textOnly: "", lang: "" };
+      lists.push(S.chunkCues(S.sttPost(raw, ch.dur, regs, R), ch, false, R));
+    }
+    prog("stt", plan.chunks.length, plan.chunks.length);
+    try { fs.unlinkSync(pcm); } catch { /* ok */ }
+    const cues = S.stitch(lists, plan.chunks.map((c) => c.own), secs);
+    return { cues, lang: o.lang || "", engine: { svc: m.provider, model: m.model }, secs, notes: [...notes], removed: plan.removed, adminAlert: null };
   }
 
   /* LLM proofread of the recognised text (timing untouched) with the translation model `modelId`; returns new texts.
