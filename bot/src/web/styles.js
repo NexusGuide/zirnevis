@@ -310,6 +310,11 @@ progress.bar.warn::-moz-progress-bar{background:var(--warning)}progress.bar.bad:
 .profile{display:flex;align-items:center;gap:var(--sp-4)}
 .profile .avatar{width:56px;height:56px;font-size:20px;background:linear-gradient(140deg,var(--primary-soft),var(--surface-3));color:var(--primary)}
 .profile h2{font-size:var(--fs-2xl)}
+.receipts{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:var(--sp-3)}
+.receipt{margin:0}
+.receipt img{display:block;width:100%;height:auto;border-radius:var(--r-sm);border:1px solid var(--border)}
+.receipt figcaption{font-size:var(--fs-sm);color:var(--muted);margin-top:4px}
+.receipt-text{grid-column:1/-1}
 .pkg-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:var(--sp-3);margin-bottom:var(--sp-5)}
 .pkg{border:1px solid var(--border);border-radius:var(--r);padding:var(--sp-4);background:var(--surface-2)}
 .pkg .s{font-size:var(--fs-xl);font-weight:800}.pkg .c{color:var(--text-2);font-size:var(--fs-sm)}.pkg .n{color:var(--muted);font-size:var(--fs-xs)}
