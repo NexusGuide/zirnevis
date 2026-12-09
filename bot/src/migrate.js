@@ -53,8 +53,42 @@ const MIGRATIONS = [
   { v: 7, name: "per-plan models and quality (plans.config), per-user special override (user_config), what a job actually used (jobs.resolved)",
     up(db) { planConfTables(db); } },
   { v: 8, name: "phase 4A: users (ban reason, who and when, first source), user_tags, user_notes, admin_messages, tickets; support_messages.ticket_id / file_id / file_kind (older messages grouped into one ticket per user)",
-    up(db) { phase4Users(db); } }
+    up(db) { phase4Users(db); } },
+  { v: 9, name: "phase 4B: broadcasts (persistent queue, schedule, media, buttons, audience) and broadcast_targets; users.lang, rules_ver / rules_at (rules acceptance), approval / approval_at / approval_by (new-user approval), activated_at (passed every gate; referral reward)",
+    up(db) { phase4Broadcast(db); } }
 ];
+
+/* ---------- migration 9 (frozen) ---------- */
+function phase4Broadcast(db) {
+  const fresh = !hasColumn(db, "users", "activated_at");
+  addColumn(db, "users", "lang", "TEXT");
+  addColumn(db, "users", "rules_ver", "INTEGER NOT NULL DEFAULT 0");
+  addColumn(db, "users", "rules_at", "INTEGER");
+  addColumn(db, "users", "approval", "TEXT");
+  addColumn(db, "users", "approval_at", "INTEGER");
+  addColumn(db, "users", "approval_by", "TEXT");
+  addColumn(db, "users", "activated_at", "INTEGER");
+  /* the users already here passed the gates of their time: no invite reward is paid for them afterwards */
+  if (fresh) db.exec("UPDATE users SET activated_at=created_at WHERE activated_at IS NULL");
+  db.exec(`CREATE INDEX IF NOT EXISTS users_approval ON users(approval);
+  CREATE INDEX IF NOT EXISTS users_ref ON users(ref_by);
+  CREATE TABLE IF NOT EXISTS broadcasts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL DEFAULT '',
+    kind TEXT NOT NULL DEFAULT 'text' CHECK (kind IN ('text','photo','video','document','animation','copy')),
+    text TEXT NOT NULL DEFAULT '', html INTEGER NOT NULL DEFAULT 0, file_id TEXT, file_path TEXT, file_name TEXT, file_type TEXT,
+    from_chat INTEGER, from_mid INTEGER, buttons TEXT NOT NULL DEFAULT '[]', filter TEXT NOT NULL DEFAULT '{}',
+    status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','scheduled','running','paused','done','cancelled')),
+    scheduled_at INTEGER, tested_at INTEGER, total INTEGER NOT NULL DEFAULT 0, error TEXT, actor TEXT,
+    created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, started_at INTEGER, finished_at INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS broadcasts_status ON broadcasts(status, scheduled_at);
+  CREATE TABLE IF NOT EXISTS broadcast_targets (
+    broadcast_id INTEGER NOT NULL, user_id INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','sent','failed','blocked')),
+    tries INTEGER NOT NULL DEFAULT 0, error TEXT, at INTEGER, PRIMARY KEY (broadcast_id, user_id)
+  );
+  CREATE INDEX IF NOT EXISTS broadcast_targets_st ON broadcast_targets(broadcast_id, status);`);
+}
 
 /* ---------- migration 8 (frozen) ---------- */
 function phase4Users(db) {
