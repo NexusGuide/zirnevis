@@ -71,7 +71,7 @@ const NAV = [
     { href: "/admin/gates", label: "ورود کاربران", icon: "shield", also: ["/admin/settings/gates"], badge: "approvals", badgeTitle: "کاربر در انتظار تأیید" }] },
   { title: "ربات", items: [
     { href: "/admin/bot", label: "اتصال ربات", icon: "bot", exact: true },
-    { href: "/admin/bot/admins", label: "ادمین‌ها", icon: "shield" },
+    { href: "/admin/admins", label: "ادمین‌ها و نقش‌ها", icon: "shield", also: ["/admin/bot/admins", "/admin/settings/admins"] },
     { href: "/admin/bot/storage", label: "کانال و امضای لینک", icon: "hash" }] },
   { title: "ترجمه و هوش مصنوعی", items: [
     { href: "/admin/providers", label: "سرویس‌ها و کلیدها", icon: "plug", also: ["/admin/keys"] },
@@ -123,7 +123,9 @@ function layout(o) {
   const { title, body, sess, path = "", flash, error, theme, botState, counts = {} } = o;
   if (!sess) return authLayout(o);
   const who = sess.user ? sess.user.username : "تلگرام " + sess.tg_id;
-  const nav = NAV.map((g) => '<div class="nav-group"><div class="nav-label">' + esc(g.title) + "</div>" + g.items.map((it) =>
+  /* phase 4C: only what this admin may open (perms.js) */
+  const may = (href) => !sess.can || sess.can(require("./perms").pagePerm("GET", href));
+  const nav = NAV.map((g) => Object.assign({}, g, { items: g.items.filter((it) => may(it.href)) })).filter((g) => g.items.length).map((g) => '<div class="nav-group"><div class="nav-label">' + esc(g.title) + "</div>" + g.items.map((it) =>
     '<a class="nav-item' + (isOn(it, path) ? " on" : "") + '" href="' + it.href + '"' + (isOn(it, path) ? ' aria-current="page"' : "") + ">" + icon(it.icon) + "<span>" + esc(it.label) + "</span>" +
     (it.badge && counts[it.badge] ? '<span class="count" title="' + esc(it.badgeTitle || "ناموفق در ۲۴ ساعت") + '">' + faNum(counts[it.badge]) + "</span>" : "") + "</a>").join("") + "</div>").join("");
   const nt = navTitle(path);
@@ -131,11 +133,11 @@ function layout(o) {
   const bs = botState || {};
   const pill = '<a class="status-pill" href="/admin/bot" title="وضعیت ربات"><span class="dot ' + (bs.tone || "") + '"></span><span class="lbl">' + esc(bs.label || "ربات") + "</span></a>";
   const tabs = o.tabs && o.tabs.length ? '<nav class="tabs" aria-label="زیربخش‌ها">' + o.tabs.map(([h, t, ic]) => '<a class="tab' + (h === path ? " on" : "") + '" href="' + h + '">' + (ic ? icon(ic, "ic-sm") : "") + esc(t) + "</a>").join("") + "</nav>" : "";
-  const bottom = '<nav class="bottom-nav" aria-label="بخش‌های اصلی">' + BOTTOM.map(([h, t, ic, ex]) => '<a href="' + h + '"' + ((ex ? path === h : path === h || path.startsWith(h + "/")) ? ' class="on"' : "") + ">" + icon(ic) + "<span>" + esc(t) + "</span></a>").join("") +
+  const bottom = '<nav class="bottom-nav" aria-label="بخش‌های اصلی">' + BOTTOM.filter(([h]) => may(h)).map(([h, t, ic, ex]) => '<a href="' + h + '"' + ((ex ? path === h : path === h || path.startsWith(h + "/")) ? ' class="on"' : "") + ">" + icon(ic) + "<span>" + esc(t) + "</span></a>").join("") +
     '<label for="nav-toggle">' + icon("menu") + "<span>منو</span></label></nav>";
   return head(title, theme, '<meta name="zb-csrf" content="' + esc(sess.csrf) + '">') + "<body>" + SPRITE + '<input type="checkbox" id="nav-toggle" class="nav-toggle" aria-label="منو">' +
     '<div class="app"><aside class="sidebar" aria-label="منوی پنل">' + brand() + '<nav class="side-nav">' + nav + "</nav>" +
-    '<div class="side-foot"><div class="me"><span class="avatar">' + initial(who) + '</span><span class="me-name">' + esc(who) + '<span class="me-role">' + (sess.user ? "مدیر پنل" : "ادمین ربات") + "</span></span></div>" +
+    '<div class="side-foot"><div class="me"><span class="avatar">' + initial(who) + '</span><span class="me-name">' + esc(who) + '<span class="me-role">' + esc(sess.roleTitle || (sess.user ? "مدیر پنل" : "ادمین ربات")) + "</span></span></div>" +
     '<button type="button" class="btn btn-ghost btn-icon btn-sm" data-theme-toggle title="تغییر پوسته" aria-label="تغییر پوسته">' + icon("moon") + "</button>" +
     '<form method="post" action="/admin/logout" class="inline">' + csrf(sess) + '<button class="btn btn-ghost btn-icon btn-sm" title="خروج" aria-label="خروج">' + icon("logout") + "</button></form></div></aside>" +
     '<label for="nav-toggle" class="scrim" aria-hidden="true"></label>' +

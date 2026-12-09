@@ -230,7 +230,7 @@ const methods = {
       ["قیمت", toman$(o.price)], o.discount ? ["تخفیف", toman$(o.discount) + " (" + esc(o.discount_code) + ")"] : null, o.wallet_used ? ["از کیف پول", toman$(o.wallet_used)] : null, ["مبلغ کارت", toman$(o.amount)], ["برداشت از کیف پول برای پلن", toman$(o.charge)],
       cardRow ? ["کارت مقصد", '<span class="mono ltr">' + esc(fmtCard(cardRow.number)) + "</span> · " + esc(cardRow.holder) + " " + esc(cardRow.bank || "")] : null,
       ["ثبت", esc(fa(J.jdatetime(o.created_at)))], o.submitted_at ? ["ارسال رسید", esc(fa(J.jdatetime(o.submitted_at)))] : null, o.expires_at && o.status === "open" ? ["مهلت پرداخت", esc(fa(J.jdatetime(o.expires_at)))] : null,
-      o.decided_at ? ["تصمیم", esc(fa(J.jdatetime(o.decided_at))) + " · " + esc(o.decided_by || "") + (o.reason ? "<br>" + esc(o.reason) : "")] : null,
+      o.decided_at ? ["تصمیم", esc(fa(J.jdatetime(o.decided_at))) + " · " + esc(o.decided_by || "") + (o.decided_admin ? ' <a class="ltr" href="/admin/admins/' + Number(o.decided_admin) + '">#' + Number(o.decided_admin) + "</a>" : "") + (o.reason ? "<br>" + esc(o.reason) : "")] : null,
       o.reversed_at ? ["برگشت", esc(fa(J.jdatetime(o.reversed_at))) + " · " + esc(o.reversed_by || "") + "<br>" + esc(o.reverse_reason || "")] : null]), { icon: "inbox" }) +
       card("برچسب‌های ریسک", labels.length ? '<ul class="list">' + labels.map((l) => "<li>" + badge(false, "+" + faNum(l.w), l.w >= 50 ? "bad" : "warn") + " " + esc(l.fa || RISK_FA[l.id] || l.id) + (l.order ? ' — <a href="/admin/orders/' + Number(l.order) + '">سفارش دیگر</a>' : "") + "</li>").join("") + "</ul>" : '<p class="small muted">برچسبی نیست.</p>',
         { icon: "shield", desc: "وزن‌ها و آستانه‌ها در «تنظیمات پرداخت». تأیید همیشه دستی است." }) + "</div>";
