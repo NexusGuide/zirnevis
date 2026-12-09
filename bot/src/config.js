@@ -99,7 +99,37 @@ const DEFAULTS = {
   stt_parallel: 1,               // files transcribing at once on the whole bot
   stt_queue_max: 10,             // files waiting or running; more → «busy, try later»
   stt_local_threads: 0,          // whisper.cpp threads (0 = every CPU core)
-  key_cooldown_min: 60           // a provider key that ran out of quota is tried again after this many minutes
+  key_cooldown_min: 60,          // a provider key that ran out of quota is tried again after this many minutes
+  /* phase 3: plans, card-to-card payments, the toman wallet (money is always an integer number of toman) */
+  plan_mode: "plan_first",       // plan_first: an active plan pays first, then credits · plan_only: a plan is required · credits_only: plans never pay for jobs
+  plan_fallback_credits: true,   // a job the plan cannot cover (quota used up, feature not included) uses credits when the balance allows
+  plan_renew: "parallel",        // a second purchase of the same plan: parallel (starts now) · stack (starts when the current one ends)
+  pay_card_enabled: true,        // card-to-card with a receipt (reviewed by an admin, never automatic)
+  pay_wallet_enabled: true,      // pay a plan from the wallet
+  pay_stars_enabled: true,       // Telegram Stars (credit packages, and plans that have a Stars price)
+  card_rotation: "rr",           // rr | least | random | weighted | priority
+  pay_offset_min: 1,             // the unique amount: the net price ± a random offset in this range (toman)
+  pay_offset_max: 999,
+  pay_offset_mode: "add",        // add (the user pays a little more; the extra stays in their wallet) | sub (a little less)
+  pay_expire_min: 30,            // an unpaid order expires after this many minutes
+  pay_max_open: 1,               // open orders per user at once (0 = no limit)
+  pay_max_photos: 5,             // receipt photos per order
+  pay_max_text: 1500,            // the longest pasted SMS text
+  pay_reject_reasons: ["رسید خوانا نیست؛ عکس واضح‌تری بفرستید.", "مبلغ واریزی با مبلغ سفارش یکی نیست.", "واریزی به حساب ما نرسیده است.", "این رسید قبلاً استفاده شده است.", "رسید مربوط به کارت مقصد دیگری است."],
+  dup_receipt_action: "flag",    // a duplicate receipt: flag (a risk label for the admin) | block (refused when the user sends it)
+  risk_weights: { dup_photo: 100, dup_text: 100, dup_tracking: 100, amount_mismatch: 40, new_user: 15, rejects: 30, fast: 10, text_only: 10, many_orders: 15 },
+  risk_medium: 30,               // score from which an order is «medium risk»
+  risk_high: 70,                 // score from which an order is «high risk»
+  risk_new_user_hours: 24,       // an account younger than this is «new»
+  risk_reject_count: 2,          // this many earlier rejected orders → a label
+  risk_fast_sec: 60,             // a receipt within this many seconds of the order → a label
+  risk_many_orders: 5,           // this many orders today → a label
+  wallet_partial: true,          // the wallet pays part of a plan and the card the rest
+  wallet_negative_reversal: true,// reversing a wrongly approved receipt may leave the wallet below zero
+  reverse_revoke_plan: true,     // reversing a receipt also revokes the plan it bought (and returns its charge)
+  gift_enabled: true,            // gift codes (to the wallet)
+  discount_enabled: true,        // discount codes (on a plan's price)
+  texts: {}                      // the admin's versions of the bot's texts and buttons (texts.js), by key
 };
 
 /* the settings that now live in their own tables (migration 4): Settings reads and writes them there, in the old shape,
@@ -115,6 +145,10 @@ class Settings {
       this.pool = new Pool(store, this);
       this.catalog = new Catalog(store, this.pool);
       this.audit = this.pool.audit;
+      const { Plans } = require("./plans"), { Wallet } = require("./wallet");
+      this.plans = new Plans(store, this);
+      this.wallet = new Wallet(store, this);
+      this.catalog.planSees = (e, uid) => { try { return this.plans.seesEntry(e, uid); } catch { return false; } };
       try { this.pool.seedEnv(this.cfg.seedKeys); } catch { /* a store without the tables (an old test double) */ }
     }
   }

@@ -2,8 +2,8 @@
    (translate · stt · proofread · tts), the provider and its model id, the price multiplier, enabled, an ordered list of
    fallbacks that may be on other providers ({provider, model}: when the first one has no usable key or fails, the next
    is tried — for translation as well as speech to text), and who sees it: everyone, or only some users (Telegram ids).
-   The "plans" visibility and the `plans` column are a hook for phase 3 (sales plans); today such an entry is shown to
-   admins only.
+   The "plans" visibility shows an entry to users with an active subscription of one of the plans in its `plans` column
+   (plans.js answers through Catalog.planSees).
 
    The old settings read and write the catalog, so the Telegram admin keeps working:
      models     — the translate entries, "id | title | provider | model | mult | fallbacks" (a fallback "provider:model"
@@ -34,7 +34,7 @@ class Catalog {
     if (admin) return true;
     if (e.visibility === "all") return true;
     if (e.visibility === "users") return uid != null && e.users.map(Number).includes(Number(uid));
-    return false; // "plans": phase 3
+    return !!(this.planSees && this.planSees(e, uid)); // "plans": an active subscription of one of e.plans (plans.js)
   }
   /* the enabled entries of a role that user `uid` may choose */
   forUser(role, uid, admin) { return this.list(role).filter((e) => e.enabled && this.visible(e, uid, admin)); }

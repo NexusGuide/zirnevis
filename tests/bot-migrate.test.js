@@ -192,9 +192,9 @@ function phase0Db(dir) {
 test("migration 4: a phase-0 database → providers, one encrypted row per key, the catalog; old settings rows removed after a backup", () => {
   const dir = tmp(), file = phase0Db(dir);
   const s = new Store(file, { env: ENV, log: quiet });
-  assert.deepEqual(s.migration.applied, [4]);
+  assert.deepEqual(s.migration.applied, M.MIGRATIONS.filter((m) => m.v >= 4).map((m) => m.v), "4 and every later migration");
   assert.ok(s.migration.backup && fs.existsSync(s.migration.backup), "backup before migrating");
-  assert.equal(M.current(s.db), 4);
+  assert.equal(M.current(s.db), M.latest());
   const provs = s.all("SELECT id, type, builtin, base FROM providers ORDER BY sort");
   assert.deepEqual(provs.map((p) => p.id), ["deepseek", "openai", "gemini", "groq", "openrouter", "custom", "sttcustom"]);
   assert.equal(provs.find((p) => p.id === "gemini").type, "gemini");
@@ -233,3 +233,27 @@ test("migration 4 on a fresh database: the five built-in providers and the defau
   s.close();
 });
 
+
+test("migration 5: a phase-1 database gets the wallet column, the plan / order / receipt / code tables and the unique open amount, after a backup", () => {
+  const dir = tmp(), file = path.join(dir, "bot.db");
+  const s0 = new Store(file, { env: ENV, log: quiet, migrations: M.MIGRATIONS.filter((m) => m.v <= 4) });
+  s0.run("INSERT INTO users(id,credits,created_at,last_seen) VALUES(9,25,0,0)");
+  assert.equal(M.current(s0.db), 4); assert.ok(!cols(s0.db, "users").includes("wallet"));
+  s0.close();
+  const s = new Store(file, { env: ENV, log: quiet });
+  assert.deepEqual(s.migration.applied, [5]);
+  assert.ok(s.migration.backup && fs.existsSync(s.migration.backup) && /bot-pre-v5-/.test(s.migration.backup), "backup before migrating");
+  assert.ok(cols(s.db, "users").includes("wallet")); assert.equal(s.user(9).wallet, 0); assert.equal(s.user(9).credits, 25);
+  for (const t of ["wallet_tx", "plans", "plan_prices", "subscriptions", "quota_events", "bank_cards", "orders", "receipts", "review_msgs", "codes", "code_uses"]) assert.ok(cols(s.db, t).length, t);
+  /* money columns are integers with checks; the idempotency keys are unique; one open amount per card */
+  s.run("INSERT INTO wallet_tx(user_id,delta,balance,kind,idem,created_at) VALUES(9,1,1,'gift','k',0)");
+  assert.throws(() => s.run("INSERT INTO wallet_tx(user_id,delta,balance,kind,idem,created_at) VALUES(9,1,2,'gift','k',0)"), /UNIQUE/);
+  assert.throws(() => s.run("INSERT INTO plans(id,title,price,created_at,updated_at) VALUES('x','x',-1,0,0)"), /CHECK/);
+  const ins = (code, st) => s.run("INSERT INTO orders(code,user_id,plan_id,method,price,amount,card_id,status,created_at) VALUES(?,9,'x','card',100,1005,1,?,0)", code, st);
+  ins("P1", "open");
+  assert.throws(() => ins("P2", "submitted"), /UNIQUE/, "the same amount on the same card while open");
+  ins("P3", "approved"); ins("P4", "expired");
+  s.close();
+  const s2 = new Store(file, { env: ENV, log: quiet });
+  assert.deepEqual(s2.migration.applied, []); s2.close();
+});
