@@ -218,7 +218,7 @@ test("e2e: no token → setup link → wizard sets the token (checked with getMe
     assert.ok(!/\/balance|\/glossary|\/invite/.test(menu.params.text));
 
     /* step 2: «make admin» from the users who wrote to the bot */
-    r = await c.get("/admin/bot/admins");
+    r = await c.get("/admin/admins");
     assert.match(r.text, /ادمین کن/); assert.match(r.text, /777/);
     r = await c.post("/admin/bot/admin-add", { csrf, id: "777" });
     assert.equal(r.status, 303); assert.deepEqual(cfg.admins, [777]);
