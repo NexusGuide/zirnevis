@@ -375,6 +375,8 @@ class MediaFlow {
     const stop = () => { if (cancelled()) throw new SttError(this.app.t("media.cancelled"), "cancelled", { cancelled: true }); };
     try {
       await this.sem.use(async () => {
+        /* maintenance: a queued job waits here and goes on when it is turned off */
+        await app.gates.waitOpen(row0.user_id, cancelled, () => L("gate.logMaint"));
         stop();
         s.run("UPDATE media SET status='running' WHERE id=?", id);
         s.run("UPDATE jobs SET status='running' WHERE id=?", jid);
@@ -627,14 +629,14 @@ class MediaFlow {
     this.resuming = [];
     for (const r of s.all("SELECT * FROM media WHERE status IN ('queued','running')")) {
       const j = r.job_id ? s.get("SELECT * FROM jobs WHERE id=?", r.job_id) : null;
-      if (j && (j.status === "queued" || j.status === "running") && resume && j.attempts < (Number.isFinite(max) ? max : 2) && j.chat_id && j.msg_id) {
+      if (j && (j.status === "queued" || j.status === "running") && resume && !app.bannedNow(j.user_id) && j.attempts < (Number.isFinite(max) ? max : 2) && j.chat_id && j.msg_id) {
         s.run("UPDATE jobs SET status='queued', attempts=attempts+1 WHERE id=?", j.id);
         s.run("UPDATE media SET status='queued', path=NULL WHERE id=?", r.id);
         this.resuming.push({ id: r.id, j });
         continue;
       }
       s.run("UPDATE media SET status='failed' WHERE id=?", r.id);
-      if (j && (j.status === "queued" || j.status === "running")) app.failJob(j, "restart");
+      if (j && (j.status === "queued" || j.status === "running")) app.failJob(j, app.bannedNow(j.user_id) ? "banned" : "restart", app.bannedNow(j.user_id) ? "cancelled" : "failed");
     }
     /* a job row left queued/running without its card (an old crash) */
     for (const j of s.all("SELECT * FROM jobs WHERE status IN ('queued','running') AND source='stt'")) if (!this.resuming.some((x) => x.j.id === j.id)) app.failJob(j, "restart");

@@ -103,6 +103,8 @@ class Users {
     const after = { banned: !!on, reason: on ? r : null };
     if (!on && r) after.note = r;
     this.audit.log(who, on ? "user.ban" : "user.unban", String(u.id), before, after);
+    /* leftover of 4A: a blocked user's queued jobs do not run (and are not resumed after a restart) */
+    if (on && this.app.cancelQueuedOf) this.app.cancelQueuedOf(u.id, who, "banned");
     return this.s.user(u.id);
   }
   /* the text a blocked user gets */

@@ -21,7 +21,7 @@ const { esc, fa, faNum, when, card, stat, btn, form, confirmBtn, field, toggle, 
 const SALES_TABS = [["/admin/orders", "رسیدها و سفارش‌ها", "inbox"], ["/admin/plans", "پلن‌ها", "layers"], ["/admin/cards", "کارت‌های بانکی", "card"], ["/admin/codes", "کدهای هدیه و تخفیف", "gift"], ["/admin/finance", "گزارش مالی", "chart"], ["/admin/settings/pay", "تنظیمات پرداخت", "sliders"]];
 const ST_TONE = { open: "info", submitted: "warn", approved: "good", rejected: "bad", expired: "plain", cancelled: "plain", reversed: "bad" };
 const LEVEL = { low: ["کم", "good"], medium: ["متوسط", "warn"], high: ["بالا", "bad"] };
-const WTX_FA = { receipt: "پرداخت کارت به کارت", plan: "خرید پلن", hold: "کنار گذاشتن برای سفارش", release: "برگشت از سفارش", gift: "کد هدیه", admin: "تغییر دستی مدیر", reversal: "برگشت رسید", refund: "بازگشت وجه" };
+const WTX_FA = { receipt: "پرداخت کارت به کارت", plan: "خرید پلن", hold: "کنار گذاشتن برای سفارش", release: "برگشت از سفارش", gift: "کد هدیه", admin: "تغییر دستی مدیر", reversal: "برگشت رسید", refund: "بازگشت وجه", referral: "پاداش دعوت" };
 const ACTIONS_P3 = { "plan.add": "افزودن پلن", "plan.update": "ویرایش پلن", "plan.delete": "حذف پلن", "plan.move": "جابه‌جایی پلن", "plan.price_set": "قیمت ویژه", "plan.price_delete": "حذف قیمت ویژه",
   "card.add": "افزودن کارت", "card.update": "ویرایش کارت", "card.delete": "حذف کارت", "card.disable": "خاموش کردن کارت", "order.approve": "تأیید رسید", "order.reject": "رد رسید", "order.reverse": "برگشت رسید",
   "wallet.adjust": "تغییر کیف پول", "code.add": "افزودن کد", "code.update": "ویرایش کد", "code.delete": "حذف کد", "sub.grant": "دادن اشتراک", "sub.revoke": "لغو اشتراک" };

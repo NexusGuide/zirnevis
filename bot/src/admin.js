@@ -79,6 +79,17 @@ const EDIT = {
   protect: ["جلوگیری از فوروارد/ذخیره", "links", boolv, (v) => (v ? "روشن" : "خاموش"), "روشن یا خاموش"],
   link_ttl_days: ["مهلت لینک‌های تازه (روز، ۰ = همیشگی)", "links", int0, (v) => fa(v), ""],
   api_translate: ["ترجمه از راه API برنامه", "links", boolv, (v) => (v ? "روشن" : "خاموش"), "روشن یا خاموش"],
+  /* phase 4B: the gates in front of the bot (gates.js) and the invite reward */
+  maintenance: ["حالت تعمیر", "gates", boolv, onOff, "روشن: کاربران فقط پیام «حالت تعمیر» را می‌بینند و کارهای در صف منتظر می‌مانند؛ ادمین‌ها آزادند"],
+  approval_mode: ["تأیید کاربر تازه توسط مدیر", "gates", boolv, onOff, "روشن: هر کاربر تازه تا تأیید یک ادمین منتظر می‌ماند"],
+  approval_notify: ["پیام کاربر تازه برای ادمین‌ها", "gates", boolv, onOff, "روشن یا خاموش؛ دکمه‌های تأیید و رد در تلگرام (صفحهٔ «ورود کاربران» در پنل همیشه دارد)"],
+  rules_enabled: ["پذیرش قوانین پیش از استفاده", "gates", boolv, onOff, "روشن یا خاموش"],
+  rules_text: ["متن قوانین", "gates", (v) => (String(v).trim() === "-" ? "" : String(v).slice(0, 3500)), (v) => v || "(همان «شرایط استفاده»)", "متن کامل؛ خالی یا - = همان «شرایط استفاده»"],
+  rules_version: ["نسخهٔ قوانین", "gates", (v) => { const n = int0(v); if (n < 1 || n > 1000000) throw new Error("عدد ۱ یا بیشتر."); return n; }, (v) => fa(v || 1), "یکی بیشتر کنید تا همه دوباره قوانین را بپذیرند"],
+  join_channels: ["کانال‌های عضویت اجباری (کل ربات)", "gates", (v) => require("./gates").parseChannels(v), (v) => require("./gates").channelsText(v) || "—", "هر خط یک کانال: «@channel عنوان» یا «-100… https://t.me/+لینک‌دعوت عنوان»؛ - برای خالی. ربات باید ادمین کانال باشد"],
+  join_cache_sec: ["اعتبار بررسی عضویت (ثانیه)", "gates", (v) => { const n = int0(v); if (n > 86400) throw new Error("حداکثر ۸۶۴۰۰."); return n; }, (v) => fa(v), "عضویتی که تأیید شد تا این مدت دوباره بررسی نمی‌شود؛ ۰ = هر بار"],
+  ref_reward_toman: ["پاداش دعوت در کیف پول (تومان)", "gates", int0, (v) => (v ? fa(v) + " تومان" : "خاموش"), "وقتی دوست دعوت‌شده از همهٔ مرحله‌های ورود بگذرد، به کیف پول دعوت‌کننده؛ ۰ = خاموش"],
+  ref_reward_max: ["سقف پاداش دعوت هر کاربر", "gates", int0, (v) => (v ? fa(v) + " دعوت" : "بی‌سقف"), "تعداد دعوت پاداش‌دار برای هر دعوت‌کننده؛ ۰ = بی‌سقف"],
   broadcast_rate: ["سرعت پیام همگانی (پیام در ثانیه)", "other", (v) => { const n = int0(v); if (n < 1 || n > 25) throw new Error("بین ۱ و ۲۵ (محدودیت تلگرام حدود ۳۰ پیام در ثانیه است)."); return n; }, (v) => fa(v), "۱ تا ۲۵"],
   bc_retries: ["تلاش دوبارهٔ پیام همگانی ناموفق", "other", (v) => { const n = int0(v); if (n > 10) throw new Error("حداکثر ۱۰."); return n; }, (v) => fa(v), "بار؛ کاربری که ربات را بسته دوباره امتحان نمی‌شود"],
   bc_require_test: ["پیام همگانی فقط پس از ارسال آزمایشی", "other", boolv, onOff, "روشن: پیش از شروع یا زمان‌بندی، یک بار برای ادمین‌ها فرستاده شود"],
@@ -163,7 +174,7 @@ const EDIT = {
   job_resume_max: ["بیشترین دفعهٔ ادامهٔ یک کار", "feat", (v) => { const n = int0(v); if (n > 10) throw new Error("حداکثر ۱۰."); return n; }, (v) => fa(v), "بعد از این تعداد، کار ناموفق می‌شود و اعتبارش برمی‌گردد"],
   job_log_keep_days: ["نگه‌داری گزارش و ورودی کارها (روز)", "feat", (v) => { const n = int0(v); if (n < 1 || n > 3650) throw new Error("بین ۱ و ۳۶۵۰."); return n; }, (v) => fa(v), "گزارش کار و فایل ورودی کارهای تمام‌شده پس از این مدت پاک می‌شود (برای «اجرای دوباره» لازم است)"]
 };
-const GROUPS = { price: "💰 قیمت‌ها و بسته‌ها", models: "🤖 مدل‌ها و کلیدها", stt: "🎙 گفتار به متن", feat: "🧩 قابلیت‌ها و صف کارها", pay: "💳 پرداخت، پلن و کیف پول", links: "📥 لینک فایل و API", other: "⚙️ تنظیمات دیگر" };
+const GROUPS = { gates: "🚪 ورود کاربران: تعمیر، تأیید، قوانین، عضویت، دعوت", price: "💰 قیمت‌ها و بسته‌ها", models: "🤖 مدل‌ها و کلیدها", stt: "🎙 گفتار به متن", feat: "🧩 قابلیت‌ها و صف کارها", pay: "💳 پرداخت، پلن و کیف پول", links: "📥 لینک فایل و API", other: "⚙️ تنظیمات دیگر" };
 
 function nowS() { return Math.floor(Date.now() / 1000); }
 /* HH:MM on the panel's clock (PANEL_TZ, default Asia/Tehran) */
@@ -331,12 +342,22 @@ class Admin {
       const pub = app.cfg.publicUrl;
       return edit("📣 پیام همگانی #" + fa(b.id) + " در صف ارسال است؛ گزارش پایانش می‌آید." + (/^https:\/\//.test(pub || "") ? "\nپیشرفت، توقف و لغو: پنل وب › پیام همگانی" : ""));
     }
+    if (act === "mt") { this.st.set("maintenance", this.st.get("maintenance") !== true, fromTg(uid)); return this.main(uid, msg); }
     if (act === "keys") return this.keys(uid, msg);
     if (act === "nk") { app.state.set(uid, { kind: "adm_newkey" }); return this.send(uid, "یک نام برای این اتصال بفرستید (مثلاً «گوشی من»)، یا - برای نام پیش‌فرض:", { reply_markup: this.cancelKb() }); }
     if (act === "kr") { this.s.run("UPDATE api_keys SET revoked=1 WHERE id=?", Number(a1)); if (this.st.audit) this.st.audit.log(fromTg(uid), "apikey.revoke", String(Number(a1)), { revoked: false }, { revoked: true }); return this.keys(uid, msg); }
     if (act === "lnk") return edit(app.uploader.statsText(), [[{ text: "⛔ باطل کردن یک لینک", callback_data: "a:rvk" }, { text: "♻️ فعال کردن دوباره", callback_data: "a:urv" }], [{ text: "⚙️ تنظیمات لینک", callback_data: "a:g:links" }], [{ text: "↩️ پنل", callback_data: "a:main" }]]);
   }
 
+  /* ap:<user>:ok|no — the buttons under «کاربر تازه در انتظار تأیید»; the first admin's decision wins */
+  async onApprove(q, d, ans) {
+    const [id, v] = d.split(":"), uid = q.from.id;
+    let r;
+    try { r = await this.app.gates.decide(Number(id), v === "ok", fromTg(uid), { firstOnly: true }); } catch (e) { if (!e.user) throw e; return ans(e.message, true); }
+    const st = r.user && r.user.approval;
+    await ans(r.changed ? (v === "ok" ? "تأیید شد." : "رد شد.") : "قبلاً تصمیم گرفته شده: " + (st === "approved" ? "تأییدشده" : st === "rejected" ? "ردشده" : "—"), !r.changed);
+    if (q.message) { try { await this.app.edit(q.message.chat.id, q.message.message_id, String(q.message.text || "") + "\n\n" + (st === "approved" ? "✅ تأیید شد" : "⛔ رد شد") + (r.user.approval_by ? " (" + r.user.approval_by + ")" : ""), { reply_markup: { inline_keyboard: [[{ text: "🔎 اطلاعات کاربر", callback_data: "a:ui:" + id }]] } }); } catch { /* old message */ } }
+  }
   cancelKb() { return { inline_keyboard: [[{ text: "✖️ انصراف", callback_data: "a:main" }]] }; }
   main(uid, msg) {
     const kb = [
@@ -346,7 +367,8 @@ class Admin {
       [{ text: "🧾 رسیدهای در انتظار (" + fa(this.s.get("SELECT COUNT(*) AS n FROM orders WHERE status='submitted'").n) + ")", callback_data: "r:q" }, { text: GROUPS.pay, callback_data: "a:g:pay" }],
       [{ text: "📣 پیام همگانی", callback_data: "a:bc" }, { text: "👤 کاربران", callback_data: "a:users" }],
       [{ text: "🔗 اتصال برنامه", callback_data: "a:keys" }, { text: "📥 لینک‌های فایل", callback_data: "a:lnk" }],
-      [{ text: "🎫 تیکت‌های باز (" + fa(this.s.get("SELECT COUNT(*) AS n FROM tickets WHERE status='open'").n) + ")", callback_data: "a:tl" }, { text: GROUPS.other, callback_data: "a:g:other" }]
+      [{ text: "🎫 تیکت‌های باز (" + fa(this.s.get("SELECT COUNT(*) AS n FROM tickets WHERE status='open'").n) + ")", callback_data: "a:tl" }, { text: GROUPS.other, callback_data: "a:g:other" }],
+      [{ text: (this.st.get("maintenance") === true ? "🛠 تعمیر روشن · " : "🚪 ") + "ورود کاربران (" + fa(this.s.get("SELECT COUNT(*) AS n FROM users WHERE approval='pending'").n) + " در انتظار)", callback_data: "a:g:gates" }, { text: this.st.get("maintenance") === true ? "✅ پایان تعمیر" : "🛠 حالت تعمیر", callback_data: "a:mt" }]
     ];
     const pub = this.app.cfg.publicUrl;
     if (/^https:\/\//.test(pub || "")) kb.push([{ text: "🌐 پنل وب (همهٔ تنظیمات)", url: pub + "/admin" }]);

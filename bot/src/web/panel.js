@@ -48,7 +48,7 @@ const STATE_FA = { no_token: "منتظر توکن", starting: "در حال ات�
 const STATE_TONE = { running: "good", starting: "warn", no_token: "warn", bad_token: "bad", error: "bad" };
 const JOB_ST = { queued: ["در صف", "info"], running: ["در حال اجرا", "brand"], done: ["موفق", "good"], failed: ["ناموفق", "bad"], cancelled: ["لغوشده", "warn"] };
 const SRC_FA = { bot: "ربات", api: "برنامه (API)", stt: "گفتار به متن" };
-const LEDGER_FA = { admin: "مدیر", api: "ترجمه از برنامه", batch: "ترجمهٔ فایل", ref: "پاداش دعوت", ref_new: "هدیهٔ دعوت", refund: "بازپرداخت Stars", refund_failed: "برگشت کار ناموفق", refund_partial: "برگشت بخشی", refund_restart: "برگشت پس از راه‌اندازی دوباره", stars: "خرید با Stars", stt: "گفتار به متن", stt_extra: "گفتار به متن (اضافه)", trial: "هدیهٔ شروع" };
+const LEDGER_FA = { admin: "مدیر", api: "ترجمه از برنامه", batch: "ترجمهٔ فایل", ref: "پاداش دعوت", ref_new: "هدیهٔ دعوت", refund: "بازپرداخت Stars", refund_failed: "برگشت کار ناموفق", refund_partial: "برگشت بخشی", refund_restart: "برگشت پس از راه‌اندازی دوباره", refund_cancel: "برگشت کار لغوشده", stars: "خرید با Stars", stt: "گفتار به متن", stt_extra: "گفتار به متن (اضافه)", trial: "هدیهٔ شروع" };
 const PER = 25;
 const ASSETS = path.join(__dirname, "assets");
 const FONT = (() => { try { return fs.readFileSync(path.join(ASSETS, "vazirmatn.woff2")); } catch { return null; } })();
