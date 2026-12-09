@@ -1,6 +1,6 @@
 /* The app's DOM-free modules, loaded from the repo root (in the image: /app/zf-*.js next to /app/bot).
    zf-fa.js publishes window.ZFA only, so it runs in a small sandbox with a window object of its own (holding ZTR, whose
-   normalize() it shares). */
+   normalize() it shares). zf-avsync.js (offline subtitle-to-audio sync) the same way. */
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
@@ -23,4 +23,16 @@ function zfa() {
   return ZFA;
 }
 
-module.exports = { ROOT, ZFC, ZTR, ZFJ, ZLLM, ZMOD, zfa };
+/* zf-avsync.js (the app's «همگام‌سازی بدون اینترنت با صدای گفتار») publishes window.ZSYNC only: the same sandbox trick; its
+   UI part stops at once without a document */
+let ZSYNC = null;
+function zsync() {
+  if (ZSYNC) return ZSYNC;
+  const win = {};
+  const ctx = vm.createContext({ window: win, console, Math, Float32Array, Float64Array, Uint8Array, Int16Array });
+  vm.runInContext(fs.readFileSync(path.join(ROOT, "zf-avsync.js"), "utf8"), ctx, { filename: "zf-avsync.js" });
+  ZSYNC = win.ZSYNC;
+  return ZSYNC;
+}
+
+module.exports = { ROOT, ZFC, ZTR, ZFJ, ZLLM, ZMOD, zfa, zsync };

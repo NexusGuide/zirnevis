@@ -53,6 +53,7 @@ async function main() {
     try { const n = api.sweep(); if (n) log("expired uploads:", n); } catch (e) { log("sweep:", e.message); }
     try { const n = app.media.sweep(); if (n) log("old temp folders:", n); } catch (e) { log("tmp sweep:", e.message); }
     try { api.panel.sweep(); } catch (e) { log("session sweep:", e.message); }
+    try { app.jobLog.sweep(app.settings.get("job_log_keep_days")); } catch (e) { log("job log sweep:", e.message); }
   }, 3600 * 1000).unref();
 }
 

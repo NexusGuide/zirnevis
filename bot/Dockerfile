@@ -1,5 +1,6 @@
 # ghcr.io/nexusguide/zirnevis-bot — build from the repository root:  docker build -f bot/Dockerfile -t zirnevis-bot .
-# The bot reuses the app's DOM-free modules (zf-core, zf-tr, zf-prompt, zf-jobs, zf-fa, zf-llm, zf-models), copied next to bot/ as in the repo.
+# The bot reuses the app's DOM-free modules (zf-core, zf-tr, zf-prompt, zf-jobs, zf-fa, zf-llm, zf-models, zf-avsync), copied next to bot/ as in the repo.
+# Burn-in (phase 2): ffmpeg's «subtitles» filter (libass) with fontconfig and Noto Naskh/Sans Arabic for Persian lines.
 # Speech to text: ffmpeg (apk) cuts the audio; whisper.cpp's whisper-cli (built below, same version as the Android app)
 # runs Whisper on this server's CPU when the admin picks the «local» engine. Models are not in the image: the admin
 # downloads one from /panel into /data/models (large-v3 ≈ 3 GB). Build without it: --build-arg WHISPER=0.
@@ -25,11 +26,11 @@ RUN mkdir -p /out && if [ "$WHISPER" = "1" ]; then \
 # ---------- the bot ----------
 FROM node:24-alpine
 WORKDIR /app
-RUN apk add --no-cache ffmpeg libstdc++ libgomp
+RUN apk add --no-cache ffmpeg libstdc++ libgomp fontconfig font-noto-arabic
 COPY --from=whisper /out/ /usr/local/bin/
 COPY bot/package.json bot/package-lock.json bot/
 RUN cd bot && npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
-COPY zf-core.js zf-tr.js zf-prompt.js zf-jobs.js zf-fa.js zf-llm.js zf-models.js ./
+COPY zf-core.js zf-tr.js zf-prompt.js zf-jobs.js zf-fa.js zf-llm.js zf-models.js zf-avsync.js ./
 COPY bot/src bot/src
 ARG BOT_VERSION=dev
 ENV NODE_ENV=production DATA_DIR=/data PORT=8080 ZBOT_VERSION=$BOT_VERSION

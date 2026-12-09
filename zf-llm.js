@@ -252,22 +252,44 @@
     });
     return x;
   }
-  /* o: { tone, style, glossary: ["term = tr", …], chars, pairs, context, rules (ZTR.rules), texts (the batch's source lines), spk } */
+  /* target languages the subtitle may be translated into: code → the name the model reads, right-to-left script, and
+     whether the Persian finishing (faNormalize, the «را»/ezafe break rule, FA_CRAFT) applies. The page's «زبان مقصد»
+     list (index.html tgtName) uses the same names. */
+  var TARGETS = {
+    fa: { name: "Persian (Farsi)", rtl: true }, en: { name: "English", rtl: false }, ar: { name: "Arabic", rtl: true }, tr: { name: "Turkish", rtl: false },
+    ku: { name: "Kurdish (Sorani, Arabic script)", rtl: true }, ps: { name: "Pashto", rtl: true }, fr: { name: "French", rtl: false }, de: { name: "German", rtl: false },
+    es: { name: "Spanish", rtl: false }, ru: { name: "Russian", rtl: false }, it: { name: "Italian", rtl: false }, pt: { name: "Portuguese", rtl: false },
+    zh: { name: "Chinese (Simplified)", rtl: false }, ja: { name: "Japanese", rtl: false }, ko: { name: "Korean", rtl: false }, hi: { name: "Hindi", rtl: false }, ur: { name: "Urdu", rtl: true }
+  };
+  function isFaTarget(lang) { return !lang || String(lang).toLowerCase().split(/[-_]/)[0] === "fa"; }
+  /* lang → the name for the prompt: a known code, else whatever the caller gave (the bot's admin may add a language with its own name) */
+  function targetName(lang, name) { if (isFaTarget(lang)) return TARGETS.fa.name; var t = TARGETS[String(lang).toLowerCase()]; return name || (t ? t.name : String(lang)); }
+  function targetRtl(lang, rtl) { if (rtl != null) return !!rtl; var t = TARGETS[String(lang || "fa").toLowerCase()]; return t ? t.rtl : false; }
+  /* the extra lines of the page's «کیفیت ترجمه» (index.html qExtras): style, profanity (keep / soften / censor), sound tags */
+  function qualityExtras(o) {
+    var x = STYLES[o.style] || STYLES.balanced;
+    if (o.profanity === "soften") x += " Profanity: soften swear words and vulgar language into milder, broadcast-safe equivalents while keeping the tone.";
+    else if (o.profanity === "censor") x += " Profanity: keep the meaning but write every swear word as its first letter followed by ∗ characters (e.g. f∗∗∗).";
+    if (o.sdh) x += " Sound tags: include and keep non-speech sounds (music, laughter, applause, door, etc.) as short tags in square brackets, written in the target language (for Persian e.g. [موسیقی] [خنده] [تشویق]).";
+    return x;
+  }
+  /* o: { tone, style, profanity (keep | soften | censor), sdh, glossary: ["term = tr", …], chars, pairs, context, rules (ZTR.rules),
+       texts (the batch's source lines), spk, lang (target code, default fa), langName (its name for the model) } */
   function systemPrompt(o) {
     o = o || {};
-    var R = o.rules || ZTR.rules(null, {});
-    var x = "You translate subtitles into natural, fluent Persian (Farsi)." + ZTR.ID_PROMPT + TR_CUES;
+    var R = o.rules || ZTR.rules(null, {}), fa = isFaTarget(o.lang), name = targetName(o.lang, o.langName);
+    var x = "You translate subtitles into natural, fluent " + name + "." + ZTR.ID_PROMPT + TR_CUES;
     var tk = TONES[o.tone] ? o.tone : "natural";
-    /* the craft rules' examples follow the tone's register (zf-prompt.js faCraft) */
-    x += ZPR.faCraft(tk) + " Tone: write " + TONES[tk].p + ".";
+    /* the craft rules' examples follow the tone's register (zf-prompt.js faCraft); they are Persian, so only for Persian */
+    if (fa) x += ZPR.faCraft(tk) + " Tone: write " + TONES[tk].p + ".";
+    else x += " IMPORTANT: the target language is " + name + ", not Persian; write every subtitle in " + name + " (the JSON field named \"fa\" just means the translation). Tone: the " + name + " equivalent of " + TONES[tk].p + ".";
     var g = ZTR.glossUsable(o.glossary || []);
     if (o.texts) g = ZTR.glossFor(g, o.texts);
-    if (g.length) x += " Always use this glossary (source = Persian): " + g.join("; ") + ".";
+    if (g.length) x += " Always use this glossary (source = " + (fa ? "Persian" : "translation") + "): " + g.join("; ") + ".";
     if (o.context) x += " Context about the video: " + String(o.context).slice(0, 1500);
-    /* the bot translates into Persian only, so this is the Persian line rule (zf-prompt.js picks it by language) */
-    x += ZPR.fitRule(R, ZTR.cpsOf(R, true), "fa");
-    x += STYLES[o.style] || STYLES.balanced;
-    if (o.profanity === "soften") x += " Profanity: soften swear words and vulgar language into milder, broadcast-safe equivalents while keeping the tone.";
+    /* the line rule of the target (zf-prompt.js picks the Persian or the neutral break rule by language) */
+    x += ZPR.fitRule(R, ZTR.cpsOf(R, targetRtl(o.lang, o.rtl)), fa ? "fa" : String(o.lang));
+    x += qualityExtras(o);
     return x + charPrompt(o.chars, o.pairs, o.texts, o.spk);
   }
   var HAS_FA = /[\u0600-\u06FF]/;
@@ -283,10 +305,10 @@
   async function translateTexts(texts, segs, o) {
     o = o || {};
     var R = o.rules || ZTR.rules(null, {}), out = new Array(texts.length), usage = { in: 0, out: 0 }, requests = 0, size = o.size || TR_SIZE;
-    var cache = o.cache || {};
+    var cache = o.cache || {}, faTgt = isFaTarget(o.lang), rtl = targetRtl(o.lang, o.rtl);
     function item(i) {
       var x = { id: i, text: flat(texts[i]) }, s = segs && segs[i];
-      if (s && isFinite(s.end - s.start) && s.end > s.start) { var d = s.end - s.start; x.dur = +d.toFixed(1); x.max = ZTR.cueMax(d, R, true); }
+      if (s && isFinite(s.end - s.start) && s.end > s.start) { var d = s.end - s.start; x.dur = +d.toFixed(1); x.max = ZTR.cueMax(d, R, rtl); }
       if (s && s.spk) x.spk = String(s.spk);
       return x;
     }
@@ -298,7 +320,7 @@
     async function batch(items, ctx, big) {
       var spk = items.map(function (x) { return x.spk || ""; }), src = items.map(function (x) { return x.text; });
       ctx.previous.concat(ctx.fixed, ctx.next).forEach(function (x) { src.push(x.src); });
-      var sys = systemPrompt({ tone: o.tone, style: o.style, glossary: o.glossary, chars: o.chars, pairs: o.pairs, context: o.context, rules: R, texts: src, spk: spk.some(Boolean) ? spk : null, profanity: o.profanity });
+      var sys = systemPrompt({ tone: o.tone, style: o.style, glossary: o.glossary, chars: o.chars, pairs: o.pairs, context: o.context, rules: R, texts: src, spk: spk.some(Boolean) ? spk : null, profanity: o.profanity, sdh: o.sdh, lang: o.lang, langName: o.langName, rtl: o.rtl });
       var user = JSON.stringify({ previous: ctx.previous, lines: items, fixed: ctx.fixed, next: ctx.next });
       var body = { model: o.model, temperature: 0.2, messages: [{ role: "system", content: sys }, { role: "user", content: user }] };
       var key = ZTR.cacheKey([o.model, 0.2, sys, user]), ids = items.map(function (x) { return x.id; }), text = cache[key], finish = "";
@@ -310,7 +332,7 @@
       }
       var m = ZTR.matchIds(ZTR.parseIdOut(text), ids);
       /* an echo of the source is not a translation, unless the line is only names/brands (Netflix, NASA!), which stay as they are */
-      items.forEach(function (x) { var t = m.got[x.id]; if (t && !HAS_FA.test(t) && ZTR.echoOf(t, x.text) && /[A-Za-z]{3}/.test(t) && !ZTR.keepAsIs(x.text)) { delete m.got[x.id]; m.missing.push(x.id); } });
+      if (faTgt) items.forEach(function (x) { var t = m.got[x.id]; if (t && !HAS_FA.test(t) && ZTR.echoOf(t, x.text) && /[A-Za-z]{3}/.test(t) && !ZTR.keepAsIs(x.text)) { delete m.got[x.id]; m.missing.push(x.id); } });
       if (!m.missing.length && !ZTR.finishLen(finish)) cache[key] = text;
       return { got: m.got, missing: m.missing, finish: finish };
     }
@@ -342,7 +364,7 @@
       var ids = rest.slice(k, k + size);
       var got = await trIds(ids, known);
       for (var q = 0; q < ids.length; q++) {
-        var j = ids[q]; if (!got[j] || !leakLatin(got[j], o.tone)) continue;
+        var j = ids[q]; if (!faTgt || !got[j] || !leakLatin(got[j], o.tone)) continue;
         try { var re1 = await trIds([j], function (x) { return x === j ? undefined : got[x] || out[x]; }); if (re1[j] && !leakLatin(re1[j], o.tone)) got[j] = re1[j]; }
         catch (e) { if (e instanceof ApiError && (e.status < 0 || e.quota)) throw e; }
       }
@@ -352,9 +374,88 @@
     }
     return { out: out, usage: usage, requests: requests };
   }
+  /* ---------- the second pass: a senior editor reviews the translation (the page's «بازبینی دور دوم», REV_SYS) ----------
+     src / out: source and translated lines in the same order; o: { ask, model, lang, langName, glossary, rules, tone, size,
+     onProgress(done, total), cancelled } → { out (the reviewed lines; a line the model left out or emptied stays as it was),
+     changed, usage }. Context: the 4 cues before and 2 after each batch. */
+  var REV_IDS = " Return ONLY a JSON object {\"t\": [{\"id\": <the cue's id>, \"fa\": \"<new text>\"}]} with exactly one entry for every cue to edit, using its id; never skip or invent ids, never leave fa empty.";
+  function reviewPrompt(o) {
+    var name = targetName(o.lang, o.langName), R = o.rules || ZTR.rules(null, {});
+    var x = "You are a senior subtitle editor polishing a " + name + " subtitle translation. The user message is JSON {previous, cues, next}; each cue has \"id\", \"source\" (original, may be null) and \"text\" (current translation). Improve ONLY the cues in \"cues\": fix mistranslations, make wording fluent and natural, keep names, terms and register consistent across cues and with the glossary, keep each cue short enough to read. If a cue is already good, return it unchanged. \"previous\" and \"next\" are context only." + REV_IDS + " No extra text.";
+    var g = ZTR.glossUsable(o.glossary || []);
+    if (g.length) x += " Glossary (source = translation): " + g.join("; ") + ".";
+    x += ZPR.fitRule(R, ZTR.cpsOf(R, targetRtl(o.lang, o.rtl)), isFaTarget(o.lang) ? "fa" : String(o.lang));
+    if (TONES[o.tone] && isFaTarget(o.lang)) x += " Keep the register: " + TONES[o.tone].p + ".";
+    return x;
+  }
+  async function reviewTexts(src, out, o) {
+    o = o || {};
+    var res = out.slice(), usage = { in: 0, out: 0 }, changed = 0, size = o.size || 20, sys = reviewPrompt(o);
+    var idx = []; for (var i = 0; i < res.length; i++) if (flat(res[i])) idx.push(i);
+    var cue = function (i) { return { id: i, source: flat(src[i]) || null, text: flat(res[i]) }; };
+    for (var k = 0; k < idx.length; k += size) {
+      if (o.cancelled && o.cancelled()) throw new ApiError("کار لغو شد.", "cancelled", -1);
+      var ids = idx.slice(k, k + size), a = ids[0], b = ids[ids.length - 1];
+      var prev = [], next = [];
+      for (var p = Math.max(0, a - 4); p < a; p++) if (flat(res[p])) prev.push(cue(p));
+      for (var n = b + 1; n < Math.min(res.length, b + 3); n++) if (flat(res[n])) next.push(cue(n));
+      try {
+        var r = await o.ask({ model: o.model, temperature: 0.2, messages: [{ role: "system", content: sys }, { role: "user", content: JSON.stringify({ previous: prev, cues: ids.map(cue), next: next }) }] }, { json: true, maxTok: ZTR.outBudget(ids.map(function (j) { return { text: res[j] }; }), 2) });
+        if (r.usage) { usage.in += r.usage.in || 0; usage.out += r.usage.out || 0; }
+        var got = ZTR.matchIds(ZTR.parseIdOut(r.text), ids).got;
+        ids.forEach(function (j) { var t = got[j]; if (t != null && flat(t) && flat(t) !== flat(res[j])) { res[j] = String(t); changed++; } });
+      } catch (e) { if (e instanceof ApiError && (e.status < 0 || e.quota || e.status === 401 || e.status === 403)) throw e; /* this batch keeps the first translation */ }
+      if (o.onProgress) o.onProgress(Math.min(idx.length, k + size), idx.length);
+    }
+    return { out: res, changed: changed, usage: usage };
+  }
+
+  /* ---------- who speaks: the page's detectSpeakers (Whisper mode: from the words and the timing) ----------
+     cues: [{start, end, text}] → { ids: ["A", "B", …] one per cue ("" when unknown), ok, usage }; o: { ask, model, size, onProgress } */
+  var SPK_SYS = "You label who speaks each subtitle cue in a transcript, using wording, turn-taking and timing. Return ONLY a JSON array of short speaker ids (\"A\", \"B\", \"C\"…), exactly one per cue in \"cues\", same length and order. Use the same id for the same person throughout and stay consistent with the ids in \"previous\". No extra text.";
+  function parseArr(text) {
+    var t = String(text == null ? "" : text).trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+    try { var v = JSON.parse(t); if (Array.isArray(v)) return v; if (v && typeof v === "object") { for (var k in v) if (Array.isArray(v[k])) return v[k]; } } catch (e) { /* below */ }
+    var a = t.indexOf("["), b = t.lastIndexOf("]");
+    if (a >= 0 && b > a) { try { var w = JSON.parse(t.slice(a, b + 1)); if (Array.isArray(w)) return w; } catch (e2) { /* not JSON */ } }
+    return null;
+  }
+  async function labelSpeakers(cues, o) {
+    o = o || {};
+    var SIZE = o.size || 120, ids = [], ok = true, usage = { in: 0, out: 0 };
+    for (var i = 0; i < cues.length; i += SIZE) {
+      if (o.cancelled && o.cancelled()) throw new ApiError("کار لغو شد.", "cancelled", -1);
+      var batch = cues.slice(i, i + SIZE).map(function (s) { return { start: +(+s.start).toFixed(2), end: +(+s.end).toFixed(2), text: flat(s.text || s.original) }; });
+      var prev = cues.slice(Math.max(0, i - 6), i).map(function (s, k) { return { text: flat(s.text || s.original), speaker: ids[Math.max(0, i - 6) + k] || "" }; });
+      var arr = null;
+      try {
+        var r = await o.ask({ model: o.model, temperature: 0, messages: [{ role: "system", content: SPK_SYS }, { role: "user", content: JSON.stringify({ previous: prev, cues: batch }) }] }, { json: false });
+        if (r.usage) { usage.in += r.usage.in || 0; usage.out += r.usage.out || 0; }
+        arr = parseArr(r.text);
+      } catch (e) { if (e instanceof ApiError && (e.status < 0 || e.quota)) throw e; arr = null; }
+      if (!arr || arr.length !== batch.length) { ok = false; arr = batch.map(function () { return ""; }); }
+      arr.forEach(function (x) { ids.push(String(x == null ? "" : typeof x === "object" ? x.speaker || x.id || "" : x).trim().slice(0, 8)); });
+      if (o.onProgress) o.onProgress(Math.min(cues.length, i + SIZE), cues.length);
+    }
+    return { ids: ids, ok: ok, usage: usage };
+  }
+
+  /* ---------- audio straight to a chat model (the page's «mode B», transcription only) ----------
+     o: { lang (spoken language code or ""), langName, speakers, prevSpk } → the user prompt that goes with the audio */
+  function audioPrompt(o) {
+    o = o || {};
+    var x = "Transcribe every word spoken in this audio, in the original language. Return ONLY a JSON array of subtitle segments like [{\"start\":0.0,\"end\":2.5,\"text\":\"...\"}], one segment per spoken sentence or short phrase, in the order they are spoken. start and end are seconds relative to the start of THIS audio clip: start is the moment the first word of that line is heard, end the moment its last word ends; listen for the exact moment, do not estimate from the text length. Do not translate, summarise or add anything that is not said; return [] when nobody speaks.";
+    if (o.lang) x += " The spoken language is " + (o.langName || (TARGETS[o.lang] && TARGETS[o.lang].name) || o.lang) + ".";
+    if (o.speakers) {
+      x += " Also add a \"speaker\" field to every segment: a short id such as \"A\", \"B\", \"C\" for who is speaking, used consistently for the same voice.";
+      if (o.prevSpk && o.prevSpk.length) x += " This audio continues directly from the previous part. Speakers already identified there: " + JSON.stringify(o.prevSpk) + ". Reuse exactly these ids for the same voices; give a new id only to a voice that is clearly not one of them.";
+    }
+    return x;
+  }
+
   /* the page's finishing touch for one translated line: line breaks by the rules, then the Persian spelling clean-up
-     (ZTR.faNormalize: the same normalizer as «یکدست‌سازی», zf-tr.js normalize) */
-  function fit(text, rules) { return ZTR.faNormalize(ZTR.faBreak(text, rules || ZTR.rules(null, {}))); }
+     (ZTR.faNormalize: the same normalizer as «یکدست‌سازی», zf-tr.js normalize); another target only gets the line breaks */
+  function fit(text, rules, lang) { var t = ZTR.faBreak(text, rules || ZTR.rules(null, {})); return isFaTarget(lang) ? ZTR.faNormalize(t) : t; }
 
   /* ---------- cost ---------- */
   /* rough list prices, USD per million tokens [input, output]; first match wins; the bot's admin can override them */
@@ -379,7 +480,9 @@
     cleanTok: cleanTok, keysOf: keysOf, thinkParams: thinkParams, thinkOnParams: thinkOnParams, thinkingOn: thinkingOn, Prefs: Prefs,
     chatRequest: chatRequest, contentOf: contentOf, usageOf: usageOf, withRetry: withRetry, chat: chat,
     TONES: TONES, STYLES: STYLES, FA_CRAFT: FA_CRAFT, TR_CUES: TR_CUES, charPrompt: charPrompt, systemPrompt: systemPrompt, leakLatin: leakLatin,
-    translateTexts: translateTexts, fit: fit, PRICES: PRICES, usd: usd
+    translateTexts: translateTexts, fit: fit, PRICES: PRICES, usd: usd,
+    TARGETS: TARGETS, isFaTarget: isFaTarget, targetName: targetName, targetRtl: targetRtl, qualityExtras: qualityExtras,
+    reviewPrompt: reviewPrompt, reviewTexts: reviewTexts, SPK_SYS: SPK_SYS, parseArr: parseArr, labelSpeakers: labelSpeakers, audioPrompt: audioPrompt
   };
   root.ZLLM = ZLLM;
   if (typeof module !== "undefined" && module.exports) module.exports = ZLLM;

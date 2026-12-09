@@ -12,6 +12,10 @@
    job), concurrent (jobs running at once). For period/day quotas «off» means the plan does not cover it; for each /
    concurrent quotas «off» means the plan sets no limit of its own (the bot's global limits still apply).
 
+   Which catalog model each role uses and the quality settings (review pass, line rules, batch size, temperature,
+   thinking, retries, speech chunking, file limits, burn-in quality, queue priority…) are the plan's `config`
+   (migration 7), resolved by planconf.js: a user's special override > the plan > the global settings.
+
    The model catalog's «plans» visibility (phase 1) is answered here: an entry with visibility "plans" is shown to users
    with an active subscription of one of its plans. */
 "use strict";
@@ -47,12 +51,12 @@ const FEATURES = {
   glossary: { t: "واژه‌نامهٔ مجموعه", type: "bool", live: true },
   tones: { t: "لحن‌ها (خالی = همه)", type: "list", live: true, h: "شناسهٔ لحن‌ها با ویرگول، مثلاً natural, formal" },
   api: { t: "ترجمه از برنامه (API)", type: "bool", live: false },
-  speakers: { t: "برچسب گوینده", type: "bool", live: false },
-  burn_in: { t: "چسباندن زیرنویس روی ویدیو", type: "bool", live: false },
-  dubbing: { t: "دوبله", type: "bool", live: false },
-  ocr: { t: "زیرنویس از تصویر (OCR)", type: "bool", live: false },
-  export_formats: { t: "قالب‌های خروجی (خالی = همه)", type: "list", live: false, h: "مثلاً srt, vtt, ass" },
-  target_langs: { t: "زبان‌های مقصد (خالی = همه)", type: "list", live: false, h: "کد زبان‌ها، مثلاً fa, en" },
+  speakers: { t: "برچسب گوینده", type: "bool", live: true },
+  burn_in: { t: "چسباندن زیرنویس روی ویدیو", type: "bool", live: true },
+  dubbing: { t: "دوبله", type: "bool", live: true },
+  ocr: { t: "زیرنویس از تصویر (OCR)", type: "bool", live: true },
+  export_formats: { t: "قالب‌های خروجی جز SRT (خالی = همه)", type: "list", live: true, h: "مثلاً vtt, ass, txt — خاموش = فقط SRT" },
+  target_langs: { t: "زبان‌های مقصد جز فارسی (خالی = همه)", type: "list", live: true, h: "کد زبان‌ها، مثلاً en, ar — خاموش = فقط فارسی" },
   priority: { t: "صف با اولویت", type: "bool", live: false }
 };
 const KIND_FA = { period: "در کل دوره", day: "در روز", each: "برای هر فایل/کار", concurrent: "هم‌زمان" };
@@ -92,7 +96,7 @@ class Plans {
   view(r) {
     if (!r) return null;
     return { id: r.id, title: r.title, description: r.description, price: r.price, stars: r.stars, days: r.days, quotas: normQuotas(jparse(r.quotas, {})), features: normFeatures(jparse(r.features, {})),
-      models: jparse(r.models, []), badge: r.badge, enabled: !!r.enabled, sort: r.sort };
+      models: jparse(r.models, []), badge: r.badge, enabled: !!r.enabled, sort: r.sort, config: jparse(r.config, { models: {}, q: {} }) };
   }
   list(onlyEnabled) { return this.s.all("SELECT * FROM plans" + (onlyEnabled ? " WHERE enabled=1" : "") + " ORDER BY sort, id").map((r) => this.view(r)); }
   get(id) { return this.view(this.row(id)); }
@@ -114,13 +118,18 @@ class Plans {
     const models = p.models != null ? (Array.isArray(p.models) ? p.models : String(p.models).split(/[\s,،]+/)).map((x) => String(x).trim()).filter(Boolean) : prev.models || [];
     const cat = this.settings && this.settings.catalog;
     if (cat) for (const m of models) if (!cat.get(m)) throw new UserError("مدل «" + m + "» در کاتالوگ نیست.");
+    /* per-plan models and quality (planconf.js); the plan's translation model must be one of its allowed models */
+    const pcf = this.settings && this.settings.planconf;
+    const config = p.config != null ? (pcf ? pcf.normalize(p.config, { prev: prev.config }) : p.config) : prev.config || { models: {}, q: {} };
+    const trm = config.models && config.models.translate;
+    if (trm && trm.id && models.filter((m) => cat && cat.get(m) && cat.get(m).role === "translate").length && !models.includes(trm.id)) throw new UserError("مدل ترجمهٔ پلن («" + trm.id + "») باید یکی از «مدل‌های مجاز» همین پلن باشد.");
     const row = [title, p.description != null ? String(p.description).slice(0, 1000) : prev.description || "", price, stars, days, JSON.stringify(quotas), JSON.stringify(features), JSON.stringify(models),
-      p.badge != null ? String(p.badge).slice(0, 30) : prev.badge || "", p.enabled != null ? (p.enabled === true || p.enabled === "on" || p.enabled === 1 || p.enabled === "1" ? 1 : 0) : old ? old.enabled : 1];
+      p.badge != null ? String(p.badge).slice(0, 30) : prev.badge || "", p.enabled != null ? (p.enabled === true || p.enabled === "on" || p.enabled === 1 || p.enabled === "1" ? 1 : 0) : old ? old.enabled : 1, JSON.stringify(config)];
     const t = nowS();
-    if (old) this.s.run("UPDATE plans SET title=?, description=?, price=?, stars=?, days=?, quotas=?, features=?, models=?, badge=?, enabled=?, updated_at=? WHERE id=?", ...row, t, id);
+    if (old) this.s.run("UPDATE plans SET title=?, description=?, price=?, stars=?, days=?, quotas=?, features=?, models=?, badge=?, enabled=?, config=?, updated_at=? WHERE id=?", ...row, t, id);
     else {
       const sort = (this.s.get("SELECT COALESCE(MAX(sort),0) AS s FROM plans").s || 0) + 1;
-      this.s.run("INSERT INTO plans(title,description,price,stars,days,quotas,features,models,badge,enabled,sort,created_at,updated_at,id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)", ...row, sort, t, t, id);
+      this.s.run("INSERT INTO plans(title,description,price,stars,days,quotas,features,models,badge,enabled,config,sort,created_at,updated_at,id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", ...row, sort, t, t, id);
     }
     this.audit.log(who, old ? "plan.update" : "plan.add", id, old ? prev : undefined, this.get(id));
     return this.get(id);
@@ -245,7 +254,7 @@ class Plans {
 
   /* ---------- entitlement: who pays for a job ----------
      need: {metrics: {sub_files, sub_lines, sub_chars, jobs_day, media_min, media_min_day}, each: {max_file_kb, max_lines,
-     max_batch, max_media_min, max_media_mb}, features: [..], tone, model}
+     max_batch, max_media_min, max_media_mb}, features: [..], tone, model, langs: [target codes], formats: [export formats]}
      → {via: "plan", sub, amounts} | {via: "credits", why?} | {deny: "Persian reason"}  (settings plan_mode, plan_fallback_credits) */
   decide(uid, need, o = {}) {
     const mode = (this.settings && this.settings.get("plan_mode")) || "plan_first";
@@ -267,6 +276,12 @@ class Plans {
     for (const f of need.features || []) { const x = sub.features[f]; if (!x || !x.on) return "پلن «" + sub.title + "» شامل «" + FEATURES[f].t + "» نیست."; }
     if (need.tone && sub.features.tones && sub.features.tones.on && sub.features.tones.list.length && !sub.features.tones.list.includes(need.tone)) return "این لحن در پلن «" + sub.title + "» نیست.";
     if (need.model && sub.models.length && !sub.models.includes(need.model)) return "این مدل در پلن «" + sub.title + "» نیست.";
+    /* phase 2: target languages other than Persian and export formats other than SRT need the plan's list flag (on + empty list = all) */
+    const listOk = (f, vals, free) => { const x = sub.features[f], extra = (vals || []).filter((v) => v !== free); if (!extra.length) return null; if (!x || !x.on) return extra[0]; return x.list.length ? extra.find((v) => !x.list.includes(v)) || null : null; };
+    const badLang = listOk("target_langs", need.langs, "fa");
+    if (badLang) return "زبان مقصد «" + badLang + "» در پلن «" + sub.title + "» نیست.";
+    const badFmt = listOk("export_formats", need.formats, "srt");
+    if (badFmt) return "قالب «" + badFmt.toUpperCase() + "» در پلن «" + sub.title + "» نیست.";
     for (const [m, v] of Object.entries(need.each || {})) {
       const q = sub.quotas[m];
       if (q && q.on && q.limit != null && v > q.limit) return "«" + QUOTAS[m].t + "» در پلن «" + sub.title + "» حداکثر " + q.limit + " " + QUOTAS[m].u + " است.";

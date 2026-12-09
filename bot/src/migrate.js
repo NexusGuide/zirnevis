@@ -47,8 +47,40 @@ const MIGRATIONS = [
   { v: 4, name: "phase 1: admin_audit, providers, provider_keys (one row per key), key_usage, catalog; settings providers / stt_custom / models / stt_chain moved into them",
     up(db, ctx) { phase1Tables(db); phase1Import(db, ctx.vault); } },
   { v: 5, name: "phase 3: toman wallet (users.wallet, wallet_tx), plans, special prices, subscriptions, quota_events, bank_cards, orders (unique open amount per card), receipts, review_msgs, gift and discount codes",
-    up(db) { phase3Tables(db); } }
+    up(db) { phase3Tables(db); } },
+  { v: 6, name: "phase 2: job queue (jobs.attempts, parent, draft_id, chat_id, msg_id, outputs; job_logs; job_inputs) and media.input (a subtitle to sync)",
+    up(db) { phase2Tables(db); } },
+  { v: 7, name: "per-plan models and quality (plans.config), per-user special override (user_config), what a job actually used (jobs.resolved)",
+    up(db) { planConfTables(db); } }
 ];
+
+/* ---------- migration 7 (frozen) ---------- */
+function planConfTables(db) {
+  addColumn(db, "plans", "config", "TEXT NOT NULL DEFAULT '{}'");
+  addColumn(db, "jobs", "resolved", "TEXT");
+  db.exec(`CREATE TABLE IF NOT EXISTS user_config (
+    user_id INTEGER PRIMARY KEY, config TEXT NOT NULL DEFAULT '{}', note TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL, updated_by TEXT
+  );`);
+}
+
+/* ---------- migration 6 (frozen) ---------- */
+function phase2Tables(db) {
+  addColumn(db, "jobs", "attempts", "INTEGER NOT NULL DEFAULT 0");
+  addColumn(db, "jobs", "parent", "TEXT");
+  addColumn(db, "jobs", "draft_id", "INTEGER");
+  addColumn(db, "jobs", "chat_id", "INTEGER");
+  addColumn(db, "jobs", "msg_id", "INTEGER");
+  addColumn(db, "jobs", "outputs", "TEXT");
+  addColumn(db, "media", "input", "TEXT");
+  db.exec(`CREATE TABLE IF NOT EXISTS job_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, job_id TEXT NOT NULL, at INTEGER NOT NULL, text TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS job_logs_job ON job_logs(job_id, id);
+  CREATE TABLE IF NOT EXISTS job_inputs (
+    job_id TEXT PRIMARY KEY, kind TEXT NOT NULL, data TEXT NOT NULL, created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS jobs_status ON jobs(status);`);
+}
 
 /* ---------- migration 5 (frozen) ---------- */
 function phase3Tables(db) {

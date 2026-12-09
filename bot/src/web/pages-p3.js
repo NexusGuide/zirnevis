@@ -120,7 +120,8 @@ const methods = {
         field("description", "توضیح برای کاربر", { type: "textarea", full: true, rows: 3, value: val("description", e ? e.description : "") }) +
         toggle("enabled", "روشن (در ربات فروخته شود)", v.enabled != null ? v.enabled === "on" : e ? e.enabled : true)) +
         '<h3 class="mt-4">سهمیه‌ها و محدودیت‌ها</h3><p class="help">هر مورد را روشن کنید و سقفش را بنویسید؛ خالی = نامحدود.</p>' + table(["مورد", "نوع", "سقف"], qrows, { cards: true }) +
-        '<h3 class="mt-4">قابلیت‌ها</h3>' + table(["قابلیت", "فهرست"], frows, { cards: true }) + '<div class="mt-4">' + mfield + "</div>",
+        '<h3 class="mt-4">قابلیت‌ها</h3>' + table(["قابلیت", "فهرست"], frows, { cards: true }) + '<div class="mt-4">' + mfield + "</div>" +
+        '<h3 class="mt-4" id="plan-conf">مدل‌ها و کیفیت</h3><p class="help">برای هر نقش، مدلی که این پلن به کار می‌برد و برای هر تنظیم کیفیت، مقدار این پلن؛ خالی = پیش‌فرض کلی. تنظیم ویژهٔ یک کاربر (صفحهٔ کاربر) بر این مقدم است. مدل ترجمه پیش‌فرض کارت کاربر است و باید یکی از «مدل‌های مجاز» بالا باشد (اگر فهرستی انتخاب شده).</p>' + this.confFields(e ? e.config : null, vals, "plan"),
       { icon: isEdit ? "sliders" : "plus", foot: '<div class="btn-row">' + btn(isEdit ? "ذخیرهٔ پلن" : "ساخت پلن", { icon: "check" }) + (isEdit ? btn("انصراف", { href: "/admin/plans", kind: "ghost" }) : "") + "</div>" }) + "</form>";
   },
   planFromForm(f) {
@@ -128,7 +129,7 @@ const methods = {
     for (const k of Object.keys(QUOTAS)) quotas[k] = { on: on(f["q_" + k + "_on"]), limit: String(f["q_" + k + "_limit"] || "").trim() };
     for (const k of Object.keys(FEATURES)) features[k] = { on: on(f["f_" + k + "_on"]), list: f["f_" + k + "_list"] || "" };
     for (const k of Object.keys(f)) if (k.startsWith("m_") && on(f[k])) models.push(k.slice(2));
-    return { id: f.id, title: f.title, description: f.description, price: f.price, stars: f.stars, days: f.days, badge: f.badge, enabled: on(f.enabled), quotas, features, models };
+    return { id: f.id, title: f.title, description: f.description, price: f.price, stars: f.stars, days: f.days, badge: f.badge, enabled: on(f.enabled), quotas, features, models, config: this.confFromForm(f) };
   },
   planSave(c) {
     const f = c.form;

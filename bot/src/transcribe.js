@@ -97,16 +97,18 @@ class SttEngine {
     }
     return { base: p.base, key: ks.map((k) => k.key), headers: p.headers, timeoutMs: p.timeoutMs, fetch: pool.fetchFor(e.svc, this.fetch) };
   }
-  /* the chain the admin set, each with whether it can run now */
-  chain() {
-    return (this.settings.get("stt_chain") || []).map((e) => {
+  /* the chain the admin set (or the chain of catalog entry `entry`: a plan's / user's speech-to-text model, planconf.js),
+     each with whether it can run now */
+  chain(entry) {
+    const list = entry && this.settings.catalog ? this.settings.catalog.targets(entry).map((t) => ({ svc: t.provider, model: t.model })) : this.settings.get("stt_chain") || [];
+    return list.map((e) => {
       if (e.svc === "local") return Object.assign({}, e, { ok: this.hasModel(e.model) && this.binOk !== false, why: this.hasModel(e.model) ? (this.binOk === false ? "whisper-cli نیست" : "") : "مدل دانلود نشده" });
       const p = this.apiProfile(e, { peek: true });
       const prov = this.settings.pool.row(e.svc);
       return Object.assign({}, e, { ok: !!p, why: p ? "" : !prov ? "سرویس تعریف نشده" : !prov.enabled ? "سرویس خاموش است" : "کلید ندارد" });
     });
   }
-  ready() { return this.settings.get("stt_enabled") !== false && this.chain().some((e) => e.ok); }
+  ready(entry) { return this.settings.get("stt_enabled") !== false && this.chain(entry).some((e) => e.ok); }
 
   /* POST one chunk to /audio/transcriptions → raw answer (parseApiAnswer shape) */
   async apiTranscribe(e, prof, wav, o) {
@@ -129,6 +131,7 @@ class SttEngine {
       const i = o.attempt || 0; o.attempt = i + 1;
       const key = keys.length ? keys[i % keys.length] : "";
       const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), prof.timeoutMs > 0 ? prof.timeoutMs : 15 * 60 * 1000);
+      if (t.unref) t.unref(); // a request's timeout never keeps the process alive on its own
       let res, txt;
       try {
         res = await F(url, { method: "POST", headers: Object.assign({}, prof.headers || {}, key ? { Authorization: "Bearer " + key } : {}), body: fd, signal: ctl.signal });
@@ -179,7 +182,7 @@ class SttEngine {
   /* one chunk with the first engine of the chain that answers; an engine that fails for a reason that is not about this
      audio (key, quota, missing route, server down after retries) is skipped for the rest of the job */
   async transcribeChunk(wav, o, dir, state) {
-    const list = this.chain().filter((e) => e.ok && !state.skip.has(e.svc + "|" + e.model));
+    const list = this.chain(state.entry).filter((e) => e.ok && !state.skip.has(e.svc + "|" + e.model));
     if (!list.length) throw state.lastErr || new SttError("هیچ سرویس گفتار به متنی آماده نیست (کلید یا مدل تنظیم نشده).", "no stt engine", { config: true });
     for (let i = 0; i < list.length; i++) {
       const e = list[i];
@@ -201,14 +204,15 @@ class SttEngine {
   }
 
   /* the whole file → {cues: [{start, end, text}], lang, engine, secs, notes, removed}
-     o: {lang (iso or ""), words, vad, chunkSec, dir (temp dir), cancelled, onProgress(stage, done, total), maxSecs} */
+     o: {lang (iso or ""), words, vad, chunkSec, dir (temp dir), cancelled, onProgress(stage, done, total), maxSecs,
+     entry (the catalog stt entry to use; default the global chain)} */
   async transcribeFile(file, o) {
     const dir = o.dir, pcm = path.join(dir, "audio.pcm"), prog = o.onProgress || (() => {});
     prog("extract", 0, 1);
     const { env, secs } = await extractPcm(file, pcm, o.cancelled, (t) => prog("extract", t, o.duration || 0), o.maxSecs);
     const R = S.cueRules();
     const plan = S.planChunks(env, secs, { max: Math.min(720, Math.max(60, Number(o.chunkSec) || 600)), vad: o.vad !== false, overlap: 3 });
-    const state = { skip: new Set(), notes: new Set(), lastErr: null, used: null, adminAlert: null };
+    const state = { skip: new Set(), notes: new Set(), lastErr: null, used: null, adminAlert: null, entry: o.entry || null };
     const lists = [];
     let lang = o.lang || "", prevCues = null, loopPrev = false;
     for (let i = 0; i < plan.chunks.length; i++) {
@@ -232,12 +236,52 @@ class SttEngine {
     return { cues, lang, engine: state.used, secs, notes: [...state.notes], removed: plan.removed, adminAlert: state.adminAlert };
   }
 
+  /* phase 2 «گفتار با مدل چت صوتی» (the app's mode B, transcription only): each chunk (stt_chat_chunk_sec, cut at the
+     quietest moment, silences packed out like the Whisper path) goes as a WAV to the catalog model `stt_chat_model` with
+     ZLLM.audioPrompt; its [{start, end, text}] is checked with zf-core fixChatTimes and becomes cues by the same steps as a
+     Whisper answer without word times (sttPost → chunkCues). Same result shape as transcribeFile. */
+  chatModel(modelId) {
+    const id = modelId || this.settings.get("stt_chat_model"), cat = this.settings.catalog;
+    const e = id && cat ? cat.get(id) : null;
+    return e && e.enabled !== false && this.engine.profile(e) ? e : null;
+  }
+  async transcribeChat(file, o) {
+    const m = this.chatModel(o.chatModel);
+    if (!m) throw new SttError("مدل چت صوتی آماده نیست.", "no stt_chat_model", { config: true });
+    const dir = o.dir, pcm = path.join(dir, "audio.pcm"), prog = o.onProgress || (() => {});
+    prog("extract", 0, 1);
+    const { env, secs } = await extractPcm(file, pcm, o.cancelled, (t) => prog("extract", t, o.duration || 0), o.maxSecs);
+    const R = S.cueRules(), st = { skip: new Set(), retries: o.retries };
+    const plan = S.planChunks(env, secs, { max: Math.min(600, Math.max(15, Number(o.chatChunkSec || this.settings.get("stt_chat_chunk_sec")) || 120)), vad: o.vad !== false, overlap: 1 });
+    const lists = [], notes = new Set();
+    for (let i = 0; i < plan.chunks.length; i++) {
+      if (o.cancelled && o.cancelled()) throw new SttError("لغو شد.", "cancelled", { cancelled: true });
+      prog("stt", i, plan.chunks.length);
+      const ch = plan.chunks[i], wav = chunkWav(pcm, ch), regs = S.chunkRegions(ch, plan.regions);
+      const body = { model: m.model, temperature: 0, messages: [{ role: "user", content: [{ type: "text", text: ZLLM.audioPrompt({ lang: o.lang }) }, { type: "input_audio", input_audio: { data: wav.toString("base64"), format: "wav" } }] }] };
+      let arr = null;
+      try { const r = await this.engine.ask(m, body, { json: false, onRetry: o.onRetry }, st); arr = ZLLM.parseArr(r.text); }
+      catch (er) { if (er && er.status === -1) throw new SttError("لغو شد.", "cancelled", { cancelled: true }); throw er; }
+      if (!arr) { notes.add("پاسخ مدل چت صوتی برای یک بخش خوانده نشد"); arr = []; }
+      const items = ZFC.fixChatTimes(arr, ch.dur).items;
+      const raw = { segments: items.map((x) => ({ start: x.start, end: isFinite(x.end) ? x.end : x.start + 2, text: String(x.text || x.src || "") })), words: [], textOnly: "", lang: "" };
+      lists.push(S.chunkCues(S.sttPost(raw, ch.dur, regs, R), ch, false, R));
+    }
+    prog("stt", plan.chunks.length, plan.chunks.length);
+    try { fs.unlinkSync(pcm); } catch { /* ok */ }
+    const cues = S.stitch(lists, plan.chunks.map((c) => c.own), secs);
+    return { cues, lang: o.lang || "", engine: { svc: m.provider, model: m.model }, secs, notes: [...notes], removed: plan.removed, adminAlert: null };
+  }
+
   /* LLM proofread of the recognised text (timing untouched) with the translation model `modelId`; returns new texts.
-     A batch that fails keeps its recognised text. */
-  async proofread(cues, modelId, lang, onProgress, cancelled) {
-    /* a catalog entry with the role «proofread» (enabled) does this job; else the translation model */
-    const pr = this.settings.catalog ? this.settings.catalog.list("proofread").find((x) => x.enabled && this.engine.profile(x)) : null;
-    const m = pr || this.engine.model(modelId), prof = this.engine.profile(m), st = { skip: new Set() };
+     A batch that fails keeps its recognised text. conf: {model (a catalog id chosen by planconf.js), retries, noThink} */
+  async proofread(cues, modelId, lang, onProgress, cancelled, conf) {
+    const C = conf || {}, cat = this.settings.catalog;
+    /* the plan's / user's / settings' proofread model when it is ready; else a catalog entry with the role «proofread»
+       (enabled); else the translation model */
+    const chosen = C.model && cat ? cat.get(C.model) : null;
+    const pr = chosen && chosen.enabled && this.engine.profile(chosen) ? chosen : cat ? cat.list("proofread").find((x) => x.enabled && this.engine.profile(x)) : null;
+    const m = pr || this.engine.model(modelId), prof = this.engine.profile(m), st = { skip: new Set(), retries: C.retries }, nt = C.noThink != null ? { noThink: C.noThink } : {};
     if (!prof) return { texts: cues.map((c) => c.text), usage: { in: 0, out: 0 }, changed: 0, skipped: true };
     const texts = cues.map((c) => c.text), usage = { in: 0, out: 0 };
     let changed = 0;
@@ -249,14 +293,14 @@ class SttEngine {
       const after = cues.slice(a + S.PROOF_SIZE, a + S.PROOF_SIZE + 3).map((c, k) => ({ id: a + S.PROOF_SIZE + k, text: c.text }));
       try {
         const r = await this.engine.ask(m, { model: m.model, temperature: 0, messages: [{ role: "system", content: S.proofPrompt(lang) }, { role: "user", content: JSON.stringify({ previous: before, lines, next: after }) }] },
-          { json: true, maxTok: ZTR.outBudget(lines.map((x) => ({ text: x.text })), 2) }, st);
+          Object.assign({ json: true, maxTok: ZTR.outBudget(lines.map((x) => ({ text: x.text })), 2) }, nt), st);
         if (r.usage) { usage.in += r.usage.in || 0; usage.out += r.usage.out || 0; }
         const got = ZTR.matchIds(ZTR.parseIdOut(r.text), ids).got;
         ids.forEach((id) => { if (got[id] != null) { const t = S.acceptFix(texts[id], got[id]); if (t !== texts[id]) { texts[id] = t; changed++; } } });
       } catch (er) { this.log("proofread batch failed:", (er && (er.raw || er.message)) || er); }
       if (onProgress) onProgress(Math.min(cues.length, a + S.PROOF_SIZE), cues.length);
     }
-    return { texts, usage, changed, model: m.model };
+    return { texts, usage, changed, model: m.model, id: m.id };
   }
 
   /* ---------- local models ---------- */
