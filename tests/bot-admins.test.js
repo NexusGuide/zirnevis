@@ -386,6 +386,9 @@ test("audit log: admin id, source, IP and browser, before → after diff with se
     assert.match(page.text, /چیزی پیدا نشد/);
     page = await own.get("/admin/audit?from=bad");
     assert.match(page.text, /تاریخ را شمسی/);
+    const j = await own.api("GET", "/api/admin/audit?source=api&admin=" + SUPPORT, null, own.csrf);
+    assert.equal(j.status, 200); assert.ok(j.json.entries.length >= 1 && j.json.entries.every((e) => e.source === "api" && e.admin_id === SUPPORT));
+    assert.match(j.json.entries[0].jalali, /^1[34]\d\d\//); assert.ok(Array.isArray(j.json.entries[0].diff));
     const csv = await own.get("/admin/audit.csv?admin=" + SUPPORT);
     assert.equal(csv.status, 200); assert.match(csv.headers.get("content-type"), /text\/csv/);
     assert.ok(csv.text.replace(/^\ufeff/, "").startsWith("id,time,time_iso,admin_id")); assert.ok(app.settings.audit.csv({}).startsWith("\ufeffid,"), "UTF-8 BOM for Excel");

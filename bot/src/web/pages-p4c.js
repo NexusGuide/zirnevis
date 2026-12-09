@@ -271,6 +271,8 @@ const methods = {
 const API = {
   "GET /api/admin/me": function (c) { const s = c.sess; return { admin: { id: s.adminId || null, owner: !!s.owner, role: s.roleTitle || null, perms: [...s.perms], mfa: !!s.mfa, via: s.user ? "password" : "telegram" } }; },
   "GET /api/admin/admins": function () { return this.apiAdmins(); },
+  /* the audit log with the page's filters (admin, source, action, target, q, Jalali from / to, before) */
+  "GET /api/admin/audit": function (c) { const f = this.auditFilter(c.url.searchParams); if (f.bad) throw new UserError(f.bad); const A = this.app.settings.audit; return { entries: A.list(f, Number(c.url.searchParams.get("limit")) || 50).map((r) => Object.assign(r, { jalali: J.jdatetime(Math.floor(r.at / 1000)), diff: diff(r.before, r.after) })), total: A.count(Object.assign({}, f, { beforeId: 0 })) }; },
   "GET /api/admin/admins/roles": function () { return { roles: this.A.roles(), perms: PERMS }; },
   "POST /api/admin/admins/add": function (c) { const b = bodyOf(c); return this.apiWrapP4C(() => ({ admin: this.A.add(b.id, { role: b.role, name: b.name, perms: Array.isArray(b.perms) ? b.perms : undefined }, who(c)) })); },
   "POST /api/admin/admins/update": function (c) { const b = bodyOf(c); return this.apiWrapP4C(() => { this.A.update(Number(b.id), { role: b.role, name: b.name, perms: Array.isArray(b.perms) ? b.perms : undefined }, who(c)); return { admin: this.A.list().find((a) => a.id === Number(b.id)) }; }); },
