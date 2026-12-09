@@ -196,6 +196,21 @@ docker build -f bot/Dockerfile -t zirnevis-bot .        # از ریشهٔ مخز
 
 / Phase 2 brings the app's options to the bot: every option is a feature with on/off, access, integer price and cap set in the panel; the phase-3 plan flags are enforced; outputs in SRT/VTT/ASS/TXT, bilingual, burn-in with ffmpeg/libass; Whisper or an audio-chat model, speaker labels, silence removal, offline subtitle-to-audio sync; dubbing and OCR are plumbing only (not available on this server); a persisted job queue with logs, downloads in every format, rerun, cancel and resume after a restart.
 
+## مدل و کیفیت برای هر پلن و هر کاربر
+
+در پنل › «پلن‌ها» زیر هر پلن بخش **«مدل‌ها و کیفیت»** هست (`bot/src/planconf.js`، مهاجرت ۷):
+
+- **مدل هر نقش** از کاتالوگ، با یک **جایگزین** اختیاری: ترجمه، بازبینی دور دوم ترجمه، گفتار به متن (یک مدخل `stt` و جایگزین‌های خودش)، گفتار با مدل چت صوتی، بازبینی متن گفتار پیش از ترجمه، برچسب گوینده. همگام‌سازی آفلاین است و مدل ندارد. خالی = پیش‌فرض کلی (پنل › «مدل‌ها» › «مدل نقش‌های دیگر و کیفیت»: `default_model`، `review_model`، `proofread_model`، `speakers_model`، `stt_chat_model`).
+- **کیفیت** (هر کدام با «پیش‌فرض کلی»): انتخاب مدل توسط کاربر یا قفل، بازبینی دور دوم (به انتخاب کاربر / همیشه روشن / همیشه خاموش)، پروفایل قواعد خط، خط در هر درخواست ترجمه، دمای مدل، فکر کردن مدل (thinking)، تلاش دوباره روی خطای گذرا، بازبینی متن گفتار، حذف سکوت، زمان‌بندی کلمه‌به‌کلمه، طول تکهٔ صدا (Whisper و چت صوتی)، بیشترین مدت ویدیو، بیشترین خط و حجم فایل زیرنویس، CRF و سرعت و ارتفاع زیرنویس سوخته، فایل هم‌زمان در یک دسته و **اولویت در صف** (۰ تا ۹).
+- **تنظیم ویژهٔ کاربر** در صفحهٔ هر کاربر (همان فرم؛ خالی = مثل پلن) با جدول «آنچه الان اعمال می‌شود».
+- **ترتیب:** تنظیم ویژهٔ کاربر > پلن > پیش‌فرض کلی. پلن = اشتراکی که هزینهٔ کار را می‌دهد؛ کاری که با اعتبار پرداخت شود، اولین اشتراک فعال کاربر را به کار می‌برد. تنظیم پلن «زنده» خوانده می‌شود (بخشی از عکسِ اشتراک نیست) تا تغییر مدیر فوراً برای مشترکان فعلی هم اعمال شود.
+- **مدل‌های مجاز پلن:** مدل ترجمهٔ پلن پیش‌فرض کارت است و اگر فهرست «مدل‌های مجاز» دارد باید جزو آن باشد. با «انتخاب: کاربر» کاربر می‌تواند مدل دیگری از همان فهرست (و آنچه می‌بیند) انتخاب کند؛ با «قفل» همیشه مدل پلن. قیمت کارت با ضریب مدل واقعی حساب می‌شود.
+- **اجرا هنگام شروع کار:** نتیجه در `jobs.resolved` ثبت می‌شود (کار ادامه‌یافته پس از ری‌استارت همان را به کار می‌برد)، در گزارش کار («مدل‌ها: …») و در صفحهٔ کار پنل («مدل و کیفیت به‌کاررفته»). مدلی که حذف یا خاموش شده باشد ← جایگزین ← لایهٔ بعد ← پیش‌فرض کلی؛ در گزارش کار و لاگ سرور ثبت می‌شود.
+- **گزارش تغییرات:** ویرایش پلن (`plan.update` با مقدار قبل و بعد) و تنظیم ویژهٔ کاربر (`user.config`).
+- **JSON:** `GET /api/admin/planconf`، `GET|POST /api/admin/users/config`؛ `POST /api/admin/plans/save` فیلد `config` را می‌پذیرد؛ `GET /api/admin/jobs/get` حالا `resolved` دارد.
+
+/ Per plan (and per user as a special override): the catalog model of every role with a fallback, and every quality setting (review pass, line rules, batch size, temperature, thinking, retries, speech chunking, file limits, burn-in quality, files at once, queue priority). Resolution: user override > plan > global settings; fixed at job start in `jobs.resolved`, shown in the job log and the admin job page; a removed or disabled model falls back (role fallback → next layer → global) and is logged. Migration 7: `plans.config`, `jobs.resolved`, `user_config`.
+
 ## هنوز نیست
 
 - دوبله (TTS) و OCR روی سرور (فقط گزینه، قیمت و دسترسی آماده است).
