@@ -31,9 +31,11 @@ const MSG = {
   translate_disabled: "ترجمه از راه API در این ربات خاموش است.",
   no_credit: "اعتبار صاحب این کلید کافی نیست.",
   not_ready: "سرویس ترجمه هنوز راه‌اندازی نشده.",
+  banned: "صاحب این کلید مسدود است.",
+  limit: "به سقف کار صاحب این کلید رسیده‌اید.",
   internal: "خطای داخلی سرور."
 };
-const STATUS = { unauthorized: 401, revoked: 403, too_large: 413, rate_limited: 429, not_found: 404, bad_request: 400, offset_mismatch: 409, incomplete: 409, channel_not_allowed: 403, no_channel: 503, telegram: 502, translate_disabled: 403, no_credit: 402, not_ready: 503, internal: 500 };
+const STATUS = { unauthorized: 401, revoked: 403, too_large: 413, rate_limited: 429, not_found: 404, bad_request: 400, offset_mismatch: 409, incomplete: 409, channel_not_allowed: 403, no_channel: 503, telegram: 502, translate_disabled: 403, banned: 403, limit: 429, no_credit: 402, not_ready: 503, internal: 500 };
 
 class HttpErr extends Error { constructor(code, extra) { super(code); this.code = code; this.extra = extra; } }
 
@@ -239,6 +241,9 @@ class Api {
     if (st.series) { const r = this.store.get("SELECT id FROM series WHERE user_id=? AND lower(name)=lower(?)", key.owner_id, String(st.series)); if (r) seriesId = r.id; }
     const id = "a" + crypto.randomBytes(8).toString("hex");
     if (!this.store.user(key.owner_id)) this.store.touchUser({ id: key.owner_id });
+    /* phase 4A: a blocked owner runs nothing; the owner's per-user limits (daily jobs, jobs at once) apply here too */
+    if (this.store.user(key.owner_id).banned && !app.isAdmin(key.owner_id)) throw new HttpErr("banned");
+    if (app.users.limitDeny(key.owner_id, app.planconf.resolve(key.owner_id), 1)) throw new HttpErr("limit");
     try {
       this.store.tx(() => {
         this.store.addCredits(key.owner_id, -price, "api", id);

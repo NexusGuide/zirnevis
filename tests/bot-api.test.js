@@ -177,3 +177,21 @@ test("panel «اتصال برنامه»: a new key gives a working connection co
   await app.handleUpdate({ update_id: 4, callback_query: { id: "q2", from: { id: ADMIN }, data: "a:kr:" + id, message: { message_id: 1, chat: { id: ADMIN } } } });
   assert.equal((await j("GET", "/api/v1/info", null, conn.k)).status, 403);
 });
+
+test("translate (phase 4A): a blocked key owner runs nothing; the owner's daily job limit applies", async () => {
+  app.settings.set("api_translate", true);
+  const k = connect.newKey(), owner = 7007, segs = [{ id: "a", text: "Hi.", start: 1, end: 2 }];
+  app.store.touchUser({ id: owner, username: "keyowner" });
+  app.store.run("UPDATE users SET credits=1000 WHERE id=?", owner);
+  app.store.run("INSERT INTO api_keys(hash,label,owner_id,created_at) VALUES(?,?,?,0)", connect.hashKey(k), "p4", owner);
+  app.users.ban(owner, true, "test", { actor: "web:owner" });
+  let r = await j("POST", "/api/v1/translate", { segments: segs, src: "en", settings: {} }, k);
+  assert.equal(r.status, 403); assert.equal(r.body.error, "banned");
+  app.users.ban(owner, false, "", { actor: "web:owner" });
+  app.planconf.setUser(owner, { q: { jobs_day: 1 } }, { actor: "web:owner" });
+  r = await j("POST", "/api/v1/translate", { segments: segs, src: "en", settings: {} }, k);
+  assert.equal(r.status, 200);
+  await app.idle();
+  r = await j("POST", "/api/v1/translate", { segments: segs, src: "en", settings: {} }, k);
+  assert.equal(r.status, 429); assert.equal(r.body.error, "limit");
+});
