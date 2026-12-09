@@ -98,6 +98,12 @@ function modelsUi(out,pid,j){
       return [nm,kind,h("span","small",info.join(" · ")||"—"),act]})))}
   q.addEventListener("input",draw);k.addEventListener("change",draw);
   box.insertBefore(h("p","small muted","از "+j.url+" در "+fa(j.ms)+" ms"),bar);draw();put(out,box)}
+/* ---- phase 4B: a running broadcast's counts refresh by themselves ---- */
+var bcp=d.querySelector("[data-bc-poll]");
+if(bcp&&bcp.getAttribute("data-bc-poll")){var bid=bcp.getAttribute("data-bc-poll"),poll=function(){zbApi("/api/admin/broadcasts/get?id="+encodeURIComponent(bid)).then(function(j){var v=j.broadcast,c=v.counts;
+  ["sent","pending","blocked","failed"].forEach(function(k){d.querySelectorAll('[data-bc-k="'+k+'"]').forEach(function(e){e.textContent=fa(c[k])})});
+  d.querySelectorAll('[data-bc-k="bar"]').forEach(function(e){e.value=Math.round(v.progress*100)});
+  if(v.status==="running")setTimeout(poll,3000);else location.reload()}).catch(function(){setTimeout(poll,10000)})};setTimeout(poll,3000)}
 setTimeout(function(){d.querySelectorAll(".toast:not(.bad)").forEach(function(t){t.remove()})},7600);
 })();`;
 

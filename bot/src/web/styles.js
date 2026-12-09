@@ -416,6 +416,12 @@ progress.bar.warn::-moz-progress-bar{background:var(--warning)}progress.bar.bad:
   .auth .card-body{padding:var(--sp-6)}
   .hide-sm{display:none!important}
 }
+.pre-wrap{white-space:pre-wrap;word-break:break-word}
+.tg-preview{max-width:440px;display:flex;flex-direction:column;gap:6px}
+.tg-preview .bubble{background:var(--surface-2,var(--surface));border:1px solid var(--border);border-radius:14px 14px 14px 4px;padding:10px 14px;line-height:1.8}
+.tg-kb{display:flex;flex-direction:column;gap:6px}.tg-row{display:flex;gap:6px}.tg-row .chip{flex:1;justify-content:center}
+.tx-vars{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.tx-vars .chip{height:26px;padding:0 10px;font-family:var(--mono);direction:ltr;cursor:pointer}
+.tx-prev{margin-top:8px}.tx-prev .bubble{font-size:var(--fs-sm)}
 @media (min-width:761px){.show-sm{display:none!important}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 @media print{.sidebar,.topbar,.bottom-nav,.toasts{display:none}.main{margin:0}}
