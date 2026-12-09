@@ -226,6 +226,7 @@ class Users {
     return {
       id: u.id, username: u.username, firstName: u.first_name, joinedAt: u.created_at, joined: J.jday(u.created_at), lastSeen: u.last_seen,
       admin: this.app.isAdmin(u.id), banned: !!u.banned, banReason: u.ban_reason || null, bannedAt: u.banned_at || null, bannedBy: u.banned_by || null, blockedBot: !!u.blocked,
+      lang: u.lang || null, approval: u.approval || null, rulesVersion: u.rules_ver || 0, activatedAt: u.activated_at || null,
       source: u.src || null, refBy: u.ref_by || null, invited: s.get("SELECT COUNT(*) AS n FROM users WHERE ref_by=?", u.id).n,
       credits: u.credits, wallet: u.wallet || 0, plan: active[0] ? { id: active[0].planId, title: active[0].title, endsAt: active[0].endsAt } : null,
       subscriptions: subs.map((x) => ({ id: x.id, plan: x.planId, title: x.title, startsAt: x.startsAt, endsAt: x.endsAt, status: x.status, source: x.source })),

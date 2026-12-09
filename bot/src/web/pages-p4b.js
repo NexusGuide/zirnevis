@@ -77,7 +77,7 @@ const methods = {
       field("kind", "نوع فایل", { type: "select", value: v.kind || "auto", options: [["auto", "خودکار (از نوع فایل)"], ["photo", "عکس"], ["video", "ویدیو"], ["document", "فایل"], ["animation", "گیف (انیمیشن)"]] }) +
       field("buttons", "دکمه‌های لینک (اختیاری)", { type: "textarea", rows: 3, full: true, dir: "ltr", value: v.buttons || "", placeholder: "کانال ما | https://t.me/channel\nسایت | https://example.com || راهنما | https://example.com/help", help: "هر خط یک ردیف: «متن دکمه | نشانی»؛ چند دکمه در یک ردیف با «||». حداکثر ۱۰ ردیف و ۴ دکمه در هر ردیف." }));
     return '<form method="post" action="/admin/broadcast/new" enctype="multipart/form-data" data-tx-samples="' + esc(JSON.stringify(TXR.SAMPLES)) + '">' + V.csrf(c.sess) + card("پیام تازه", inner + '<div class="tx-prev" data-tx-prev-for="f_text" aria-live="polite"></div>', { icon: "megaphone" }) +
-      card("مخاطبان", audience + '<p class="help">کاربرانی که ربات را بسته‌اند، مسدودها و ردشده‌ها هیچ‌وقت پیام نمی‌گیرند. فهرست نهایی هنگام شروع ارسال ساخته می‌شود.</p>', { icon: "users", foot: btn("ساخت پیش‌نویس", { icon: "check" }) }) + "</form>";
+      card("مخاطبان", audience + '<p class="help">کاربرانی که ربات را بسته‌اند، مسدودها، ردشده‌ها و در انتظار تأییدها هیچ‌وقت پیام نمی‌گیرند. فهرست نهایی هنگام شروع ارسال ساخته می‌شود.</p>', { icon: "users", foot: btn("ساخت پیش‌نویس", { icon: "check" }) }) + "</form>";
   },
   bcPage(c, error, vals) {
     const list = this.bc.list(30), act = this.bc.active(), rate = this.bc.rate();

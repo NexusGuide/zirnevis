@@ -108,10 +108,10 @@ class Broadcasts {
   list(limit = 30, offset = 0) { return this.s.all("SELECT * FROM broadcasts ORDER BY id DESC LIMIT ? OFFSET ?", limit, offset).map((b) => this.view(b)); }
   active() { return this.s.get("SELECT * FROM broadcasts WHERE status='running' ORDER BY COALESCE(started_at, created_at), id LIMIT 1") || null; }
   running() { return !!this.active(); }
-  /* the users a filter reaches now: not banned, not blocked (they closed the bot), not rejected at approval */
+  /* the users a filter reaches now: not banned, not blocked (they closed the bot), not rejected or waiting at approval */
   where(f) {
     const { where, args } = this.app.users.filter(normFilter(f));
-    const base = "u.banned=0 AND u.blocked=0 AND COALESCE(u.approval,'')<>'rejected'";
+    const base = "u.banned=0 AND u.blocked=0 AND COALESCE(u.approval,'') NOT IN ('rejected','pending')";
     return { where: where ? where + " AND " + base : " WHERE " + base, args };
   }
   audience(f) { const w = this.where(f); return this.s.get("SELECT COUNT(*) AS n FROM users u" + w.where, ...w.args).n; }
