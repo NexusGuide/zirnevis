@@ -107,9 +107,46 @@ const EDIT = {
   wallet_negative_reversal: ["برگشت رسید می‌تواند کیف پول را منفی کند", "pay", boolv, onOff, "روشن یا خاموش"],
   reverse_revoke_plan: ["با برگشت رسید، پلن هم لغو شود", "pay", boolv, onOff, "روشن یا خاموش"],
   gift_enabled: ["کد هدیه", "pay", boolv, onOff, "روشن یا خاموش"],
-  discount_enabled: ["کد تخفیف", "pay", boolv, onOff, "روشن یا خاموش"]
+  discount_enabled: ["کد تخفیف", "pay", boolv, onOff, "روشن یا خاموش"],
+  /* phase 2: the app's options in the bot (features.js); the per-option table is also at /admin/features */
+  features: ["قابلیت‌ها: روشن، دسترسی، قیمت، سقف", "feat", (v) => {
+    const { FEATS, ACCESS, PER } = require("./features"), o = {};
+    linesOf(v).forEach((l) => {
+      const p = l.split(/\s+/);
+      if (!FEATS[p[0]]) throw new Error("قابلیت «" + p[0] + "» نیست. یکی از: " + Object.keys(FEATS).join("، "));
+      if (p[2] && !ACCESS[p[2]]) throw new Error("دسترسی یکی از: " + Object.keys(ACCESS).join("، "));
+      if (p[4] && !PER[p[4]]) throw new Error("واحد قیمت یکی از: " + Object.keys(PER).join("، "));
+      o[p[0]] = { on: boolv(p[1] || "on"), access: p[2] || "all", price: p[3] != null ? int0(p[3]) : 0, per: p[4] || FEATS[p[0]].def.per, cap: p[5] != null ? int0(p[5]) : FEATS[p[0]].def.cap };
+    });
+    return o;
+  }, (v) => { const { FEATS } = require("./features"); return Object.keys(FEATS).map((k) => { const c = Object.assign({}, FEATS[k].def, (v || {})[k] || {}); return k + " " + (c.on ? "on" : "off") + " " + c.access + " " + c.price + " " + c.per + " " + c.cap; }).join("\n"); },
+  "هر خط یک قابلیت: «شناسه روشن/خاموش دسترسی قیمت واحد سقف»؛ دسترسی: all (همه)، plan (مشترکان پلنی که آن را دارد)، admin؛ واحد: job، min، line، pct (درصد هزینهٔ ترجمه)\nمثلاً\nburn_in on all 3 min 60\nmulti_lang on plan 100 pct 3"],
+  target_langs: ["زبان‌های مقصد", "feat", (v) => linesOf(v).map((l) => {
+    const p = l.split("|").map((x) => x.trim());
+    if (!/^[a-z]{2,3}(-[a-z0-9]{2,8})?$/i.test(p[0] || "") || !p[1]) throw new Error("هر خط: «کد | نام برای کاربر | نام انگلیسی برای مدل | rtl»");
+    return { code: p[0].toLowerCase(), name: p[1].slice(0, 30), en: (p[2] || p[0]).slice(0, 60), rtl: /^(rtl|1|yes|بله)$/i.test(p[3] || "") };
+  }), (v) => (v || []).map((x) => x.code + " | " + x.name + " | " + x.en + (x.rtl ? " | rtl" : "")).join("\n"), "هر خط: «کد | نام برای کاربر | نام انگلیسی برای مدل | rtl (راست‌به‌چپ)»؛ مثلاً\nfa | فارسی | Persian (Farsi) | rtl\nen | انگلیسی | English"],
+  line_profiles: ["پروفایل‌های قواعد خط", "feat", (v) => linesOf(v).map((l) => {
+    const p = l.split("|").map((x) => x.trim()), n = (x, a, b, name) => { const k = num(x); if (!(k >= a && k <= b)) throw new Error(name + " بین " + a + " و " + b + "."); return k; };
+    if (!/^[a-z0-9_-]{1,16}$/i.test(p[0] || "") || !p[1]) throw new Error("هر خط: «شناسه | عنوان | نویسه در خط | تعداد خط | CPS | کمترین مدت | بیشترین مدت»");
+    return { id: p[0], title: p[1].slice(0, 30), cpl: n(p[2] || 42, 10, 80, "نویسه در خط"), lines: n(p[3] || 2, 1, 4, "تعداد خط"), cps: n(p[4] || 17, 5, 40, "CPS"), minDur: n(p[5] || 0.8, 0.1, 5, "کمترین مدت"), maxDur: n(p[6] || 7, 1, 20, "بیشترین مدت") };
+  }), (v) => (v || []).map((x) => [x.id, x.title, x.cpl, x.lines, x.cps, x.minDur, x.maxDur].join(" | ")).join("\n"), "هر خط: «شناسه | عنوان | نویسه در خط | تعداد خط | CPS | کمترین مدت | بیشترین مدت (ثانیه)»؛ اولی پیش‌فرض است"],
+  out_formats: ["قالب‌های خروجی", "feat", (v) => { const f = String(v).toLowerCase().split(/[\s,،]+/).filter(Boolean); for (const x of f) if (!["srt", "vtt", "ass", "txt"].includes(x)) throw new Error("قالب یکی از srt، vtt، ass، txt."); return ["srt"].concat(f.filter((x) => x !== "srt")); }, (v) => (v || []).join(", "), "srt، vtt، ass، txt با ویرگول (SRT همیشه هست)"],
+  stt_chat_model: ["مدل چت صوتی برای گفتار به متن", "feat", (v) => { const t = String(v).trim(); return t === "-" ? "" : t; }, (v) => v || "—", "شناسهٔ یک مدل کاتالوگ که صدا می‌شنود (مثلاً یک مدل Gemini)؛ - برای خاموش"],
+  stt_chat_chunk_sec: ["طول هر تکهٔ صدا در حالت چت صوتی (ثانیه)", "feat", (v) => { const n = int0(v); if (n < 15 || n > 600) throw new Error("بین ۱۵ و ۶۰۰."); return n; }, (v) => fa(v), "۱۵ تا ۶۰۰؛ تکهٔ کوتاه‌تر زمان‌بندی بهتری دارد"],
+  spk_format: ["نمایش برچسب گوینده در فایل", "feat", choice({ label: "«A: …» جلوی هر خط", dash: "«- …» وقتی گوینده عوض می‌شود" }), (v) => (v === "dash" ? "خط تیره هنگام تغییر گوینده" : "برچسب جلوی هر خط"), "label یا dash"],
+  burn_font: ["قلم زیرنویس سوخته", "feat", (v) => String(v).trim().slice(0, 60) || "Noto Sans Arabic", (v) => v, "نام قلم (fontconfig)، مثلاً Noto Sans Arabic یا Vazirmatn"],
+  burn_font_size: ["اندازهٔ قلم زیرنویس سوخته (درصد ارتفاع ویدیو)", "feat", (v) => { const n = num(v); if (n < 2 || n > 15) throw new Error("بین ۲ و ۱۵."); return n; }, (v) => fa(v), "مثلاً 5"],
+  burn_outline: ["ضخامت دورخط زیرنویس سوخته", "feat", (v) => { const n = int0(v); if (n > 10) throw new Error("حداکثر ۱۰."); return n; }, (v) => fa(v), "۰ تا ۱۰"],
+  burn_margin: ["فاصله از پایین (درصد ارتفاع)", "feat", (v) => { const n = num(v); if (n < 0 || n > 30) throw new Error("بین ۰ و ۳۰."); return n; }, (v) => fa(v), "مثلاً 4"],
+  burn_max_height: ["بیشترین ارتفاع ویدیوی خروجی (پیکسل)", "feat", (v) => { const n = int0(v); if (n && (n < 144 || n > 2160)) throw new Error("۰ یا بین ۱۴۴ و ۲۱۶۰."); return n; }, (v) => fa(v), "مثلاً 720؛ ۰ = همان اندازهٔ اصلی"],
+  burn_crf: ["کیفیت x264 (CRF)", "feat", (v) => { const n = int0(v); if (n < 14 || n > 40) throw new Error("بین ۱۴ و ۴۰."); return n; }, (v) => fa(v), "کمتر = بهتر و حجیم‌تر؛ مثلاً 23"],
+  burn_preset: ["سرعت x264", "feat", choice({ ultrafast: "ultrafast", superfast: "superfast", veryfast: "veryfast", faster: "faster", fast: "fast", medium: "medium" }), (v) => v, "ultrafast، superfast، veryfast، faster، fast یا medium"],
+  job_resume: ["ادامهٔ کارهای قطع‌شده پس از ری‌استارت", "feat", boolv, onOff, "روشن: کار دوباره اجرا می‌شود (بدون هزینهٔ دوباره)؛ خاموش: ناموفق و برگشت اعتبار"],
+  job_resume_max: ["بیشترین دفعهٔ ادامهٔ یک کار", "feat", (v) => { const n = int0(v); if (n > 10) throw new Error("حداکثر ۱۰."); return n; }, (v) => fa(v), "بعد از این تعداد، کار ناموفق می‌شود و اعتبارش برمی‌گردد"],
+  job_log_keep_days: ["نگه‌داری گزارش و ورودی کارها (روز)", "feat", (v) => { const n = int0(v); if (n < 1 || n > 3650) throw new Error("بین ۱ و ۳۶۵۰."); return n; }, (v) => fa(v), "گزارش کار و فایل ورودی کارهای تمام‌شده پس از این مدت پاک می‌شود (برای «اجرای دوباره» لازم است)"]
 };
-const GROUPS = { price: "💰 قیمت‌ها و بسته‌ها", models: "🤖 مدل‌ها و کلیدها", stt: "🎙 گفتار به متن", pay: "💳 پرداخت، پلن و کیف پول", links: "📥 لینک فایل و API", other: "⚙️ تنظیمات دیگر" };
+const GROUPS = { price: "💰 قیمت‌ها و بسته‌ها", models: "🤖 مدل‌ها و کلیدها", stt: "🎙 گفتار به متن", feat: "🧩 قابلیت‌ها و صف کارها", pay: "💳 پرداخت، پلن و کیف پول", links: "📥 لینک فایل و API", other: "⚙️ تنظیمات دیگر" };
 
 function nowS() { return Math.floor(Date.now() / 1000); }
 /* HH:MM on the panel's clock (PANEL_TZ, default Asia/Tehran) */
@@ -265,7 +302,7 @@ class Admin {
     const kb = [
       [{ text: "📊 آمار", callback_data: "a:stats" }, { text: "💳 پرداخت‌ها", callback_data: "a:pay" }],
       [{ text: GROUPS.price, callback_data: "a:g:price" }, { text: GROUPS.models, callback_data: "a:g:models" }],
-      [{ text: GROUPS.stt, callback_data: "a:g:stt" }],
+      [{ text: GROUPS.stt, callback_data: "a:g:stt" }, { text: GROUPS.feat, callback_data: "a:g:feat" }],
       [{ text: "🧾 رسیدهای در انتظار (" + fa(this.s.get("SELECT COUNT(*) AS n FROM orders WHERE status='submitted'").n) + ")", callback_data: "r:q" }, { text: GROUPS.pay, callback_data: "a:g:pay" }],
       [{ text: "📣 پیام همگانی", callback_data: "a:bc" }, { text: "👤 کاربران", callback_data: "a:users" }],
       [{ text: "🔗 اتصال برنامه", callback_data: "a:keys" }, { text: "📥 لینک‌های فایل", callback_data: "a:lnk" }],

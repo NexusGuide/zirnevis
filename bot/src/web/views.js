@@ -76,6 +76,7 @@ const NAV = [
     { href: "/admin/catalog", label: "کاتالوگ مدل‌ها", icon: "cpu", also: ["/admin/settings/models"] },
     { href: "/admin/usage", label: "مصرف و سلامت کلیدها", icon: "activity" },
     { href: "/admin/settings/stt", label: "گفتار به متن", icon: "mic", also: ["/admin/stt"] },
+    { href: "/admin/features", label: "قابلیت‌ها و گزینه‌ها", icon: "layers", also: ["/admin/settings/feat"] },
     { href: "/admin/settings/price", label: "قیمت‌ها و بسته‌ها", icon: "tag" }] },
   { title: "لینک و اتصال", items: [
     { href: "/admin/links", label: "لینک‌های فایل", icon: "link", also: ["/admin/settings/links"] },
