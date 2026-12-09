@@ -4,13 +4,18 @@
      users it reaches) and the list of broadcasts with their progress.
    - /admin/broadcast/<id>: the preview, live counts (sent / failed / blocked / waiting), the test send to the admins,
      start now or at a Jalali date and time (PANEL_TZ), pause, resume, cancel, delete, and the users it failed for.
-   Every action goes through Broadcasts (broadcast.js), which writes admin_audit. JSON under /api/admin/broadcasts*. */
+   - /admin/gates «ورود کاربران»: maintenance (on/off and its message), new users waiting for approval (approve / reject),
+     the rules version (ask everyone again), the mandatory channels with a check that the bot is an admin of each, and the
+     invite stats; the settings themselves are at /admin/settings/gates.
+   Every action goes through Broadcasts (broadcast.js) or Gates (gates.js), which write admin_audit. JSON under
+   /api/admin/broadcasts* and /api/admin/gates*. */
 "use strict";
 const V = require("./views");
 const J = require("../jalali");
 const { fromSession } = require("../audit");
 const { Redirect, UserError } = require("./pages-p1");
 const { buttonsText, FILTER_KEYS } = require("../broadcast");
+const TXR = require("../texts");
 
 const { esc, fa, faNum, when, card, stat, btn, form, confirmBtn, field, grid, table, empty, alert, badge, hidden, icon, kv, toggle } = V;
 
@@ -18,8 +23,9 @@ const UPLOAD_MAX = 50 * 1048576;
 const MULTIPART = new Set(["/admin/broadcast/new"]);
 const BC_ST = { draft: ["پیش‌نویس", "plain"], scheduled: ["زمان‌بندی‌شده", "info"], running: ["در حال ارسال", "brand"], paused: ["متوقف", "warn"], done: ["تمام‌شده", "good"], cancelled: ["لغوشده", "bad"] };
 const KIND_FA = { text: "متن", photo: "عکس", video: "ویدیو", document: "فایل", animation: "گیف", copy: "رونوشت پیام تلگرام" };
-const ACTIONS_P4B = { "broadcast.create": "ساخت پیام همگانی", "broadcast.test": "ارسال آزمایشی پیام همگانی", "broadcast.start": "شروع پیام همگانی", "broadcast.schedule": "زمان‌بندی پیام همگانی",
+const ACTIONS_P4B = { "user.approve": "تأیید کاربر تازه", "user.reject": "رد کاربر تازه", "user.jobs_cancel": "لغو کارهای در صف کاربر مسدود", "broadcast.create": "ساخت پیام همگانی", "broadcast.test": "ارسال آزمایشی پیام همگانی", "broadcast.start": "شروع پیام همگانی", "broadcast.schedule": "زمان‌بندی پیام همگانی",
   "broadcast.unschedule": "لغو زمان‌بندی پیام همگانی", "broadcast.pause": "توقف پیام همگانی", "broadcast.resume": "ادامهٔ پیام همگانی", "broadcast.cancel": "لغو پیام همگانی", "broadcast.delete": "حذف پیام همگانی" };
+const GATE_TABS = [["/admin/gates", "وضعیت", "shield"], ["/admin/settings/gates", "تنظیمات", "sliders"]];
 const LANGS = [["", "همهٔ زبان‌ها"], ["fa", "فارسی (fa)"], ["en", "انگلیسی (en)"], ["ar", "عربی (ar)"], ["tr", "ترکی (tr)"], ["ru", "روسی (ru)"], ["none", "نامشخص"]];
 
 function who(c) { return fromSession(c.sess, c.ip); }
@@ -36,6 +42,11 @@ const methods = {
     if (p === "/admin/broadcast" && !get) return this.bcCreate(c); // an old bookmark / form without a file
     if (p === "/admin/broadcast/new" && !get) return this.bcCreate(c);
     if (p === "/admin/broadcast/action" && !get) return this.bcAction(c);
+    if (p === "/admin/gates" && get) return this.gatesPage(c);
+    if (p === "/admin/gates/maint" && !get) return this.gatesMaint(c);
+    if (p === "/admin/gates/decide" && !get) return this.gatesDecide(c);
+    if (p === "/admin/gates/rules-bump" && !get) return this.gatesBump(c);
+    if (p === "/admin/gates/check" && !get) return this.gatesCheck(c);
     const m = /^\/admin\/broadcast\/(\d{1,12})$/.exec(p);
     if (m && get) return this.bcView(c, Number(m[1]));
     return null;
@@ -65,7 +76,7 @@ const methods = {
       field("file_id", "یا شناسهٔ فایل تلگرام (file_id)", { dir: "ltr", value: v.file_id || "" }) +
       field("kind", "نوع فایل", { type: "select", value: v.kind || "auto", options: [["auto", "خودکار (از نوع فایل)"], ["photo", "عکس"], ["video", "ویدیو"], ["document", "فایل"], ["animation", "گیف (انیمیشن)"]] }) +
       field("buttons", "دکمه‌های لینک (اختیاری)", { type: "textarea", rows: 3, full: true, dir: "ltr", value: v.buttons || "", placeholder: "کانال ما | https://t.me/channel\nسایت | https://example.com || راهنما | https://example.com/help", help: "هر خط یک ردیف: «متن دکمه | نشانی»؛ چند دکمه در یک ردیف با «||». حداکثر ۱۰ ردیف و ۴ دکمه در هر ردیف." }));
-    return '<form method="post" action="/admin/broadcast/new" enctype="multipart/form-data">' + V.csrf(c.sess) + card("پیام تازه", inner, { icon: "megaphone" }) +
+    return '<form method="post" action="/admin/broadcast/new" enctype="multipart/form-data" data-tx-samples="' + esc(JSON.stringify(TXR.SAMPLES)) + '">' + V.csrf(c.sess) + card("پیام تازه", inner + '<div class="tx-prev" data-tx-prev-for="f_text" aria-live="polite"></div>', { icon: "megaphone" }) +
       card("مخاطبان", audience + '<p class="help">کاربرانی که ربات را بسته‌اند، مسدودها و ردشده‌ها هیچ‌وقت پیام نمی‌گیرند. فهرست نهایی هنگام شروع ارسال ساخته می‌شود.</p>', { icon: "users", foot: btn("ساخت پیش‌نویس", { icon: "check" }) }) + "</form>";
   },
   bcPage(c, error, vals) {
@@ -145,7 +156,67 @@ const methods = {
   }
 };
 
+Object.defineProperties(methods, Object.getOwnPropertyDescriptors({
+  get gates() { return this.app.gates; },
+  gatesPage(c, error, checked) {
+    const s = this.s, G = this.gates, st = this.app.settings, ver = G.rulesVersion(), maint = G.maintenance();
+    const n = (sql, ...a) => s.get(sql, ...a).n, total = n("SELECT COUNT(*) AS n FROM users");
+    const pend = G.pendingList(50), chans = G.channels();
+    let html = "";
+    if (maint) html += alert("warn", "حالت تعمیر روشن است: کاربران فقط پیام تعمیر را می‌بینند و کارهای در صف منتظرند.", { title: "تعمیر" });
+    html += '<div class="stats">' + stat({ label: "در انتظار تأیید", value: faNum(pend.length), icon: "clock", tone: pend.length ? "warn" : "info", sub: st.get("approval_mode") === true ? "تأیید کاربر تازه روشن" : "تأیید کاربر تازه خاموش" }) +
+      stat({ label: "قوانین پذیرفته (نسخهٔ " + faNum(ver) + ")", value: faNum(n("SELECT COUNT(*) AS n FROM users WHERE rules_ver>=?", ver)), unit: "از " + faNum(total), icon: "file", sub: st.get("rules_enabled") === true ? "روشن" : "خاموش" }) +
+      stat({ label: "کانال‌های اجباری", value: faNum(chans.length), icon: "megaphone" }) +
+      stat({ label: "پاداش دعوت پرداخت‌شده", value: faNum(n("SELECT COALESCE(SUM(delta),0) AS n FROM wallet_tx WHERE kind='referral'")), unit: "تومان", icon: "gift", tone: "good", sub: faNum(n("SELECT COUNT(*) AS n FROM wallet_tx WHERE kind='referral'")) + " دعوت" }) + "</div>";
+    /* maintenance */
+    html += card("حالت تعمیر", '<div class="btn-row">' + form("/admin/gates/maint", c.sess, hidden({ on: maint ? "0" : "1" }), maint ? "پایان تعمیر" : "روشن کردن حالت تعمیر", { foot: false, kind: maint ? "primary" : "danger-soft", icon: maint ? "check" : "zap" }) + "</div>" +
+      form("/admin/gates/maint", c.sess, hidden({ text: "1" }) + field("msg", "پیامی که کاربران در حالت تعمیر می‌بینند", { type: "textarea", rows: 3, full: true, value: this.app.texts.list().find((x) => x.key === "gate.maintenance").value, attrs: ' placeholder="' + esc(this.app.texts.raw("gate.maintenance")) + '" data-preview="tx"', help: "خالی = متن پیش‌فرض. {name} نام کاربر." }), "ذخیرهٔ پیام", { icon: "check", kind: "secondary", cls: "", id: "maint-form" }).replace("</textarea>", "</textarea><div class=\"tx-prev\" data-tx-prev-for=\"f_msg\"></div>"),
+    { icon: "zap", desc: "ادمین‌ها در حالت تعمیر آزادند؛ کارهای در صف پس از پایان تعمیر خودکار ادامه می‌یابند." });
+    /* approvals */
+    html += card("کاربران در انتظار تأیید", table(["کاربر", "منبع", "زبان", "عضویت", { t: "", cls: "act" }], pend.map((u) => ['<a href="/admin/users/' + u.id + '">' + esc(u.first_name || (u.username ? "@" + u.username : String(u.id))) + '</a><span class="cell-sub ltr">' + (u.username ? "@" + esc(u.username) + " · " : "") + u.id + "</span>",
+      esc(u.src || "—"), esc(u.lang || "—"), when(u.created_at), '<div class="btn-row">' + form("/admin/gates/decide", c.sess, hidden({ id: u.id, ok: 1 }), "تأیید", { foot: false, size: "sm", icon: "check" }) + form("/admin/gates/decide", c.sess, hidden({ id: u.id, ok: 0 }), "رد", { foot: false, size: "sm", kind: "danger-soft", icon: "ban" }) + "</div>"]),
+    { empty: '<p class="small muted card-body">کسی در انتظار نیست.' + (st.get("approval_mode") === true ? "" : " «تأیید کاربر تازه» خاموش است.") + "</p>" }), { icon: "users", flush: true });
+    const rej = s.all("SELECT * FROM users WHERE approval='rejected' ORDER BY approval_at DESC LIMIT 10");
+    if (rej.length) html += card("ردشده‌ها", table(["کاربر", "رد شد", "توسط", { t: "", cls: "act" }], rej.map((u) => ['<a href="/admin/users/' + u.id + '">' + esc(u.first_name || String(u.id)) + "</a>", when(u.approval_at), '<span class="mono small">' + esc(u.approval_by || "") + "</span>", form("/admin/gates/decide", c.sess, hidden({ id: u.id, ok: 1 }), "تأیید", { foot: false, size: "sm", kind: "secondary" })])), { icon: "ban", flush: true });
+    /* rules */
+    html += card("قوانین", kv([["وضعیت", st.get("rules_enabled") === true ? badge(true, "روشن") : badge(false, "خاموش", "plain")], ["نسخه", faNum(ver)], ["پذیرفته‌اند", faNum(n("SELECT COUNT(*) AS n FROM users WHERE rules_ver>=?", ver)) + " کاربر"], ["متن", '<div class="pre-wrap small">' + esc(G.rulesText().slice(0, 600)) + "</div>"]]) +
+      '<div class="btn-row mt-4">' + confirmBtn({ label: "از همه دوباره بپرس", title: "نسخهٔ قوانین یکی بالا برود؟", text: "همهٔ کاربران (جز ادمین‌ها) پیش از استفادهٔ بعدی باید قوانین را دوباره بپذیرند.", action: "/admin/gates/rules-bump", sess: c.sess, confirm: "بله، دوباره بپرس", icon: "restore" }) + btn("ویرایش متن و تنظیمات", { href: "/admin/settings/gates#sec-rules", kind: "secondary", icon: "sliders" }) + "</div>", { icon: "file" });
+    /* channels */
+    const rows = (checked || chans.map((x) => Object.assign({}, x, { ok: null }))).map((x) => ['<a class="ltr" href="' + esc(x.url) + '" rel="noreferrer noopener" target="_blank">' + esc(x.chat) + "</a>", esc(x.title), x.ok === null ? '<span class="muted">بررسی نشده</span>' : x.ok ? badge(true, "ربات ادمین است") : badge(false, "ربات ادمین نیست", "bad") + (x.error ? '<span class="cell-err">' + esc(x.error) + "</span>" : "")]);
+    html += card("کانال‌های عضویت اجباری", table(["کانال", "عنوان", "وضعیت ربات"], rows, { empty: '<p class="small muted card-body">کانالی تعریف نشده.</p>' }) +
+      '<div class="btn-row card-body">' + (chans.length ? form("/admin/gates/check", c.sess, "", "بررسی ادمین بودن ربات", { foot: false, kind: "secondary", icon: "search" }) : "") + btn("ویرایش کانال‌ها", { href: "/admin/settings/gates#sec-join", kind: "ghost", icon: "sliders" }) + "</div>",
+    { icon: "megaphone", flush: true, desc: "ربات باید ادمین هر کانال باشد تا عضویت را ببیند؛ اگر نباشد، کاربران بدون بررسی وارد می‌شوند و به ادمین‌ها خبر داده می‌شود." });
+    /* invites */
+    const top = s.all("SELECT u.id, u.first_name, u.username, COUNT(i.id) AS n, SUM(CASE WHEN i.activated_at IS NOT NULL THEN 1 ELSE 0 END) AS a, (SELECT COALESCE(SUM(delta),0) FROM wallet_tx w WHERE w.user_id=u.id AND w.kind='referral') AS got FROM users u JOIN users i ON i.ref_by=u.id GROUP BY u.id ORDER BY n DESC LIMIT 10");
+    html += card("بیشترین دعوت‌ها", table(["دعوت‌کننده", { t: "دعوت", cls: "num" }, { t: "فعال", cls: "num" }, { t: "پاداش (تومان)", cls: "num" }], top.map((u) => ['<a href="/admin/users/' + u.id + '">' + esc(u.first_name || (u.username ? "@" + u.username : String(u.id))) + "</a>", faNum(u.n), faNum(u.a), faNum(u.got)]),
+      { empty: '<p class="small muted card-body">هنوز کسی با لینک دعوت نیامده.</p>' }), { icon: "gift", flush: true, desc: "پاداش کیف پول: " + (Number(st.get("ref_reward_toman")) ? faNum(st.get("ref_reward_toman")) + " تومان برای هر دعوت" : "خاموش") + " (تنظیم در «ورود کاربران › تنظیمات»)." });
+    return { title: "ورود کاربران", desc: "حالت تعمیر، تأیید کاربر تازه، قوانین، عضویت اجباری و دعوت. " + '<a href="/admin/settings/gates">تنظیمات</a>', tabs: GATE_TABS, body: html, error };
+  },
+  gatesMaint(c) {
+    const f = c.form || {};
+    try {
+      if (f.text === "1") this.app.texts.save({ "gate.maintenance": f.msg }, who(c));
+      else this.app.settings.set("maintenance", f.on === "1", who(c));
+    } catch (e) { if (!e.user) throw e; return Object.assign(this.gatesPage(c, e.message), { status: 400 }); }
+    return new Redirect("/admin/gates?m=saved");
+  },
+  async gatesDecide(c) {
+    try { await this.gates.decide(Number(c.form.id), c.form.ok === "1", who(c)); } catch (e) { if (!e.user) throw e; return Object.assign(this.gatesPage(c, e.message), { status: 400 }); }
+    return new Redirect("/admin/gates?m=saved");
+  },
+  gatesBump(c) { this.app.settings.set("rules_version", this.gates.rulesVersion() + 1, who(c)); return new Redirect("/admin/gates?m=saved"); },
+  async gatesCheck(c) { return this.gatesPage(c, null, await this.gates.checkBot()); }
+}));
+
 const API = {
+  "GET /api/admin/gates": function () {
+    const G = this.gates, st = this.app.settings;
+    return { maintenance: G.maintenance(), approvalMode: st.get("approval_mode") === true, rules: { enabled: st.get("rules_enabled") === true, version: G.rulesVersion() }, channels: G.channels(),
+      pending: G.pendingList(200).map((u) => ({ id: u.id, username: u.username, firstName: u.first_name, lang: u.lang, source: u.src, joinedAt: u.created_at })) };
+  },
+  "POST /api/admin/gates/decide": async function (c) { const b = bodyOf(c); const r = await this.gates.decide(Number(b.id), !!b.ok, who(c)); return { approval: r.user.approval, changed: r.changed }; },
+  "POST /api/admin/gates/maintenance": function (c) { const b = bodyOf(c); this.app.settings.set("maintenance", !!b.on, who(c)); return { maintenance: this.gates.maintenance() }; },
+  "GET /api/admin/gates/check": async function () { return { channels: await this.gates.checkBot() }; },
   "GET /api/admin/broadcasts": function (c) { const sp = c.url.searchParams; return { broadcasts: this.bc.list(Math.min(100, Number(sp.get("limit")) || 30), Math.max(0, Number(sp.get("offset")) || 0)), running: this.bc.running() }; },
   "GET /api/admin/broadcasts/get": function (c) { const b = this.bc.row(Number(c.url.searchParams.get("id"))); if (!b) throw new UserError("چنین پیام همگانی‌ای نیست."); return { broadcast: this.bc.view(b) }; },
   "GET /api/admin/broadcasts/audience": function (c) { return { users: this.bc.audience(filterOf(Object.fromEntries(c.url.searchParams))) }; },
@@ -161,4 +232,4 @@ const API = {
   }
 };
 
-module.exports = { methods, API, ACTIONS_P4B, MULTIPART, UPLOAD_MAX, BC_ST };
+module.exports = { methods, API, ACTIONS_P4B, MULTIPART, UPLOAD_MAX, BC_ST, GATE_TABS };

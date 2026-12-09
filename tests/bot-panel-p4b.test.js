@@ -99,3 +99,64 @@ test("panel broadcast: photo upload with buttons for a tag, test send, Jalali sc
     assert.equal((await P.post("/admin/broadcast/action", { csrf, id, act: "delete" })).loc, "/admin/broadcast?m=deleted");
   } finally { await P.close(); }
 });
+
+test("panel gates: maintenance and its message, approvals, rules version, channel check, settings; texts editor with variables and preview", async () => {
+  const { app, tg } = makeApp();
+  await app.init();
+  app.broadcasts.stopTimer();
+  const P = await panel(app);
+  try {
+    app.settings.set("approval_mode", true, { actor: "web:owner" });
+    await app.handleUpdate(msg(USER, "/start"));
+    await app.handleUpdate(msg(3001, "/start"));
+    let g = await P.get("/admin/gates");
+    assert.equal(g.status, 200);
+    assert.match(g.text, /کاربران در انتظار تأیید/); assert.match(g.text, new RegExp("/admin/users/" + USER));
+    assert.match(g.text, /class="count"[^>]*>۲</, "the sidebar badge counts the waiting users");
+    const csrf = csrfOf(g.text);
+    assert.equal((await P.post("/admin/gates/decide", { csrf, id: USER, ok: 1 })).status, 303);
+    assert.equal(app.store.user(USER).approval, "approved");
+    await P.post("/admin/gates/decide", { csrf, id: 3001, ok: 0 });
+    assert.equal(app.store.user(3001).approval, "rejected");
+    g = await P.get("/admin/gates");
+    assert.match(g.text, /ردشده‌ها/);
+    await P.post("/admin/gates/decide", { csrf, id: 3001, ok: 1 });
+    assert.equal(app.store.user(3001).approval, "approved", "the panel can turn a decision around");
+    /* maintenance */
+    await P.post("/admin/gates/maint", { csrf, on: "1" });
+    assert.equal(app.settings.get("maintenance"), true);
+    await P.post("/admin/gates/maint", { csrf, text: "1", msg: "🛠 تا یک ساعت دیگر" });
+    assert.equal(app.texts.raw("gate.maintenance"), "🛠 تا یک ساعت دیگر");
+    await app.handleUpdate(msg(USER, "/menu"));
+    assert.equal(tg.last("sendMessage").params.text, "🛠 تا یک ساعت دیگر");
+    g = await P.get("/admin/gates");
+    assert.match(g.text, /حالت تعمیر روشن است/); assert.match(g.text, /data-tx-prev-for="f_msg"/);
+    assert.equal((await P.japi("POST", "/api/admin/gates/maintenance", { on: false })).json.maintenance, false);
+    /* rules version */
+    await P.post("/admin/gates/rules-bump", { csrf });
+    assert.equal(app.settings.get("rules_version"), 2);
+    /* settings: channels and the reward (validated), then the bot check */
+    const sp = await P.get("/admin/settings/gates");
+    assert.equal(sp.status, 200); assert.match(sp.text, /کانال‌های عضویت اجباری/);
+    const bad = await P.post("/admin/settings/gates", { csrf: csrfOf(sp.text), _sec: "join", join_channels: "-100123456789", join_cache_sec: "600" });
+    assert.equal(bad.status, 400); assert.match(bad.text, /لینک دعوت/);
+    assert.equal((await P.post("/admin/settings/gates", { csrf: csrfOf(sp.text), _sec: "join", join_channels: "@zf_news خبرها", join_cache_sec: "60" })).status, 303);
+    assert.deepEqual(app.settings.get("join_channels"), [{ chat: "@zf_news", url: "https://t.me/zf_news", title: "خبرها" }]);
+    await P.post("/admin/settings/gates", { csrf: csrfOf(sp.text), _sec: "ref", ref_reward_toman: "۵۰۰۰", ref_reward_max: "0" });
+    assert.equal(app.settings.get("ref_reward_toman"), 5000);
+    tg.members[42] = "administrator";
+    const chk = await P.post("/admin/gates/check", { csrf });
+    assert.match(chk.text, /ربات ادمین است/);
+    const j = await P.japi("GET", "/api/admin/gates");
+    assert.equal(j.json.channels.length, 1); assert.equal(j.json.rules.version, 2);
+    for (const a of ["user.approve", "user.reject"]) assert.ok(audit(app, a).length >= 1, a);
+    assert.ok(audit(app, "setting.set").some((x) => x.target === "join_channels"));
+    /* texts editor: variable chips (own + global) and a preview box per field */
+    const tx = await P.get("/admin/texts?g=gate");
+    assert.equal(tx.status, 200);
+    assert.match(tx.text, /data-tx-samples="/); assert.match(tx.text, /data-tx-var="\{friend\}"/); assert.match(tx.text, /data-tx-var="\{balance\}"/);
+    assert.match(tx.text, /data-tx-prev-for="t_gate_maintenance"/);
+    const ui = await P.get("/admin/texts?g=ui");
+    assert.match(ui.text, /data-html="1"/, "HTML texts preview their tags");
+  } finally { await P.close(); }
+});

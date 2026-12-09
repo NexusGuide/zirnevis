@@ -30,7 +30,7 @@ const PAGES = ["/admin", "/admin/reports", "/admin/users", "/admin/users/1001", 
   "/admin/keys", "/admin/settings/models", "/admin/settings/stt", "/admin/stt", "/admin/settings/price", "/admin/links", "/admin/settings/links", "/admin/apikeys",
   "/admin/settings/other", "/admin/backups", "/admin/update", "/admin/security",
   "/admin/providers", "/admin/providers/deepseek", "/admin/catalog", "/admin/usage", "/admin/usage?d=7", "/admin/audit",
-  "/admin/orders", "/admin/orders?status=", "/admin/plans", "/admin/cards", "/admin/codes", "/admin/finance", "/admin/texts", "/admin/texts?g=pay", "/admin/settings/pay", "/admin/features", "/admin/settings/feat", "/admin/tickets", "/admin/tickets?status=all"];
+  "/admin/orders", "/admin/orders?status=", "/admin/plans", "/admin/cards", "/admin/codes", "/admin/finance", "/admin/texts", "/admin/texts?g=pay", "/admin/settings/pay", "/admin/features", "/admin/settings/feat", "/admin/tickets", "/admin/tickets?status=all", "/admin/gates", "/admin/settings/gates"];
 
 test("views: every sidebar link is a page; helpers escape and format Persian numbers and dates", () => {
   const hrefs = V.NAV.flatMap((g) => g.items.map((i) => i.href));
