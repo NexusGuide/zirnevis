@@ -286,7 +286,7 @@ test("migration 7: a phase-2 database gets plans.config, jobs.resolved and user_
   s0.run("INSERT INTO jobs(id,user_id,name,status,cost,created_at) VALUES('j1',9,'a.srt','done',12,0)");
   assert.equal(M.current(s0.db), 6); assert.ok(!cols(s0.db, "plans").includes("config"));
   s0.close();
-  const s = new Store(file, { env: ENV, log: quiet });
+  const s = new Store(file, { env: ENV, log: quiet, migrations: M.MIGRATIONS.filter((m) => m.v <= 7) });
   assert.deepEqual(s.migration.applied, [7]);
   assert.ok(s.migration.backup && /bot-pre-v7-/.test(s.migration.backup) && fs.existsSync(s.migration.backup), "backup before migrating");
   assert.ok(cols(s.db, "plans").includes("config")); assert.ok(cols(s.db, "jobs").includes("resolved"));
@@ -297,10 +297,46 @@ test("migration 7: a phase-2 database gets plans.config, jobs.resolved and user_
   s.run("INSERT INTO user_config(user_id,config,updated_at) VALUES(9,'{}',0)");
   assert.throws(() => s.run("INSERT INTO user_config(user_id,config,updated_at) VALUES(9,'{}',0)"), /UNIQUE|PRIMARY/);
   s.close();
-  const s2 = new Store(file, { env: ENV, log: quiet });
+  const s2 = new Store(file, { env: ENV, log: quiet, migrations: M.MIGRATIONS.filter((m) => m.v <= 7) });
   assert.deepEqual(s2.migration.applied, []); s2.close();
   /* idempotent: the change already there (a half-applied run) does not fail */
   const db = new DatabaseSync(file);
   M.MIGRATIONS.find((m) => m.v === 7).up(db, {});
+  db.close();
+});
+
+test("migration 8: a phase-2 database gets the phase-4A user columns, tags, notes, admin messages and tickets; old support messages become one ticket per user", () => {
+  const dir = tmp(), file = path.join(dir, "bot.db");
+  const s0 = new Store(file, { env: ENV, log: quiet, migrations: M.MIGRATIONS.filter((m) => m.v <= 7) });
+  s0.run("INSERT INTO users(id,username,first_name,credits,created_at,last_seen,banned) VALUES(9,'u9','U',5,0,0,1)");
+  s0.supportAdd(9, "in", "پرداختم   ثبت نشد", {});
+  s0.supportAdd(9, "out", "بررسی شد", { adminId: 1 });
+  s0.supportAdd(10, "in", "سلام", {});
+  assert.equal(M.current(s0.db), 7); assert.ok(!cols(s0.db, "users").includes("ban_reason"));
+  s0.close();
+  const s = new Store(file, { env: ENV, log: quiet });
+  assert.deepEqual(s.migration.applied, [8]);
+  assert.ok(s.migration.backup && /bot-pre-v8-/.test(s.migration.backup) && fs.existsSync(s.migration.backup), "backup before migrating");
+  for (const c of ["ban_reason", "banned_at", "banned_by", "src"]) assert.ok(cols(s.db, "users").includes(c), c);
+  for (const c of ["ticket_id", "file_id", "file_kind"]) assert.ok(cols(s.db, "support_messages").includes(c), c);
+  for (const t of ["user_tags", "user_notes", "admin_messages", "tickets"]) assert.ok(cols(s.db, t).length, t);
+  const u = s.user(9);
+  assert.equal(u.credits, 5); assert.equal(u.banned, 1); assert.equal(u.ban_reason, null);
+  const tk = s.all("SELECT * FROM tickets ORDER BY user_id");
+  assert.equal(tk.length, 2);
+  assert.equal(tk[0].user_id, 9); assert.equal(tk[0].status, "answered"); assert.equal(tk[0].subject, "پرداختم ثبت نشد"); assert.equal(tk[0].topic, "payment");
+  assert.equal(tk[1].status, "open");
+  assert.equal(s.get("SELECT COUNT(*) AS n FROM support_messages WHERE ticket_id IS NULL").n, 0);
+  assert.equal(s.get("SELECT COUNT(*) AS n FROM support_messages WHERE ticket_id=?", tk[0].id).n, 2);
+  s.run("INSERT INTO user_tags(user_id,tag,created_at) VALUES(9,'VIP',0)");
+  assert.throws(() => s.run("INSERT INTO user_tags(user_id,tag,created_at) VALUES(9,'vip',0)"), /UNIQUE|PRIMARY/, "tags are case-insensitive");
+  assert.throws(() => s.run("INSERT INTO tickets(user_id,status,created_at,updated_at) VALUES(9,'weird',0,0)"), /CHECK/);
+  s.close();
+  const s2 = new Store(file, { env: ENV, log: quiet });
+  assert.deepEqual(s2.migration.applied, []); s2.close();
+  /* idempotent: run again on a database that already has it — no second ticket */
+  const db = new DatabaseSync(file);
+  M.MIGRATIONS.find((m) => m.v === 8).up(db, {});
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM tickets").get().n, 2);
   db.close();
 });

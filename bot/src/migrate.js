@@ -51,8 +51,52 @@ const MIGRATIONS = [
   { v: 6, name: "phase 2: job queue (jobs.attempts, parent, draft_id, chat_id, msg_id, outputs; job_logs; job_inputs) and media.input (a subtitle to sync)",
     up(db) { phase2Tables(db); } },
   { v: 7, name: "per-plan models and quality (plans.config), per-user special override (user_config), what a job actually used (jobs.resolved)",
-    up(db) { planConfTables(db); } }
+    up(db) { planConfTables(db); } },
+  { v: 8, name: "phase 4A: users (ban reason, who and when, first source), user_tags, user_notes, admin_messages, tickets; support_messages.ticket_id / file_id / file_kind (older messages grouped into one ticket per user)",
+    up(db) { phase4Users(db); } }
 ];
+
+/* ---------- migration 8 (frozen) ---------- */
+function phase4Users(db) {
+  addColumn(db, "users", "ban_reason", "TEXT");
+  addColumn(db, "users", "banned_at", "INTEGER");
+  addColumn(db, "users", "banned_by", "TEXT");
+  addColumn(db, "users", "src", "TEXT");
+  addColumn(db, "support_messages", "ticket_id", "INTEGER");
+  addColumn(db, "support_messages", "file_id", "TEXT");
+  addColumn(db, "support_messages", "file_kind", "TEXT");
+  db.exec(`CREATE TABLE IF NOT EXISTS user_tags (
+    user_id INTEGER NOT NULL, tag TEXT NOT NULL COLLATE NOCASE, actor TEXT, created_at INTEGER NOT NULL, PRIMARY KEY (user_id, tag)
+  );
+  CREATE INDEX IF NOT EXISTS user_tags_tag ON user_tags(tag);
+  CREATE TABLE IF NOT EXISTS user_notes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, text TEXT NOT NULL, actor TEXT, created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS user_notes_user ON user_notes(user_id, id);
+  CREATE TABLE IF NOT EXISTS admin_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, actor TEXT, kind TEXT NOT NULL CHECK (kind IN ('text','photo','document')),
+    text TEXT NOT NULL DEFAULT '', file_id TEXT, file_name TEXT, status TEXT NOT NULL CHECK (status IN ('sent','failed')), error TEXT,
+    tg_message_id INTEGER, created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS admin_messages_user ON admin_messages(user_id, id);
+  CREATE TABLE IF NOT EXISTS tickets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, subject TEXT NOT NULL DEFAULT '', topic TEXT NOT NULL DEFAULT 'general',
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','answered','closed')), created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+    closed_at INTEGER, closed_by TEXT
+  );
+  CREATE INDEX IF NOT EXISTS tickets_status ON tickets(status, updated_at);
+  CREATE INDEX IF NOT EXISTS tickets_user ON tickets(user_id, id);
+  CREATE INDEX IF NOT EXISTS support_ticket ON support_messages(ticket_id, id);`);
+  /* the messages of payment support before tickets: one ticket per user (answered when the last message is a reply) */
+  const users = db.prepare("SELECT user_id, MIN(created_at) AS a, MAX(created_at) AS b FROM support_messages WHERE ticket_id IS NULL GROUP BY user_id").all();
+  for (const u of users) {
+    const first = db.prepare("SELECT text, topic FROM support_messages WHERE user_id=? AND ticket_id IS NULL ORDER BY id LIMIT 1").get(u.user_id);
+    const last = db.prepare("SELECT direction FROM support_messages WHERE user_id=? AND ticket_id IS NULL ORDER BY id DESC LIMIT 1").get(u.user_id);
+    const r = db.prepare("INSERT INTO tickets(user_id,subject,topic,status,created_at,updated_at) VALUES(?,?,?,?,?,?)")
+      .run(u.user_id, String(first.text || "").replace(/\s+/g, " ").slice(0, 80), first.topic || "payment", last.direction === "out" ? "answered" : "open", u.a, u.b);
+    db.prepare("UPDATE support_messages SET ticket_id=? WHERE user_id=? AND ticket_id IS NULL").run(Number(r.lastInsertRowid), u.user_id);
+  }
+}
 
 /* ---------- migration 7 (frozen) ---------- */
 function planConfTables(db) {
