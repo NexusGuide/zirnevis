@@ -14,6 +14,7 @@ const { fromSession } = require("../audit");
 const { QUOTAS, FEATURES, KIND_FA } = require("../plans");
 const { METHODS, STATUS_FA, ROTATIONS, RISK_FA, fmtCard, maskCard } = require("../payments");
 const { toman } = require("../wallet");
+const TXR = require("../texts");
 const { Redirect, UserError } = require("./pages-p1");
 
 const { esc, fa, faNum, when, card, stat, btn, form, confirmBtn, field, toggle, grid, table, empty, alert, badge, hidden, icon, toolbar, kv, pager, meter } = V;
@@ -21,7 +22,7 @@ const { esc, fa, faNum, when, card, stat, btn, form, confirmBtn, field, toggle, 
 const SALES_TABS = [["/admin/orders", "رسیدها و سفارش‌ها", "inbox"], ["/admin/plans", "پلن‌ها", "layers"], ["/admin/cards", "کارت‌های بانکی", "card"], ["/admin/codes", "کدهای هدیه و تخفیف", "gift"], ["/admin/finance", "گزارش مالی", "chart"], ["/admin/settings/pay", "تنظیمات پرداخت", "sliders"]];
 const ST_TONE = { open: "info", submitted: "warn", approved: "good", rejected: "bad", expired: "plain", cancelled: "plain", reversed: "bad" };
 const LEVEL = { low: ["کم", "good"], medium: ["متوسط", "warn"], high: ["بالا", "bad"] };
-const WTX_FA = { receipt: "پرداخت کارت به کارت", plan: "خرید پلن", hold: "کنار گذاشتن برای سفارش", release: "برگشت از سفارش", gift: "کد هدیه", admin: "تغییر دستی مدیر", reversal: "برگشت رسید", refund: "بازگشت وجه" };
+const WTX_FA = { receipt: "پرداخت کارت به کارت", plan: "خرید پلن", hold: "کنار گذاشتن برای سفارش", release: "برگشت از سفارش", gift: "کد هدیه", admin: "تغییر دستی مدیر", reversal: "برگشت رسید", refund: "بازگشت وجه", referral: "پاداش دعوت" };
 const ACTIONS_P3 = { "plan.add": "افزودن پلن", "plan.update": "ویرایش پلن", "plan.delete": "حذف پلن", "plan.move": "جابه‌جایی پلن", "plan.price_set": "قیمت ویژه", "plan.price_delete": "حذف قیمت ویژه",
   "card.add": "افزودن کارت", "card.update": "ویرایش کارت", "card.delete": "حذف کارت", "card.disable": "خاموش کردن کارت", "order.approve": "تأیید رسید", "order.reject": "رد رسید", "order.reverse": "برگشت رسید",
   "wallet.adjust": "تغییر کیف پول", "code.add": "افزودن کد", "code.update": "ویرایش کد", "code.delete": "حذف کد", "sub.grant": "دادن اشتراک", "sub.revoke": "لغو اشتراک" };
@@ -351,12 +352,15 @@ const methods = {
     const all = this.app.texts.list(), groups = [...new Set(all.map((x) => x.group))], g = c.url.searchParams.get("g") || groups[0];
     let html = '<div class="toolbar"><div class="chips">' + groups.map((x) => { const one = all.find((t) => t.group === x); return '<a class="chip' + (x === g ? " on" : "") + '" href="/admin/texts?g=' + encodeURIComponent(x) + '">' + esc(one.groupTitle) + '<span class="n">' + faNum(all.filter((t) => t.group === x && t.custom).length) + "</span></a>"; }).join("") + "</div></div>";
     const items = all.filter((x) => x.group === g);
-    html += '<form method="post" action="/admin/texts">' + V.csrf(c.sess) + hidden({ g }) + card(items.length ? items[0].groupTitle : "", items.map((x) => {
-      const btnKey = x.button;
-      return '<div class="field full">' + '<label for="t_' + esc(x.key.replace(/\W/g, "_")) + '">' + esc(x.label) + ' <span class="mono small muted">' + esc(x.key) + "</span>" + (x.custom ? " " + badge(false, "ویرایش‌شده", "info") : "") + "</label>" +
-        (btnKey ? '<input class="input" id="t_' + esc(x.key.replace(/\W/g, "_")) + '" name="t:' + esc(x.key) + '" value="' + esc(x.value) + '" placeholder="' + esc(x.def) + '" maxlength="64">'
-          : '<textarea class="textarea" id="t_' + esc(x.key.replace(/\W/g, "_")) + '" name="t:' + esc(x.key) + '" rows="' + Math.min(8, Math.max(2, x.def.split("\n").length + 1)) + '" dir="rtl" placeholder="' + esc(x.def) + '">' + esc(x.value) + "</textarea>") +
-        '<p class="help">خالی = متن پیش‌فرض (در جای‌نما دیده می‌شود).' + (x.vars.length ? " جای‌خالی‌ها: <span class=\"mono ltr\">" + esc(x.vars.join(" ")) + "</span>" : "") + "</p></div>";
+    const chip = (v, id, cls) => '<button type="button" class="chip' + (cls ? " " + cls : "") + '" data-tx-var="' + esc(v) + '" data-for="' + id + '" title="افزودن به متن">' + esc(v) + "</button>";
+    html += '<form method="post" action="/admin/texts" data-tx-samples="' + esc(JSON.stringify(TXR.SAMPLES)) + '">' + V.csrf(c.sess) + hidden({ g }) + card(items.length ? items[0].groupTitle : "", items.map((x) => {
+      const btnKey = x.button, id = "t_" + x.key.replace(/\W/g, "_"), html1 = /<\/?(b|i|code)>/.test(x.def) ? ' data-html="1"' : "";
+      return '<div class="field full">' + '<label for="' + esc(id) + '">' + esc(x.label) + ' <span class="mono small muted">' + esc(x.key) + "</span>" + (x.custom ? " " + badge(false, "ویرایش‌شده", "info") : "") + "</label>" +
+        (btnKey ? '<input class="input" id="' + esc(id) + '" name="t:' + esc(x.key) + '" value="' + esc(x.value) + '" placeholder="' + esc(x.def) + '" maxlength="64" data-preview="tx">'
+          : '<textarea class="textarea" id="' + esc(id) + '" name="t:' + esc(x.key) + '" rows="' + Math.min(8, Math.max(2, x.def.split("\n").length + 1)) + '" dir="rtl" placeholder="' + esc(x.def) + '" data-preview="tx"' + html1 + ">" + esc(x.value) + "</textarea>") +
+        '<div class="tx-vars">' + x.vars.map((v) => chip(v, id)).join("") + x.globals.map((v) => chip(v, id, "muted")).join("") + "</div>" +
+        '<div class="tx-prev" data-tx-prev-for="' + esc(id) + '" aria-live="polite"></div>' +
+        '<p class="help">خالی = متن پیش‌فرض (در جای‌نما دیده می‌شود).' + (x.vars.length ? " جای‌خالی‌های همین متن: <span class=\"mono ltr\">" + esc(x.vars.join(" ")) + "</span>." : "") + " کمرنگ‌ها در همهٔ متن‌ها کار می‌کنند (کاربری که ربات جوابش را می‌دهد). روی هر کدام بزنید تا به متن اضافه شود؛ پیش‌نمایش با مقدارهای نمونه است.</p></div>";
     }).join(""), { icon: "message", foot: btn("ذخیره", { icon: "check" }) }) + "</form>";
     return { title: "متن‌ها و دکمه‌های ربات", desc: "هر متن یا دکمه‌ای که کاربر در ربات می‌بیند؛ تغییر بلافاصله اعمال می‌شود و در «گزارش تغییرات» ثبت می‌شود.", body: html, error };
   },

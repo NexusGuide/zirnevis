@@ -98,6 +98,25 @@ function modelsUi(out,pid,j){
       return [nm,kind,h("span","small",info.join(" · ")||"—"),act]})))}
   q.addEventListener("input",draw);k.addEventListener("change",draw);
   box.insertBefore(h("p","small muted","از "+j.url+" در "+fa(j.ms)+" ms"),bar);draw();put(out,box)}
+/* ---- phase 4B: texts editor — variable chips insert into the field, live preview with sample values ---- */
+var txS=null;function txSamples(){if(txS)return txS;var f=d.querySelector("[data-tx-samples]");try{txS=JSON.parse(f?f.getAttribute("data-tx-samples"):"{}")}catch(e){txS={}}return txS}
+function txRender(el){var out=d.querySelector('[data-tx-prev-for="'+el.id+'"]');if(!out)return;var S=txSamples(),v=el.value||el.getAttribute("placeholder")||"";
+  var t=v.replace(/\\{(\\w+)\\}/g,function(m,k){return S[k]!=null?S[k]:"«"+k+"»"}),b;
+  if(el.tagName==="INPUT"){b=h("span","chip",t)}
+  else{b=h("div","bubble pre-wrap");if(el.getAttribute("data-html")){b.innerHTML=t.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/&lt;(\\/?)(b|i|u|s|code)&gt;/g,"<$1$2>")}else b.textContent=t}
+  var w=h("div","tg-preview");w.appendChild(b);put(out,w)}
+d.querySelectorAll("[data-preview]").forEach(txRender);
+d.addEventListener("input",function(e){var el=closest(e.target,"[data-preview]");if(el)txRender(el)});
+d.addEventListener("click",function(e){var c=closest(e.target,"[data-tx-var]");if(!c)return;e.preventDefault();var el=d.getElementById(c.getAttribute("data-for"));if(!el)return;
+  var v=c.getAttribute("data-tx-var"),a=el.selectionStart!=null?el.selectionStart:el.value.length,z=el.selectionEnd!=null?el.selectionEnd:a;
+  if(!el.value&&el.getAttribute("placeholder")){el.value=el.getAttribute("placeholder");a=z=el.value.length}
+  el.value=el.value.slice(0,a)+v+el.value.slice(z);el.focus();try{el.setSelectionRange(a+v.length,a+v.length)}catch(x){}txRender(el)});
+/* ---- phase 4B: a running broadcast's counts refresh by themselves ---- */
+var bcp=d.querySelector("[data-bc-poll]");
+if(bcp&&bcp.getAttribute("data-bc-poll")){var bid=bcp.getAttribute("data-bc-poll"),poll=function(){zbApi("/api/admin/broadcasts/get?id="+encodeURIComponent(bid)).then(function(j){var v=j.broadcast,c=v.counts;
+  ["sent","pending","blocked","failed"].forEach(function(k){d.querySelectorAll('[data-bc-k="'+k+'"]').forEach(function(e){e.textContent=fa(c[k])})});
+  d.querySelectorAll('[data-bc-k="bar"]').forEach(function(e){e.value=Math.round(v.progress*100)});
+  if(v.status==="running")setTimeout(poll,3000);else location.reload()}).catch(function(){setTimeout(poll,10000)})};setTimeout(poll,3000)}
 setTimeout(function(){d.querySelectorAll(".toast:not(.bad)").forEach(function(t){t.remove()})},7600);
 })();`;
 

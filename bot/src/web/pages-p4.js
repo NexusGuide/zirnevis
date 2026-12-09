@@ -25,7 +25,7 @@ const ACTIONS_P4 = { "user.tags": "برچسب‌های کاربر", "user.note_a
   "user.message": "پیام مستقیم به کاربر", "ticket.reply": "پاسخ تیکت", "ticket.status": "وضعیت تیکت" };
 const JOB_ST = { queued: ["در صف", "info"], running: ["در حال اجرا", "brand"], done: ["موفق", "good"], failed: ["ناموفق", "bad"], cancelled: ["لغوشده", "warn"] };
 const SRC_FA = { bot: "ربات", api: "برنامه (API)", stt: "گفتار به متن" };
-const LEDGER_FA = { admin: "مدیر", api: "ترجمه از برنامه", batch: "ترجمهٔ فایل", ref: "پاداش دعوت", ref_new: "هدیهٔ دعوت", refund: "بازپرداخت Stars", refund_failed: "برگشت کار ناموفق", refund_partial: "برگشت بخشی", refund_restart: "برگشت پس از راه‌اندازی دوباره", stars: "خرید با Stars", stt: "گفتار به متن", stt_extra: "گفتار به متن (اضافه)", trial: "هدیهٔ شروع" };
+const LEDGER_FA = { admin: "مدیر", api: "ترجمه از برنامه", batch: "ترجمهٔ فایل", ref: "پاداش دعوت", ref_new: "هدیهٔ دعوت", refund: "بازپرداخت Stars", refund_failed: "برگشت کار ناموفق", refund_partial: "برگشت بخشی", refund_restart: "برگشت پس از راه‌اندازی دوباره", refund_cancel: "برگشت کار لغوشده", stars: "خرید با Stars", stt: "گفتار به متن", stt_extra: "گفتار به متن (اضافه)", trial: "هدیهٔ شروع" };
 const ORDER_FA = { open: ["باز", "info"], submitted: ["در انتظار بررسی", "warn"], approved: ["تأییدشده", "good"], rejected: ["ردشده", "bad"], expired: ["منقضی", "plain"], cancelled: ["لغوشده", "plain"], reversed: ["برگشت‌خورده", "bad"] };
 const TK_TONE = { open: "warn", answered: "info", closed: "plain" };
 const STATUS_F = { "": "همه", active: "فعال", banned: "مسدود", blocked: "ربات را بسته‌اند", admin: "ادمین‌ها" };

@@ -87,7 +87,9 @@ const DEFAULTS = {
   protect: null,
   api_translate: false,
   link_ttl_days: 0,
-  broadcast_rate: 20,            // messages per second
+  broadcast_rate: 20,            // messages per second (at most 25: Telegram allows about 30)
+  bc_retries: 2,                 // a broadcast message that fails for another reason than a blocked bot is tried this many more times
+  bc_require_test: true,         // a broadcast starts (or is scheduled) only after a test send to the admins
   /* speech to text (video/audio → subtitle). Defaults chosen for the best subtitle, not the cheapest: Whisper large-v3
      (not turbo) with word timestamps; an engine without a key is skipped */
   stt_enabled: true,
@@ -172,7 +174,18 @@ const DEFAULTS = {
   user_media_max_mb: 0,          // the largest video/audio one user may send (MB; the server's own limit always applies too)
   ban_support: true,             // a blocked user may still read the terms and write to support (an appeal); off = nothing at all
   ban_show_reason: false,        // show the block reason to the blocked user
-  ticket_notify_admins: true     // a new ticket message goes to every admin in Telegram (the panel inbox has it either way)
+  ticket_notify_admins: true,    // a new ticket message goes to every admin in Telegram (the panel inbox has it either way)
+  /* phase 4B: the gates in front of the bot (gates.js) and the invite reward */
+  maintenance: false,            // users see only the «gate.maintenance» text and queued jobs wait; admins are not stopped
+  approval_mode: false,          // a new user waits for an admin's approval
+  approval_notify: true,         // a new user waiting for approval is sent to every admin in Telegram with approve / reject buttons
+  rules_enabled: false,          // users accept the rules (rules_text, or terms) before using the bot
+  rules_text: "",                // "" = the «terms» text
+  rules_version: 1,              // raise it to ask everyone again
+  join_channels: [],             // mandatory channels for the whole bot: [{chat: "@x" | "-100…", url, title}] (force_join is only for file links)
+  join_cache_sec: 600,           // a confirmed membership is trusted this long before getChatMember is asked again
+  ref_reward_toman: 0,           // integer toman to the inviter's wallet when an invited user passes every gate (0 = off)
+  ref_reward_max: 0              // rewarded invites per inviter (0 = no cap)
 };
 
 /* the settings that now live in their own tables (migration 4): Settings reads and writes them there, in the old shape,

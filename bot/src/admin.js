@@ -1,7 +1,7 @@
 /* The admin menu in Telegram (🛠 مدیریت in /start, or /panel; ADMIN_IDS only) — every action is a button; a value is asked
    as one message. The full settings (bot token, admins, keys, backups, update) are also in the web panel (web/panel.js).
    Stats · payments and refunds · prices and packages · models and provider keys (stored in SQLite, used at once) ·
-   broadcast (rate-limited copyMessage) · credits and bans · «اتصال برنامه» keys (connection code + QR) · file-link tools ·
+   broadcast (a copy of the admin's message through the queue of broadcast.js) · credits and bans · «اتصال برنامه» keys (connection code + QR) · file-link tools ·
    other settings. A setting button asks for one message with the new value. */
 "use strict";
 const { fa } = require("./billing");
@@ -79,7 +79,20 @@ const EDIT = {
   protect: ["جلوگیری از فوروارد/ذخیره", "links", boolv, (v) => (v ? "روشن" : "خاموش"), "روشن یا خاموش"],
   link_ttl_days: ["مهلت لینک‌های تازه (روز، ۰ = همیشگی)", "links", int0, (v) => fa(v), ""],
   api_translate: ["ترجمه از راه API برنامه", "links", boolv, (v) => (v ? "روشن" : "خاموش"), "روشن یا خاموش"],
-  broadcast_rate: ["سرعت پیام همگانی (پیام در ثانیه)", "other", int0, (v) => fa(v), "حداکثر ۲۵"],
+  /* phase 4B: the gates in front of the bot (gates.js) and the invite reward */
+  maintenance: ["حالت تعمیر", "gates", boolv, onOff, "روشن: کاربران فقط پیام «حالت تعمیر» را می‌بینند و کارهای در صف منتظر می‌مانند؛ ادمین‌ها آزادند"],
+  approval_mode: ["تأیید کاربر تازه توسط مدیر", "gates", boolv, onOff, "روشن: هر کاربر تازه تا تأیید یک ادمین منتظر می‌ماند"],
+  approval_notify: ["پیام کاربر تازه برای ادمین‌ها", "gates", boolv, onOff, "روشن یا خاموش؛ دکمه‌های تأیید و رد در تلگرام (صفحهٔ «ورود کاربران» در پنل همیشه دارد)"],
+  rules_enabled: ["پذیرش قوانین پیش از استفاده", "gates", boolv, onOff, "روشن یا خاموش"],
+  rules_text: ["متن قوانین", "gates", (v) => (String(v).trim() === "-" ? "" : String(v).slice(0, 3500)), (v) => v || "(همان «شرایط استفاده»)", "متن کامل؛ خالی یا - = همان «شرایط استفاده»"],
+  rules_version: ["نسخهٔ قوانین", "gates", (v) => { const n = int0(v); if (n < 1 || n > 1000000) throw new Error("عدد ۱ یا بیشتر."); return n; }, (v) => fa(v || 1), "یکی بیشتر کنید تا همه دوباره قوانین را بپذیرند"],
+  join_channels: ["کانال‌های عضویت اجباری (کل ربات)", "gates", (v) => require("./gates").parseChannels(v), (v) => require("./gates").channelsText(v) || "—", "هر خط یک کانال: «@channel عنوان» یا «-100… https://t.me/+لینک‌دعوت عنوان»؛ - برای خالی. ربات باید ادمین کانال باشد"],
+  join_cache_sec: ["اعتبار بررسی عضویت (ثانیه)", "gates", (v) => { const n = int0(v); if (n > 86400) throw new Error("حداکثر ۸۶۴۰۰."); return n; }, (v) => fa(v), "عضویتی که تأیید شد تا این مدت دوباره بررسی نمی‌شود؛ ۰ = هر بار"],
+  ref_reward_toman: ["پاداش دعوت در کیف پول (تومان)", "gates", int0, (v) => (v ? fa(v) + " تومان" : "خاموش"), "وقتی دوست دعوت‌شده از همهٔ مرحله‌های ورود بگذرد، به کیف پول دعوت‌کننده؛ ۰ = خاموش"],
+  ref_reward_max: ["سقف پاداش دعوت هر کاربر", "gates", int0, (v) => (v ? fa(v) + " دعوت" : "بی‌سقف"), "تعداد دعوت پاداش‌دار برای هر دعوت‌کننده؛ ۰ = بی‌سقف"],
+  broadcast_rate: ["سرعت پیام همگانی (پیام در ثانیه)", "other", (v) => { const n = int0(v); if (n < 1 || n > 25) throw new Error("بین ۱ و ۲۵ (محدودیت تلگرام حدود ۳۰ پیام در ثانیه است)."); return n; }, (v) => fa(v), "۱ تا ۲۵"],
+  bc_retries: ["تلاش دوبارهٔ پیام همگانی ناموفق", "other", (v) => { const n = int0(v); if (n > 10) throw new Error("حداکثر ۱۰."); return n; }, (v) => fa(v), "بار؛ کاربری که ربات را بسته دوباره امتحان نمی‌شود"],
+  bc_require_test: ["پیام همگانی فقط پس از ارسال آزمایشی", "other", boolv, onOff, "روشن: پیش از شروع یا زمان‌بندی، یک بار برای ادمین‌ها فرستاده شود"],
   stt_enabled: ["ویدیو و صدا به زیرنویس", "stt", boolv, (v) => (v !== false ? "روشن" : "خاموش"), "روشن یا خاموش"],
   stt_chain: ["موتورهای گفتار به متن (به ترتیب)", "stt", (v, ctx) => S.parseChain(v, provOf(ctx)), S.showChain,
     "هر خط یک موتور: «سرویس | مدل». خط اول اصلی است و بقیه به ترتیب جایگزین (اگر کلید نداشته باشد یا خطا بدهد).\nسرویس: groq، openai، custom (همان سرویس سفارشی ترجمه)، sttcustom (سرویس سفارشی فقط برای گفتار)، local (whisper.cpp روی همین سرور)\nبهترین کیفیت (پیش‌فرض):\ngroq | whisper-large-v3\nopenai | whisper-1\nگزینه‌های دیگر: openai | gpt-4o-transcribe (متن خیلی خوب ولی بدون زمان کلمه‌ها؛ زمان‌بندی ضعیف‌تر)، groq | whisper-large-v3-turbo (سریع‌تر، کمی ضعیف‌تر)، local | large-v3 (روی CPU کند است)\n⚠️ مدل‌های محلی tiny، base و small کیفیت پایینی دارند."],
@@ -161,7 +174,7 @@ const EDIT = {
   job_resume_max: ["بیشترین دفعهٔ ادامهٔ یک کار", "feat", (v) => { const n = int0(v); if (n > 10) throw new Error("حداکثر ۱۰."); return n; }, (v) => fa(v), "بعد از این تعداد، کار ناموفق می‌شود و اعتبارش برمی‌گردد"],
   job_log_keep_days: ["نگه‌داری گزارش و ورودی کارها (روز)", "feat", (v) => { const n = int0(v); if (n < 1 || n > 3650) throw new Error("بین ۱ و ۳۶۵۰."); return n; }, (v) => fa(v), "گزارش کار و فایل ورودی کارهای تمام‌شده پس از این مدت پاک می‌شود (برای «اجرای دوباره» لازم است)"]
 };
-const GROUPS = { price: "💰 قیمت‌ها و بسته‌ها", models: "🤖 مدل‌ها و کلیدها", stt: "🎙 گفتار به متن", feat: "🧩 قابلیت‌ها و صف کارها", pay: "💳 پرداخت، پلن و کیف پول", links: "📥 لینک فایل و API", other: "⚙️ تنظیمات دیگر" };
+const GROUPS = { gates: "🚪 ورود کاربران: تعمیر، تأیید، قوانین، عضویت، دعوت", price: "💰 قیمت‌ها و بسته‌ها", models: "🤖 مدل‌ها و کلیدها", stt: "🎙 گفتار به متن", feat: "🧩 قابلیت‌ها و صف کارها", pay: "💳 پرداخت، پلن و کیف پول", links: "📥 لینک فایل و API", other: "⚙️ تنظیمات دیگر" };
 
 function nowS() { return Math.floor(Date.now() / 1000); }
 /* HH:MM on the panel's clock (PANEL_TZ, default Asia/Tehran) */
@@ -252,7 +265,7 @@ class Admin {
       if (st.kind === "adm_refund") { if (!text) throw new Error("شناسهٔ پرداخت را بفرستید."); app.state.delete(uid); await this.refund(uid, text); return true; }
       if (st.kind === "adm_bc") {
         app.state.delete(uid);
-        const n = this.s.get("SELECT COUNT(*) AS n FROM users WHERE blocked=0 AND banned=0").n;
+        const n = app.broadcasts.audience({});
         app.state.set(uid, { kind: "adm_bc_ok", from: m.chat.id, mid: m.message_id });
         await this.send(uid, "این پیام برای " + fa(n) + " کاربر فرستاده شود؟", { reply_markup: { inline_keyboard: [[{ text: "✅ ارسال", callback_data: "a:bcgo" }, { text: "✖️ لغو", callback_data: "a:main" }]] } });
         return true;
@@ -323,15 +336,28 @@ class Admin {
       const st = app.state.get(uid);
       if (!st || st.kind !== "adm_bc_ok") return this.send(uid, "پیامی در انتظار نیست.");
       app.state.delete(uid);
-      app.track(this.broadcast(uid, st.from, st.mid));
-      return edit("📣 ارسال شروع شد؛ گزارش پایانش می‌آید.");
+      let b;
+      try { b = app.broadcasts.create({ fromChat: st.from, fromMid: st.mid, title: "از تلگرام" }, fromTg(uid)); app.broadcasts.start(b.id, fromTg(uid)); }
+      catch (e) { if (!e.user) throw e; return this.send(uid, "⚠️ " + e.message); }
+      const pub = app.cfg.publicUrl;
+      return edit("📣 پیام همگانی #" + fa(b.id) + " در صف ارسال است؛ گزارش پایانش می‌آید." + (/^https:\/\//.test(pub || "") ? "\nپیشرفت، توقف و لغو: پنل وب › پیام همگانی" : ""));
     }
+    if (act === "mt") { this.st.set("maintenance", this.st.get("maintenance") !== true, fromTg(uid)); return this.main(uid, msg); }
     if (act === "keys") return this.keys(uid, msg);
     if (act === "nk") { app.state.set(uid, { kind: "adm_newkey" }); return this.send(uid, "یک نام برای این اتصال بفرستید (مثلاً «گوشی من»)، یا - برای نام پیش‌فرض:", { reply_markup: this.cancelKb() }); }
     if (act === "kr") { this.s.run("UPDATE api_keys SET revoked=1 WHERE id=?", Number(a1)); if (this.st.audit) this.st.audit.log(fromTg(uid), "apikey.revoke", String(Number(a1)), { revoked: false }, { revoked: true }); return this.keys(uid, msg); }
     if (act === "lnk") return edit(app.uploader.statsText(), [[{ text: "⛔ باطل کردن یک لینک", callback_data: "a:rvk" }, { text: "♻️ فعال کردن دوباره", callback_data: "a:urv" }], [{ text: "⚙️ تنظیمات لینک", callback_data: "a:g:links" }], [{ text: "↩️ پنل", callback_data: "a:main" }]]);
   }
 
+  /* ap:<user>:ok|no — the buttons under «کاربر تازه در انتظار تأیید»; the first admin's decision wins */
+  async onApprove(q, d, ans) {
+    const [id, v] = d.split(":"), uid = q.from.id;
+    let r;
+    try { r = await this.app.gates.decide(Number(id), v === "ok", fromTg(uid), { firstOnly: true }); } catch (e) { if (!e.user) throw e; return ans(e.message, true); }
+    const st = r.user && r.user.approval;
+    await ans(r.changed ? (v === "ok" ? "تأیید شد." : "رد شد.") : "قبلاً تصمیم گرفته شده: " + (st === "approved" ? "تأییدشده" : st === "rejected" ? "ردشده" : "—"), !r.changed);
+    if (q.message) { try { await this.app.edit(q.message.chat.id, q.message.message_id, String(q.message.text || "") + "\n\n" + (st === "approved" ? "✅ تأیید شد" : "⛔ رد شد") + (r.user.approval_by ? " (" + r.user.approval_by + ")" : ""), { reply_markup: { inline_keyboard: [[{ text: "🔎 اطلاعات کاربر", callback_data: "a:ui:" + id }]] } }); } catch { /* old message */ } }
+  }
   cancelKb() { return { inline_keyboard: [[{ text: "✖️ انصراف", callback_data: "a:main" }]] }; }
   main(uid, msg) {
     const kb = [
@@ -341,7 +367,8 @@ class Admin {
       [{ text: "🧾 رسیدهای در انتظار (" + fa(this.s.get("SELECT COUNT(*) AS n FROM orders WHERE status='submitted'").n) + ")", callback_data: "r:q" }, { text: GROUPS.pay, callback_data: "a:g:pay" }],
       [{ text: "📣 پیام همگانی", callback_data: "a:bc" }, { text: "👤 کاربران", callback_data: "a:users" }],
       [{ text: "🔗 اتصال برنامه", callback_data: "a:keys" }, { text: "📥 لینک‌های فایل", callback_data: "a:lnk" }],
-      [{ text: "🎫 تیکت‌های باز (" + fa(this.s.get("SELECT COUNT(*) AS n FROM tickets WHERE status='open'").n) + ")", callback_data: "a:tl" }, { text: GROUPS.other, callback_data: "a:g:other" }]
+      [{ text: "🎫 تیکت‌های باز (" + fa(this.s.get("SELECT COUNT(*) AS n FROM tickets WHERE status='open'").n) + ")", callback_data: "a:tl" }, { text: GROUPS.other, callback_data: "a:g:other" }],
+      [{ text: (this.st.get("maintenance") === true ? "🛠 تعمیر روشن · " : "🚪 ") + "ورود کاربران (" + fa(this.s.get("SELECT COUNT(*) AS n FROM users WHERE approval='pending'").n) + " در انتظار)", callback_data: "a:g:gates" }, { text: this.st.get("maintenance") === true ? "✅ پایان تعمیر" : "🛠 حالت تعمیر", callback_data: "a:mt" }]
     ];
     const pub = this.app.cfg.publicUrl;
     if (/^https:\/\//.test(pub || "")) kb.push([{ text: "🌐 پنل وب (همهٔ تنظیمات)", url: pub + "/admin" }]);
@@ -502,34 +529,6 @@ class Admin {
     const tags = this.app.users.tags(u.id), s = this.s, j = s.get("SELECT COUNT(*) AS c, COALESCE(SUM(translated),0) AS l FROM jobs WHERE user_id=?", u.id), p = s.get("SELECT COUNT(*) AS c, COALESCE(SUM(stars),0) AS st FROM payments WHERE user_id=? AND status='paid'", u.id);
     const text = "👤 " + (u.first_name || "") + (u.username ? " @" + u.username : "") + "\nشناسه: " + u.id + "\nاعتبار: " + fa(u.credits) + "\nکیف پول: " + fa(u.wallet || 0) + " تومان\nعضویت: " + fa(J.jday(u.created_at)) + " · آخرین بازدید: " + fa(J.jdatetime(u.last_seen)) + "\nکارها: " + fa(j.c) + " (" + fa(j.l) + " خط) · خرید: " + fa(p.c) + " (" + fa(p.st) + "⭐)" + (u.ref_by ? "\nدعوت‌شده توسط: " + u.ref_by : "") + (u.src ? "\nمنبع ورود: " + u.src : "") + (tags.length ? "\n🏷 " + tags.join("، ") : "") + (u.banned ? "\n⛔ مسدود" + (u.ban_reason ? ": " + u.ban_reason : "") : "") + (u.blocked ? "\n🚫 ربات را بسته" : "");
     return this.send(uid, text, { reply_markup: { inline_keyboard: [[u.banned ? { text: "رفع مسدودیت", callback_data: "a:ub:" + u.id } : { text: "⛔ مسدود کردن", callback_data: "a:bb:" + u.id }, { text: "💬 پیام", callback_data: "a:rp:" + u.id }], [{ text: "📝 یادداشت‌ها", callback_data: "a:un:" + u.id }, { text: "↩️ پنل", callback_data: "a:main" }]] } });
-  }
-  /* copyMessage to every user, `broadcast_rate` a second; 429 waits retry_after; a user who blocked the bot is marked */
-  broadcast(uid, fromChat, mid) { return this.broadcastWith(uid, (id) => this.app.tg.call("copyMessage", { chat_id: id, from_chat_id: fromChat, message_id: mid })); }
-  /* sendOne(userId) → a Telegram call; the report goes to `uid` (an admin's chat) when there is one. Also the web panel's
-     text broadcast. → {ok, gone, fail} */
-  async broadcastWith(uid, sendOne) {
-    if (this.bcRunning) { if (uid) await this.send(uid, "یک پیام همگانی در حال ارسال است."); return null; }
-    this.bcRunning = true;
-    const rate = Math.max(1, Math.min(25, Number(this.st.get("broadcast_rate")) || 20)), gap = 1000 / rate;
-    let ok = 0, gone = 0, fail = 0, last = 0;
-    try {
-      const ids = this.s.all("SELECT id FROM users WHERE blocked=0 AND banned=0 ORDER BY id").map((r) => r.id);
-      for (const id of ids) {
-        const wait = last + gap - Date.now(); if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-        last = Date.now();
-        for (let tries = 0; tries < 3; tries++) {
-          try { await sendOne(id); ok++; break; }
-          catch (e) {
-            if (e instanceof TgError && e.code === 429 && tries < 2) { await new Promise((r) => setTimeout(r, (e.retry || 5) * 1000)); continue; }
-            if (userGone(e)) { this.s.run("UPDATE users SET blocked=1 WHERE id=?", id); gone++; } else fail++;
-            break;
-          }
-        }
-      }
-    } finally { this.bcRunning = false; }
-    this.lastBroadcast = { ok, gone, fail, at: nowS() };
-    if (uid) { try { await this.send(uid, "📣 پیام همگانی تمام شد: " + fa(ok) + " رسید · " + fa(gone) + " ربات را بسته بودند · " + fa(fail) + " خطا"); } catch { /* admin left */ } }
-    return this.lastBroadcast;
   }
   keys(uid, msg) {
     const rows = this.s.all("SELECT * FROM api_keys ORDER BY id DESC LIMIT 15");

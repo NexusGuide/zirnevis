@@ -103,6 +103,8 @@ class Users {
     const after = { banned: !!on, reason: on ? r : null };
     if (!on && r) after.note = r;
     this.audit.log(who, on ? "user.ban" : "user.unban", String(u.id), before, after);
+    /* leftover of 4A: a blocked user's queued jobs do not run (and are not resumed after a restart) */
+    if (on && this.app.cancelQueuedOf) this.app.cancelQueuedOf(u.id, who, "banned");
     return this.s.user(u.id);
   }
   /* the text a blocked user gets */
@@ -182,7 +184,8 @@ class Users {
 
   /* ---------- search ----------
      f: {q, tag, plan (an active subscription's plan id, or "none"), status (active | banned | blocked | admin), seen (active
-     in the last N days), idle (not seen for N days), cmin, cmax (credits), wmin, wmax (toman wallet), sort} → {where, args} */
+     in the last N days), idle (not seen for N days), cmin, cmax (credits), wmin, wmax (toman wallet), lang (the Telegram
+     language, e.g. fa or en; «none» = unknown), sort} → {where, args} */
   filter(f = {}) {
     const w = [], a = [], t = nowS(), int = (v) => { const s = digits(v); if (s === "" || !/^-?\d+$/.test(s)) return null; return Number(s); };
     const q = String(f.q || "").trim();
@@ -198,6 +201,9 @@ class Users {
     const seen = int(f.seen), idle = int(f.idle);
     if (seen != null && seen > 0) { w.push("u.last_seen>?"); a.push(t - seen * 86400); }
     if (idle != null && idle > 0) { w.push("u.last_seen<=?"); a.push(t - idle * 86400); }
+    const lang = String(f.lang || "").trim().toLowerCase();
+    if (lang === "none") w.push("(u.lang IS NULL OR u.lang='')");
+    else if (/^[a-z]{2,3}(-[a-z0-9]{2,8})?$/.test(lang)) { w.push("(lower(u.lang)=? OR lower(u.lang) LIKE ?)"); a.push(lang, lang + "-%"); }
     for (const [k, col, op] of [["cmin", "credits", ">="], ["cmax", "credits", "<="], ["wmin", "wallet", ">="], ["wmax", "wallet", "<="]]) {
       const n = int(f[k]);
       if (n != null) { w.push("u." + col + op + "?"); a.push(n); }
@@ -220,6 +226,7 @@ class Users {
     return {
       id: u.id, username: u.username, firstName: u.first_name, joinedAt: u.created_at, joined: J.jday(u.created_at), lastSeen: u.last_seen,
       admin: this.app.isAdmin(u.id), banned: !!u.banned, banReason: u.ban_reason || null, bannedAt: u.banned_at || null, bannedBy: u.banned_by || null, blockedBot: !!u.blocked,
+      lang: u.lang || null, approval: u.approval || null, rulesVersion: u.rules_ver || 0, activatedAt: u.activated_at || null,
       source: u.src || null, refBy: u.ref_by || null, invited: s.get("SELECT COUNT(*) AS n FROM users WHERE ref_by=?", u.id).n,
       credits: u.credits, wallet: u.wallet || 0, plan: active[0] ? { id: active[0].planId, title: active[0].title, endsAt: active[0].endsAt } : null,
       subscriptions: subs.map((x) => ({ id: x.id, plan: x.planId, title: x.title, startsAt: x.startsAt, endsAt: x.endsAt, status: x.status, source: x.source })),

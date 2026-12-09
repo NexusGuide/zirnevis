@@ -67,7 +67,8 @@ const NAV = [
     { href: "/admin/finance", label: "گزارش مالی", icon: "chart" },
     { href: "/admin/payments", label: "پرداخت‌های Stars", icon: "star" },
     { href: "/admin/jobs", label: "کارها", icon: "layers", badge: "failed" },
-    { href: "/admin/broadcast", label: "پیام همگانی", icon: "megaphone" }] },
+    { href: "/admin/broadcast", label: "پیام همگانی", icon: "megaphone" },
+    { href: "/admin/gates", label: "ورود کاربران", icon: "shield", also: ["/admin/settings/gates"], badge: "approvals", badgeTitle: "کاربر در انتظار تأیید" }] },
   { title: "ربات", items: [
     { href: "/admin/bot", label: "اتصال ربات", icon: "bot", exact: true },
     { href: "/admin/bot/admins", label: "ادمین‌ها", icon: "shield" },

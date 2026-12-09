@@ -34,20 +34,21 @@ const P3 = require("./pages-p3");
 const P2 = require("./pages-p2");
 const PC = require("./pages-conf");
 const P4 = require("./pages-p4");
+const P4B = require("./pages-p4b");
 const { readMultipart } = require("./multipart");
 const { ROTATIONS } = require("../payments");
 
 const { esc, fa, faNum, faShort, usd, date, when, bytes, layout, card, stat, btn, form, confirmBtn, field, toggle, grid, table, empty, alert, badge, pre, copyable, kv, toolbar, pager, barChart, meter, icon, initial, hidden } = V;
 const COOKIE = "__Host-zb_s", PRE = "__Host-zb_pre", THEME = "zb_theme";
-const BOOL_KEYS = ["protect", "api_translate", "stt_enabled", "stt_words", "stt_vad", "plan_fallback_credits", "pay_card_enabled", "pay_wallet_enabled", "pay_stars_enabled", "wallet_partial", "wallet_negative_reversal", "reverse_revoke_plan", "gift_enabled", "discount_enabled", "job_resume", "llm_no_think", "ban_support", "ban_show_reason", "ticket_notify_admins"];
+const BOOL_KEYS = ["protect", "api_translate", "stt_enabled", "stt_words", "stt_vad", "plan_fallback_credits", "pay_card_enabled", "pay_wallet_enabled", "pay_stars_enabled", "wallet_partial", "wallet_negative_reversal", "reverse_revoke_plan", "gift_enabled", "discount_enabled", "job_resume", "llm_no_think", "ban_support", "ban_show_reason", "ticket_notify_admins", "bc_require_test", "maintenance", "approval_mode", "approval_notify", "rules_enabled"];
 /* settings with a few fixed choices → segmented buttons [value, label] */
 const CHOICES = { plan_mode: [["plan_first", "اول پلن، بعد اعتبار"], ["plan_only", "فقط با پلن"], ["credits_only", "فقط اعتبار"]], plan_renew: [["parallel", "از همین حالا"], ["stack", "پس از پایان قبلی"]], card_rotation: Object.entries(ROTATIONS), pay_offset_mode: [["add", "بیشتر از قیمت"], ["sub", "کمتر از قیمت"]], dup_receipt_action: [["flag", "فقط برچسب"], ["block", "نپذیرفتن"]], spk_format: [["label", "«A: …» جلوی هر خط"], ["dash", "«- …» با تغییر گوینده"]], burn_preset: ["ultrafast", "superfast", "veryfast", "faster", "fast", "medium"].map((x) => [x, x]) };
-const FLASH = { saved: "تغییرات ذخیره شد.", token: "توکن ذخیره شد و ربات دوباره راه افتاد.", admin: "فهرست ادمین‌ها به‌روز شد.", keys: "کلیدها ذخیره شدند.", credit: "اعتبار به‌روز شد.", ban: "انجام شد.", refund: "بازپرداخت انجام شد.", bc: "ارسال پیام همگانی شروع شد؛ گزارشش در همین صفحه می‌آید.", revoked: "کلید باطل شد.", link: "انجام شد.", backup: "پشتیبان ساخته شد.", deleted: "پاک شد.", update: "درخواست به‌روزرسانی ثبت شد؛ چند دقیقهٔ دیگر این صفحه را تازه کنید.", pw: "رمز عوض شد؛ دوباره وارد شوید.", sec: "ذخیره شد.", model: "انجام شد.", welcome: "خوش آمدید! حالا ربات را راه بیندازید.", kill: "نشست بسته شد.", unadmin: "ادمین حذف شد.", sent: "فرستاده شد." };
+const FLASH = { saved: "تغییرات ذخیره شد.", token: "توکن ذخیره شد و ربات دوباره راه افتاد.", admin: "فهرست ادمین‌ها به‌روز شد.", keys: "کلیدها ذخیره شدند.", credit: "اعتبار به‌روز شد.", ban: "انجام شد.", refund: "بازپرداخت انجام شد.", revoked: "کلید باطل شد.", link: "انجام شد.", backup: "پشتیبان ساخته شد.", deleted: "پاک شد.", update: "درخواست به‌روزرسانی ثبت شد؛ چند دقیقهٔ دیگر این صفحه را تازه کنید.", pw: "رمز عوض شد؛ دوباره وارد شوید.", sec: "ذخیره شد.", model: "انجام شد.", welcome: "خوش آمدید! حالا ربات را راه بیندازید.", kill: "نشست بسته شد.", unadmin: "ادمین حذف شد.", sent: "فرستاده شد." };
 const STATE_FA = { no_token: "منتظر توکن", starting: "در حال اتصال…", running: "روشن", bad_token: "توکن نادرست", error: "خطا" };
 const STATE_TONE = { running: "good", starting: "warn", no_token: "warn", bad_token: "bad", error: "bad" };
 const JOB_ST = { queued: ["در صف", "info"], running: ["در حال اجرا", "brand"], done: ["موفق", "good"], failed: ["ناموفق", "bad"], cancelled: ["لغوشده", "warn"] };
 const SRC_FA = { bot: "ربات", api: "برنامه (API)", stt: "گفتار به متن" };
-const LEDGER_FA = { admin: "مدیر", api: "ترجمه از برنامه", batch: "ترجمهٔ فایل", ref: "پاداش دعوت", ref_new: "هدیهٔ دعوت", refund: "بازپرداخت Stars", refund_failed: "برگشت کار ناموفق", refund_partial: "برگشت بخشی", refund_restart: "برگشت پس از راه‌اندازی دوباره", stars: "خرید با Stars", stt: "گفتار به متن", stt_extra: "گفتار به متن (اضافه)", trial: "هدیهٔ شروع" };
+const LEDGER_FA = { admin: "مدیر", api: "ترجمه از برنامه", batch: "ترجمهٔ فایل", ref: "پاداش دعوت", ref_new: "هدیهٔ دعوت", refund: "بازپرداخت Stars", refund_failed: "برگشت کار ناموفق", refund_partial: "برگشت بخشی", refund_restart: "برگشت پس از راه‌اندازی دوباره", refund_cancel: "برگشت کار لغوشده", stars: "خرید با Stars", stt: "گفتار به متن", stt_extra: "گفتار به متن (اضافه)", trial: "هدیهٔ شروع" };
 const PER = 25;
 const ASSETS = path.join(__dirname, "assets");
 const FONT = (() => { try { return fs.readFileSync(path.join(ASSETS, "vazirmatn.woff2")); } catch { return null; } })();
@@ -87,12 +88,19 @@ const SECTIONS = {
     { id: "burn", title: "زیرنویس سوخته", icon: "captions", desc: "ظاهر زیرنویس روی ویدیو و کیفیت ویدیوی خروجی (ffmpeg روی همین سرور).", keys: ["burn_font", "burn_font_size", "burn_outline", "burn_margin", "burn_max_height", "burn_crf", "burn_preset"] },
     { id: "queue", title: "صف کارها", icon: "layers", desc: "ادامهٔ کار قطع‌شده پس از ری‌استارت و نگه‌داری گزارش‌ها.", keys: ["job_resume", "job_resume_max", "job_log_keep_days"] },
     { id: "raw", title: "همهٔ قابلیت‌ها به‌صورت متن", icon: "sliders", desc: "همان جدول «قابلیت‌ها» به شکل متنی (برای ویرایش سریع یا رونوشت).", keys: ["features"] }],
+  gates: [
+    { id: "maint", title: "حالت تعمیر", icon: "zap", desc: "پیام تعمیر در «ورود کاربران» یا «متن‌ها» ویرایش می‌شود.", keys: ["maintenance"] },
+    { id: "approval", title: "تأیید کاربر تازه", icon: "users", keys: ["approval_mode", "approval_notify"] },
+    { id: "rules", title: "قوانین", icon: "file", desc: "نسخه را یکی بیشتر کنید تا همه دوباره بپذیرند.", keys: ["rules_enabled", "rules_text", "rules_version"] },
+    { id: "join", title: "عضویت اجباری در کانال", icon: "megaphone", desc: "برای کل ربات (عضویت اجباری لینک‌های فایل در «تنظیمات لینک» جداست).", keys: ["join_channels", "join_cache_sec"] },
+    { id: "ref", title: "پاداش دعوت (کیف پول)", icon: "gift", desc: "هدیهٔ اعتباری دعوت در «قیمت‌ها و بسته‌ها › هدیه و دعوت» است.", keys: ["ref_reward_toman", "ref_reward_max"] }],
   other: [
-    { id: "limits", title: "محدودیت‌ها و کارایی", icon: "zap", desc: "اندازهٔ فایل‌ها و تعداد کارهای هم‌زمان.", keys: ["batch_parallel", "max_parallel", "max_file_kb", "max_lines", "broadcast_rate"] },
+    { id: "limits", title: "محدودیت‌ها و کارایی", icon: "zap", desc: "اندازهٔ فایل‌ها و تعداد کارهای هم‌زمان.", keys: ["batch_parallel", "max_parallel", "max_file_kb", "max_lines", "broadcast_rate", "bc_retries", "bc_require_test"] },
     { id: "users", title: "کاربران و پشتیبانی", icon: "users", desc: "پیش‌فرض محدودیت هر کاربر (۰ = نامحدود؛ پلن و تنظیم ویژهٔ کاربر عوضش می‌کنند)، کاربر مسدود و تیکت‌ها.", keys: ["user_jobs_day", "user_concurrent", "user_media_max_mb", "ban_support", "ban_show_reason", "ticket_notify_admins"] },
     { id: "texts", title: "متن‌های ربات", icon: "message", desc: "متن‌هایی که ربات به کاربران نشان می‌دهد.", keys: ["welcome", "terms", "support"] }]
 };
 const GROUP_META = {
+  gates: { title: "ورود کاربران: تنظیمات", desc: "حالت تعمیر، تأیید کاربر تازه، قوانین، کانال‌های عضویت اجباری و پاداش دعوت." },
   price: { title: "قیمت‌ها و بسته‌ها", desc: "هزینهٔ ترجمه، بسته‌های Stars و هدیه‌ها." },
   models: { title: "مدل‌های ترجمه", desc: "مدل‌های زبانی که ربات برای ترجمه به کار می‌برد." },
   stt: { title: "گفتار به متن", desc: "ساخت زیرنویس از ویدیو و صدا با Whisper." },
@@ -101,7 +109,7 @@ const GROUP_META = {
   other: { title: "تنظیمات عمومی", desc: "محدودیت‌ها، کارایی و متن‌های ربات." },
   feat: { title: "گزینه‌ها: زبان‌ها، قواعد خط، سوخته و صف", desc: "فهرست‌ها و تنظیم‌های قابلیت‌های فاز ۲؛ روشن/خاموش، دسترسی و قیمت هر گزینه در «قابلیت‌ها»." }
 };
-const UNITS = { price_per_line: "اعتبار", price_per_kchar: "اعتبار", min_cost: "اعتبار", trial_credits: "اعتبار", ref_bonus: "اعتبار", ref_bonus_new: "اعتبار", batch_parallel: "فایل", max_parallel: "فایل", max_file_kb: "KB", max_lines: "خط", broadcast_rate: "پیام/ثانیه", auto_delete: "ثانیه", link_ttl_days: "روز", stt_price_min: "اعتبار/دقیقه", stt_tr_price_min: "اعتبار/دقیقه", stt_max_min: "دقیقه", stt_parallel: "فایل", stt_queue_max: "کار", stt_chunk_sec: "ثانیه", stt_local_threads: "رشته", pay_offset_min: "تومان", pay_offset_max: "تومان", pay_expire_min: "دقیقه", pay_max_open: "سفارش", pay_max_photos: "عکس", pay_max_text: "نویسه", risk_medium: "امتیاز", risk_high: "امتیاز", risk_new_user_hours: "ساعت", risk_reject_count: "سفارش", risk_fast_sec: "ثانیه", risk_many_orders: "سفارش", stt_chat_chunk_sec: "ثانیه", burn_font_size: "٪ ارتفاع", burn_margin: "٪ ارتفاع", burn_outline: "پیکسل", burn_max_height: "پیکسل", job_resume_max: "بار", job_log_keep_days: "روز", tr_batch_size: "خط", llm_retries: "بار", user_jobs_day: "کار", user_concurrent: "کار", user_media_max_mb: "MB" };
+const UNITS = { price_per_line: "اعتبار", price_per_kchar: "اعتبار", min_cost: "اعتبار", trial_credits: "اعتبار", ref_bonus: "اعتبار", ref_bonus_new: "اعتبار", batch_parallel: "فایل", max_parallel: "فایل", max_file_kb: "KB", max_lines: "خط", broadcast_rate: "پیام/ثانیه", auto_delete: "ثانیه", link_ttl_days: "روز", stt_price_min: "اعتبار/دقیقه", stt_tr_price_min: "اعتبار/دقیقه", stt_max_min: "دقیقه", stt_parallel: "فایل", stt_queue_max: "کار", stt_chunk_sec: "ثانیه", stt_local_threads: "رشته", pay_offset_min: "تومان", pay_offset_max: "تومان", pay_expire_min: "دقیقه", pay_max_open: "سفارش", pay_max_photos: "عکس", pay_max_text: "نویسه", risk_medium: "امتیاز", risk_high: "امتیاز", risk_new_user_hours: "ساعت", risk_reject_count: "سفارش", risk_fast_sec: "ثانیه", risk_many_orders: "سفارش", stt_chat_chunk_sec: "ثانیه", burn_font_size: "٪ ارتفاع", burn_margin: "٪ ارتفاع", burn_outline: "پیکسل", burn_max_height: "پیکسل", job_resume_max: "بار", job_log_keep_days: "روز", tr_batch_size: "خط", llm_retries: "بار", user_jobs_day: "کار", user_concurrent: "کار", user_media_max_mb: "MB", bc_retries: "بار", join_cache_sec: "ثانیه", ref_reward_toman: "تومان", ref_reward_max: "دعوت" };
 const STT_TABS = [["/admin/settings/stt", "تنظیمات", "sliders"], ["/admin/stt", "موتورها و مدل‌های محلی", "server"]];
 const LINK_TABS = [["/admin/links", "آمار و مدیریت", "chart"], ["/admin/settings/links", "تنظیمات لینک", "sliders"]];
 const BOT_TABS = [["/admin/bot", "اتصال و توکن", "bot"], ["/admin/bot/admins", "ادمین‌ها", "shield"], ["/admin/bot/storage", "کانال و امضا", "hash"]];
@@ -135,6 +143,7 @@ function fieldText(k, v) {
   if (k === "model_prices") return (v || []).map((x) => x.join(" ")).join("\n");
   if (k === "stt_chain") return (v || []).map((e) => e.svc + " | " + e.model).join("\n");
   if (k === "force_join") return (v || []).join(" ");
+  if (k === "join_channels") return require("../gates").channelsText(v);
   if (k === "models") return EDIT.models[3](v);
   if (k === "pay_reject_reasons") return (v || []).join("\n");
   if (k === "risk_weights") return Object.entries(v || {}).map(([a, b]) => a + " " + b).join("\n");
@@ -147,7 +156,7 @@ function fieldText(k, v) {
 /* "METHOD /api/admin/…" → handler(ctx) → the JSON answer (ok:true is added) */
 const ADMIN_API = Object.assign({
   "GET /api/admin/health": function () { return this.health(); }
-}, P1.API, P3.API, P2.API, PC.API, P4.API);
+}, P1.API, P3.API, P2.API, PC.API, P4.API, P4B.API);
 
 class Panel {
   constructor(app, opt = {}) {
@@ -211,8 +220,9 @@ class Panel {
     let failed = 0;
     let pending = 0;
     let tickets = 0;
-    try { failed = this.s.get("SELECT COUNT(*) AS n FROM jobs WHERE status='failed' AND created_at>?", nowS() - 86400).n; pending = this.s.get("SELECT COUNT(*) AS n FROM orders WHERE status='submitted'").n; tickets = this.s.get("SELECT COUNT(*) AS n FROM tickets WHERE status='open'").n; } catch { /* fine */ }
-    return { botState: { tone: STATE_TONE[st.state] || "", label: "ربات: " + (STATE_FA[st.state] || st.state) }, counts: { failed, pending, tickets } };
+    let approvals = 0;
+    try { failed = this.s.get("SELECT COUNT(*) AS n FROM jobs WHERE status='failed' AND created_at>?", nowS() - 86400).n; pending = this.s.get("SELECT COUNT(*) AS n FROM orders WHERE status='submitted'").n; tickets = this.s.get("SELECT COUNT(*) AS n FROM tickets WHERE status='open'").n; approvals = this.s.get("SELECT COUNT(*) AS n FROM users WHERE approval='pending'").n; } catch { /* fine */ }
+    return { botState: { tone: STATE_TONE[st.state] || "", label: "ربات: " + (STATE_FA[st.state] || st.state) }, counts: { failed, pending, tickets, approvals } };
   }
 
   async handle(req, res, url) {
@@ -235,7 +245,7 @@ class Panel {
       const wrap = (o) => layout(Object.assign({ sess, path: p, theme }, this.chrome(), o));
       let form = null, files = {};
       if (req.method === "POST") {
-        if (/^multipart\/form-data/i.test(String(req.headers["content-type"] || "")) && P4.MULTIPART.has(p)) { const mp = await readMultipart(req, P4.UPLOAD_MAX); form = mp.fields; files = mp.files; }
+        if (/^multipart\/form-data/i.test(String(req.headers["content-type"] || "")) && (P4.MULTIPART.has(p) || P4B.MULTIPART.has(p))) { const mp = await readMultipart(req, P4B.MULTIPART.has(p) ? P4B.UPLOAD_MAX : P4.UPLOAD_MAX); form = mp.fields; files = mp.files; }
         else form = await this.body(req);
         if (!this.sameOrigin(req) || !form.csrf || !eq(form.csrf, sess.csrf)) return this.html(res, 403, wrap({ title: "درخواست رد شد", body: card("", empty("shield", "این فرم از همین پنل فرستاده نشده (CSRF)", "صفحه را تازه کنید و دوباره بفرستید.", btn("بازگشت به داشبورد", { href: "/admin", kind: "secondary" }))) }));
       }
@@ -322,6 +332,8 @@ class Panel {
     if (pc !== null) return pc;
     const p4 = this.routeP4(c);
     if (p4 !== null) return p4;
+    const p4b = this.routeP4B(c);
+    if (p4b !== null) return p4b;
     const g = /^\/admin\/settings\/(\w+)$/.exec(p);
     if (g && GROUPS[g[1]]) return get ? this.groupPage(c, g[1]) : this.groupSave(c, g[1]);
     if (p === "/admin/stt" && get) return this.sttPage(c);
@@ -334,7 +346,6 @@ class Panel {
     if (p === "/admin/payments" && get) return this.paymentsPage(c);
     if (p === "/admin/payments/refund" && !get) return this.refund(c);
     if (p === "/admin/jobs" && get) return this.jobsPage(c);
-    if (p === "/admin/broadcast") return get ? this.broadcastPage(c) : this.broadcastSend(c);
     if (p === "/admin/apikeys" && get) return this.apiKeysPage(c);
     if (p === "/admin/apikeys/new" && !get) return this.apiKeyNew(c);
     if (p === "/admin/apikeys/revoke" && !get) return this.apiKeyRevoke(c);
@@ -457,7 +468,7 @@ class Panel {
     else if (st.state === "error" && st.error) al.push(alert("bad", st.error, { title: "خطای اتصال ربات" }));
     if (O.jobs.day.bad) al.push(alert("warn", '<a href="/admin/jobs?status=failed">' + faNum(O.jobs.day.bad) + " کار در ۲۴ ساعت گذشته ناموفق بوده</a>؛ اعتبار این کارها خودکار برگشت داده شده است.", { raw: true, title: "کارهای ناموفق" }));
     if (disk && disk.total && disk.free / disk.total < 0.1) al.push(alert("bad", "کمتر از ۱۰٪ فضای دیسک سرور خالی است (" + bytes(disk.free) + " آزاد).", { title: "فضای دیسک کم است" }));
-    if (this.app.admin.bcRunning) al.push(alert("info", "یک پیام همگانی در حال ارسال است.", { compact: true }));
+    if (this.app.broadcasts.running()) al.push(alert("info", 'یک <a href="/admin/broadcast">پیام همگانی</a> در حال ارسال است.', { compact: true, raw: true }));
     if (upPending) al.push(alert("info", "درخواست به‌روزرسانی ثبت شده و در انتظار اجراست.", { compact: true }));
     if (!need && O.users.total && (!bk || bk.at < nowS() - 7 * 86400)) al.push(alert("info", (bk ? "آخرین پشتیبان " + V.ago(bk.at) + " ساخته شده." : "هنوز پشتیبانی از پایگاه داده ساخته نشده.") + ' <a href="/admin/backups">ساخت پشتیبان</a>', { raw: true, compact: true }));
     html += al.join("");
@@ -709,7 +720,7 @@ class Panel {
     if (k === "default_model") return field(k, E[0], { type: "select", full: true, value: v, options: this.app.engine.models().map((m) => [m.id, m.title + " (" + m.id + ")"]) });
     if (["review_model", "proofread_model", "speakers_model"].includes(k)) return field(k, E[0], { type: "select", full: true, value: v, options: [["", k === "proofread_model" ? "— خودکار —" : "— همان مدل ترجمه —"]].concat((this.app.settings.catalog ? this.app.settings.catalog.list() : []).filter((m) => m.role !== "stt" && m.role !== "tts").map((m) => [m.id, m.title + " (" + m.provider + " | " + m.model + ")"])), help: E[4] });
     if (k === "stt_chat_model") return field(k, E[0], { type: "select", full: true, value: v, options: [["", "— خاموش —"]].concat((this.app.settings.catalog ? this.app.settings.catalog.list() : []).map((m) => [m.id, m.title + " (" + m.provider + " | " + m.model + ")"])), help: E[4] });
-    const multi = ["packages", "models", "model_prices", "stt_chain", "terms", "support", "welcome", "pay_reject_reasons", "risk_weights", "features", "target_langs", "line_profiles"].includes(k), text = ["terms", "support", "welcome", "pay_reject_reasons"].includes(k);
+    const multi = ["packages", "models", "model_prices", "stt_chain", "terms", "support", "welcome", "pay_reject_reasons", "risk_weights", "features", "target_langs", "line_profiles", "rules_text", "join_channels"].includes(k), text = ["terms", "support", "welcome", "pay_reject_reasons", "rules_text"].includes(k);
     if (multi) return field(k, E[0], { type: "textarea", full: true, rows: text ? 6 : Math.max(4, Math.min(10, String(v).split("\n").length + 1)), value: v, dir: text ? "rtl" : "ltr", help: E[4] });
     return field(k, E[0], { value: v, dir: "ltr", help: E[4] && E[4] !== UNITS[k] ? E[4] : "", suffix: UNITS[k], inputmode: UNITS[k] ? "decimal" : null, full: k === "force_join" });
   }
@@ -726,7 +737,7 @@ class Panel {
       html += '<form method="post" action="/admin/settings/' + g + '">' + V.csrf(c.sess) + hidden({ _sec: sec.id }) +
         card(sec.title, pre1 + grid(sec.keys.map((k) => this.settingField(k, vals)).join("")), { icon: sec.icon, desc: sec.desc, id: "sec-" + sec.id, foot: btn("ذخیره", { icon: "check" }) }) + "</form>";
     }
-    const tabs = g === "stt" ? STT_TABS : g === "links" ? LINK_TABS : g === "models" ? P1.CAT_TABS : g === "feat" ? P2.FEAT_TABS : null;
+    const tabs = g === "gates" ? P4B.GATE_TABS : g === "stt" ? STT_TABS : g === "links" ? LINK_TABS : g === "models" ? P1.CAT_TABS : g === "feat" ? P2.FEAT_TABS : null;
     return { title: meta.title, desc: meta.desc, tabs, body: html, error };
   }
   groupSave(c, g) {
@@ -737,6 +748,7 @@ class Panel {
       if (BOOL_KEYS.includes(k)) raw = raw === "on" ? "on" : "off";
       if (k === "welcome" && !raw.trim()) raw = "-";
       if (k === "force_join" && !raw.trim()) raw = "-";
+      if (k === "rules_text" && !raw.trim()) raw = "-";
       if (k === "model_prices" && !raw.trim()) { put[k] = []; continue; }
       try { put[k] = EDIT[k][2](raw, this.app.admin.ctx()); } catch (e) { errs.push("«" + EDIT[k][0] + "»: " + e.message); }
     }
@@ -857,26 +869,7 @@ class Panel {
     return { title: "کارها", desc: "ترجمه‌ها و زیرنویس‌های ساخته‌شده؛ اعتبار کارهای ناموفق خودکار برگشت داده می‌شود.", body: html };
   }
 
-  /* ---------- broadcast (text) ---------- */
-  broadcastPage(c, error, text) {
-    const n = this.s.get("SELECT COUNT(*) AS n FROM users WHERE blocked=0 AND banned=0").n, a = this.app.admin, last = a.lastBroadcast;
-    let html = '<div class="stats">' + stat({ label: "گیرندگان", value: faNum(n), icon: "users", sub: "کاربرانی که ربات را نبسته و مسدود نیستند" }) +
-      (last ? stat({ label: "آخرین ارسال", value: faNum(last.ok), unit: "رسید", icon: "send", tone: "good", sub: when(last.at) + " · " + faNum(last.gone) + " بسته بودند · " + faNum(last.fail) + " خطا" }) : stat({ label: "آخرین ارسال", value: "—", icon: "send", sub: "از زمان روشن شدن ربات پیامی فرستاده نشده" })) + "</div>";
-    if (a.bcRunning) html += alert("info", "یک پیام همگانی در حال ارسال است… این صفحه را بعداً تازه کنید تا گزارش را ببینید.", { title: "در حال ارسال" });
-    html += '<form method="post" action="/admin/broadcast" id="bc-form">' + V.csrf(c.sess) + card("پیام تازه", field("text", "متن پیام", { type: "textarea", rows: 7, dir: "rtl", value: text || "", required: true, placeholder: "متن پیام برای همهٔ کاربران…", attrs: ' maxlength="4000"', help: "حداکثر ۴۰۰۰ نویسه. برای عکس، فایل یا پیام قالب‌دار، از منوی مدیریت در خود ربات «📣 پیام همگانی» را بزنید." }),
-      { icon: "megaphone", foot: (a.bcRunning ? '<span class="hint">تا پایان ارسال فعلی صبر کنید.</span>' : '<span class="hint">با سرعت تنظیم‌شده در «تنظیمات عمومی» فرستاده می‌شود.</span>') +
-        confirmBtn({ label: "ارسال برای همه", icon: "send", kind: "primary", tone: "brand", title: "ارسال برای " + faNum(n) + " کاربر؟", text: "پیام برای همهٔ کاربران فرستاده می‌شود و پس از شروع، متوقف کردنش ممکن نیست.", formId: "bc-form", confirm: "بله، بفرست" }) }) + "</form>";
-    return { title: "پیام همگانی", desc: "یک پیام متنی برای همهٔ کاربران ربات.", body: html, error };
-  }
-  broadcastSend(c) {
-    const text = String(c.form.text || "").trim();
-    if (!text || c.form.sure !== "1") return Object.assign(this.broadcastPage(c, "متن خالی است.", text), { status: 400 });
-    if (text.length > 4000) return Object.assign(this.broadcastPage(c, "متن بیش از ۴۰۰۰ نویسه است.", text), { status: 400 });
-    if (!this.app.me) return Object.assign(this.broadcastPage(c, "ربات هنوز روشن نیست.", text), { status: 400 });
-    if (this.app.admin.bcRunning) return Object.assign(this.broadcastPage(c, "یک پیام همگانی در حال ارسال است.", text), { status: 409 });
-    this.app.track(this.app.admin.broadcastWith(this.cfg.admins[0] || 0, (id) => this.app.tg.call("sendMessage", { chat_id: id, text, disable_web_page_preview: true })));
-    return new Redirect("/admin/broadcast?m=bc");
-  }
+
 
   /* ---------- app connection keys ---------- */
   apiKeysPage(c, extra) {
@@ -1048,6 +1041,7 @@ Object.defineProperties(Panel.prototype, Object.getOwnPropertyDescriptors(P3.met
 Object.defineProperties(Panel.prototype, Object.getOwnPropertyDescriptors(P2.methods));
 Object.defineProperties(Panel.prototype, Object.getOwnPropertyDescriptors(PC.methods));
 Object.defineProperties(Panel.prototype, Object.getOwnPropertyDescriptors(P4.methods));
-Object.assign(P1.ACTION_FA, P3.ACTIONS_P3, P2.ACTIONS_P2, PC.ACTIONS_CONF, P4.ACTIONS_P4);
+Object.defineProperties(Panel.prototype, Object.getOwnPropertyDescriptors(P4B.methods));
+Object.assign(P1.ACTION_FA, P3.ACTIONS_P3, P2.ACTIONS_P2, PC.ACTIONS_CONF, P4.ACTIONS_P4, P4B.ACTIONS_P4B);
 
 module.exports = { Panel, fieldText, clientIp, COOKIE, PRE, SECTIONS };

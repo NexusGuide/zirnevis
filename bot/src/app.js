@@ -3,6 +3,7 @@
    arrives as several updates at once), different users in parallel. */
 "use strict";
 const crypto = require("node:crypto");
+const { AsyncLocalStorage } = require("node:async_hooks");
 const { Store } = require("./db");
 const { Settings } = require("./config");
 const { Tg, TgError, userGone, notModified } = require("./tg");
@@ -25,6 +26,8 @@ const { JobLog, JobScreens } = require("./jobs");
 const FMT = require("./formats");
 const { Users } = require("./users");
 const { Tickets, fileOf } = require("./tickets");
+const { Broadcasts } = require("./broadcast");
+const { Gates } = require("./gates");
 
 const T = {
   welcome: "سلام! 👋 من ربات «زیرنویس فارسی» هستم.\n\n🎬 «ترجمهٔ زیرنویس»: فایل SRT، VTT یا ASS را به فارسی روان ترجمه می‌کنم (یک فصل کامل را هم با هم).\n🎙 «ویدیو/صدا به زیرنویس»: از گفتار ویدیو یا صدا زیرنویس می‌سازم (زبان اصلی و فارسی).\n\nیکی از دو دکمهٔ بالا را بزنید تا قدم‌به‌قدم راهنمایی‌تان کنم؛ یا فایل را مستقیم بفرستید.",
@@ -190,7 +193,9 @@ class App {
     this.stt = new SttEngine({ settings: this.settings, engine: this.engine, fetch: this.fetch, dataDir: cfg.dataDir, log: this.log });
     this.media = new MediaFlow(this);
     this.admin = new Admin(this);
-    this.texts = new TX.Texts(this.settings);
+    /* the user each update is for: texts fill {name}, {balance}… for them (texts.js GLOBAL) */
+    this.als = new AsyncLocalStorage();
+    this.texts = new TX.Texts(this.settings, () => this.textCtx());
     this.payments = new Payments({ store: this.store, settings: this.settings, wallet: this.settings.wallet, plans: this.settings.plans, log: this.log });
     this.paybot = new PayBot(this);
     this.options = new Options(this);
@@ -198,6 +203,8 @@ class App {
     this.jobScreens = new JobScreens(this);
     this.users = new Users(this);
     this.tickets = new Tickets(this);
+    this.broadcasts = new Broadcasts(this);
+    this.gates = new Gates(this);
     this.billing.texts = this.texts;
     this.me = null;
     this.queues = new Map();   // user id → promise chain
@@ -206,6 +213,11 @@ class App {
     this.bg = new Set();       // background work (tests wait for it)
   }
   isAdmin(uid) { return this.cfg.admins.includes(Number(uid)); }
+  textCtx() {
+    const c = this.als.getStore(), u = c && c.uid ? this.store.user(c.uid) : null;
+    if (!u) return null;
+    return { name: u.first_name || (u.username ? "@" + u.username : ""), username: u.username ? "@" + u.username : "", id: String(u.id), balance: fa(u.credits), wallet: fa(u.wallet || 0), bot: this.username ? "@" + this.username : "" };
+  }
   /* a user-facing text or button label: the admin's version from the panel, else the default (texts.js) */
   t(key, vars) { return this.texts.get(key, vars); }
   /* the names the admin edits for a tone, a spoken language and a model's button; «✓» around the chosen one */
@@ -263,6 +275,9 @@ class App {
       const n = cleanTmp(this.cfg.dataDir);
       if (n) this.log("temp folders removed:", n);
       this.resumeAll();
+      /* broadcasts: a running one goes on from its next pending user, a due schedule starts */
+      this.broadcasts.startTimer();
+      this.broadcasts.tick();
       this.stt.whisperAvailable().catch(() => {});
       require("./features").probeBurn().catch(() => {});
     }
@@ -271,15 +286,42 @@ class App {
   /* jobs cut by a restart: with job_resume on, a subtitle batch runs again from its stored input (charged once; files
      already done are kept) at most job_resume_max times; otherwise — or past that — the job fails and its credits and
      quota come back. Video/audio jobs: MediaFlow.recover. */
-  failJob(j, why) {
-    const s = this.store;
+  failJob(j, why, status) {
+    const s = this.store, st = status === "cancelled" ? "cancelled" : "failed";
     s.tx(() => {
       const back = j.cost - j.refunded;
-      s.run("UPDATE jobs SET status='failed', error=?, refunded=cost, finished_at=? WHERE id=?", why || "restart", nowS(), j.id);
-      if (back > 0) s.addCredits(j.user_id, back, "refund_restart", j.id, true);
+      s.run("UPDATE jobs SET status=?, error=?, refunded=cost, finished_at=? WHERE id=?", st, why || "restart", nowS(), j.id);
+      if (back > 0) s.addCredits(j.user_id, back, st === "cancelled" ? "refund_cancel" : "refund_restart", j.id, true);
       this.settings.plans.release("job:" + j.id); this.settings.plans.release("job:" + j.id + ":extra");
     });
-    this.jobLog.add(j.id, this.t("job.log_failed", { error: why || "restart" }));
+    this.jobLog.add(j.id, st === "cancelled" ? this.t("job.log_cancelled") : this.t("job.log_failed", { error: why || "restart" }));
+  }
+  /* a blocked user (not an admin): their jobs are not resumed after a restart */
+  bannedNow(uid) { const u = this.store.user(uid); return !!(u && u.banned && !this.isAdmin(uid)); }
+  /* a user was blocked: their queued (not started) jobs are cancelled with a refund, their open cards closed, and a
+     restart will not resume them → the ids of the cancelled jobs */
+  cancelQueuedOf(uid, who, why) {
+    const s = this.store, ids = [];
+    for (const j of s.all("SELECT * FROM jobs WHERE user_id=? AND status='queued'", uid)) {
+      if (j.source === "stt") {
+        const m = s.get("SELECT id FROM media WHERE job_id=?", j.id), r = m && this.media.running.get(m.id);
+        if (r) { r.cancel = true; ids.push(j.id); continue; }
+      }
+      const done = s.tx(() => {
+        const r = s.run("UPDATE jobs SET status='cancelled', error=?, refunded=cost, finished_at=? WHERE id=? AND status='queued'", why || "banned", nowS(), j.id);
+        if (!r.changes) return false;
+        const back = j.cost - j.refunded;
+        if (back > 0) s.addCredits(j.user_id, back, "refund_cancel", j.id, true);
+        this.settings.plans.release("job:" + j.id); this.settings.plans.release("job:" + j.id + ":extra");
+        if (j.source === "stt") s.run("UPDATE media SET status='cancelled', path=NULL WHERE job_id=? AND status IN ('queued','running')", j.id);
+        return true;
+      });
+      if (done) { this.jobLog.add(j.id, this.t("job.log_cancelled")); ids.push(j.id); }
+    }
+    s.run("UPDATE batches SET status='cancelled' WHERE user_id=? AND status='open'", uid);
+    s.run("UPDATE media SET status='cancelled', path=NULL WHERE user_id=? AND status='open'", uid);
+    if (ids.length && this.settings.audit) this.settings.audit.log(who, "user.jobs_cancel", String(uid), undefined, { jobs: ids, why: why || "banned" });
+    return ids;
   }
   recover() {
     const s = this.store, resume = this.settings.get("job_resume") !== false, max = Number(this.settings.get("job_resume_max"));
@@ -287,6 +329,7 @@ class App {
     const byBatch = new Map();
     for (const j of cut) {
       const inp = j.source === "bot" && j.batch_id ? this.jobLog.input(j.id) : null;
+      if (this.bannedNow(j.user_id)) { this.failJob(j, "banned", "cancelled"); continue; }
       if (resume && inp && j.attempts < (Number.isFinite(max) ? max : 2) && j.chat_id) {
         s.run("UPDATE jobs SET status='queued', attempts=attempts+1 WHERE id=?", j.id);
         if (!byBatch.has(j.batch_id)) byBatch.set(j.batch_id, []);
@@ -338,7 +381,7 @@ class App {
     const from = (u.message && u.message.from) || (u.callback_query && u.callback_query.from) || (u.pre_checkout_query && u.pre_checkout_query.from);
     const key = from ? from.id : 0;
     const prev = this.queues.get(key) || Promise.resolve();
-    const p = prev.then(() => this.route(u)).catch((e) => this.log("update", u.update_id, "error:", e && (e.stack || e.message || e)));
+    const p = prev.then(() => this.als.run({ uid: key }, () => this.route(u))).catch((e) => this.log("update", u.update_id, "error:", e && (e.stack || e.message || e)));
     this.queues.set(key, p);
     p.finally(() => { if (this.queues.get(key) === p) this.queues.delete(key); });
     return p;
@@ -350,11 +393,14 @@ class App {
     if (!m || !m.from || !m.chat || m.chat.type !== "private") return;
     const uid = m.from.id, text = String(m.text || "").trim();
     const { user, isNew } = this.store.touchUser(m.from);
+    const lc = m.from.language_code ? String(m.from.language_code).slice(0, 16) : null;
+    if (lc && user.lang !== lc) { this.store.run("UPDATE users SET lang=? WHERE id=?", lc, uid); user.lang = lc; }
     if (isNew) {
       const ref = /^\/start\s+ref_(\d+)/.exec(text);
       const sp = /^\/start(?:@\S+)?\s+(\S+)/.exec(text);
       this.store.run("UPDATE users SET src=? WHERE id=?", ref ? "ref:" + ref[1] : sp ? (links.parseCode(this.cfg.linkSecret, sp[1], 0) ? "link" : "start:" + sp[1].slice(0, 60)) : "direct", uid);
       const w = this.billing.welcomeNew(uid, ref ? Number(ref[1]) : null);
+      this.gates.onNew(uid);
       if (w.trial || w.refBonus) await this.send(uid, this.t("ui.giftStart", { n: fa(w.trial + w.refBonus) }), { noMenu: true }); // the menu comes right after
     }
     if (m.successful_payment) return this.onPaid(m);
@@ -364,6 +410,9 @@ class App {
       const st0 = this.state.get(uid), sup = cmd === "/paysupport" || cmd === "/support" || (!cmd && st0 && (st0.kind === "paysupport" || st0.kind === "ticket"));
       if (!(cmd === "/terms" && this.users.banAllows("terms")) && !(sup && this.users.banAllows("support"))) return this.send(uid, this.users.bannedText(user), { noMenu: true });
     }
+    /* maintenance, approval, rules, mandatory channels (gates.js); support and the terms stay open behind them */
+    const st1 = this.state.get(uid), sup1 = ["/paysupport", "/support", "/terms"].includes(cmd) || (!cmd && st1 && (st1.kind === "paysupport" || st1.kind === "ticket"));
+    if (await this.gates.guard(uid, { arg: cmd === "/start" ? arg : "", support: sup1 })) return;
     if (cmd) this.state.delete(uid);
     if (this.isAdmin(uid) && (await this.admin.onMessage(m, cmd, arg))) return;
     if (cmd === "/start") {
@@ -415,7 +464,7 @@ class App {
   backKb() { return { inline_keyboard: [[{ text: this.t("btn.menu"), callback_data: "u:menu" }]] }; }
   balanceKb() { return { inline_keyboard: [[{ text: this.t("btn.buy"), callback_data: "buyl" }, { text: this.t("btn.invite"), callback_data: "u:inv" }], [{ text: this.t("btn.menu"), callback_data: "u:menu" }]] }; }
   balanceText(uid) { return fmt(this.t("balance"), { b: fa(this.store.user(uid).credits), price: this.priceText() }); }
-  inviteText(uid) { return fmt(this.t("invite"), { link: "https://t.me/" + this.username + "?start=ref_" + uid, n: fa(this.settings.get("ref_bonus_new")), r: fa(this.settings.get("ref_bonus")) }); }
+  inviteText(uid) { return fmt(this.t("invite"), { link: "https://t.me/" + this.username + "?start=ref_" + uid, n: fa(this.settings.get("ref_bonus_new")), r: fa(this.settings.get("ref_bonus")) }) + this.gates.inviteStats(uid); }
   showMenu(uid, msg) {
     const text = this.settings.get("welcome") || this.t("welcome"), extra = { reply_markup: this.menuKb(uid) };
     return msg ? this.edit(msg.chat.id, msg.message_id, text, extra) : this.send(uid, text, extra);
@@ -511,12 +560,14 @@ class App {
   }
 
   /* ---------- payments ---------- */
-  async showBuy(uid) {
-    if (this.settings.get("pay_stars_enabled") === false) return this.send(uid, this.t("noPkg"));
+  /* msg: the menu message a button was on — the screen replaces it (one message instead of a new one per tap) */
+  async showBuy(uid, msg) {
+    const out = (text, extra) => (msg ? this.edit(msg.chat.id, msg.message_id, text, Object.assign({ reply_markup: this.backKb() }, extra || {})) : this.send(uid, text, extra));
+    if (this.settings.get("pay_stars_enabled") === false) return out(this.t("noPkg"));
     const p = this.billing.packages();
-    if (!p.length) return this.send(uid, this.t("noPkg"));
-    return this.send(uid, this.t("buy") + "\n\n" + this.t("ui.buyInfo", { b: fa(this.store.user(uid).credits), price: this.priceText() }), {
-      reply_markup: { inline_keyboard: p.map((x) => [{ text: this.t(x.title ? "ui.btn.pkgTitled" : "ui.btn.pkg", { stars: fa(x.stars), credits: fa(x.credits), title: x.title || "" }), callback_data: "buy:" + x.id }]) }
+    if (!p.length) return out(this.t("noPkg"));
+    return out(this.t("buy") + "\n\n" + this.t("ui.buyInfo", { b: fa(this.store.user(uid).credits), price: this.priceText() }), {
+      reply_markup: { inline_keyboard: p.map((x) => [{ text: this.t(x.title ? "ui.btn.pkgTitled" : "ui.btn.pkg", { stars: fa(x.stars), credits: fa(x.credits), title: x.title || "" }), callback_data: "buy:" + x.id }]).concat(msg ? [[{ text: this.t("btn.menu"), callback_data: "u:menu" }]] : []) }
     });
   }
   async onPaid(m) {
@@ -650,13 +701,16 @@ class App {
       const sup = data === "u:sup" || data === "u:tk" || data.startsWith("t:");
       if (!(data === "u:terms" && this.users.banAllows("terms")) && !(sup && this.users.banAllows("support"))) return ans(this.users.bannedText(user).slice(0, 190), true);
     }
+    if (data.startsWith("gt:")) return this.gates.onCallback(q, data.slice(3), ans);
+    if (data.startsWith("ap:") && this.isAdmin(uid)) return this.admin.onApprove(q, data.slice(3), ans);
+    if (await this.gates.guardCb(q, ans, { support: data === "u:sup" || data === "u:tk" || data === "u:terms" || data.startsWith("t:") })) return;
     if (data.startsWith("a:") && this.isAdmin(uid)) return this.admin.onCallback(q, ans);
     if (data.startsWith("r:") && this.isAdmin(uid)) return this.paybot.onReviewCb(q, data.slice(2), ans);
     if (data.startsWith("p:")) return this.paybot.onCallback(q, data.slice(2), ans);
     if (data.startsWith("buy:")) { await ans(); return this.billing.sendInvoice(uid, uid, data.slice(4)); }
-    if (data === "buyl") { await ans(); return this.showBuy(uid); }
+    if (data === "buyl") { await ans(); return this.showBuy(uid, msg); }
     if (data.startsWith("u:")) return this.onMenuCb(q, data.slice(2), ans);
-    if (data === "t:w") { await ans(); this.state.set(uid, { kind: "ticket" }); return this.send(uid, this.t("sup.ask"), { reply_markup: { inline_keyboard: [[{ text: this.t("btn.cancel"), callback_data: "u:menu" }]] } }); }
+    if (data === "t:w") { await ans(); this.state.set(uid, { kind: "ticket" }); const kb = { reply_markup: { inline_keyboard: [[{ text: this.t("btn.cancel"), callback_data: "u:menu" }]] } }; return msg ? this.edit(msg.chat.id, msg.message_id, this.t("sup.ask"), kb) : this.send(uid, this.t("sup.ask"), kb); }
     if (data.startsWith("t:c:")) { await ans(); const tk = await this.tickets.closeByUser(uid, Number(data.slice(4))); return tk ? this.send(uid, this.t("sup.closed", { id: tk.id })) : null; }
     if (data.startsWith("w:")) return this.onGuideCb(q, data.slice(2), ans);
     if (data.startsWith("dl:")) { await ans(); return this.redownload(uid, data.slice(3)); }
@@ -795,6 +849,8 @@ class App {
     };
     const rc = v.rc || null, par = Math.max(1, Number(rc ? rc.q.batch_parallel : this.settings.get("batch_parallel")) || 2), o = v.opts;
     const res = await ZFJ.runAll(v.drafts, par, async (d, i) => {
+      /* maintenance: queued files wait here and go on when it is turned off */
+      await this.gates.waitOpen(v.batch.user_id, cancelled, () => this.jobLog.add(d.jobId, this.t("gate.logMaint")));
       const j0 = s.get("SELECT status FROM jobs WHERE id=?", d.jobId);
       if (j0 && (j0.status === "done" || j0.status === "failed" || j0.status === "cancelled")) { st[i] = j0.status === "done" ? "✅" : "❌"; prog[i] = 1; if (j0.status === "done") return { ok: true }; throw new Error(j0.status); }
       const inp = this.jobLog.input(d.jobId), dr = s.get("SELECT cues FROM drafts WHERE id=?", d.id);

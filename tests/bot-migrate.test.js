@@ -314,7 +314,7 @@ test("migration 8: a phase-2 database gets the phase-4A user columns, tags, note
   s0.supportAdd(10, "in", "سلام", {});
   assert.equal(M.current(s0.db), 7); assert.ok(!cols(s0.db, "users").includes("ban_reason"));
   s0.close();
-  const s = new Store(file, { env: ENV, log: quiet });
+  const s = new Store(file, { env: ENV, log: quiet, migrations: M.MIGRATIONS.filter((m) => m.v <= 8) });
   assert.deepEqual(s.migration.applied, [8]);
   assert.ok(s.migration.backup && /bot-pre-v8-/.test(s.migration.backup) && fs.existsSync(s.migration.backup), "backup before migrating");
   for (const c of ["ban_reason", "banned_at", "banned_by", "src"]) assert.ok(cols(s.db, "users").includes(c), c);
@@ -332,11 +332,41 @@ test("migration 8: a phase-2 database gets the phase-4A user columns, tags, note
   assert.throws(() => s.run("INSERT INTO user_tags(user_id,tag,created_at) VALUES(9,'vip',0)"), /UNIQUE|PRIMARY/, "tags are case-insensitive");
   assert.throws(() => s.run("INSERT INTO tickets(user_id,status,created_at,updated_at) VALUES(9,'weird',0,0)"), /CHECK/);
   s.close();
-  const s2 = new Store(file, { env: ENV, log: quiet });
+  const s2 = new Store(file, { env: ENV, log: quiet, migrations: M.MIGRATIONS.filter((m) => m.v <= 8) });
   assert.deepEqual(s2.migration.applied, []); s2.close();
   /* idempotent: run again on a database that already has it — no second ticket */
   const db = new DatabaseSync(file);
   M.MIGRATIONS.find((m) => m.v === 8).up(db, {});
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM tickets").get().n, 2);
+  db.close();
+});
+
+test("migration 9: a phase-4A database gets broadcasts, broadcast_targets and the gate columns; existing users count as activated (no late invite reward)", () => {
+  const dir = tmp(), file = path.join(dir, "bot.db");
+  const s0 = new Store(file, { env: ENV, log: quiet, migrations: M.MIGRATIONS.filter((m) => m.v <= 8) });
+  s0.run("INSERT INTO users(id,username,first_name,credits,created_at,last_seen,ref_by) VALUES(9,'u9','U',5,1700000000,0,NULL),(10,'u10','V',0,1700000500,0,9)");
+  assert.equal(M.current(s0.db), 8); assert.ok(!cols(s0.db, "users").includes("activated_at"));
+  s0.close();
+  const s = new Store(file, { env: ENV, log: quiet });
+  assert.deepEqual(s.migration.applied, [9]);
+  assert.ok(s.migration.backup && /bot-pre-v9-/.test(s.migration.backup) && fs.existsSync(s.migration.backup), "backup before migrating");
+  for (const c of ["lang", "rules_ver", "rules_at", "approval", "approval_at", "approval_by", "activated_at"]) assert.ok(cols(s.db, "users").includes(c), c);
+  for (const t of ["broadcasts", "broadcast_targets"]) assert.ok(cols(s.db, t).length, t);
+  assert.equal(s.user(9).activated_at, 1700000000); assert.equal(s.user(10).activated_at, 1700000500);
+  assert.equal(s.user(10).rules_ver, 0); assert.equal(s.user(10).approval, null); assert.equal(s.user(9).credits, 5);
+  s.run("INSERT INTO broadcasts(kind,text,created_at,updated_at) VALUES('text','x',0,0)");
+  assert.equal(s.get("SELECT status FROM broadcasts").status, "draft");
+  assert.throws(() => s.run("INSERT INTO broadcasts(kind,text,created_at,updated_at) VALUES('sticker','x',0,0)"), /CHECK/);
+  s.run("INSERT INTO broadcast_targets(broadcast_id,user_id) VALUES(1,9)");
+  assert.throws(() => s.run("INSERT INTO broadcast_targets(broadcast_id,user_id) VALUES(1,9)"), /UNIQUE|PRIMARY/);
+  assert.throws(() => s.run("UPDATE broadcast_targets SET status='weird'"), /CHECK/);
+  /* a user added later is not activated yet; running the migration again keeps it that way */
+  s.run("INSERT INTO users(id,credits,created_at,last_seen) VALUES(11,0,1800000000,0)");
+  s.close();
+  const s2 = new Store(file, { env: ENV, log: quiet });
+  assert.deepEqual(s2.migration.applied, []); s2.close();
+  const db = new DatabaseSync(file);
+  M.MIGRATIONS.find((m) => m.v === 9).up(db, {});
+  assert.equal(db.prepare("SELECT activated_at FROM users WHERE id=11").get().activated_at, null);
   db.close();
 });
