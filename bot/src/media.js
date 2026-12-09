@@ -89,13 +89,13 @@ class MediaFlow {
     this.s.run("UPDATE media SET msg_id=? WHERE id=?", sent.message_id, id);
   }
   cost(row, o) {
-    const mdl = this.app.engine.model(o.model);
+    const mdl = this.app.engine.model(o.model, row.user_id);
     return S.sttCost(this.st, row.duration, o.mode === "fa", mdl ? mdl.mult : 1);
   }
   view(id, sub) {
     const row = this.s.get("SELECT * FROM media WHERE id=?", id), o = JSON.parse(row.opts), app = this.app;
     const total = this.cost(row, o), bal = this.s.user(row.user_id).credits, faMode = o.mode === "fa";
-    const mdl = app.engine.model(o.model), tone = ZLLM.TONES[o.tone] || ZLLM.TONES.natural;
+    const mdl = app.engine.model(o.model, row.user_id), tone = ZLLM.TONES[o.tone] || ZLLM.TONES.natural;
     const ser = o.series ? this.s.get("SELECT name FROM series WHERE id=? AND user_id=?", o.series, row.user_id) : null;
     const lines = ["🎙 <b>ویدیو و صدا به زیرنویس</b>", "", "• " + esc(row.name) + " — " + fa(S.fmtDur(row.duration)), "",
       "خروجی: " + (faMode ? "زیرنویس فارسی + زیرنویس زبان اصلی" : "فقط زیرنویس زبان اصلی"), "زبان گفتار: " + (LANG_FA[o.lang] || o.lang)];
@@ -107,7 +107,7 @@ class MediaFlow {
     let kb;
     if (sub === "lang") kb = LANGS.map(([k, t]) => ({ text: (o.lang === k ? "✓ " : "") + t, callback_data: P + "l:" + k })).reduce((rows, x, i) => { if (i % 3 === 0) rows.push([]); rows[rows.length - 1].push(x); return rows; }, []).concat([back]);
     else if (sub === "tone") kb = TONE_ORDER.map((k) => ({ text: (o.tone === k ? "✓ " : "") + ZLLM.TONES[k].fa, callback_data: P + "t:" + k })).reduce((rows, x, i) => { if (i % 3 === 0) rows.push([]); rows[rows.length - 1].push(x); return rows; }, []).concat([back]);
-    else if (sub === "model") kb = app.engine.models().map((x) => [{ text: (o.model === x.id ? "✓ " : "") + x.title + (x.mult !== 1 ? " (×" + fa(x.mult) + ")" : ""), callback_data: P + "m:" + x.id }]).concat([back]);
+    else if (sub === "model") kb = app.engine.models(row.user_id).map((x) => [{ text: (o.model === x.id ? "✓ " : "") + x.title + (x.mult !== 1 ? " (×" + fa(x.mult) + ")" : ""), callback_data: P + "m:" + x.id }]).concat([back]);
     else if (sub === "series") kb = [[{ text: (!o.series ? "✓ " : "") + "بدون واژه‌نامه", callback_data: P + "s:0" }]].concat(this.s.all("SELECT id,name FROM series WHERE user_id=? ORDER BY id DESC LIMIT 20", row.user_id).map((x) => [{ text: (o.series === x.id ? "✓ " : "") + x.name, callback_data: P + "s:" + x.id }])).concat([back]);
     else {
       kb = [[{ text: (faMode ? "✓ " : "") + "🇮🇷 فارسی + اصلی", callback_data: P + "md:fa" }, { text: (!faMode ? "✓ " : "") + "📝 فقط زبان اصلی", callback_data: P + "md:src" }],
@@ -140,7 +140,7 @@ class MediaFlow {
     else if (act === "md" && (val === "fa" || val === "src")) { o.mode = val; save(); }
     else if (act === "l" && LANG_FA[val]) { o.lang = val; save(); }
     else if (act === "t" && ZLLM.TONES[val]) { o.tone = val; save(); }
-    else if (act === "m" && app.engine.models().some((x) => x.id === val)) { o.model = val; save(); }
+    else if (act === "m" && app.engine.models(uid).some((x) => x.id === val)) { o.model = val; save(); }
     else if (act === "s") { o.series = Number(val) || 0; save(); }
     else if (act === "n") { o.norm = !o.norm; save(); }
     else if (act === "x") {

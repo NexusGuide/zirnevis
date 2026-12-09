@@ -95,12 +95,18 @@ test("6. bot: an echoed brand line is accepted at once; an untranslated line nev
   assert.equal(calls, 3, "only the echoed sentence was asked again (3 rounds), the brand was not");
 
   /* the bot engine: the untranslated line keeps its source text instead of an empty subtitle, and is not counted as translated */
-  const settings = { get: (k) => ({ models: [{ id: "m1", provider: "openai", model: "gpt-4o-mini" }], default_model: "m1", max_parallel: 1, model_prices: [] })[k], providers: () => ({ openai: { key: "sk-x" } }) };
+  const { Store } = require("../bot/src/db");
+  const { Settings } = require("../bot/src/config");
+  if (!process.env.ZBOT_MASTER_KEY) process.env.ZBOT_MASTER_KEY = Buffer.alloc(32, 7).toString("base64");
+  const settings = new Settings(new Store(":memory:", { log: () => {} }), {});
+  settings.set("models", [{ id: "m1", title: "m1", provider: "openai", model: "gpt-4o-mini", mult: 1 }]);
+  settings.set("default_model", "m1"); settings.set("max_parallel", 1);
+  settings.set("providers", { openai: { key: "sk-x" } });
   const f = async (url, init) => {
     const items = JSON.parse(JSON.parse(init.body).messages[1].content).lines;
     return answer(JSON.stringify({ t: items.map((x) => ({ id: x.id, fa: x.text === "Hello there" ? "Hello there" : x.text === "NASA!" ? "NASA!" : "سلام" })) }));
   };
-  const eng = new Engine({ store: { get: () => null }, settings, fetch: f });
+  const eng = new Engine({ store: settings.store, settings, fetch: f });
   const out = await eng.translate([{ start: 0, end: 1, original: "NASA!" }, { start: 1, end: 2, original: "Hello there" }, { start: 2, end: 3, original: "Hi" }], { model: "m1" });
   assert.equal(out.out[0], "NASA!");
   assert.equal(out.out[1], "Hello there", "fallback to the source, never empty");

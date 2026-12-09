@@ -4,7 +4,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const out = join(root, "www");
-const FILES = ["index.html", "app.css", "zf-core.js", "zf-tr.js", "zf-prompt.js", "zf-edit.js", "zf-jobs.js", "zf-sync.js", "zf-media.js", "zf-queue.js", "zf-net.js", "zf-avsync.js", "zf-fa.js", "zf-gloss.js", "zf-opensubs.js", "zf-backup.js", "zf-cast.js", "zf-tools.js", "zf-editor.js", "zf-editor.css", "ui.js", "zf-native.js", "zf-bg.js", "zf-botapi.js", "zf-telegram.js", "of-worker.js", "sw.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", ".nojekyll"];
+const FILES = ["index.html", "app.css", "zf-core.js", "zf-tr.js", "zf-prompt.js", "zf-edit.js", "zf-jobs.js", "zf-sync.js", "zf-media.js", "zf-queue.js", "zf-net.js", "zf-avsync.js", "zf-fa.js", "zf-gloss.js", "zf-opensubs.js", "zf-backup.js", "zf-cast.js", "zf-tools.js", "zf-editor.js", "zf-editor.css", "ui.js", "zf-native.js", "zf-bg.js", "zf-botapi.js", "zf-models.js", "zf-telegram.js", "of-worker.js", "sw.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", ".nojekyll"];
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 let n = 0;

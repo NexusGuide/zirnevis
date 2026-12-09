@@ -341,6 +341,15 @@ progress.bar.warn::-moz-progress-bar{background:var(--warning)}progress.bar.bad:
 .tg-widget{display:flex;justify-content:center}
 
 /* ---------- responsive ---------- */
+/* phase 1: providers, keys, tests, model lists, audit */
+.modal.modal-wide{width:min(640px,calc(100vw - 32px));max-height:calc(100vh - 48px);overflow:auto}
+.modal.modal-wide h3{margin-bottom:var(--sp-4)}
+.test-out:empty{display:none}.test-out{margin-top:var(--sp-3);min-width:220px}
+.test-steps>li{padding:8px 0;align-items:flex-start;gap:var(--sp-2)}
+.test-steps .meta{white-space:normal}
+.models-out .toolbar{margin-bottom:var(--sp-3)}
+.models-out .search{flex:1;min-width:160px}
+.audit-v{display:block;max-width:360px;white-space:pre-wrap;word-break:break-all;color:var(--text-2)}
 @media (max-width:1180px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.g4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:1024px){
   .sidebar{transform:translateX(100%);box-shadow:var(--shadow-lg);width:min(300px,86vw)}

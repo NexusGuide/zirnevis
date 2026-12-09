@@ -84,28 +84,33 @@ class SttEngine {
     catch { this.binOk = false; }
     return this.binOk;
   }
-  /* {base, key} of an API engine, or null when it has no key */
-  apiProfile(e) {
-    const P = this.settings.providers();
-    if (e.svc === "sttcustom") { const c = this.settings.sttCustom(); return c.base ? { base: c.base, key: c.key || "" } : null; }
-    const p = P[e.svc] || {}, preset = ZLLM.PRESETS[e.svc];
-    const base = p.base || (preset && preset.base) || "";
-    if (!base || !ZLLM.keysOf(p.key).length) return null;
-    return { base, key: p.key };
+  /* {base, key: [usable keys in order], headers, timeoutMs, fetch} of an API engine (a provider of the pool), or null when
+     it cannot run (no such provider, switched off, no usable key). A custom provider with no key at all is a keyless server
+     (a local Whisper), as «sttcustom» was. o.peek: no round-robin step (a status check) */
+  apiProfile(e, o = {}) {
+    const pool = this.settings.pool, p = pool.profile(e.svc);
+    if (!p || !p.enabled || !p.base) return null;
+    const ks = pool.usable(e.svc, e.model, o);
+    if (!ks.length) {
+      const any = this.settings.store.get("SELECT COUNT(*) AS n FROM provider_keys WHERE provider_id=?", e.svc).n;
+      if (any || ZLLM.PRESETS[e.svc]) return null;
+    }
+    return { base: p.base, key: ks.map((k) => k.key), headers: p.headers, timeoutMs: p.timeoutMs, fetch: pool.fetchFor(e.svc, this.fetch) };
   }
   /* the chain the admin set, each with whether it can run now */
   chain() {
     return (this.settings.get("stt_chain") || []).map((e) => {
       if (e.svc === "local") return Object.assign({}, e, { ok: this.hasModel(e.model) && this.binOk !== false, why: this.hasModel(e.model) ? (this.binOk === false ? "whisper-cli نیست" : "") : "مدل دانلود نشده" });
-      const p = this.apiProfile(e);
-      return Object.assign({}, e, { ok: !!p, why: p ? "" : "کلید ندارد" });
+      const p = this.apiProfile(e, { peek: true });
+      const prov = this.settings.pool.row(e.svc);
+      return Object.assign({}, e, { ok: !!p, why: p ? "" : !prov ? "سرویس تعریف نشده" : !prov.enabled ? "سرویس خاموش است" : "کلید ندارد" });
     });
   }
   ready() { return this.settings.get("stt_enabled") !== false && this.chain().some((e) => e.ok); }
 
   /* POST one chunk to /audio/transcriptions → raw answer (parseApiAnswer shape) */
   async apiTranscribe(e, prof, wav, o) {
-    const textOnly = S.textOnlyModel(e.model), keys = ZLLM.keysOf(prof.key);
+    const textOnly = S.textOnlyModel(e.model), keys = ZLLM.keysOf(prof.key), F = prof.fetch || this.fetch;
     const url = ZLLM.cleanTok(prof.base).replace(/\/+$/, "") + "/audio/transcriptions";
     return ZLLM.withRetry(async () => {
       const fd = new FormData();
@@ -123,17 +128,34 @@ class SttEngine {
       /* round robin over the keys, one per try, starting at the first key */
       const i = o.attempt || 0; o.attempt = i + 1;
       const key = keys.length ? keys[i % keys.length] : "";
-      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15 * 60 * 1000);
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), prof.timeoutMs > 0 ? prof.timeoutMs : 15 * 60 * 1000);
       let res, txt;
       try {
-        res = await this.fetch(url, { method: "POST", headers: key ? { Authorization: "Bearer " + key } : {}, body: fd, signal: ctl.signal });
+        res = await F(url, { method: "POST", headers: Object.assign({}, prof.headers || {}, key ? { Authorization: "Bearer " + key } : {}), body: fd, signal: ctl.signal });
         txt = await res.text();
       } catch (er) { throw new ZLLM.ApiError(ZLLM.NET_FA, "Network error: " + String((er && er.message) || er) + " · " + url, 0); }
       finally { clearTimeout(t); }
-      if (!res.ok) { const er = ZLLM.mapError(res.status, txt, res.headers, e.model); if (key && this.engine && this.engine.noteKey) this.engine.noteKey(key, er); throw er; }
+      if (!res.ok) throw ZLLM.mapError(res.status, txt, res.headers, e.model); // the pool's fetch noted it on the key
       let d; try { d = JSON.parse(txt); } catch { d = txt; }
       return S.parseApiAnswer(d);
     }, o.onRetry);
+  }
+  /* one chunk on an API engine; a key the provider refused (401/403, now disabled by the pool) → the next usable key */
+  async apiChunk(e, wav, o) {
+    let prev = "";
+    for (let i = 0; ; i++) {
+      const prof = this.apiProfile(e);
+      if (!prof) throw new SttError("«" + e.svc + "» کلید آماده‌ای ندارد.", "no usable key: " + e.svc, { config: true });
+      const ids = prof.key.join(",");
+      try { return await this.apiTranscribe(e, prof, wav, o); }
+      catch (er) {
+        if (!(er && (er.status === 401 || er.status === 403)) || i >= 5 || ids === prev) throw er;
+        prev = ids;
+        const next = this.apiProfile(e, { peek: true });
+        if (!next || next.key.join(",") === ids) throw er;
+        o.attempt = 0;
+      }
+    }
   }
   /* whisper.cpp on one chunk */
   async localTranscribe(e, wav, o, dir) {
@@ -162,7 +184,7 @@ class SttEngine {
     for (let i = 0; i < list.length; i++) {
       const e = list[i];
       try {
-        const raw = e.svc === "local" ? await this.localTranscribe(e, wav, o, dir) : await this.apiTranscribe(e, this.apiProfile(e), wav, o);
+        const raw = e.svc === "local" ? await this.localTranscribe(e, wav, o, dir) : await this.apiChunk(e, wav, o);
         state.used = e;
         return raw;
       } catch (er) {
@@ -213,7 +235,9 @@ class SttEngine {
   /* LLM proofread of the recognised text (timing untouched) with the translation model `modelId`; returns new texts.
      A batch that fails keeps its recognised text. */
   async proofread(cues, modelId, lang, onProgress, cancelled) {
-    const m = this.engine.model(modelId), prof = this.engine.profile(m);
+    /* a catalog entry with the role «proofread» (enabled) does this job; else the translation model */
+    const pr = this.settings.catalog ? this.settings.catalog.list("proofread").find((x) => x.enabled && this.engine.profile(x)) : null;
+    const m = pr || this.engine.model(modelId), prof = this.engine.profile(m), st = { skip: new Set() };
     if (!prof) return { texts: cues.map((c) => c.text), usage: { in: 0, out: 0 }, changed: 0, skipped: true };
     const texts = cues.map((c) => c.text), usage = { in: 0, out: 0 };
     let changed = 0;
@@ -224,8 +248,8 @@ class SttEngine {
       const before = cues.slice(Math.max(0, a - 4), a).map((c, k) => ({ id: Math.max(0, a - 4) + k, text: c.text }));
       const after = cues.slice(a + S.PROOF_SIZE, a + S.PROOF_SIZE + 3).map((c, k) => ({ id: a + S.PROOF_SIZE + k, text: c.text }));
       try {
-        const r = await ZLLM.chat(prof, { model: m.model, temperature: 0, messages: [{ role: "system", content: S.proofPrompt(lang) }, { role: "user", content: JSON.stringify({ previous: before, lines, next: after }) }] },
-          { fetch: this.fetch, prefs: this.engine.prefs, dead: this.engine.reviveDead ? this.engine.reviveDead() : this.engine.dead, json: true, maxTok: ZTR.outBudget(lines.map((x) => ({ text: x.text })), 2) });
+        const r = await this.engine.ask(m, { model: m.model, temperature: 0, messages: [{ role: "system", content: S.proofPrompt(lang) }, { role: "user", content: JSON.stringify({ previous: before, lines, next: after }) }] },
+          { json: true, maxTok: ZTR.outBudget(lines.map((x) => ({ text: x.text })), 2) }, st);
         if (r.usage) { usage.in += r.usage.in || 0; usage.out += r.usage.out || 0; }
         const got = ZTR.matchIds(ZTR.parseIdOut(r.text), ids).got;
         ids.forEach((id) => { if (got[id] != null) { const t = S.acceptFix(texts[id], got[id]); if (t !== texts[id]) { texts[id] = t; changed++; } } });

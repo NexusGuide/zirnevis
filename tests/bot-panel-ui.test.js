@@ -28,7 +28,8 @@ const csrfOf = (html) => (/name="csrf" value="([^"]+)"/.exec(html) || [])[1];
 
 const PAGES = ["/admin", "/admin/reports", "/admin/users", "/admin/users/1001", "/admin/payments", "/admin/jobs", "/admin/broadcast", "/admin/bot", "/admin/bot/admins", "/admin/bot/storage",
   "/admin/keys", "/admin/settings/models", "/admin/settings/stt", "/admin/stt", "/admin/settings/price", "/admin/links", "/admin/settings/links", "/admin/apikeys",
-  "/admin/settings/other", "/admin/backups", "/admin/update", "/admin/security"];
+  "/admin/settings/other", "/admin/backups", "/admin/update", "/admin/security",
+  "/admin/providers", "/admin/providers/deepseek", "/admin/catalog", "/admin/usage", "/admin/usage?d=7", "/admin/audit"];
 
 test("views: every sidebar link is a page; helpers escape and format Persian numbers and dates", () => {
   const hrefs = V.NAV.flatMap((g) => g.items.map((i) => i.href));

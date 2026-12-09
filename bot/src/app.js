@@ -66,7 +66,7 @@ class App {
     this.tg = tg || new Tg({ token: cfg.token, base: cfg.botApi, fetch: f });
     this.fetch = f || globalThis.fetch;
     this.billing = new Billing({ store: this.store, settings: this.settings, tg: this.tg, admins: cfg.admins, log: this.log });
-    this.engine = new Engine({ store: this.store, settings: this.settings, fetch: this.fetch, log: this.log });
+    this.engine = new Engine({ store: this.store, settings: this.settings, fetch: this.fetch, log: this.log, isAdmin: (uid) => this.isAdmin(uid) });
     this.uploader = new Uploader({ store: this.store, settings: this.settings, tg: this.tg, cfg, log: this.log });
     this.stt = new SttEngine({ settings: this.settings, engine: this.engine, fetch: this.fetch, dataDir: cfg.dataDir, log: this.log });
     this.media = new MediaFlow(this);
@@ -225,13 +225,13 @@ class App {
   guideView(uid, kind, sub) {
     const s = this.settings, p = this.store.prefs(uid), bal = fa(this.store.user(uid).credits);
     const tone = ZLLM.TONES[p.tone] || ZLLM.TONES.natural, toneId = ZLLM.TONES[p.tone] ? p.tone : "natural";
-    const modelId = p.model && this.engine.model(p.model) ? p.model : s.get("default_model"), mdl = this.engine.model(modelId);
+    const mdl = this.engine.model(p.model, uid), modelId = mdl ? mdl.id : s.get("default_model");
     const ser = p.series ? this.store.get("SELECT name FROM series WHERE id=? AND user_id=?", p.series, uid) : null;
     const norm = p.norm !== false;
     const P = "w:" + kind + ":", back = [{ text: "↩️ بازگشت", callback_data: P + "bk" }];
     const grid = (items) => items.reduce((rows, x, i) => { if (i % 3 === 0) rows.push([]); rows[rows.length - 1].push(x); return rows; }, []);
     if (sub === "tone") return { kb: grid(TONE_ORDER.map((k) => ({ text: (toneId === k ? "✓ " : "") + ZLLM.TONES[k].fa, callback_data: P + "t:" + k }))).concat([back]) };
-    if (sub === "model") return { kb: this.engine.models().map((x) => [{ text: (modelId === x.id ? "✓ " : "") + x.title + (x.mult !== 1 ? " (×" + fa(x.mult) + ")" : ""), callback_data: P + "m:" + x.id }]).concat([back]) };
+    if (sub === "model") return { kb: this.engine.models(uid).map((x) => [{ text: (modelId === x.id ? "✓ " : "") + x.title + (x.mult !== 1 ? " (×" + fa(x.mult) + ")" : ""), callback_data: P + "m:" + x.id }]).concat([back]) };
     if (sub === "series") return { kb: [[{ text: (!ser ? "✓ " : "") + "بدون واژه‌نامه", callback_data: P + "s:0" }]].concat(this.store.all("SELECT id,name FROM series WHERE user_id=? ORDER BY id DESC LIMIT 20", uid).map((x) => [{ text: (p.series === x.id ? "✓ " : "") + x.name, callback_data: P + "s:" + x.id }])).concat([back]) };
     const langs = Object.fromEntries(LANGS);
     const sttLang = p.sttLang || s.get("stt_lang") || "auto";
@@ -291,7 +291,7 @@ class App {
     let sub = null;
     if (act === "tm") sub = "tone"; else if (act === "mm") sub = "model"; else if (act === "sm") sub = "series"; else if (act === "lm" && kind === "st") sub = "lang";
     else if (act === "t" && ZLLM.TONES[val]) p.tone = val;
-    else if (act === "m" && this.engine.models().some((x) => x.id === val)) p.model = val;
+    else if (act === "m" && this.engine.models(uid).some((x) => x.id === val)) p.model = val;
     else if (act === "s") { const id = Number(val) || 0; p.series = id && this.store.get("SELECT id FROM series WHERE id=? AND user_id=?", id, uid) ? id : 0; }
     else if (act === "n") p.norm = p.norm === false;
     else if (act === "md" && kind === "st" && (val === "fa" || val === "src")) p.sttMode = val;
@@ -362,14 +362,14 @@ class App {
     this.store.run("UPDATE batches SET msg_id=? WHERE id=?", sent.message_id, b.id);
   }
   batchCost(b, drafts) {
-    const o = JSON.parse(b.opts), m = this.engine.model(o.model), mult = m ? m.mult : 1;
+    const o = JSON.parse(b.opts), m = this.engine.model(o.model, b.user_id), mult = m ? m.mult : 1;
     return drafts.map((d) => cost(this.settings, d.lines, d.chars, mult));
   }
   batchView(id, view) {
     const b = this.store.get("SELECT * FROM batches WHERE id=?", id), o = JSON.parse(b.opts);
     const drafts = this.store.all("SELECT id,name,lines,chars FROM drafts WHERE batch_id=? ORDER BY id", id);
     const costs = this.batchCost(b, drafts), total = costs.reduce((a, c) => a + c, 0), bal = this.store.user(b.user_id).credits;
-    const m = this.engine.model(o.model), tone = ZLLM.TONES[o.tone] || ZLLM.TONES.natural;
+    const m = this.engine.model(o.model, b.user_id), tone = ZLLM.TONES[o.tone] || ZLLM.TONES.natural;
     const ser = o.series ? this.store.get("SELECT name FROM series WHERE id=? AND user_id=?", o.series, b.user_id) : null;
     const lines = [drafts.length > 1 ? "🎬 <b>ترجمهٔ گروهی: " + fa(drafts.length) + " فایل</b>" : "🎬 <b>ترجمهٔ زیرنویس</b>", ""];
     drafts.slice(0, 30).forEach((d, i) => lines.push("• " + esc(d.name) + " — " + fa(d.lines) + " خط — " + fa(costs[i]) + " اعتبار"));
@@ -379,7 +379,7 @@ class App {
     const P = "b:" + id + ":";
     let kb;
     if (view === "tone") kb = TONE_ORDER.map((k) => ({ text: (o.tone === k ? "✓ " : "") + ZLLM.TONES[k].fa, callback_data: P + "t:" + k })).reduce((rows, x, i) => { if (i % 3 === 0) rows.push([]); rows[rows.length - 1].push(x); return rows; }, []).concat([[{ text: "↩️ بازگشت", callback_data: P + "bk" }]]);
-    else if (view === "model") kb = this.engine.models().map((x) => [{ text: (o.model === x.id ? "✓ " : "") + x.title + (x.mult !== 1 ? " (×" + fa(x.mult) + ")" : ""), callback_data: P + "m:" + x.id }]).concat([[{ text: "↩️ بازگشت", callback_data: P + "bk" }]]);
+    else if (view === "model") kb = this.engine.models(b.user_id).map((x) => [{ text: (o.model === x.id ? "✓ " : "") + x.title + (x.mult !== 1 ? " (×" + fa(x.mult) + ")" : ""), callback_data: P + "m:" + x.id }]).concat([[{ text: "↩️ بازگشت", callback_data: P + "bk" }]]);
     else if (view === "series") kb = [[{ text: (!o.series ? "✓ " : "") + "بدون واژه‌نامه", callback_data: P + "s:0" }]].concat(this.store.all("SELECT id,name FROM series WHERE user_id=? ORDER BY id DESC LIMIT 20", b.user_id).map((x) => [{ text: (o.series === x.id ? "✓ " : "") + x.name, callback_data: P + "s:" + x.id }])).concat([[{ text: "↩️ بازگشت", callback_data: P + "bk" }]]);
     else kb = [
       [{ text: "🎭 لحن: " + tone.fa, callback_data: P + "tm" }, { text: "🤖 " + (m ? m.title : "مدل"), callback_data: P + "mm" }],
@@ -413,7 +413,7 @@ class App {
       let view = null;
       if (act === "tm") view = "tone"; else if (act === "mm") view = "model"; else if (act === "sm") view = "series";
       else if (act === "t" && ZLLM.TONES[val]) { o.tone = val; save(); }
-      else if (act === "m" && this.engine.models().some((x) => x.id === val)) { o.model = val; save(); }
+      else if (act === "m" && this.engine.models(uid).some((x) => x.id === val)) { o.model = val; save(); }
       else if (act === "s") { o.series = Number(val) || 0; save(); }
       else if (act === "n") { o.norm = !o.norm; save(); }
       else if (act === "x") {

@@ -87,5 +87,5 @@ test("Dockerfile copies exactly the shared modules the bot requires", () => {
   const src = fs.readdirSync(path.join(root, "bot", "src"), { recursive: true }).filter((f) => f.endsWith(".js")).map((f) => fs.readFileSync(path.join(root, "bot", "src", f), "utf8")).join("\n");
   const used = [...new Set([...src.matchAll(/"(zf-[a-z]+\.js)"/g)].map((m) => m[1]))].sort();
   for (const f of used) { assert.ok(df.includes(f), f + " is copied"); assert.ok(fs.readFileSync(path.join(root, ".dockerignore"), "utf8").includes("!" + f), f + " is not ignored"); }
-  assert.deepEqual(used, ["zf-core.js", "zf-fa.js", "zf-jobs.js", "zf-llm.js", "zf-tr.js"]);
+  assert.deepEqual(used, ["zf-core.js", "zf-fa.js", "zf-jobs.js", "zf-llm.js", "zf-models.js", "zf-tr.js"]);
 });

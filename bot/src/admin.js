@@ -12,13 +12,17 @@ const { qrPng } = require("./qr");
 const { userGone, TgError } = require("./tg");
 const S = require("./stt");
 const { mask } = require("./secrets"); // a secret is shown only as …last4
+const { fromTg } = require("./audit");
+
+/* the providers a model or an STT engine may name: ctx.providers (the pool's, passed by Admin and the panel) or the presets */
+const provOf = (ctx) => (ctx && ctx.providers) || Object.assign({ custom: 1, sttcustom: 1 }, ZLLM.PRESETS);
 
 const num = (v) => { const n = Number(String(v).replace(/[۰-۹]/g, (d) => "۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/[٬,]/g, "").trim()); if (!Number.isFinite(n)) throw new Error("عدد بفرستید."); return n; };
 const int0 = (v) => { const n = Math.round(num(v)); if (n < 0) throw new Error("عدد منفی نمی‌شود."); return n; };
 const boolv = (v) => /^(1|on|yes|true|بله|روشن|فعال)$/i.test(String(v).trim());
 const linesOf = (v) => String(v).split("\n").map((l) => l.trim()).filter(Boolean);
 
-/* key → [title, group, parse(text) → value, show(value) → text, help] */
+/* key → [title, group, parse(text, ctx) → value, show(value) → text, help] — ctx: {providers} */
 const EDIT = {
   price_mode: ["روش محاسبهٔ هزینه", "price", (v) => { if (/line|خط/.test(v)) return "line"; if (/char|نویسه|1000|۱۰۰۰/.test(v)) return "kchar"; throw new Error("«خط» یا «۱۰۰۰ نویسه» بفرستید."); }, (v) => (v === "kchar" ? "هر ۱۰۰۰ نویسه" : "هر خط"), "«خط» یا «۱۰۰۰ نویسه»"],
   price_per_line: ["اعتبار برای هر خط", "price", (v) => { const n = num(v); if (n < 0) throw new Error("عدد منفی نمی‌شود."); return n; }, (v) => fa(v), "مثلاً 1 یا 0.5"],
@@ -32,13 +36,14 @@ const EDIT = {
     if (!stars || !credits) throw new Error("هر خط: «تعداد Stars  تعداد اعتبار  عنوان»");
     return { id: "p" + (i + 1) + "_" + stars, stars, credits, title: p.slice(2).join(" ").slice(0, 30) };
   }), (v) => (v || []).map((p) => fa(p.stars) + "⭐ → " + fa(p.credits) + " " + (p.title || "")).join("\n"), "هر خط یک بسته: «Stars  اعتبار  عنوان»، مثلاً\n50 1000 بستهٔ کوچک\n200 4500 بستهٔ متوسط"],
-  models: ["مدل‌های قابل انتخاب", "models", (v) => linesOf(v).map((l) => {
+  models: ["مدل‌های قابل انتخاب", "models", (v, ctx) => linesOf(v).map((l) => {
     const p = l.split("|").map((x) => x.trim());
-    if (p.length < 4 || !/^[a-z0-9_-]{1,16}$/i.test(p[0])) throw new Error("هر خط: «شناسه | عنوان | سرویس | نام مدل | ضریب»");
-    if (!ZLLM.PRESETS[p[2]] && p[2] !== "custom") throw new Error("سرویس یکی از: " + Object.keys(ZLLM.PRESETS).join("، ") + "، custom");
+    if (p.length < 4 || !/^[a-z0-9][a-z0-9_-]{0,31}$/i.test(p[0])) throw new Error("هر خط: «شناسه | عنوان | سرویس | نام مدل | ضریب»");
+    const P = provOf(ctx);
+    if (!P[p[2]]) throw new Error("سرویس یکی از: " + Object.keys(P).join("، "));
     const fb = p[5] ? p[5].split(/[\s,]+/).filter(Boolean) : undefined;
     return { id: p[0], title: p[1], provider: p[2], model: p[3], mult: p[4] ? num(p[4]) : 1, fb };
-  }), (v) => (v || []).map((m) => m.id + " | " + m.title + " | " + m.provider + " | " + m.model + " | " + m.mult + (m.fb ? " | " + m.fb.join(",") : "")).join("\n"), "هر خط یک مدل: «شناسه | عنوان | سرویس | نام مدل | ضریب قیمت | مدل‌های جایگزین هنگام شلوغی (اختیاری)»\nسرویس: deepseek، openai، gemini، groq، openrouter یا custom\nمثلاً\neco | اقتصادی | deepseek | deepseek-flash | 1\npro | باکیفیت | gemini | gemini-3.5-flash | 2"],
+  }), (v) => (v || []).map((m) => m.id + " | " + m.title + " | " + m.provider + " | " + m.model + " | " + m.mult + (m.fb ? " | " + m.fb.join(",") : "")).join("\n"), "هر خط یک مدل: «شناسه | عنوان | سرویس | نام مدل | ضریب قیمت | مدل‌های جایگزین هنگام شلوغی (اختیاری)»\nسرویس: deepseek، openai، gemini، groq، openrouter یا شناسهٔ یک سرویس سفارشی\nجایگزین روی سرویس دیگر: «سرویس:مدل»، مثلاً groq:llama-3.3-70b-versatile\nمثلاً\neco | اقتصادی | deepseek | deepseek-flash | 1\npro | باکیفیت | gemini | gemini-3.5-flash | 2"],
   default_model: ["مدل پیش‌فرض", "models", (v) => String(v).trim(), (v) => v, "شناسهٔ یکی از مدل‌ها"],
   key_cooldown_min: ["برگشت کلید تمام‌شده (دقیقه)", "models", (v) => { const n = int0(v); if (n < 1 || n > 10080) throw new Error("بین ۱ و ۱۰۰۸۰ دقیقه."); return n; }, (v) => fa(v == null ? 60 : v), "کلیدی که سهمیه‌اش تمام شده پس از این مدت دوباره امتحان می‌شود؛ مثلاً 60"],
   model_prices: ["قیمت توکن مدل‌ها (برای آمار هزینه)", "models", (v) => linesOf(v).map((l) => { const p = l.split(/\s+/); return [p[0], num(p[1]), num(p[2])]; }), (v) => (v || []).map((x) => x.join(" ")).join("\n") || "(جدول پیش‌فرض)", "هر خط: «بخشی از نام مدل  دلار برای میلیون توکن ورودی  خروجی»، مثلاً\ndeepseek-flash 0.28 0.42"],
@@ -56,7 +61,7 @@ const EDIT = {
   api_translate: ["ترجمه از راه API برنامه", "links", boolv, (v) => (v ? "روشن" : "خاموش"), "روشن یا خاموش"],
   broadcast_rate: ["سرعت پیام همگانی (پیام در ثانیه)", "other", int0, (v) => fa(v), "حداکثر ۲۵"],
   stt_enabled: ["ویدیو و صدا به زیرنویس", "stt", boolv, (v) => (v !== false ? "روشن" : "خاموش"), "روشن یا خاموش"],
-  stt_chain: ["موتورهای گفتار به متن (به ترتیب)", "stt", (v) => S.parseChain(v, ZLLM.PRESETS), S.showChain,
+  stt_chain: ["موتورهای گفتار به متن (به ترتیب)", "stt", (v, ctx) => S.parseChain(v, provOf(ctx)), S.showChain,
     "هر خط یک موتور: «سرویس | مدل». خط اول اصلی است و بقیه به ترتیب جایگزین (اگر کلید نداشته باشد یا خطا بدهد).\nسرویس: groq، openai، custom (همان سرویس سفارشی ترجمه)، sttcustom (سرویس سفارشی فقط برای گفتار)، local (whisper.cpp روی همین سرور)\nبهترین کیفیت (پیش‌فرض):\ngroq | whisper-large-v3\nopenai | whisper-1\nگزینه‌های دیگر: openai | gpt-4o-transcribe (متن خیلی خوب ولی بدون زمان کلمه‌ها؛ زمان‌بندی ضعیف‌تر)، groq | whisper-large-v3-turbo (سریع‌تر، کمی ضعیف‌تر)، local | large-v3 (روی CPU کند است)\n⚠️ مدل‌های محلی tiny، base و small کیفیت پایینی دارند."],
   stt_lang: ["زبان گفتار پیش‌فرض", "stt", (v) => { const t = String(v).trim().toLowerCase(); if (t === "auto" || t === "خودکار") return "auto"; if (!/^[a-z]{2,3}$/.test(t)) throw new Error("auto یا کد دوحرفی زبان (مثلاً en) بفرستید."); return t; }, (v) => (v === "auto" || !v ? "تشخیص خودکار" : v), "auto یا کد زبان مثل en؛ کاربر روی هر فایل عوضش می‌کند"],
   stt_words: ["زمان‌بندی کلمه‌به‌کلمه", "stt", boolv, (v) => (v !== false ? "روشن (بهترین زمان‌بندی)" : "خاموش"), "روشن یا خاموش"],
@@ -79,6 +84,8 @@ function hhmm(ms) { try { return new Date(ms).toLocaleTimeString("fa-IR", { hour
 
 class Admin {
   constructor(app) { this.app = app; this.bcRunning = false; }
+  /* what EDIT parsers check names against: every provider of the pool */
+  ctx() { const o = {}; const pool = this.app.settings.pool; if (pool) pool.ids().forEach((id) => { o[id] = 1; }); else Object.assign(o, provOf(null)); return { providers: o }; }
   get s() { return this.app.store; }
   get st() { return this.app.settings; }
   send(...a) { return this.app.send(...a); }
@@ -110,9 +117,9 @@ class Admin {
     const text = String(m.text || "").trim();
     try {
       if (st.kind === "adm_set") {
-        const E = EDIT[st.key], v = E[2](text);
+        const E = EDIT[st.key], v = E[2](text, this.ctx());
         if (st.key === "default_model" && !app.engine.models().some((x) => x.id === v)) throw new Error("چنین مدلی در فهرست نیست.");
-        this.st.set(st.key, v);
+        this.st.set(st.key, v, fromTg(uid));
         app.state.delete(uid);
         await this.send(uid, "✅ «" + E[0] + "» ذخیره شد:\n" + E[3](v));
         { await this.group(uid, E[1]); return true; }
@@ -120,8 +127,8 @@ class Admin {
       if (st.kind === "adm_key") {
         const P = this.st.get("providers") || {};
         if (st.provider === "sttcustom") {
-          if (text === "-") this.st.set("stt_custom", {});
-          else { const p = text.split(/\s+/); if (!/^https?:\/\//.test(p[0])) throw new Error("«BASE_URL کلید» بفرستید (کلید برای سرور بی‌کلید اختیاری است)."); this.st.set("stt_custom", { base: p[0].replace(/\/+$/, ""), key: p.slice(1).join(",") }); }
+          if (text === "-") this.st.set("stt_custom", {}, fromTg(uid));
+          else { const p = text.split(/\s+/); if (!/^https?:\/\//.test(p[0])) throw new Error("«BASE_URL کلید» بفرستید (کلید برای سرور بی‌کلید اختیاری است)."); this.st.set("stt_custom", { base: p[0].replace(/\/+$/, ""), key: p.slice(1).join(",") }, fromTg(uid)); }
           app.state.delete(uid);
           try { await app.tg.call("deleteMessage", { chat_id: uid, message_id: m.message_id }); } catch { /* keep going */ }
           await this.send(uid, "✅ سرویس سفارشی گفتار ذخیره شد (پیام حاوی کلید پاک شد).");
@@ -130,7 +137,7 @@ class Admin {
         if (text === "-") delete P[st.provider];
         else if (st.provider === "custom") { const p = text.split(/\s+/); if (!/^https?:\/\//.test(p[0]) || !p[1]) throw new Error("«BASE_URL کلید» بفرستید."); P.custom = { base: p[0].replace(/\/+$/, ""), key: p.slice(1).join(",") }; }
         else P[st.provider] = Object.assign({}, P[st.provider], { key: text.replace(/\s+/g, ",") });
-        this.st.set("providers", P);
+        this.st.set("providers", P, fromTg(uid));
         app.state.delete(uid);
         try { await app.tg.call("deleteMessage", { chat_id: uid, message_id: m.message_id }); } catch { /* keep going */ }
         await this.send(uid, "✅ کلید «" + st.provider + "» ذخیره شد (پیام حاوی کلید پاک شد).");
@@ -214,7 +221,7 @@ class Admin {
     }
     if (act === "keys") return this.keys(uid, msg);
     if (act === "nk") { app.state.set(uid, { kind: "adm_newkey" }); return this.send(uid, "یک نام برای این اتصال بفرستید (مثلاً «گوشی من»)، یا - برای نام پیش‌فرض:", { reply_markup: this.cancelKb() }); }
-    if (act === "kr") { this.s.run("UPDATE api_keys SET revoked=1 WHERE id=?", Number(a1)); return this.keys(uid, msg); }
+    if (act === "kr") { this.s.run("UPDATE api_keys SET revoked=1 WHERE id=?", Number(a1)); if (this.st.audit) this.st.audit.log(fromTg(uid), "apikey.revoke", String(Number(a1)), { revoked: false }, { revoked: true }); return this.keys(uid, msg); }
     if (act === "lnk") return edit(app.uploader.statsText(), [[{ text: "⛔ باطل کردن یک لینک", callback_data: "a:rvk" }, { text: "♻️ فعال کردن دوباره", callback_data: "a:urv" }], [{ text: "⚙️ تنظیمات لینک", callback_data: "a:g:links" }], [{ text: "↩️ پنل", callback_data: "a:main" }]]);
   }
 
@@ -274,14 +281,17 @@ class Admin {
     keys.forEach((k) => { const v = EDIT[k][3](this.st.get(k)); lines.push("• " + EDIT[k][0] + ": " + (String(v).includes("\n") ? "\n" + v : v)); });
     const kb = keys.map((k) => [{ text: "✏️ " + EDIT[k][0], callback_data: "a:e:" + k }]);
     if (gname === "models") {
-      const P = this.app.settings.providers();
+      const P = this.app.settings.providers(), pool = this.app.settings.pool;
+      const provs = pool.list().filter((p) => p.id !== "sttcustom"), names = Object.keys(ZLLM.PRESETS).concat(provs.some((p) => p.id === "custom") ? [] : ["custom"]);
+      const all = [...new Set(provs.map((p) => p.id).concat(names))];
       lines.push("", "کلیدهای سرویس‌ها:");
-      Object.keys(ZLLM.PRESETS).concat(["custom"]).forEach((p) => lines.push("• " + ((ZLLM.PRESETS[p] || {}).name || "سازگار با OpenAI") + ": " + mask(P[p] && P[p].key) + (p === "custom" && P.custom ? " (" + P.custom.base + ")" : "")));
+      all.forEach((p) => { const pv = provs.find((x) => x.id === p); lines.push("• " + (pv ? pv.name : (ZLLM.PRESETS[p] || {}).name || "سازگار با OpenAI") + ": " + mask(P[p] && P[p].key) + (pv && !pv.builtin && pv.base ? " (" + pv.base + ")" : "") + (pv && !pv.enabled ? " — خاموش" : "")); });
       const row = [];
-      Object.keys(ZLLM.PRESETS).concat(["custom"]).forEach((p) => row.push({ text: "🔑 " + ((ZLLM.PRESETS[p] || {}).name || "Custom"), callback_data: "a:k:" + p }));
+      all.forEach((p) => { const pv = provs.find((x) => x.id === p); row.push({ text: "🔑 " + (pv ? pv.name : (ZLLM.PRESETS[p] || {}).name || "Custom").slice(0, 20), callback_data: "a:k:" + p }); });
       for (let i = 0; i < row.length; i += 3) kb.push(row.slice(i, i + 3));
-      const cooling = this.app.engine.keyStates().filter((k) => k.state === "cooling");
-      if (cooling.length) lines.push("", "⏳ کلیدهای در حال استراحت (سهمیه تمام شده):", ...cooling.map((k) => "• " + k.provider + " " + k.mask + " تا " + hhmm(k.until)));
+      const resting = this.app.engine.keyStates().filter((k) => k.state !== "ok");
+      if (resting.length) lines.push("", "⏳ کلیدهای کنار گذاشته:", ...resting.map((k) => "• " + k.provider + " " + k.mask + (k.state === "cooling" ? " در استراحت تا " + hhmm(k.until) : " غیرفعال: " + k.reason)));
+      lines.push("(همهٔ جزئیات کلیدها، سقف‌ها، تست اتصال و کاتالوگ مدل‌ها در پنل وب است.)");
       lines.push("", this.app.engine.ready() ? "✅ مدل پیش‌فرض آماده است." : "⚠️ مدل پیش‌فرض کلید ندارد؛ ترجمه کار نمی‌کند.");
     }
     if (gname === "stt") this.sttStatus(lines, kb);
@@ -398,7 +408,8 @@ class Admin {
     if (!pub) return this.send(uid, "⚠️ آدرس عمومی API تنظیم نشده. در .env مقدار DOMAIN (یا PUBLIC_URL) را بگذارید و ربات را با zbot restart دوباره روشن کنید.", { reply_markup: { inline_keyboard: [[{ text: "↩️ پنل", callback_data: "a:main" }]] } });
     label = (label || "برنامه " + new Date().toISOString().slice(0, 10)).slice(0, 40);
     const key = connect.newKey();
-    this.s.run("INSERT INTO api_keys(hash,label,owner_id,created_at) VALUES(?,?,?,?)", connect.hashKey(key), label, uid, nowS());
+    const kid = Number(this.s.run("INSERT INTO api_keys(hash,label,owner_id,created_at) VALUES(?,?,?,?)", connect.hashKey(key), label, uid, nowS()).lastInsertRowid);
+    if (this.st.audit) this.st.audit.log(fromTg(uid), "apikey.add", String(kid), undefined, { label, owner: uid });
     const code = connect.encodeConn(pub, key, label);
     await this.send(uid, "✅ کلید «" + label + "» ساخته شد.\n\nکد اتصال (یک‌جا):\n<code>" + code + "</code>\n\nیا جدا:\nBase URL: <code>" + pub + "</code>\nAPI key: <code>" + key + "</code>\n\nاین کلید فقط همین یک بار نشان داده می‌شود؛ هر وقت لازم شد از پنل باطلش کنید.", { parse_mode: "HTML" });
     const png = qrPng(code);
