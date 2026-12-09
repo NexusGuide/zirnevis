@@ -13,6 +13,8 @@ const { userGone, TgError } = require("./tg");
 const S = require("./stt");
 const { mask } = require("./secrets"); // a secret is shown only as …last4
 const { fromTg } = require("./audit");
+const { fileOf, ST_FA } = require("./tickets");
+const J = require("./jalali");
 
 /* the providers a model or an STT engine may name: ctx.providers (the pool's, passed by Admin and the panel) or the presets */
 const provOf = (ctx) => (ctx && ctx.providers) || Object.assign({ custom: 1, sttcustom: 1 }, ZLLM.PRESETS);
@@ -63,6 +65,12 @@ const EDIT = {
   max_parallel: ["فایل هم‌زمان در کل ربات", "other", int0, (v) => fa(v), "مثلاً 4"],
   max_file_kb: ["بیشترین حجم فایل زیرنویس (KB)", "other", int0, (v) => fa(v), ""],
   max_lines: ["بیشترین خط یک فایل", "other", int0, (v) => fa(v), ""],
+  user_jobs_day: ["کار در روز برای هر کاربر (۰ = نامحدود)", "other", int0, (v) => (v ? fa(v) : "نامحدود"), "پیش‌فرض همه؛ پلن یا تنظیم ویژهٔ کاربر عوضش می‌کند"],
+  user_concurrent: ["کار هم‌زمان هر کاربر (۰ = نامحدود)", "other", int0, (v) => (v ? fa(v) : "نامحدود"), "کارهای در صف و در حال اجرای یک کاربر"],
+  user_media_max_mb: ["بیشترین حجم ویدیو/صدای هر کاربر (MB، ۰ = حد سرور)", "other", int0, (v) => (v ? fa(v) : "حد سرور"), "حد سرور (MAX_DOWNLOAD_MB) همیشه هم بررسی می‌شود"],
+  ban_support: ["کاربر مسدود به پشتیبانی پیام دهد", "other", boolv, onOff, "روشن: فقط شرایط و پشتیبانی (اعتراض)؛ خاموش: هیچ کاری"],
+  ban_show_reason: ["دلیل مسدودی به کاربر نشان داده شود", "other", boolv, onOff, "روشن یا خاموش"],
+  ticket_notify_admins: ["پیام تیکت‌ها برای ادمین‌ها در تلگرام", "other", boolv, onOff, "روشن یا خاموش؛ صندوق پنل همیشه دارد"],
   terms: ["متن «شرایط استفاده»", "other", (v) => String(v).slice(0, 3500), (v) => v, "متن کامل شرایط"],
   support: ["متن «پشتیبانی پرداخت»", "other", (v) => String(v).slice(0, 3500), (v) => v, "متن راهنمای پشتیبانی پرداخت"],
   welcome: ["متن خوش‌آمد منو", "other", (v) => (String(v).trim() === "-" ? "" : String(v).slice(0, 3500)), (v) => v || "(پیش‌فرض)", "متن تازه، یا - برای پیش‌فرض"],
@@ -182,18 +190,34 @@ class Admin {
     if (cmd === "/reply") {
       const mm = /^(\d+)\s+([\s\S]+)$/.exec(arg);
       if (!mm) { await this.send(uid, "برای پاسخ، زیر پیام پشتیبانی «💬 پاسخ» یا در «👤 کاربران › 🔎 اطلاعات کاربر» دکمهٔ «💬 پیام» را بزنید.", { reply_markup: { inline_keyboard: [[{ text: "👤 کاربران", callback_data: "a:users" }]] } }); return true; }
-      await this.send(Number(mm[1]), "💬 پاسخ پشتیبانی:\n" + mm[2]);
-      this.s.supportAdd(Number(mm[1]), "out", mm[2], { adminId: uid });
+      await this.replyUser(uid, Number(mm[1]), { text: mm[2] });
       { await this.send(uid, "فرستاده شد."); return true; }
     }
     if (cmd === "/refund") { await this.refund(uid, arg.trim()); return true; }
     if (cmd === "/credit") { await this.credit(uid, arg); return true; }
     if (cmd === "/ban" || cmd === "/unban") { await this.ban(uid, arg, cmd === "/ban"); return true; }
+    if (cmd === "/tickets") { await this.ticketList(uid); return true; }
     if (cmd === "/user") { await this.userInfo(uid, arg); return true; }
     const st = app.state.get(uid);
     if (!st || !String(st.kind).startsWith("adm_")) return false;
     const text = String(m.text || "").trim();
     try {
+      if (st.kind === "adm_treply" || (st.kind === "adm_reply" && fileOf(m))) {
+        const f = fileOf(m), body = { text: text || String(m.caption || "").trim(), fileId: f ? f.file_id : null, kind: f ? f.kind : null };
+        if (!body.text && !f) throw new Error("متن پاسخ را بنویسید یا عکس یا فایل بفرستید.");
+        app.state.delete(uid);
+        const tk = st.kind === "adm_treply" ? st.id : null;
+        if (tk) await app.tickets.reply(tk, body, fromTg(uid), uid); else await this.replyUser(uid, st.to, body);
+        await this.send(uid, "✅ پاسخ فرستاده شد" + (tk ? " (تیکت #" + tk + ")" : "") + ".", { reply_markup: { inline_keyboard: [[{ text: "🎫 تیکت‌ها", callback_data: "a:tl" }, { text: "↩️ پنل", callback_data: "a:main" }]] } });
+        return true;
+      }
+      if (st.kind === "adm_banwhy") {
+        if (!text) throw new Error("دلیل را بنویسید.");
+        app.state.delete(uid);
+        const u = app.users.ban(st.to, true, text, fromTg(uid));
+        await this.send(uid, "⛔ مسدود شد: " + (u.username ? "@" + u.username : u.id) + "\nدلیل: " + text, { reply_markup: { inline_keyboard: [[{ text: "رفع مسدودیت", callback_data: "a:ub:" + u.id }]] } });
+        return true;
+      }
       if (st.kind === "adm_set") {
         const E = EDIT[st.key], v = E[2](text, this.ctx());
         if (st.key === "default_model" && !app.engine.models().some((x) => x.id === v)) throw new Error("چنین مدلی در فهرست نیست.");
@@ -237,8 +261,7 @@ class Admin {
       if (st.kind === "adm_reply") {
         if (!text) throw new Error("متن پاسخ را بنویسید.");
         app.state.delete(uid);
-        await this.send(st.to, "💬 پاسخ پشتیبانی:\n" + text);
-        this.s.supportAdd(st.to, "out", text, { adminId: uid });
+        await this.replyUser(uid, st.to, { text });
         await this.send(uid, "✅ پاسخ برای " + st.to + " فرستاده شد.", { reply_markup: { inline_keyboard: [[{ text: "↩️ پنل", callback_data: "a:main" }]] } });
         return true;
       }
@@ -284,12 +307,17 @@ class Admin {
     if (act === "users") return edit("👤 کاربران", [[{ text: "🔎 اطلاعات کاربر", callback_data: "a:uinfo" }], [{ text: "➕➖ دادن/گرفتن اعتبار", callback_data: "a:cr" }], [{ text: "⛔ مسدود کردن", callback_data: "a:ban" }], [{ text: "↩️ پنل", callback_data: "a:main" }]]);
     if (act === "uinfo") { app.state.set(uid, { kind: "adm_user" }); return this.send(uid, "شناسهٔ عددی یا @username کاربر را بفرستید:", { reply_markup: this.cancelKb() }); }
     if (act === "cr") { app.state.set(uid, { kind: "adm_credit" }); return this.send(uid, "«شناسهٔ کاربر  مقدار» بفرستید؛ مقدار منفی یعنی کم کردن. مثلاً\n123456789 500", { reply_markup: this.cancelKb() }); }
-    if (act === "ban") { app.state.set(uid, { kind: "adm_ban" }); return this.send(uid, "شناسهٔ کاربری که باید مسدود شود را بفرستید (رفع مسدودیت: «🔎 اطلاعات کاربر» و دکمهٔ رفع):", { reply_markup: this.cancelKb() }); }
+    if (act === "ban") { app.state.set(uid, { kind: "adm_ban" }); return this.send(uid, "«شناسهٔ کاربر  دلیل» را بفرستید، مثلاً\n123456789 رسید جعلی\n(رفع مسدودیت: «🔎 اطلاعات کاربر» و دکمهٔ رفع):", { reply_markup: this.cancelKb() }); }
     if (act === "rp" && /^\d+$/.test(a1 || "")) { app.state.set(uid, { kind: "adm_reply", to: Number(a1) }); return this.send(uid, "💬 پاسخ به " + a1 + " را بنویسید (یک پیام):", { reply_markup: this.cancelKb() }); }
     if (act === "ui" && /^\d+$/.test(a1 || "")) return this.userInfo(uid, a1);
+    if (act === "tl") return this.ticketList(uid, msg, a1 || "open");
+    if (act === "tv" && /^\d+$/.test(a1 || "")) return this.ticketView(uid, Number(a1), msg);
+    if (act === "tr" && /^\d+$/.test(a1 || "")) { app.state.set(uid, { kind: "adm_treply", id: Number(a1) }); return this.send(uid, "💬 پاسخ تیکت #" + a1 + " را بنویسید (متن، یا عکس یا فایل با توضیح):", { reply_markup: this.cancelKb() }); }
+    if (act === "tc" && /^\d+$/.test(a1 || "")) { try { await app.tickets.setStatus(Number(a1), "closed", fromTg(uid)); } catch (e) { return this.send(uid, "⚠️ " + e.message); } return this.send(uid, "✔️ تیکت #" + a1 + " بسته شد.", { reply_markup: { inline_keyboard: [[{ text: "🎫 تیکت‌ها", callback_data: "a:tl" }]] } }); }
     if (act === "rvk" || act === "urv") { app.state.set(uid, { kind: "adm_revoke", on: act === "rvk" }); return this.send(uid, (act === "rvk" ? "⛔ لینکی که باید باطل شود" : "♻️ لینکی که باید دوباره فعال شود") + " را بفرستید (‎t.me/…?start=…‎ یا کد آن):", { reply_markup: this.cancelKb() }); }
     if (act === "ub") { await this.ban(uid, a1, false); return; }
     if (act === "bb") { await this.ban(uid, a1, true); return; }
+    if (act === "un" && /^\d+$/.test(a1 || "")) return this.send(uid, app.users.notes(Number(a1), 10).map((n) => "📝 " + n.text + " — " + (n.actor || "")).join("\n\n") || "یادداشتی نیست.");
     if (act === "bc") { app.state.set(uid, { kind: "adm_bc" }); return this.send(uid, "📣 پیام همگانی را بفرستید (متن، عکس، فایل… همان‌طور که هست کپی می‌شود).", { reply_markup: this.cancelKb() }); }
     if (act === "bcgo") {
       const st = app.state.get(uid);
@@ -313,7 +341,7 @@ class Admin {
       [{ text: "🧾 رسیدهای در انتظار (" + fa(this.s.get("SELECT COUNT(*) AS n FROM orders WHERE status='submitted'").n) + ")", callback_data: "r:q" }, { text: GROUPS.pay, callback_data: "a:g:pay" }],
       [{ text: "📣 پیام همگانی", callback_data: "a:bc" }, { text: "👤 کاربران", callback_data: "a:users" }],
       [{ text: "🔗 اتصال برنامه", callback_data: "a:keys" }, { text: "📥 لینک‌های فایل", callback_data: "a:lnk" }],
-      [{ text: GROUPS.other, callback_data: "a:g:other" }]
+      [{ text: "🎫 تیکت‌های باز (" + fa(this.s.get("SELECT COUNT(*) AS n FROM tickets WHERE status='open'").n) + ")", callback_data: "a:tl" }, { text: GROUPS.other, callback_data: "a:g:other" }]
     ];
     const pub = this.app.cfg.publicUrl;
     if (/^https:\/\//.test(pub || "")) kb.push([{ text: "🌐 پنل وب (همهٔ تنظیمات)", url: pub + "/admin" }]);
@@ -432,19 +460,48 @@ class Admin {
     await this.send(uid, "✅ " + (n >= 0 ? fa(n) + " اعتبار به" : fa(-n) + " اعتبار از") + " " + (u.username ? "@" + u.username : u.id) + (n >= 0 ? " داده شد" : " کم شد") + ". اعتبار فعلی: " + fa(b));
     if (n > 0) { try { await this.send(u.id, "🎁 " + fa(n) + " اعتبار به حساب شما اضافه شد. اعتبار فعلی: " + fa(b)); } catch { /* ok */ } }
   }
+  /* arg: "<id or @username> [reason]"; blocking needs a reason (asked when missing); audited through Users.ban */
   async ban(uid, arg, on) {
-    const u = this.findUser(arg);
+    const mm = /^(\S+)\s*([\s\S]*)$/.exec(String(arg || "").trim()), u = mm && this.findUser(mm[1]);
     if (!u) return this.send(uid, "کاربر پیدا نشد.");
     if (this.app.isAdmin(u.id)) return this.send(uid, "ادمین را نمی‌شود مسدود کرد.");
-    this.s.run("UPDATE users SET banned=? WHERE id=?", on ? 1 : 0, u.id);
-    return this.send(uid, (on ? "⛔ مسدود شد: " : "✅ رفع مسدودیت: ") + (u.username ? "@" + u.username : u.id), { reply_markup: { inline_keyboard: [[on ? { text: "رفع مسدودیت", callback_data: "a:ub:" + u.id } : { text: "مسدود کردن", callback_data: "a:bb:" + u.id }]] } });
+    const reason = mm[2].trim();
+    if (on && !reason) { this.app.state.set(uid, { kind: "adm_banwhy", to: u.id }); return this.send(uid, "⛔ دلیل مسدود کردن " + (u.username ? "@" + u.username : u.id) + " را بنویسید (در گزارش تغییرات ثبت می‌شود):", { reply_markup: this.cancelKb() }); }
+    this.app.users.ban(u.id, on, reason, fromTg(uid));
+    return this.send(uid, (on ? "⛔ مسدود شد: " : "✅ رفع مسدودیت: ") + (u.username ? "@" + u.username : u.id) + (on ? "\nدلیل: " + reason : ""), { reply_markup: { inline_keyboard: [[on ? { text: "رفع مسدودیت", callback_data: "a:ub:" + u.id } : { text: "مسدود کردن", callback_data: "a:bb:" + u.id }]] } });
+  }
+  /* a reply to a user: into their open ticket when there is one, else a direct support message (stored too) */
+  async replyUser(adminId, to, body) {
+    const tk = this.app.tickets.openOf(to);
+    if (tk) return this.app.tickets.reply(tk.id, body, fromTg(adminId), adminId);
+    if (body.fileId) await this.app.tg.call(body.kind === "photo" ? "sendPhoto" : "sendDocument", { chat_id: to, [body.kind === "photo" ? "photo" : "document"]: body.fileId, caption: this.app.t("dm.text", { text: body.text || "" }).slice(0, 1024) });
+    else await this.send(to, this.app.t("dm.text", { text: body.text }));
+    this.s.run("INSERT INTO support_messages(user_id,direction,admin_id,topic,text,created_at,file_id,file_kind) VALUES(?,?,?,?,?,?,?,?)", to, "out", adminId, "general", String(body.text || "").slice(0, 4000), Math.floor(Date.now() / 1000), body.fileId || null, body.fileId ? body.kind : null);
+    this.app.settings.audit.log(fromTg(adminId), "user.message", String(to), undefined, { kind: body.fileId ? body.kind : "text", text: String(body.text || "").slice(0, 300) });
+  }
+  async ticketList(uid, msg, status = "open") {
+    const st = ["open", "answered", "closed"].includes(status) ? status : "open", c = this.app.tickets.counts(), rows = this.app.tickets.list({ status: st }, 10).rows;
+    const kb = rows.map((t) => [{ text: "#" + t.id + " " + (t.username ? "@" + t.username : t.user_id) + " · " + String(t.subject || "").slice(0, 30), callback_data: "a:tv:" + t.id }]);
+    kb.push(["open", "answered", "closed"].map((k) => ({ text: (k === st ? "• " : "") + ST_FA[k] + " (" + fa(c[k]) + ")", callback_data: "a:tl:" + k })));
+    kb.push([{ text: "↩️ پنل", callback_data: "a:main" }]);
+    const text = "🎫 تیکت‌ها · " + ST_FA[st] + (rows.length ? "" : "\n\nتیکتی نیست.");
+    return msg ? this.app.edit(msg.chat.id, msg.message_id, text, { reply_markup: { inline_keyboard: kb } }) : this.send(uid, text, { reply_markup: { inline_keyboard: kb } });
+  }
+  async ticketView(uid, id, msg) {
+    const tk = this.app.tickets.get(id);
+    if (!tk) return this.send(uid, "چنین تیکتی نیست.");
+    const u = this.s.user(tk.user_id), ms = this.app.tickets.messages(id, 12);
+    const text = "🎫 تیکت #" + tk.id + " · " + ST_FA[tk.status] + "\n👤 " + (u && u.username ? "@" + u.username + " " : "") + tk.user_id + "\n" + tk.subject + "\n\n" +
+      ms.map((x) => (x.direction === "in" ? "👤 " : "🛠 ") + (x.text || "") + (x.file_kind ? " [" + x.file_kind + "]" : "")).join("\n\n").slice(-3000);
+    const kb = [[{ text: "💬 پاسخ", callback_data: "a:tr:" + tk.id }, tk.status !== "closed" ? { text: "✔️ بستن", callback_data: "a:tc:" + tk.id } : { text: "👤 کاربر", callback_data: "a:ui:" + tk.user_id }], [{ text: "↩️ تیکت‌ها", callback_data: "a:tl" }]];
+    return msg ? this.app.edit(msg.chat.id, msg.message_id, text, { reply_markup: { inline_keyboard: kb } }) : this.send(uid, text, { reply_markup: { inline_keyboard: kb } });
   }
   async userInfo(uid, arg) {
     const u = this.findUser(arg);
     if (!u) return this.send(uid, "کاربر پیدا نشد.");
-    const s = this.s, j = s.get("SELECT COUNT(*) AS c, COALESCE(SUM(translated),0) AS l FROM jobs WHERE user_id=?", u.id), p = s.get("SELECT COUNT(*) AS c, COALESCE(SUM(stars),0) AS st FROM payments WHERE user_id=? AND status='paid'", u.id);
-    const text = "👤 " + (u.first_name || "") + (u.username ? " @" + u.username : "") + "\nشناسه: " + u.id + "\nاعتبار: " + fa(u.credits) + "\nعضویت: " + new Date(u.created_at * 1000).toISOString().slice(0, 10) + " · آخرین بازدید: " + new Date(u.last_seen * 1000).toISOString().slice(0, 10) + "\nکارها: " + fa(j.c) + " (" + fa(j.l) + " خط) · خرید: " + fa(p.c) + " (" + fa(p.st) + "⭐)" + (u.ref_by ? "\nدعوت‌شده توسط: " + u.ref_by : "") + (u.banned ? "\n⛔ مسدود" : "") + (u.blocked ? "\n🚫 ربات را بسته" : "");
-    return this.send(uid, text, { reply_markup: { inline_keyboard: [[u.banned ? { text: "رفع مسدودیت", callback_data: "a:ub:" + u.id } : { text: "⛔ مسدود کردن", callback_data: "a:bb:" + u.id }, { text: "💬 پیام", callback_data: "a:rp:" + u.id }], [{ text: "↩️ پنل", callback_data: "a:main" }]] } });
+    const tags = this.app.users.tags(u.id), s = this.s, j = s.get("SELECT COUNT(*) AS c, COALESCE(SUM(translated),0) AS l FROM jobs WHERE user_id=?", u.id), p = s.get("SELECT COUNT(*) AS c, COALESCE(SUM(stars),0) AS st FROM payments WHERE user_id=? AND status='paid'", u.id);
+    const text = "👤 " + (u.first_name || "") + (u.username ? " @" + u.username : "") + "\nشناسه: " + u.id + "\nاعتبار: " + fa(u.credits) + "\nکیف پول: " + fa(u.wallet || 0) + " تومان\nعضویت: " + fa(J.jday(u.created_at)) + " · آخرین بازدید: " + fa(J.jdatetime(u.last_seen)) + "\nکارها: " + fa(j.c) + " (" + fa(j.l) + " خط) · خرید: " + fa(p.c) + " (" + fa(p.st) + "⭐)" + (u.ref_by ? "\nدعوت‌شده توسط: " + u.ref_by : "") + (u.src ? "\nمنبع ورود: " + u.src : "") + (tags.length ? "\n🏷 " + tags.join("، ") : "") + (u.banned ? "\n⛔ مسدود" + (u.ban_reason ? ": " + u.ban_reason : "") : "") + (u.blocked ? "\n🚫 ربات را بسته" : "");
+    return this.send(uid, text, { reply_markup: { inline_keyboard: [[u.banned ? { text: "رفع مسدودیت", callback_data: "a:ub:" + u.id } : { text: "⛔ مسدود کردن", callback_data: "a:bb:" + u.id }, { text: "💬 پیام", callback_data: "a:rp:" + u.id }], [{ text: "📝 یادداشت‌ها", callback_data: "a:un:" + u.id }, { text: "↩️ پنل", callback_data: "a:main" }]] } });
   }
   /* copyMessage to every user, `broadcast_rate` a second; 429 waits retry_after; a user who blocked the bot is marked */
   broadcast(uid, fromChat, mid) { return this.broadcastWith(uid, (id) => this.app.tg.call("copyMessage", { chat_id: id, from_chat_id: fromChat, message_id: mid })); }

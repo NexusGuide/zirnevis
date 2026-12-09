@@ -61,6 +61,7 @@ const NAV = [
     { href: "/admin/reports", label: "گزارش‌ها و آمار", icon: "chart" }] },
   { title: "کاربران و فروش", items: [
     { href: "/admin/users", label: "کاربران", icon: "users" },
+    { href: "/admin/tickets", label: "تیکت‌های پشتیبانی", icon: "message", badge: "tickets", badgeTitle: "تیکت در انتظار پاسخ" },
     { href: "/admin/orders", label: "رسیدها و سفارش‌ها", icon: "inbox", badge: "pending", badgeTitle: "رسید در انتظار بررسی" },
     { href: "/admin/plans", label: "پلن‌ها و کارت‌ها", icon: "layers", also: ["/admin/cards", "/admin/codes", "/admin/settings/pay"] },
     { href: "/admin/finance", label: "گزارش مالی", icon: "chart" },

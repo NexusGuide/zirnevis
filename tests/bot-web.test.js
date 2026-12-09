@@ -327,10 +327,10 @@ test("bot menus: buttons instead of commands — balance, payment support as a m
   await app.handleUpdate(msg(USER, "پرداخت کردم ولی اعتبار نیامد"));
   const toAdmin = tg.of("sendMessage").filter((c) => c.params.chat_id === ADMIN).pop();
   assert.match(toAdmin.params.text, /اعتبار نیامد/);
-  const rp = toAdmin.params.reply_markup.inline_keyboard.flat().find((b) => b.callback_data === "a:rp:" + USER);
+  const rp = toAdmin.params.reply_markup.inline_keyboard.flat().find((b) => /^a:tr:\d+$/.test(b.callback_data));
   await app.handleUpdate(cb(ADMIN, rp.callback_data));
   await app.handleUpdate(msg(ADMIN, "بررسی شد، اضافه شد."));
-  assert.match(tg.of("sendMessage").filter((c) => c.params.chat_id === USER).pop().params.text, /پاسخ پشتیبانی:\nبررسی شد/);
+  assert.match(tg.of("sendMessage").filter((c) => c.params.chat_id === USER).pop().params.text, /پاسخ پشتیبانی[^\n]*:\n+بررسی شد/);
   /* revoke a file link with buttons */
   const code = links.makeCode(cfg.linkSecret, "-1001234567890", [5], 0);
   await app.handleUpdate(cb(ADMIN, "a:rvk"));

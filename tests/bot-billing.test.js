@@ -127,7 +127,11 @@ test("admin: give/take credits, ban, settings from the panel (no restart)", asyn
   assert.equal(app.store.user(USER).credits, c0 + 400);
   assert.equal(app.store.get("SELECT COUNT(*) AS n FROM ledger WHERE user_id=? AND reason='admin'", USER).n, 2);
   await app.handleUpdate(msg(ADMIN, "/ban " + USER));
-  assert.equal(app.store.user(USER).banned, 1);
+  assert.equal(app.store.user(USER).banned, 0, "a block needs a reason: it is asked first");
+  assert.equal(app.state.get(ADMIN).kind, "adm_banwhy");
+  await app.handleUpdate(msg(ADMIN, "اسپم"));
+  assert.equal(app.store.user(USER).banned, 1); assert.equal(app.store.user(USER).ban_reason, "اسپم");
+  assert.equal(app.store.get("SELECT actor FROM admin_audit WHERE action='user.ban'").actor, "tg:" + ADMIN);
   await app.handleUpdate(msg(ADMIN, "/ban " + ADMIN));
   assert.equal(app.store.user(ADMIN).banned, 0);
 

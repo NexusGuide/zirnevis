@@ -156,6 +156,8 @@ class MediaFlow {
     const uid = m.from.id, info = S.mediaOf(m), app = this.app;
     if (this.st.get("stt_enabled") === false) return app.send(uid, this.app.t("media.off"));
     if (info.size && info.size > this.maxBytes) return app.send(uid, fmt(app.cfg.localApi ? this.app.t("media.tooBigLocal") : this.app.t("media.tooBigPublic"), { s: mb(info.size), m: fa(app.cfg.maxDownloadMb) }));
+    const big = app.users.mediaDeny(uid, info.size);
+    if (big) return app.send(uid, big);
     const rc0 = app.rcFor(uid);
     if (!app.stt.ready(this.sttEntry(rc0))) return app.send(uid, this.app.t("media.notReady"));
     const p = this.s.prefs(uid);
@@ -193,11 +195,13 @@ class MediaFlow {
   costParts(row, o0, secs, rc0) {
     const dur = secs != null ? secs : row.duration, mins = Math.max(1, Math.ceil((Number(dur) || 0) / 60 - 1e-9)), F = this.st.features;
     const rc = rc0 || this.app.rcFor(row.user_id, o0), o = this.app.planconf.apply(rc, o0);
-    if (o.mode === "sync") { const q = F.quote(quoteOpts(o, true), { mins, translate: false }); return { total: q.extra, base: 0, trPart: 0, extra: q.extra, q }; }
+    if (o.mode === "sync") { const q = F.quote(quoteOpts(o, true), { mins, translate: false }), total = this.app.users.price(q.extra, rc); return { total, base: 0, trPart: 0, extra: total, q }; }
     const faMode = o.mode === "fa", mdl = this.app.effModel(row.user_id, o0, rc), mult = mdl ? mdl.mult : 1;
     const base = S.sttCost(this.st, dur, faMode, mult), trPart = faMode ? Math.max(0, base - S.sttCost(this.st, dur, false, 1)) : 0;
     const q = F.quote(quoteOpts(o, true), { cost: trPart, mins, translate: faMode });
-    return { total: base + q.extra, base, trPart, extra: q.extra, q };
+    /* the user's price percent (planconf price_pct) scales the whole price and each part of it */
+    const U = this.app.users, total = U.price(base + q.extra, rc), pb = Math.min(total, U.price(base, rc));
+    return { total, base: pb, trPart: Math.min(pb, U.price(trPart, rc)), extra: total - pb, q };
   }
   cost(row, o, secs, rc) { return this.costParts(row, o, secs, rc).total; }
   /* what this job needs from a plan (plans.js decide) */
@@ -318,6 +322,8 @@ class MediaFlow {
     const qmax = Number(this.st.get("stt_queue_max"));
     if (busy >= (Number.isFinite(qmax) ? qmax : 10)) return ans(this.app.t("media.busy"), true);
     if (v.ent.deny) return ans(v.ent.deny === "need_plan" ? app.t("pay.needPlan") : v.ent.deny, true);
+    const lim = app.users.limitDeny(row.user_id, rc, 1) || app.users.mediaDeny(row.user_id, row.size);
+    if (lim) return ans(lim, true);
     const plan = v.ent.via === "plan" ? v.ent.sub : null;
     const jid = "s" + crypto.randomBytes(6).toString("hex"), mdl = trm;
     try {
