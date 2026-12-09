@@ -44,7 +44,7 @@ function inlineFa(file, from, to) {
 }
 
 test("no user-facing text or button is written inline: app, media, paybot (user side), uploader (delivery), billing, options, jobs", () => {
-  const bad = [].concat(inlineFa("app.js"), inlineFa("media.js"), inlineFa("paybot.js", null, /admins: review/), inlineFa("uploader.js", null, /^\s*statsText\(\)/), inlineFa("billing.js"), inlineFa("options.js"), inlineFa("jobs.js"));
+  const bad = [].concat(inlineFa("app.js"), inlineFa("media.js"), inlineFa("paybot.js", null, /admins: review/), inlineFa("uploader.js", null, /^\s*statsText\(\)/), inlineFa("billing.js"), inlineFa("options.js"), inlineFa("jobs.js"), inlineFa("users.js", /---------- per-user limits/, /---------- direct messages from the admin/), inlineFa("tickets.js", /---------- the user side/, /---------- the admins/));
   assert.deepEqual(bad, []);
 });
 
@@ -55,7 +55,7 @@ test("registry: every tone and spoken language, the card and guide buttons; butt
   for (const k of Object.keys(ZLLM.TONES)) { assert.ok(keys.has("tone.btn." + k), k); assert.ok(keys.has("tone.hint." + k), k); }
   for (const [k] of LANGS) assert.ok(keys.has("lang.btn." + k), k);
   for (const k of ["ui.btn.toneMenu", "ui.btn.modelMenu", "ui.btn.model", "ui.btn.modelMult", "ui.btn.selected", "ui.btn.start", "media.btn.start", "ui.guideTr", "ui.guideSt", "media.progress",
-    "pay.btn.planItem", "pay.err.NO_CARD", "stars.pkgDesc", "up.join", "up.btn.join", "ui.btn.admin"]) assert.ok(keys.has(k), k);
+    "pay.btn.planItem", "pay.err.NO_CARD", "sup.btn.menu", "sup.reply", "lim.jobsDay", "ban.why", "dm.text", "stars.pkgDesc", "up.join", "up.btn.join", "ui.btn.admin"]) assert.ok(keys.has(k), k);
   for (const x of app.texts.list()) { assert.equal(x.button, x.key.includes("btn."), x.key); if (x.button) assert.ok(x.def.length <= 64 && !x.def.includes("\n"), x.key); }
   assert.throws(() => app.texts.save({ "tone.btn.natural": "a\nb" }, WHO), /۶۴/);
   assert.throws(() => app.texts.save({ "ui.btn.modelMenu": "x".repeat(65) }, WHO), /۶۴/);

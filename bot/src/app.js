@@ -23,6 +23,8 @@ const TX = require("./texts");
 const { Options, fromPrefs, toPrefs, quoteOpts } = require("./options");
 const { JobLog, JobScreens } = require("./jobs");
 const FMT = require("./formats");
+const { Users } = require("./users");
+const { Tickets, fileOf } = require("./tickets");
 
 const T = {
   welcome: "سلام! 👋 من ربات «زیرنویس فارسی» هستم.\n\n🎬 «ترجمهٔ زیرنویس»: فایل SRT، VTT یا ASS را به فارسی روان ترجمه می‌کنم (یک فصل کامل را هم با هم).\n🎙 «ویدیو/صدا به زیرنویس»: از گفتار ویدیو یا صدا زیرنویس می‌سازم (زبان اصلی و فارسی).\n\nیکی از دو دکمهٔ بالا را بزنید تا قدم‌به‌قدم راهنمایی‌تان کنم؛ یا فایل را مستقیم بفرستید.",
@@ -194,6 +196,8 @@ class App {
     this.options = new Options(this);
     this.jobLog = new JobLog(this.store);
     this.jobScreens = new JobScreens(this);
+    this.users = new Users(this);
+    this.tickets = new Tickets(this);
     this.billing.texts = this.texts;
     this.me = null;
     this.queues = new Map();   // user id → promise chain
@@ -348,13 +352,18 @@ class App {
     const { user, isNew } = this.store.touchUser(m.from);
     if (isNew) {
       const ref = /^\/start\s+ref_(\d+)/.exec(text);
+      const sp = /^\/start(?:@\S+)?\s+(\S+)/.exec(text);
+      this.store.run("UPDATE users SET src=? WHERE id=?", ref ? "ref:" + ref[1] : sp ? (links.parseCode(this.cfg.linkSecret, sp[1], 0) ? "link" : "start:" + sp[1].slice(0, 60)) : "direct", uid);
       const w = this.billing.welcomeNew(uid, ref ? Number(ref[1]) : null);
       if (w.trial || w.refBonus) await this.send(uid, this.t("ui.giftStart", { n: fa(w.trial + w.refBonus) }), { noMenu: true }); // the menu comes right after
     }
     if (m.successful_payment) return this.onPaid(m);
     const cmd = text.startsWith("/") ? text.split(/\s+/)[0].split("@")[0].toLowerCase() : "";
     const arg = cmd ? text.slice(text.indexOf(cmd) + cmd.length).replace(/^@\S+/, "").trim() : "";
-    if (user.banned && !this.isAdmin(uid) && cmd !== "/terms" && cmd !== "/paysupport") return this.send(uid, this.t("banned"), { noMenu: true });
+    if (user.banned && !this.isAdmin(uid)) {
+      const st0 = this.state.get(uid), sup = cmd === "/paysupport" || cmd === "/support" || (!cmd && st0 && (st0.kind === "paysupport" || st0.kind === "ticket"));
+      if (!(cmd === "/terms" && this.users.banAllows("terms")) && !(sup && this.users.banAllows("support"))) return this.send(uid, this.users.bannedText(user), { noMenu: true });
+    }
     if (cmd) this.state.delete(uid);
     if (this.isAdmin(uid) && (await this.admin.onMessage(m, cmd, arg))) return;
     if (cmd === "/start") {
@@ -365,6 +374,7 @@ class App {
     if (cmd === "/help") return this.send(uid, this.t("help"), { reply_markup: this.backKb() });
     if (cmd === "/terms") return this.send(uid, this.termsText(), { reply_markup: this.backKb() });
     if (cmd === "/paysupport") return this.paySupport(m, arg);
+    if (cmd === "/support") return this.support(m, arg);
     if (cmd === "/balance") return this.send(uid, this.balanceText(uid), { reply_markup: this.balanceKb() });
     if (cmd === "/buy") return this.showBuy(uid);
     if (cmd === "/invite") return this.send(uid, this.inviteText(uid), { reply_markup: this.backKb() });
@@ -392,6 +402,7 @@ class App {
       [{ text: B("library"), callback_data: "u:my" }, { text: B("balance"), callback_data: "u:bal" }],
       this.settings.get("pay_stars_enabled") !== false ? [{ text: B("buy"), callback_data: "buyl" }, { text: B("invite"), callback_data: "u:inv" }] : [{ text: B("invite"), callback_data: "u:inv" }],
       [{ text: B("glossary"), callback_data: "u:gl" }, { text: B("help"), callback_data: "u:help" }],
+      [{ text: this.t("sup.btn.menu"), callback_data: "u:tk" }],
       [{ text: B("terms"), callback_data: "u:terms" }, { text: B("support"), callback_data: "u:sup" }]
     );
     if (this.isAdmin(uid)) {
@@ -421,6 +432,7 @@ class App {
     if (act === "terms") return show(this.termsText(), this.backKb());
     if (act === "my") return this.showLibrary(uid, 0, msg);
     if (act === "gl") return this.showGlossary(uid, msg);
+    if (act === "tk") { const sc = this.tickets.screen(uid); if (sc.ask) this.state.set(uid, { kind: "ticket" }); return show(sc.text, sc.kb); }
     if (act === "sup") { this.state.set(uid, { kind: "paysupport" }); return show(fmt(this.t("supAsk"), { text: this.settings.get("support") }), { inline_keyboard: [[{ text: this.t("btn.cancel"), callback_data: "u:menu" }]] }); }
   }
 
@@ -519,15 +531,25 @@ class App {
     if (r.refPaid) { try { await this.send(r.refPaid.to, this.t("ui.refPaid", { n: fa(r.refPaid.bonus) })); } catch { /* inviter left */ } }
     for (const a of this.cfg.admins) { try { await this.send(a, "⭐ پرداخت تازه: " + fa(r.stars) + " Stars از " + (m.from.username ? "@" + m.from.username : m.from.id) + " (" + fa(r.credits) + " اعتبار)\nشناسهٔ پرداخت: " + m.successful_payment.telegram_payment_charge_id); } catch { /* ok */ } }
   }
+  /* payment support: a message (text, or a photo / file — a receipt screenshot) to a ticket of topic «payment»; the
+     admins get it with the user's last Stars payments */
   async paySupport(m, arg) {
     const uid = m.from.id;
-    if (!arg) { this.state.set(uid, { kind: "paysupport" }); return this.send(uid, fmt(this.t("supAsk"), { text: this.settings.get("support") }), { reply_markup: { inline_keyboard: [[{ text: this.t("btn.cancel"), callback_data: "u:menu" }]] } }); }
+    if (!arg && !fileOf(m)) { this.state.set(uid, { kind: "paysupport" }); return this.send(uid, fmt(this.t("supAsk"), { text: this.settings.get("support") }), { reply_markup: { inline_keyboard: [[{ text: this.t("btn.cancel"), callback_data: "u:menu" }]] } }); }
     const pays = this.store.all("SELECT * FROM payments WHERE user_id=? ORDER BY id DESC LIMIT 5", uid);
-    const who = (m.from.username ? "@" + m.from.username + " " : "") + m.from.id;
-    this.store.supportAdd(uid, "in", arg, { tgMessageId: m.message_id });
-    const txt = "🧾 پشتیبانی پرداخت از " + who + ":\n" + arg + "\n\nپرداخت‌ها:\n" + (pays.map((p) => "• " + fa(p.stars) + "⭐ " + p.status + " " + p.charge_id).join("\n") || "—"); // admin-only
-    for (const a of this.cfg.admins) { try { await this.send(a, txt, { reply_markup: { inline_keyboard: [[{ text: "💬 پاسخ", callback_data: "a:rp:" + m.from.id }, { text: "👤 کاربر", callback_data: "a:ui:" + m.from.id }]] } }); } catch { /* ok */ } }
+    const extra = "پرداخت‌ها:\n" + (pays.map((p) => "• " + fa(p.stars) + "⭐ " + p.status + " " + p.charge_id).join("\n") || "—"); // admin-only
+    let r;
+    try { r = this.tickets.add(uid, Object.assign({}, m, { text: arg || m.caption || "" }), "payment"); } catch (e) { if (!e.user) throw e; return this.send(uid, e.message); }
+    await this.tickets.notifyAdmins(r, m.from, extra);
     return this.send(uid, this.t("paySupportSent"), { reply_markup: this.backKb() });
+  }
+  /* /support [text]: the support screen (the open ticket, or the question), or a message straight to the ticket */
+  async support(m, arg) {
+    const uid = m.from.id;
+    if (arg) return this.tickets.fromUser(Object.assign({}, m, { text: arg }));
+    const sc = this.tickets.screen(uid);
+    if (sc.ask) this.state.set(uid, { kind: "ticket" });
+    return this.send(uid, sc.text, { reply_markup: sc.kb });
   }
 
   /* ---------- a subtitle file → the open batch ---------- */
@@ -577,7 +599,7 @@ class App {
      plan's forced review / line rules applied) */
   batchCost(b, drafts) {
     const o0 = JSON.parse(b.opts), rc = this.rcFor(b.user_id, o0), o = this.planconf.apply(rc, o0), m = this.effModel(b.user_id, o0, rc), mult = m ? m.mult : 1;
-    return drafts.map((d) => { const base = cost(this.settings, d.lines, d.chars, mult); return base + this.batchQuote(o, d, base).extra; });
+    return drafts.map((d) => { const base = cost(this.settings, d.lines, d.chars, mult); return this.users.price(base + this.batchQuote(o, d, base).extra, rc); });
   }
   batchView(id, view) {
     const b = this.store.get("SELECT * FROM batches WHERE id=?", id), o = JSON.parse(b.opts);
@@ -624,13 +646,18 @@ class App {
     const uid = q.from.id, data = String(q.data || ""), msg = q.message;
     const ans = (text, alert) => this.tg.call("answerCallbackQuery", { callback_query_id: q.id, text, show_alert: !!alert }).catch(() => {});
     const { user } = this.store.touchUser(q.from);
-    if (user.banned && !this.isAdmin(uid)) return ans(this.t("banned"), true);
+    if (user.banned && !this.isAdmin(uid)) {
+      const sup = data === "u:sup" || data === "u:tk" || data.startsWith("t:");
+      if (!(data === "u:terms" && this.users.banAllows("terms")) && !(sup && this.users.banAllows("support"))) return ans(this.users.bannedText(user).slice(0, 190), true);
+    }
     if (data.startsWith("a:") && this.isAdmin(uid)) return this.admin.onCallback(q, ans);
     if (data.startsWith("r:") && this.isAdmin(uid)) return this.paybot.onReviewCb(q, data.slice(2), ans);
     if (data.startsWith("p:")) return this.paybot.onCallback(q, data.slice(2), ans);
     if (data.startsWith("buy:")) { await ans(); return this.billing.sendInvoice(uid, uid, data.slice(4)); }
     if (data === "buyl") { await ans(); return this.showBuy(uid); }
     if (data.startsWith("u:")) return this.onMenuCb(q, data.slice(2), ans);
+    if (data === "t:w") { await ans(); this.state.set(uid, { kind: "ticket" }); return this.send(uid, this.t("sup.ask"), { reply_markup: { inline_keyboard: [[{ text: this.t("btn.cancel"), callback_data: "u:menu" }]] } }); }
+    if (data.startsWith("t:c:")) { await ans(); const tk = await this.tickets.closeByUser(uid, Number(data.slice(4))); return tk ? this.send(uid, this.t("sup.closed", { id: tk.id })) : null; }
     if (data.startsWith("w:")) return this.onGuideCb(q, data.slice(2), ans);
     if (data.startsWith("dl:")) { await ans(); return this.redownload(uid, data.slice(3)); }
     if (data.startsWith("jb:")) { await ans(); return this.jobScreens.show(uid, data.slice(3), msg); }
@@ -683,6 +710,8 @@ class App {
     /* the models and quality this job uses, fixed now (the paying subscription's plan, the user's override, settings) */
     const rc = v.rc = this.rcFor(uid, v.opts, plan), trm = rc.models.translate || {};
     if (!trm.id || !this.engine.ready(trm.id)) return ans(this.t("notReady"), true);
+    const lim = this.users.limitDeny(uid, rc, v.drafts.length);
+    if (lim) return ans(lim, true);
     try {
       s.tx(() => {
         if (!plan) s.addCredits(uid, -v.total, "batch", b.id);
@@ -947,7 +976,13 @@ class App {
       if (m.document && subs.isSubName(m.document.file_name)) { this.state.delete(uid); return this.media.attachSync(m, st); }
       return this.send(uid, this.t("media.syncAsk"), { reply_markup: this.guideCancelKb() });
     }
+    if (st.kind === "ticket") {
+      if (!text && !fileOf(m)) return this.send(uid, this.t("sup.empty"), { reply_markup: { inline_keyboard: [[{ text: this.t("btn.cancel"), callback_data: "u:menu" }]] } });
+      this.state.delete(uid);
+      return this.tickets.fromUser(m);
+    }
     if (st.kind === "paysupport") {
+      if (!text && fileOf(m)) { this.state.delete(uid); return this.paySupport(m, ""); }
       if (!text) return this.send(uid, this.t("ui.supEmpty"), { reply_markup: { inline_keyboard: [[{ text: this.t("btn.cancel"), callback_data: "u:menu" }]] } });
       this.state.delete(uid);
       return this.paySupport(m, text.slice(0, 3000));

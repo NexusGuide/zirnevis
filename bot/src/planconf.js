@@ -58,13 +58,17 @@ const Q = {
   stt_max_min: { t: "بیشترین مدت ویدیو/صدا", area: "limits", type: "int", min: 1, max: 1440, setting: "stt_max_min", u: "دقیقه", h: "سقف کلی ربات برای این پلن؛ سهمیهٔ «بیشترین مدت» پلن جداگانه هم بررسی می‌شود." },
   max_lines: { t: "بیشترین خط فایل زیرنویس", area: "limits", type: "int", min: 1, max: 1000000, setting: "max_lines", u: "خط" },
   max_file_kb: { t: "بیشترین حجم فایل زیرنویس", area: "limits", type: "int", min: 1, max: 1048576, setting: "max_file_kb", u: "KB" },
+  jobs_day: { t: "کار در روز", area: "limits", type: "int", min: 0, max: 100000, setting: "user_jobs_day", u: "کار", h: "۰ = نامحدود؛ جدا از سهمیهٔ «کار در روز» اشتراک (هر دو بررسی می‌شوند)" },
+  concurrent_jobs: { t: "کار هم‌زمان", area: "limits", type: "int", min: 0, max: 1000, setting: "user_concurrent", u: "کار", h: "۰ = نامحدود؛ کارهای در صف و در حال اجرا" },
+  media_max_mb: { t: "بیشترین حجم ویدیو/صدا", area: "limits", type: "int", min: 0, max: 4000, setting: "user_media_max_mb", u: "MB", h: "۰ = فقط حد سرور" },
+  price_pct: { t: "ضریب قیمت (پرداخت با اعتبار)", area: "price", type: "int", min: 0, max: 1000, def: 100, u: "٪", h: "۱۰۰ = قیمت عادی؛ ۵۰ = نصف؛ ۰ = رایگان. روی هزینهٔ اعتبار هر کار اعمال می‌شود (قیمت ویژهٔ خرید پلن در «پلن‌ها»)." },
   burn_crf: { t: "کیفیت زیرنویس سوخته (CRF)", area: "burn", type: "int", min: 14, max: 40, setting: "burn_crf", h: "کمتر = بهتر و حجیم‌تر" },
   burn_preset: { t: "سرعت x264 زیرنویس سوخته", area: "burn", type: "choice", opts: PRESETS.map((x) => [x, x]), setting: "burn_preset" },
   burn_max_height: { t: "بیشترین ارتفاع ویدیوی سوخته", area: "burn", type: "int", min: 0, max: 2160, setting: "burn_max_height", u: "پیکسل", h: "۰ = اندازهٔ اصلی؛ وگرنه ۱۴۴ تا ۲۱۶۰" },
   batch_parallel: { t: "فایل هم‌زمان در یک دسته", area: "queue", type: "int", min: 1, max: 20, setting: "batch_parallel", u: "فایل" },
   priority: { t: "اولویت در صف", area: "queue", type: "int", min: 0, max: 9, def: 0, h: "۰ تا ۹؛ عدد بزرگ‌تر زودتر از صف بیرون می‌آید (صف ترجمه و صف گفتار به متن)" }
 };
-const AREAS = { models: "مدل‌ها", tr: "ترجمه", stt: "گفتار و صدا", limits: "محدودیت فایل", burn: "زیرنویس سوخته", queue: "صف" };
+const AREAS = { models: "مدل‌ها", tr: "ترجمه", stt: "گفتار و صدا", limits: "محدودیت‌ها", price: "قیمت", burn: "زیرنویس سوخته", queue: "صف" };
 /* settings that jobs read through a resolved view (burn.js, transcribe.js): setting key → quality key */
 const SETTING_OF = Object.fromEntries(Object.entries(Q).filter(([, d]) => d.setting).map(([k, d]) => [d.setting, k]));
 const SRC_FA = { user: "تنظیم ویژهٔ کاربر", user_fb: "جایگزین تنظیم ویژهٔ کاربر", plan: "پلن", plan_fb: "جایگزین پلن", global: "پیش‌فرض کلی", user_choice: "انتخاب کاربر" };

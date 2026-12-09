@@ -165,7 +165,14 @@ const DEFAULTS = {
   burn_preset: "veryfast",       // x264 speed
   job_resume: true,              // a job cut by a restart runs again (charged once) instead of failing
   job_resume_max: 2,             // at most this many restarts of one job, then it fails with a full refund
-  job_log_keep_days: 30          // job logs and stored inputs of finished jobs are kept this long
+  job_log_keep_days: 30,         // job logs and stored inputs of finished jobs are kept this long
+  /* phase 4A: per-user limits (a plan's «مدل‌ها و کیفیت» or a user's special override can change each; 0 = no limit) and users */
+  user_jobs_day: 0,              // jobs one user may start per day (panel time zone)
+  user_concurrent: 0,            // jobs of one user queued or running at once
+  user_media_max_mb: 0,          // the largest video/audio one user may send (MB; the server's own limit always applies too)
+  ban_support: true,             // a blocked user may still read the terms and write to support (an appeal); off = nothing at all
+  ban_show_reason: false,        // show the block reason to the blocked user
+  ticket_notify_admins: true     // a new ticket message goes to every admin in Telegram (the panel inbox has it either way)
 };
 
 /* the settings that now live in their own tables (migration 4): Settings reads and writes them there, in the old shape,
