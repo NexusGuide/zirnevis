@@ -57,8 +57,30 @@ const MIGRATIONS = [
   { v: 9, name: "phase 4B: broadcasts (persistent queue, schedule, media, buttons, audience) and broadcast_targets; users.lang, rules_ver / rules_at (rules acceptance), approval / approval_at / approval_by (new-user approval), activated_at (passed every gate; referral reward)",
     up(db) { phase4Broadcast(db); } },
   { v: 10, name: "phase 4C: admins with roles and permissions (admins, admin_roles), admin invites, one-time panel login codes, two-step verification (TOTP, hashed recovery codes) for admins and the panel password account; admin_audit.admin_id / source / ua, append-only (triggers) with a purge floor for retention; orders.decided_admin / reversed_admin, broadcasts.admin_id",
-    up(db) { phase4Admins(db); } }
+    up(db) { phase4Admins(db); } },
+  { v: 11, name: "phase 5A: Telegram Mini App sessions (app_sessions, hashed tokens), resumable mini app uploads (app_uploads), batches.src / media.src (bot | app)",
+    up(db) { phase5MiniApp(db); } }
 ];
+
+/* ---------- migration 11 (frozen: later changes go in a new migration) ---------- */
+function phase5MiniApp(db) {
+  const has = (t, c) => db.prepare("PRAGMA table_info(" + t + ")").all().some((r) => r.name === c);
+  db.exec(`CREATE TABLE IF NOT EXISTS app_sessions (
+    hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, csrf TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
+    last_at INTEGER NOT NULL, ip TEXT, platform TEXT
+  );
+  CREATE INDEX IF NOT EXISTS app_sessions_user ON app_sessions(user_id);
+  CREATE INDEX IF NOT EXISTS app_sessions_exp ON app_sessions(expires_at);
+  CREATE TABLE IF NOT EXISTS app_uploads (
+    id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('sub','media','sync')), name TEXT NOT NULL,
+    size INTEGER NOT NULL, mime TEXT, offset INTEGER NOT NULL DEFAULT 0, path TEXT NOT NULL, target TEXT,
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','done','expired','failed')), result TEXT,
+    created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS app_uploads_user ON app_uploads(user_id, status);`);
+  if (!has("batches", "src")) db.exec("ALTER TABLE batches ADD COLUMN src TEXT NOT NULL DEFAULT 'bot'");
+  if (!has("media", "src")) db.exec("ALTER TABLE media ADD COLUMN src TEXT NOT NULL DEFAULT 'bot'");
+}
 
 /* ---------- migration 10 (frozen: later changes go in a new migration) ---------- */
 /* the predefined roles as of v10 (titles and permissions are edited in the panel afterwards) */
