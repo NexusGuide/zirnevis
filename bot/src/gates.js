@@ -221,12 +221,17 @@ class Gates {
       if (!(await this.joined(uid, true))) return ans(this.t("gate.joinStill"), true);
       await ans(this.t("gate.joinOk"));
     } else if (d.startsWith("acc:")) {
-      const v = Number(d.slice(4)), cur = this.rulesVersion();
-      if (v !== cur) { await ans(this.t("gate.rulesOld"), true); return this.show(uid, "rules", msg); }
-      this.s.run("UPDATE users SET rules_ver=?, rules_at=? WHERE id=?", cur, nowS(), uid);
+      if (!this.accept(uid, Number(d.slice(4)))) { await ans(this.t("gate.rulesOld"), true); return this.show(uid, "rules", msg); }
       await ans(this.t("gate.rulesOk"));
     } else return ans();
     return this.next(uid, msg);
+  }
+  /* the rules of version v accepted (the bot's button and the mini app) → false when the rules changed meanwhile */
+  accept(uid, v) {
+    const cur = this.rulesVersion();
+    if (Number(v) !== cur) return false;
+    this.s.run("UPDATE users SET rules_ver=?, rules_at=? WHERE id=?", cur, nowS(), uid);
+    return true;
   }
   /* after one gate: the next one, or the menu (and a waiting /start link) */
   async next(uid, msg) {

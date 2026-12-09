@@ -150,6 +150,13 @@ class MediaFlow {
   sttEntry(rc) { const m = rc && rc.models.stt; return m && this.app.settings.catalog ? this.app.settings.catalog.get(m.id) : null; }
   dir(id) { return jobDir(this.app.cfg.dataDir, "m" + id); }
   rmDir(id) { try { fs.rmSync(path.join(this.app.cfg.dataDir, "tmp", "m" + id), { recursive: true, force: true }); } catch { /* gone */ } }
+  /* the mini app keeps an uploaded video/audio in DATA_DIR/app-files (no Telegram file to fetch again); gone after the job */
+  appDir() { return path.join(this.app.cfg.dataDir, "app-files"); }
+  dropAppFile(row) {
+    if (!row || row.src !== "app" || !row.path || path.dirname(row.path) !== this.appDir()) return;
+    try { fs.unlinkSync(row.path); } catch { /* gone */ }
+    this.s.run("UPDATE media SET path=NULL WHERE id=?", row.id);
+  }
 
   /* ---------- a media message → card ---------- */
   async onMedia(m) {
@@ -259,6 +266,19 @@ class MediaFlow {
     return { text: lines.join("\n"), kb: { inline_keyboard: kb }, total, opts: o, row, ent, refused: ref.bad };
   }
 
+  /* the card's options were changed: saved on the card and as the user's prefs (the next card starts from them) */
+  saveOpts(row, o) {
+    this.s.run("UPDATE media SET opts=? WHERE id=?", JSON.stringify(o), row.id);
+    const p = this.s.prefs(row.user_id); Object.assign(p, { sttMode: o.mode === "sync" ? p.sttMode : o.mode, sttLang: o.lang, tone: o.tone, model: o.model, mp: !!o.mp, series: o.series, norm: o.norm }); toPrefs(o, p); this.s.setPrefs(row.user_id, p);
+  }
+  /* «همگام‌سازی» for this card: null, or why not */
+  syncDeny(row, uid) {
+    const app = this.app, a = this.st.features.allowed("sync", uid, app.isAdmin(uid));
+    if (!a.ok) return a.why === "plan" ? app.t("opt.needPlan") : a.why === "admin" ? app.t("opt.adminOnly") : app.t("gone");
+    const cap = this.st.features.cap("sync");
+    if (cap && row.duration > cap * 60) return app.t("media.syncTooLong", { m: fa(cap) });
+    return null;
+  }
   /* ---------- buttons ---------- */
   async onCallback(q, data, ans) {
     const uid = q.from.id, msg = q.message, [, sid, act, val] = data.split(":"), id = Number(sid), app = this.app;
@@ -271,18 +291,13 @@ class MediaFlow {
     }
     if (row.status !== "open") return ans(row.status === "running" || row.status === "queued" ? this.app.t("media.processing") : this.app.t("media.gone"));
     const o = JSON.parse(row.opts);
-    const save = () => {
-      this.s.run("UPDATE media SET opts=? WHERE id=?", JSON.stringify(o), id);
-      const p = this.s.prefs(uid); Object.assign(p, { sttMode: o.mode === "sync" ? p.sttMode : o.mode, sttLang: o.lang, tone: o.tone, model: o.model, mp: !!o.mp, series: o.series, norm: o.norm }); toPrefs(o, p); this.s.setPrefs(uid, p);
-    };
+    const save = () => this.saveOpts(row, o);
     let sub = null;
     if (act === "lm") sub = "lang"; else if (act === "tm") sub = "tone"; else if (act === "mm") sub = "model"; else if (act === "sm") sub = "series";
     else if (act === "md" && (val === "fa" || val === "src")) { o.mode = val; save(); }
     else if (act === "md" && val === "sync") {
-      const a = this.st.features.allowed("sync", uid, app.isAdmin(uid));
-      if (!a.ok) return ans(a.why === "plan" ? app.t("opt.needPlan") : a.why === "admin" ? app.t("opt.adminOnly") : app.t("gone"), true);
-      const cap = this.st.features.cap("sync");
-      if (cap && row.duration > cap * 60) return ans(app.t("media.syncTooLong", { m: fa(cap) }), true);
+      const deny = this.syncDeny(row, uid);
+      if (deny) return ans(deny, true);
       o.mode = "sync"; save();
       if (!row.input) { this.app.state.set(uid, { kind: "sync_sub", id, chat: msg.chat.id, mid: msg.message_id }); await ans(); await app.edit(msg.chat.id, msg.message_id, this.view(id).text, { parse_mode: "HTML", reply_markup: this.view(id).kb }); return app.send(uid, app.t("media.syncAsk"), { reply_markup: app.guideCancelKb() }); }
     }
@@ -294,10 +309,7 @@ class MediaFlow {
       save(); sub = "o" + (r.sub || "");
     }
     else if (act === "l" && LANG_FA[val]) { o.lang = val; save(); }
-    else if (act === "t" && ZLLM.TONES[val]) { o.tone = val; save(); }
-    else if (act === "m" && app.engine.models(uid).some((x) => x.id === val)) { o.model = val; o.mp = true; save(); }
-    else if (act === "s") { o.series = Number(val) || 0; save(); }
-    else if (act === "n") { o.norm = !o.norm; save(); }
+    else if (app.cardAct(o, uid, act, val)) save();
     else if (act === "x") {
       this.s.run("UPDATE media SET status='cancelled' WHERE id=?", id); this.rmDir(id);
       await ans(this.app.t("media.cancelled"));
@@ -309,21 +321,32 @@ class MediaFlow {
   }
 
   async start(row, q, ans) {
-    const app = this.app, s = this.s, v = this.view(row.id), o = v.opts;
+    const chat = q.message.chat.id, mid = q.message.message_id, r = this.begin(row, chat, mid);
+    if (r.error) return ans(r.error, true);
+    await ans(this.app.t("media.started"));
+    await this.app.edit(chat, mid, this.app.t("media.queued"), { reply_markup: this.cancelKb(row.id) });
+    r.run();
+  }
+  /* «شروع» of a video/audio card, from the chat or the mini app: every check, the charge and the job row → {error: text}
+     or {ok, job, total, run()}; mid: the card message (null from the mini app) */
+  begin(row0, chat, mid) {
+    const app = this.app, s = this.s, row = s.get("SELECT * FROM media WHERE id=?", row0.id);
+    if (!row || row.status !== "open") return { error: app.t("media.gone") };
+    const v = this.view(row.id), o = v.opts;
     /* the models and quality this job uses, fixed now: the paying subscription's plan, the user's override, settings */
     const rc = app.rcFor(row.user_id, o, v.ent.via === "plan" ? v.ent.sub : null), trm = rc.models.translate || {};
-    if (o.mode !== "sync" && !app.stt.ready(this.sttEntry(rc))) return ans(this.app.t("media.notReady"), true);
-    if (o.mode === "fa" && !(trm.id && this.translateReady(trm.id))) return ans(this.app.t("media.modelNotReadyShort"), true);
-    if (o.mode === "sync" && !row.input) return ans(this.app.t("media.syncNeed"), true);
-    if (v.refused.length) return ans(app.options.refusedLine(o, row.user_id, true, o.mode === "fa").line, true);
+    if (o.mode !== "sync" && !app.stt.ready(this.sttEntry(rc))) return { error: app.t("media.notReady") };
+    if (o.mode === "fa" && !(trm.id && this.translateReady(trm.id))) return { error: app.t("media.modelNotReadyShort") };
+    if (o.mode === "sync" && !row.input) return { error: app.t("media.syncNeed") };
+    if (v.refused.length) return { error: app.options.refusedLine(o, row.user_id, true, o.mode === "fa").line };
     const bcap = this.st.features.cap("burn_in");
-    if (o.burn && bcap && row.duration > bcap * 60) return ans(this.app.t("media.burnTooLong", { m: fa(bcap) }), true);
+    if (o.burn && bcap && row.duration > bcap * 60) return { error: app.t("media.burnTooLong", { m: fa(bcap) }) };
     const busy = s.get("SELECT COUNT(*) AS n FROM media WHERE status IN ('queued','running')").n;
     const qmax = Number(this.st.get("stt_queue_max"));
-    if (busy >= (Number.isFinite(qmax) ? qmax : 10)) return ans(this.app.t("media.busy"), true);
-    if (v.ent.deny) return ans(v.ent.deny === "need_plan" ? app.t("pay.needPlan") : v.ent.deny, true);
+    if (busy >= (Number.isFinite(qmax) ? qmax : 10)) return { error: app.t("media.busy") };
+    if (v.ent.deny) return { error: v.ent.deny === "need_plan" ? app.t("pay.needPlan") : v.ent.deny };
     const lim = app.users.limitDeny(row.user_id, rc, 1) || app.users.mediaDeny(row.user_id, row.size);
-    if (lim) return ans(lim, true);
+    if (lim) return { error: lim };
     const plan = v.ent.via === "plan" ? v.ent.sub : null;
     const jid = "s" + crypto.randomBytes(6).toString("hex"), mdl = trm;
     try {
@@ -332,20 +355,17 @@ class MediaFlow {
         else s.addCredits(row.user_id, -v.total, "stt", jid);
         s.run("UPDATE media SET status='queued', cost=?, job_id=? WHERE id=?", v.total, jid, row.id);
         s.run("INSERT INTO jobs(id,user_id,source,name,status,cost,model,provider,opts,secs,chat_id,msg_id,created_at) VALUES(?,?,'stt',?,'queued',?,?,?,?,?,?,?,?)",
-          jid, row.user_id, row.name, v.total, o.mode === "fa" ? mdl.model || "" : "", o.mode === "fa" ? mdl.provider || "" : "", JSON.stringify(o), row.duration, q.message.chat.id, q.message.message_id, nowS());
+          jid, row.user_id, row.name, v.total, o.mode === "fa" ? mdl.model || "" : "", o.mode === "fa" ? mdl.provider || "" : "", JSON.stringify(o), row.duration, chat, mid || null, nowS());
         s.run("UPDATE jobs SET resolved=? WHERE id=?", JSON.stringify(rc), jid);
         app.jobLog.add(jid, app.t("job.log_queued"));
         app.logResolved(jid, rc);
       });
     } catch (e) {
-      if (e.code === "NO_CREDIT") return ans(fmt(this.app.t("media.noCredit"), { c: fa(v.total), b: fa(e.balance) }), true);
+      if (e.code === "NO_CREDIT") return { error: fmt(app.t("media.noCredit"), { c: fa(v.total), b: fa(e.balance) }) };
       throw e;
     }
-    await ans(this.app.t("media.started"));
-    const chat = q.message.chat.id, mid = q.message.message_id;
     this.running.set(row.id, { cancel: false });
-    await app.edit(chat, mid, this.app.t("media.queued"), { reply_markup: this.cancelKb(row.id) });
-    app.track(this.run(row.id, chat, mid, v.total, o, jid));
+    return { ok: true, job: jid, total: v.total, run: () => app.track(this.run(row.id, chat, mid, v.total, o, jid)) };
   }
   cancelKb(id) { return { inline_keyboard: [[{ text: this.app.t("media.btn.cancel"), callback_data: "v:" + id + ":c" }]] }; }
 
@@ -361,13 +381,13 @@ class MediaFlow {
     let stage = T("media.stQueue"), p = 0, lastEdit = 0, timer = null, finished = false;
     const render = () => T("media.progress", { name: esc(row0.name), p: fa(Math.round(p * 100)) }) + "\n" + bar(p) + "\n\n" + stage;
     const flush = async (force) => {
-      if (finished) return;
+      if (finished || !mid) return; // the mini app reads app.live
       const t = Date.now();
       if (!force && t - lastEdit < 4000) { if (!timer) timer = setTimeout(() => { timer = null; flush(true).catch(() => {}); }, 4000 - (t - lastEdit)); return; }
       lastEdit = t;
       try { await app.edit(chat, mid, render(), { reply_markup: this.cancelKb(id) }); } catch (e) { app.log("stt progress edit:", e.message); }
     };
-    const set = (st, pp) => { stage = st; if (pp != null) p = Math.max(p, pp); flush(false); };
+    const set = (st, pp) => { stage = st; if (pp != null) p = Math.max(p, pp); app.setLive(jid, p, st); flush(false); };
     this.sem.setLimit(Number(this.st.get("stt_parallel")) || 1);
     if (this.sem.busy >= this.sem.n) set(T("media.stQueueAhead", { n: fa(this.sem.waiting + 1) }));
     const faMode = o.mode === "fa", sync = o.mode === "sync", langs = faMode ? (o.langs && o.langs.length ? o.langs : ["fa"]) : [];
@@ -506,7 +526,10 @@ class MediaFlow {
         });
         L("job.log_done", { n: fa(srcCues.length) });
         if (back > 0) L("job.log_refund", { n: fa(back) });
+        app.endLive(jid);
         const fmts = o.fmts && o.fmts.length ? o.fmts : ["srt"];
+        /* a mini app job is done once it is stored: a chat the bot cannot write to does not undo it (App.deliver) */
+        await app.deliver(row0.src, async () => {
         if (sync) {
           const sent = await app.sendTracks(chat, base, tracks, null, Object.assign({}, o, { dual: false }), T("media.capSync", { name: row0.name, lines: fa(srcCues.length) }));
           if (sent && sent.document) s.run("UPDATE jobs SET result_file_id=? WHERE id=?", sent.document.file_id, jid);
@@ -530,15 +553,17 @@ class MediaFlow {
           if (fid) { outputs.video = fid; s.run("UPDATE jobs SET outputs=? WHERE id=?", JSON.stringify(outputs), jid); }
           L("job.log_burn", { mb: mb(video.size) });
         }
+        });
         finished = true; if (timer) clearTimeout(timer);
         const done = [T("media.done", { name: esc(row0.name), dur: fa(S.fmtDur(secs)), lines: fa(srcCues.length) })];
         if (notes.length) done.push(T("media.doneNotes", { notes: notes.join(" · ") }));
         if (back > 0) done.push(T("media.doneBack", { n: fa(back) }));
         done.push("", T("media.doneFoot", { b: fa(s.user(row0.user_id).credits) }));
-        try { await app.edit(chat, mid, done.join("\n"), { reply_markup: app.backKb() }); } catch (e) { app.log("stt final edit:", e.message); }
+        if (mid) { try { await app.edit(chat, mid, done.join("\n"), { reply_markup: app.backKb() }); } catch (e) { app.log("stt final edit:", e.message); } }
       }, conf.priority);
     } catch (e) {
       finished = true; if (timer) clearTimeout(timer);
+      app.endLive(jid);
       const j = s.get("SELECT cost, refunded FROM jobs WHERE id=?", jid) || { cost, refunded: 0 }, backAll = j.cost - j.refunded;
       s.tx(() => {
         s.run("UPDATE jobs SET status=?, error=?, refunded=cost, finished_at=? WHERE id=?", e.cancelled ? "cancelled" : "failed", String(e.fa || e.message || e).slice(0, 300), nowS(), jid);
@@ -549,11 +574,12 @@ class MediaFlow {
       app.jobLog.add(jid, e.cancelled ? T("job.log_cancelled") : T("job.log_failed", { error: String(e.fa || e.message || e).slice(0, 200) }));
       app.log("stt job", jid, e.cancelled ? "cancelled" : "failed:", e.raw || e.message);
       const t = e.cancelled ? T("media.cancelledBack", { n: fa(backAll) }) : T("media.failed", { name: esc(row0.name), error: esc(e.fa || T("media.serviceError")), n: fa(backAll) });
-      try { await app.edit(chat, mid, t, { reply_markup: app.backKb() }); } catch { try { await app.send(chat, t); } catch { /* ok */ } }
+      if (mid) { try { await app.edit(chat, mid, t, { reply_markup: app.backKb() }); } catch { try { await app.send(chat, t); } catch { /* ok */ } } }
       if (!e.cancelled && (e.config || e.quota || e.status === 401)) this.alertAdmins("⚠️ گفتار به متن انجام نشد: " + String(e.raw || e.fa || e.message).slice(0, 300));
     } finally {
       this.running.delete(id);
       this.rmDir(id);
+      this.dropAppFile(row0);
     }
   }
   /* → {cost, secs, maxSecs}: ffprobe's length of the file; longer than what the card charged → the extra minutes are
@@ -629,13 +655,16 @@ class MediaFlow {
     this.resuming = [];
     for (const r of s.all("SELECT * FROM media WHERE status IN ('queued','running')")) {
       const j = r.job_id ? s.get("SELECT * FROM jobs WHERE id=?", r.job_id) : null;
-      if (j && (j.status === "queued" || j.status === "running") && resume && !app.bannedNow(j.user_id) && j.attempts < (Number.isFinite(max) ? max : 2) && j.chat_id && j.msg_id) {
+      /* a mini app file (no Telegram file_id) is kept on disk outside tmp/ and is the job's input again */
+      const own = r.src === "app" && !r.file_id && r.path && fs.existsSync(r.path);
+      if (j && (j.status === "queued" || j.status === "running") && resume && !app.bannedNow(j.user_id) && j.attempts < (Number.isFinite(max) ? max : 2) && j.chat_id && (j.msg_id || own) && (r.file_id || own)) {
         s.run("UPDATE jobs SET status='queued', attempts=attempts+1 WHERE id=?", j.id);
-        s.run("UPDATE media SET status='queued', path=NULL WHERE id=?", r.id);
+        s.run("UPDATE media SET status='queued', path=? WHERE id=?", own ? r.path : null, r.id);
         this.resuming.push({ id: r.id, j });
         continue;
       }
       s.run("UPDATE media SET status='failed' WHERE id=?", r.id);
+      this.dropAppFile(r);
       if (j && (j.status === "queued" || j.status === "running")) app.failJob(j, app.bannedNow(j.user_id) ? "banned" : "restart", app.bannedNow(j.user_id) ? "cancelled" : "failed");
     }
     /* a job row left queued/running without its card (an old crash) */
