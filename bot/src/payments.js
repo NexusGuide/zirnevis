@@ -27,6 +27,8 @@ const crypto = require("node:crypto");
 const { EventEmitter } = require("node:events");
 const J = require("./jalali");
 const { UserError, toman, actor } = require("./wallet");
+/* the Telegram id of the admin who decided (phase 4C, orders.decided_admin / reversed_admin); null for the system */
+function adminOf(who) { if (who && typeof who === "object" && who.adminId) return Number(who.adminId) || null; const m = /^(?:tg|web-tg):(\d{1,15})$/.exec(actor(who)); return m ? Number(m[1]) : null; }
 
 function nowS() { return Math.floor(Date.now() / 1000); }
 function jparse(v, d) { try { const x = JSON.parse(v); return x == null ? d : x; } catch { return d; } }
@@ -351,7 +353,7 @@ class Payments {
     if (!d.approve && !reason) throw new UserError("دلیل رد را انتخاب کنید یا بنویسید.");
     let sub = null;
     const won = s.tx(() => {
-      const r = s.run("UPDATE orders SET status=?, decided_at=?, decided_by=?, reason=? WHERE id=? AND status='submitted'", d.approve ? "approved" : "rejected", t, by, reason, Number(orderId));
+      const r = s.run("UPDATE orders SET status=?, decided_at=?, decided_by=?, decided_admin=?, reason=? WHERE id=? AND status='submitted'", d.approve ? "approved" : "rejected", t, by, adminOf(d.who), reason, Number(orderId));
       if (!r.changes) return false;
       const o = this.order(orderId);
       if (d.approve) {
@@ -376,7 +378,7 @@ class Payments {
     if (why.length < 3) throw new UserError("دلیل برگشت را بنویسید (اجباری).");
     const s = this.s, t = nowS(), by = actor(who);
     const ok = s.tx(() => {
-      const r = s.run("UPDATE orders SET status='reversed', reversed_at=?, reversed_by=?, reverse_reason=? WHERE id=? AND status='approved' AND method='card'", t, by, why.slice(0, 300), Number(orderId));
+      const r = s.run("UPDATE orders SET status='reversed', reversed_at=?, reversed_by=?, reversed_admin=?, reverse_reason=? WHERE id=? AND status='approved' AND method='card'", t, by, adminOf(who), why.slice(0, 300), Number(orderId));
       if (!r.changes) return false;
       const o = this.order(orderId), neg = this.st("wallet_negative_reversal") !== false;
       if (this.st("reverse_revoke_plan") !== false && o.sub_id) {

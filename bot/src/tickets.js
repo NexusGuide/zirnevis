@@ -120,7 +120,7 @@ class Tickets {
     const who = (from && from.username ? "@" + from.username + " " : "") + tk.user_id;
     const head = "🎫 تیکت #" + tk.id + (r.created ? " (تازه)" : "") + " از " + who + (tk.topic === "payment" ? " · پرداخت" : "") + ":\n" + (msg.text || "") + (extra ? "\n\n" + extra : ""); // admin-only
     const kb = { inline_keyboard: [[{ text: "💬 پاسخ", callback_data: "a:tr:" + tk.id }, { text: "✔️ بستن", callback_data: "a:tc:" + tk.id }, { text: "👤 کاربر", callback_data: "a:ui:" + tk.user_id }]] }; // admin-only
-    for (const a of this.app.cfg.admins) {
+    for (const a of this.app.cfg.admins.filter((x) => this.app.can(x, "tickets.reply"))) {
       try {
         if (msg.file_id && SEND[msg.file_kind]) await this.app.tg.call(SEND[msg.file_kind], { chat_id: a, [msg.file_kind]: msg.file_id, caption: head.slice(0, 1024), reply_markup: kb });
         else await this.app.send(a, head.slice(0, 4000), { reply_markup: kb });
