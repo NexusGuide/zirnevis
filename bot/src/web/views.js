@@ -61,7 +61,10 @@ const NAV = [
     { href: "/admin/reports", label: "گزارش‌ها و آمار", icon: "chart" }] },
   { title: "کاربران و فروش", items: [
     { href: "/admin/users", label: "کاربران", icon: "users" },
-    { href: "/admin/payments", label: "پرداخت‌ها", icon: "card" },
+    { href: "/admin/orders", label: "رسیدها و سفارش‌ها", icon: "inbox", badge: "pending", badgeTitle: "رسید در انتظار بررسی" },
+    { href: "/admin/plans", label: "پلن‌ها و کارت‌ها", icon: "layers", also: ["/admin/cards", "/admin/codes", "/admin/settings/pay"] },
+    { href: "/admin/finance", label: "گزارش مالی", icon: "chart" },
+    { href: "/admin/payments", label: "پرداخت‌های Stars", icon: "star" },
     { href: "/admin/jobs", label: "کارها", icon: "layers", badge: "failed" },
     { href: "/admin/broadcast", label: "پیام همگانی", icon: "megaphone" }] },
   { title: "ربات", items: [
@@ -79,12 +82,13 @@ const NAV = [
     { href: "/admin/apikeys", label: "اتصال برنامه (API)", icon: "plug" }] },
   { title: "سیستم", items: [
     { href: "/admin/settings/other", label: "تنظیمات عمومی", icon: "sliders" },
+    { href: "/admin/texts", label: "متن‌ها و دکمه‌های ربات", icon: "message" },
     { href: "/admin/audit", label: "گزارش تغییرات", icon: "file" },
     { href: "/admin/backups", label: "پشتیبان‌گیری", icon: "database" },
     { href: "/admin/update", label: "به‌روزرسانی", icon: "upgrade" },
     { href: "/admin/security", label: "امنیت و نشست‌ها", icon: "lock" }] }
 ];
-const BOTTOM = [["/admin", "خانه", "dashboard", true], ["/admin/users", "کاربران", "users"], ["/admin/payments", "پرداخت", "card"], ["/admin/jobs", "کارها", "layers"]];
+const BOTTOM = [["/admin", "خانه", "dashboard", true], ["/admin/users", "کاربران", "users"], ["/admin/orders", "رسیدها", "inbox"], ["/admin/jobs", "کارها", "layers"]];
 function isOn(item, path) {
   if (item.exact) return path === item.href;
   return [item.href].concat(item.also || []).some((h) => path === h || path.startsWith(h + "/"));
@@ -118,7 +122,7 @@ function layout(o) {
   const who = sess.user ? sess.user.username : "تلگرام " + sess.tg_id;
   const nav = NAV.map((g) => '<div class="nav-group"><div class="nav-label">' + esc(g.title) + "</div>" + g.items.map((it) =>
     '<a class="nav-item' + (isOn(it, path) ? " on" : "") + '" href="' + it.href + '"' + (isOn(it, path) ? ' aria-current="page"' : "") + ">" + icon(it.icon) + "<span>" + esc(it.label) + "</span>" +
-    (it.badge && counts[it.badge] ? '<span class="count" title="ناموفق در ۲۴ ساعت">' + faNum(counts[it.badge]) + "</span>" : "") + "</a>").join("") + "</div>").join("");
+    (it.badge && counts[it.badge] ? '<span class="count" title="' + esc(it.badgeTitle || "ناموفق در ۲۴ ساعت") + '">' + faNum(counts[it.badge]) + "</span>" : "") + "</a>").join("") + "</div>").join("");
   const nt = navTitle(path);
   const crumbs = '<nav class="crumbs" aria-label="مسیر">' + (nt && nt[1].href !== "/admin" ? '<span class="hide-sm">' + esc(nt[0]) + "</span>" + icon("left") : "") + "<b>" + esc(title) + "</b></nav>";
   const bs = botState || {};

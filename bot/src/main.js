@@ -47,6 +47,8 @@ async function main() {
       await sleep(next * 1000);
     }
   })();
+  /* unpaid card-to-card orders past their time expire (the wallet part and the discount come back; the user is told) */
+  setInterval(() => { try { app.payments.sweep(); } catch (e) { log("payments sweep:", e.message); } }, 60 * 1000).unref();
   setInterval(() => {
     try { const n = api.sweep(); if (n) log("expired uploads:", n); } catch (e) { log("sweep:", e.message); }
     try { const n = app.media.sweep(); if (n) log("old temp folders:", n); } catch (e) { log("tmp sweep:", e.message); }

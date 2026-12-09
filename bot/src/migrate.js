@@ -45,8 +45,86 @@ const MIGRATIONS = [
       CREATE INDEX IF NOT EXISTS support_user ON support_messages(user_id, created_at);`);
     } },
   { v: 4, name: "phase 1: admin_audit, providers, provider_keys (one row per key), key_usage, catalog; settings providers / stt_custom / models / stt_chain moved into them",
-    up(db, ctx) { phase1Tables(db); phase1Import(db, ctx.vault); } }
+    up(db, ctx) { phase1Tables(db); phase1Import(db, ctx.vault); } },
+  { v: 5, name: "phase 3: toman wallet (users.wallet, wallet_tx), plans, special prices, subscriptions, quota_events, bank_cards, orders (unique open amount per card), receipts, review_msgs, gift and discount codes",
+    up(db) { phase3Tables(db); } }
 ];
+
+/* ---------- migration 5 (frozen) ---------- */
+function phase3Tables(db) {
+  addColumn(db, "users", "wallet", "INTEGER NOT NULL DEFAULT 0");
+  db.exec(`CREATE TABLE IF NOT EXISTS wallet_tx (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, delta INTEGER NOT NULL, balance INTEGER NOT NULL, kind TEXT NOT NULL,
+    idem TEXT NOT NULL UNIQUE, ref TEXT, note TEXT, actor TEXT, created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS wallet_tx_user ON wallet_tx(user_id, id);
+  CREATE INDEX IF NOT EXISTS wallet_tx_at ON wallet_tx(created_at);
+  CREATE TABLE IF NOT EXISTS plans (
+    id TEXT PRIMARY KEY, title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', price INTEGER NOT NULL DEFAULT 0 CHECK (price >= 0),
+    stars INTEGER NOT NULL DEFAULT 0 CHECK (stars >= 0), days INTEGER NOT NULL DEFAULT 30 CHECK (days >= 1), quotas TEXT NOT NULL DEFAULT '{}',
+    features TEXT NOT NULL DEFAULT '{}', models TEXT NOT NULL DEFAULT '[]', badge TEXT NOT NULL DEFAULT '', enabled INTEGER NOT NULL DEFAULT 1,
+    sort INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS plan_prices (
+    plan_id TEXT NOT NULL REFERENCES plans(id) ON DELETE CASCADE, user_id INTEGER NOT NULL, price INTEGER NOT NULL CHECK (price >= 0),
+    note TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, PRIMARY KEY (plan_id, user_id)
+  );
+  CREATE TABLE IF NOT EXISTS subscriptions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, plan_id TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', order_id INTEGER,
+    idem TEXT NOT NULL UNIQUE, source TEXT NOT NULL DEFAULT 'order', starts_at INTEGER NOT NULL, ends_at INTEGER NOT NULL,
+    quotas TEXT NOT NULL DEFAULT '{}', features TEXT NOT NULL DEFAULT '{}', models TEXT NOT NULL DEFAULT '[]',
+    status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','revoked')), note TEXT, created_at INTEGER NOT NULL, revoked_at INTEGER, revoked_by TEXT
+  );
+  CREATE INDEX IF NOT EXISTS subscriptions_user ON subscriptions(user_id, status, ends_at);
+  CREATE TABLE IF NOT EXISTS quota_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, sub_id INTEGER NOT NULL, user_id INTEGER NOT NULL, metric TEXT NOT NULL, amount INTEGER NOT NULL,
+    ref TEXT NOT NULL, idem TEXT NOT NULL UNIQUE, day TEXT NOT NULL, created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS quota_events_sub ON quota_events(sub_id, metric, day);
+  CREATE INDEX IF NOT EXISTS quota_events_ref ON quota_events(ref);
+  CREATE TABLE IF NOT EXISTS bank_cards (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, number TEXT NOT NULL, holder TEXT NOT NULL DEFAULT '', bank TEXT NOT NULL DEFAULT '', iban TEXT NOT NULL DEFAULT '',
+    daily_cap INTEGER NOT NULL DEFAULT 0, active_from TEXT NOT NULL DEFAULT '', active_to TEXT NOT NULL DEFAULT '', weight INTEGER NOT NULL DEFAULT 1,
+    enabled INTEGER NOT NULL DEFAULT 1, sort INTEGER NOT NULL DEFAULT 0, notes TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS orders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL UNIQUE, user_id INTEGER NOT NULL, plan_id TEXT NOT NULL, title TEXT NOT NULL DEFAULT '',
+    method TEXT NOT NULL CHECK (method IN ('card','wallet','stars','gateway','crypto')), price INTEGER NOT NULL, discount INTEGER NOT NULL DEFAULT 0,
+    discount_code TEXT, wallet_used INTEGER NOT NULL DEFAULT 0, amount INTEGER NOT NULL DEFAULT 0, charge INTEGER NOT NULL DEFAULT 0, card_id INTEGER,
+    status TEXT NOT NULL CHECK (status IN ('open','submitted','approved','rejected','expired','cancelled','reversed')),
+    risk_score INTEGER NOT NULL DEFAULT 0, risk TEXT NOT NULL DEFAULT '[]', expires_at INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL,
+    submitted_at INTEGER, decided_at INTEGER, decided_by TEXT, reason TEXT, reversed_at INTEGER, reversed_by TEXT, reverse_reason TEXT,
+    sub_id INTEGER, ext_ref TEXT UNIQUE
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS orders_open_amount ON orders(card_id, amount) WHERE status IN ('open','submitted') AND card_id IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS orders_user ON orders(user_id, status);
+  CREATE INDEX IF NOT EXISTS orders_status ON orders(status, created_at);
+  CREATE TABLE IF NOT EXISTS receipts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE, user_id INTEGER NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('photo','text')), file_id TEXT, file_unique_id TEXT, photo_hash TEXT, text TEXT, text_hash TEXT,
+    tracking TEXT, amount_seen INTEGER, dup TEXT NOT NULL DEFAULT '[]', created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS receipts_order ON receipts(order_id);
+  CREATE INDEX IF NOT EXISTS receipts_photo ON receipts(photo_hash);
+  CREATE INDEX IF NOT EXISTS receipts_fu ON receipts(file_unique_id);
+  CREATE INDEX IF NOT EXISTS receipts_text ON receipts(text_hash);
+  CREATE INDEX IF NOT EXISTS receipts_tracking ON receipts(tracking);
+  CREATE TABLE IF NOT EXISTS review_msgs (
+    order_id INTEGER NOT NULL, admin_id INTEGER NOT NULL, chat_id INTEGER NOT NULL, message_id INTEGER NOT NULL, kind TEXT NOT NULL DEFAULT 'text',
+    PRIMARY KEY (order_id, chat_id, message_id)
+  );
+  CREATE TABLE IF NOT EXISTS codes (
+    code TEXT PRIMARY KEY COLLATE NOCASE, kind TEXT NOT NULL CHECK (kind IN ('gift','discount')), amount INTEGER NOT NULL DEFAULT 0 CHECK (amount >= 0),
+    percent INTEGER NOT NULL DEFAULT 0 CHECK (percent BETWEEN 0 AND 100), max_off INTEGER NOT NULL DEFAULT 0, plans TEXT NOT NULL DEFAULT '[]',
+    min_price INTEGER NOT NULL DEFAULT 0, max_uses INTEGER NOT NULL DEFAULT 0, per_user INTEGER NOT NULL DEFAULT 1, expires_at INTEGER NOT NULL DEFAULT 0,
+    enabled INTEGER NOT NULL DEFAULT 1, note TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS code_uses (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL COLLATE NOCASE, user_id INTEGER NOT NULL, order_id INTEGER, amount INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL, UNIQUE (code, order_id)
+  );
+  CREATE INDEX IF NOT EXISTS code_uses_user ON code_uses(code, user_id);`);
+}
 
 /* ---------- migration 4 (kept here, frozen: later changes go in a new migration) ---------- */
 function phase1Tables(db) {

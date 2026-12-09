@@ -237,7 +237,7 @@ const methods = {
           '<span class="cell-title">' + esc(e.title) + (e.id === def && role === "translate" ? " " + badge(true, "پیش‌فرض", "brand") : "") + '</span><span class="cell-sub ltr">' + esc(e.id) + "</span>" + (e.description ? '<span class="cell-sub">' + esc(e.description) + "</span>" : ""),
           '<span class="mono small">' + esc(e.provider + " | " + e.model) + "</span>" + (e.fallbacks.length ? '<span class="cell-sub">جایگزین: <span class="mono">' + e.fallbacks.map((x) => esc(x.provider + " | " + x.model)).join(" ← ") + "</span></span>" : ""),
           "×" + faNum(e.mult),
-          e.visibility === "all" ? badge(true, "همه", "plain") : e.visibility === "users" ? badge(false, faNum(e.users.length) + " کاربر", "info") : badge(false, "پلن (فاز ۳)", "info"),
+          e.visibility === "all" ? badge(true, "همه", "plain") : e.visibility === "users" ? badge(false, faNum(e.users.length) + " کاربر", "info") : badge(false, "پلن: " + (e.plans.join("، ") || "—"), "info"),
           (e.enabled ? badge(true, "روشن") : badge(false, "خاموش", "plain")) + (ready === false ? " " + badge(false, "کلید آماده ندارد", "bad") : ""),
           '<div class="btn-row">' + (i > 0 ? mv(e.id, "-1", "بالاتر", "up") : "") + (i < list.length - 1 ? mv(e.id, "1", "پایین‌تر", "down") : "") +
           btn("ویرایش", { href: "/admin/catalog?edit=" + encodeURIComponent(e.id) + "#cat-form", kind: "secondary", size: "sm", icon: "sliders" }) +
@@ -257,8 +257,9 @@ const methods = {
       field("mult", "ضریب قیمت", { dir: "ltr", value: e.mult != null ? e.mult : 1, inputmode: "decimal", help: "هزینهٔ کاربر × این عدد" }) +
       field("description", "توضیح برای کاربر", { type: "textarea", full: true, rows: 2, value: e.description || "" }) +
       field("fallbacks", "جایگزین‌ها به ترتیب (هر خط «سرویس | مدل»)", { type: "textarea", full: true, dir: "ltr", rows: 3, value: fb, help: "وقتی مدل اصلی کلید آماده نداشته باشد یا خطا بدهد، این‌ها به ترتیب امتحان می‌شوند؛ سرویس می‌تواند فرق کند." }) +
-      field("visibility", "چه کسی ببیند", { type: "segmented", full: true, value: e.visibility || "all", options: [["all", "همهٔ کاربران"], ["users", "فقط کاربران مشخص"], ["plans", "پلن خاص (فاز ۳)"]] }) +
+      field("visibility", "چه کسی ببیند", { type: "segmented", full: true, value: e.visibility || "all", options: [["all", "همهٔ کاربران"], ["users", "فقط کاربران مشخص"], ["plans", "مشترکان پلن‌های مشخص"]] }) +
       field("users", "شناسهٔ کاربران (برای «فقط کاربران مشخص»)", { dir: "ltr", full: true, value: Array.isArray(e.users) ? e.users.join(", ") : e.users || "", help: "شناسه‌های عددی تلگرام با ویرگول؛ ادمین‌ها همهٔ مدل‌ها را می‌بینند." }) +
+      field("plans", "شناسهٔ پلن‌ها (برای «مشترکان پلن‌های مشخص»)", { dir: "ltr", full: true, value: Array.isArray(e.plans) ? e.plans.join(", ") : e.plans || "", help: "شناسهٔ پلن‌ها با ویرگول؛ فهرست پلن‌ها در «پلن‌های فروش»." }) +
       toggle("enabled", "روشن", e.enabled != null ? (typeof e.enabled === "string" ? e.enabled === "on" : !!e.enabled) : true)),
     { icon: isEdit ? "sliders" : "plus", foot: '<div class="btn-row">' + btn(isEdit ? "ذخیره" : "افزودن", { icon: "check" }) + (isEdit ? btn("انصراف", { href: "/admin/catalog", kind: "ghost" }) : "") + "</div>" }) + "</form>";
     return { title: "کاتالوگ مدل‌ها", desc: 'مدل‌هایی که کاربران می‌بینند و از کدام سرویس و کلید می‌آیند. مدل پیش‌فرض و قیمت توکن: <a href="/admin/settings/models">تنظیمات مدل</a>.', tabs: CAT_TABS, body: html, error };
@@ -267,7 +268,7 @@ const methods = {
     const f = c.form, create = f.create === "1";
     try {
       if (create && this.catalog.get(String(f.id || "").trim())) throw new Error("مدلی با این شناسه در کاتالوگ هست.");
-      this.catalog.save({ id: f.id, title: f.title, description: f.description, role: f.role, provider: f.provider, model: f.model, mult: f.mult, fallbacks: String(f.fallbacks || "").replace(/\r\n/g, "\n"), visibility: f.visibility, users: f.users, enabled: f.enabled === "on" }, who(c));
+      this.catalog.save({ id: f.id, title: f.title, description: f.description, role: f.role, provider: f.provider, model: f.model, mult: f.mult, fallbacks: String(f.fallbacks || "").replace(/\r\n/g, "\n"), visibility: f.visibility, users: f.users, plans: f.plans, enabled: f.enabled === "on" }, who(c));
     } catch (e) { return Object.assign(this.catalogPage(c, e.message, f), { status: 400 }); }
     return new Redirect("/admin/catalog?m=saved");
   },

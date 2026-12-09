@@ -5,6 +5,7 @@
 const links = require("./links");
 const { TgError } = require("./tg");
 const { fa } = require("./billing");
+const TX = require("./texts");
 
 const TXT = {
   bad: "این لینک درست نیست یا باطل شده.",
@@ -15,17 +16,33 @@ const TXT = {
   retry_btn: "دریافت فایل",
   slow: "کمی صبر کنید و دوباره امتحان کنید.",
   autodel: "این فایل {m} دیگر از این گفتگو پاک می‌شود؛ اگر لازمش دارید، همین حالا ذخیره‌اش کنید.",
-  deleted: "فایل طبق زمان‌بندی پاک شد. برای دریافت دوباره، همان لینک را باز کنید."
+  deleted: "فایل طبق زمان‌بندی پاک شد. برای دریافت دوباره، همان لینک را باز کنید.",
+  hours: "{n} ساعت",
+  minutes: "{n} دقیقه",
+  seconds: "{n} ثانیه"
 };
-const MENU = { inline_keyboard: [[{ text: "↩️ منو", callback_data: "u:menu" }]] };
-function humanWait(sec) { return fa(sec % 3600 === 0 ? sec / 3600 + " ساعت" : sec >= 60 ? Math.round(sec / 60) + " دقیقه" : sec + " ثانیه"); }
+/* editable in the panel like the bot's other texts: up.<key>, the two buttons as up.btn.join / up.btn.retry */
+const UP = Object.fromEntries(Object.entries(TXT).filter(([k]) => !k.endsWith("_btn")));
+TX.register("up", "دریافت فایل از لینک", "up.", UP, {
+  bad: "لینک نادرست یا باطل", expired: "لینک منقضی", gone: "فایل در کانال نیست", join: "عضویت اجباری", slow: "درخواست پشت‌سرهم", autodel: "هشدار حذف خودکار ({m})", deleted: "فایل حذف شد",
+  hours: "واحد ساعت ({n})", minutes: "واحد دقیقه ({n})", seconds: "واحد ثانیه ({n})"
+});
+TX.register("upbtn", "دکمه‌های دریافت فایل", "up.btn.", { join: TXT.join_btn, retry: TXT.retry_btn }, { join: "عضویت در کانال", retry: "دریافت فایل" });
+const DEFAULT_TEXTS = new TX.Texts(null);
+function humanWait(sec, t) {
+  const T = t || ((k, o) => DEFAULT_TEXTS.get(k, o));
+  return fa(sec % 3600 === 0 ? T("up.hours", { n: sec / 3600 }) : sec >= 60 ? T("up.minutes", { n: Math.round(sec / 60) }) : T("up.seconds", { n: sec }));
+}
 function today() { return new Date().toISOString().slice(0, 10); }
 
 class Uploader {
   constructor({ store, settings, tg, cfg, log = () => {} }) {
     this.store = store; this.settings = settings; this.tg = tg; this.cfg = cfg; this.log = log;
     this.last = new Map(); this.joinLinks = new Map(); this.username = "";
+    this.texts = new TX.Texts(settings);
   }
+  t(k, o) { return this.texts.get(k, o); }
+  menu() { return { inline_keyboard: [[{ text: this.t("btn.menu"), callback_data: "u:menu" }]] }; }
   allowedChats() { return (this.cfg.allowedChats || []).map(String); }
   isRevoked(code) { return !!this.store.get("SELECT 1 AS x FROM revoked WHERE sig=?", links.codeSig(code)); }
   setRevoked(code, on, by) {
@@ -64,18 +81,18 @@ class Uploader {
     return miss;
   }
   async deliver(uid, code) {
-    const send = (text, extra) => this.tg.call("sendMessage", Object.assign({ chat_id: uid, text, reply_markup: MENU }, extra || {}));
-    if (this.tooFast(uid)) return send(TXT.slow);
+    const send = (text, extra) => this.tg.call("sendMessage", Object.assign({ chat_id: uid, text, reply_markup: this.menu() }, extra || {}));
+    if (this.tooFast(uid)) return send(this.t("up.slow"));
     const got = links.parseCode(this.cfg.linkSecret, code);
-    if (!got) return send(links.parseCode(this.cfg.linkSecret, code, 0) ? TXT.expired : TXT.bad);
+    if (!got) return send(links.parseCode(this.cfg.linkSecret, code, 0) ? this.t("up.expired") : this.t("up.bad"));
     const allowed = this.allowedChats();
-    if ((allowed.length && !allowed.includes(got.chatId)) || this.isRevoked(code)) return send(TXT.bad);
+    if ((allowed.length && !allowed.includes(got.chatId)) || this.isRevoked(code)) return send(this.t("up.bad"));
     const miss = await this.missingJoins(uid);
     if (miss.length) {
       const rows = [];
-      for (const c of miss) { const u = await this.joinUrl(c); if (u) rows.push([{ text: TXT.join_btn, url: u }]); }
-      rows.push([{ text: TXT.retry_btn, url: links.botLink(this.username, code) }]);
-      return send(TXT.join, { reply_markup: { inline_keyboard: rows } });
+      for (const c of miss) { const u = await this.joinUrl(c); if (u) rows.push([{ text: this.t("up.btn.join"), url: u }]); }
+      rows.push([{ text: this.t("up.btn.retry"), url: links.botLink(this.username, code) }]);
+      return send(this.t("up.join"), { reply_markup: { inline_keyboard: rows } });
     }
     const protect = !!this.settings.get("protect") || undefined;
     let sent = [];
@@ -90,11 +107,11 @@ class Uploader {
         }
       } else this.log("copyMessages", got.chatId, got.ids, "→", uid, "failed:", e.message);
     }
-    if (!sent.length) return send(TXT.gone);
+    if (!sent.length) return send(this.t("up.gone"));
     this.hit(got.chatId, got.ids, uid);
     const ad = Number(this.settings.get("auto_delete")) || 0;
     if (ad > 0) {
-      const note = await send(TXT.autodel.replace("{m}", humanWait(ad)));
+      const note = await send(this.t("up.autodel", { m: humanWait(ad, (k, o) => this.t(k, o)) }));
       sent.push(note.message_id);
       this.store.run("INSERT INTO deletes(due,chat_id,mids) VALUES(?,?,?)", Math.floor(Date.now() / 1000) + ad, uid, JSON.stringify(sent));
     }
@@ -115,7 +132,7 @@ class Uploader {
       const mids = JSON.parse(d.mids);
       try { await this.tg.call("deleteMessages", { chat_id: d.chat_id, message_ids: mids }); }
       catch { for (const m of mids) { try { await this.tg.call("deleteMessage", { chat_id: d.chat_id, message_id: m }); } catch { /* already gone */ } } }
-      try { await this.tg.call("sendMessage", { chat_id: d.chat_id, text: TXT.deleted, reply_markup: MENU }); } catch { /* user left */ }
+      try { await this.tg.call("sendMessage", { chat_id: d.chat_id, text: this.t("up.deleted"), reply_markup: this.menu() }); } catch { /* user left */ }
     }
     const next = this.store.get("SELECT MIN(due) AS d FROM deletes");
     return next && next.d ? Math.max(1, next.d - Math.floor(Date.now() / 1000)) : null;

@@ -21,6 +21,11 @@ const num = (v) => { const n = Number(String(v).replace(/[۰-۹]/g, (d) => "۰۱
 const int0 = (v) => { const n = Math.round(num(v)); if (n < 0) throw new Error("عدد منفی نمی‌شود."); return n; };
 const boolv = (v) => /^(1|on|yes|true|بله|روشن|فعال)$/i.test(String(v).trim());
 const linesOf = (v) => String(v).split("\n").map((l) => l.trim()).filter(Boolean);
+const onOff = (v) => (v !== false ? "روشن" : "خاموش");
+/* one of a few values, by its id or its Persian name */
+const choice = (o) => (v) => { const t = String(v).trim(); if (o[t]) return t; const k = Object.keys(o).find((x) => o[x] === t); if (k) return k; throw new Error("یکی از: " + Object.keys(o).join("، ")); };
+const PLAN_MODE = { plan_first: "اول پلن، بعد اعتبار", plan_only: "فقط با پلن", credits_only: "فقط اعتبار" };
+const ROT_FA = { rr: "نوبتی", least: "کم‌مصرف‌ترین امروز", random: "تصادفی", weighted: "تصادفی وزنی", priority: "اولویت" };
 
 /* key → [title, group, parse(text, ctx) → value, show(value) → text, help] — ctx: {providers} */
 const EDIT = {
@@ -73,9 +78,38 @@ const EDIT = {
   stt_parallel: ["فایل هم‌زمان در گفتار به متن", "stt", int0, (v) => fa(v), "مثلاً 1 (برای whisper.cpp محلی ۱ بماند)"],
   stt_queue_max: ["بیشترین کار در صف گفتار به متن", "stt", int0, (v) => fa(v), "مثلاً 10"],
   stt_chunk_sec: ["طول هر تکهٔ صدا (ثانیه)", "stt", (v) => { const n = int0(v); if (n < 60 || n > 720) throw new Error("بین ۶۰ و ۷۲۰."); return n; }, (v) => fa(v), "۶۰ تا ۷۲۰؛ ۶۰۰ = زیر حد ۲۵ مگابایت API"],
-  stt_local_threads: ["رشته‌های whisper.cpp (۰ = همهٔ هسته‌ها)", "stt", int0, (v) => fa(v), ""]
+  stt_local_threads: ["رشته‌های whisper.cpp (۰ = همهٔ هسته‌ها)", "stt", int0, (v) => fa(v), ""],
+  /* phase 3: plans, card-to-card, wallet — every value here is the admin's choice; DEFAULTS (config.js) are only a start */
+  plan_mode: ["چه کسی هزینهٔ کار را می‌دهد", "pay", choice({ plan_first: "اول پلن، بعد اعتبار", plan_only: "فقط با پلن", credits_only: "فقط اعتبار (پلن‌ها برای کار استفاده نشوند)" }), (v) => PLAN_MODE[v] || v, "plan_first، plan_only یا credits_only"],
+  plan_fallback_credits: ["اگر پلن کافی نبود، از اعتبار کم شود", "pay", boolv, onOff, "روشن یا خاموش — وقتی سهمیهٔ پلن تمام شده یا قابلیتی در پلن نیست"],
+  plan_renew: ["خرید دوبارهٔ همان پلن", "pay", choice({ parallel: "از همین حالا (موازی)", stack: "پس از پایان اشتراک فعلی" }), (v) => (v === "stack" ? "پس از پایان اشتراک فعلی" : "از همین حالا (موازی)"), "parallel یا stack"],
+  pay_card_enabled: ["پرداخت کارت به کارت", "pay", boolv, onOff, "روشن یا خاموش"],
+  pay_wallet_enabled: ["پرداخت از کیف پول", "pay", boolv, onOff, "روشن یا خاموش"],
+  pay_stars_enabled: ["پرداخت با Telegram Stars", "pay", boolv, onOff, "روشن یا خاموش (بسته‌های اعتبار و پلن‌هایی که قیمت Stars دارند)"],
+  card_rotation: ["چرخش بین کارت‌ها", "pay", choice({ rr: "نوبتی", least: "کم‌مصرف‌ترین", random: "تصادفی", weighted: "تصادفی وزنی", priority: "اولویت" }), (v) => ROT_FA[v] || v, "rr (نوبتی)، least (کم‌مصرف‌ترین امروز)، random، weighted (به وزن هر کارت) یا priority (اولین کارت مجاز)"],
+  pay_offset_min: ["کمترین اختلاف مبلغ یکتا", "pay", int0, (v) => fa(v), "تومان؛ مبلغ هر سفارش = قیمت ± یک عدد تصادفی در این بازه"],
+  pay_offset_max: ["بیشترین اختلاف مبلغ یکتا", "pay", (v) => { const n = int0(v); if (n < 1) throw new Error("دست‌کم ۱ تا مبلغ هر سفارش یکتا باشد."); if (n > 1000000) throw new Error("حداکثر ۱٬۰۰۰٬۰۰۰ تومان."); return n; }, (v) => fa(v), "تومان؛ هر چه بزرگ‌تر، سفارش باز هم‌زمان بیشتری روی یک کارت جا می‌شود"],
+  pay_offset_mode: ["جهت اختلاف مبلغ", "pay", choice({ add: "بیشتر از قیمت (اضافه به کیف پول)", sub: "کمتر از قیمت" }), (v) => (v === "sub" ? "کمتر از قیمت" : "بیشتر از قیمت (اضافه به کیف پول کاربر)"), "add یا sub"],
+  pay_expire_min: ["مهلت پرداخت هر سفارش", "pay", (v) => { const n = int0(v); if (n < 1 || n > 10080) throw new Error("بین ۱ و ۱۰۰۸۰ دقیقه."); return n; }, (v) => fa(v), "دقیقه"],
+  pay_max_open: ["سفارش باز هم‌زمان هر کاربر", "pay", int0, (v) => fa(v), "۰ = بی‌سقف"],
+  pay_max_photos: ["بیشترین عکس رسید هر سفارش", "pay", (v) => { const n = int0(v); if (n < 1 || n > 10) throw new Error("بین ۱ و ۱۰."); return n; }, (v) => fa(v), "۱ تا ۱۰"],
+  pay_max_text: ["بیشترین طول متن پیامک رسید", "pay", (v) => { const n = int0(v); if (n < 50 || n > 4000) throw new Error("بین ۵۰ و ۴۰۰۰."); return n; }, (v) => fa(v), "نویسه"],
+  pay_reject_reasons: ["دلیل‌های آمادهٔ رد رسید", "pay", (v) => linesOf(v).map((l) => l.slice(0, 200)).slice(0, 20), (v) => (v || []).join("\n"), "هر خط یک دلیل؛ ادمین هنگام رد یکی را انتخاب می‌کند یا دلیل دیگری می‌نویسد"],
+  dup_receipt_action: ["رسید تکراری", "pay", choice({ flag: "فقط برچسب برای ادمین", block: "نپذیرفتن" }), (v) => (v === "block" ? "نپذیرفتن" : "فقط برچسب برای ادمین"), "flag یا block (تأیید همیشه دستی است)"],
+  risk_weights: ["وزن برچسب‌های ریسک", "pay", (v) => { const o = {}; linesOf(v).forEach((l) => { const p = l.split(/[\s:=]+/); if (p.length < 2 || !/^[a-z_]+$/.test(p[0])) throw new Error("هر خط: «برچسب وزن»، مثلاً dup_photo 100"); o[p[0]] = int0(p[1]); }); return o; }, (v) => Object.entries(v || {}).map(([k, n]) => k + " " + n).join("\n"), "هر خط «برچسب وزن»: dup_photo، dup_text، dup_tracking، amount_mismatch، new_user، rejects، fast، text_only، many_orders"],
+  risk_medium: ["امتیاز ریسک متوسط از", "pay", int0, (v) => fa(v), ""],
+  risk_high: ["امتیاز ریسک بالا از", "pay", int0, (v) => fa(v), ""],
+  risk_new_user_hours: ["«حساب تازه» تا چند ساعت", "pay", int0, (v) => fa(v), "ساعت؛ ۰ = خاموش"],
+  risk_reject_count: ["برچسب «رد شدن‌های قبلی» از", "pay", int0, (v) => fa(v), "تعداد سفارش ردشده؛ ۰ = خاموش"],
+  risk_fast_sec: ["«رسید خیلی زود» زیر", "pay", int0, (v) => fa(v), "ثانیه پس از ثبت سفارش؛ ۰ = خاموش"],
+  risk_many_orders: ["«سفارش‌های زیاد امروز» از", "pay", int0, (v) => fa(v), "تعداد؛ ۰ = خاموش"],
+  wallet_partial: ["پرداخت بخشی از پلن با کیف پول", "pay", boolv, onOff, "روشن: موجودی کیف پول از مبلغ کارت کم می‌شود"],
+  wallet_negative_reversal: ["برگشت رسید می‌تواند کیف پول را منفی کند", "pay", boolv, onOff, "روشن یا خاموش"],
+  reverse_revoke_plan: ["با برگشت رسید، پلن هم لغو شود", "pay", boolv, onOff, "روشن یا خاموش"],
+  gift_enabled: ["کد هدیه", "pay", boolv, onOff, "روشن یا خاموش"],
+  discount_enabled: ["کد تخفیف", "pay", boolv, onOff, "روشن یا خاموش"]
 };
-const GROUPS = { price: "💰 قیمت‌ها و بسته‌ها", models: "🤖 مدل‌ها و کلیدها", stt: "🎙 گفتار به متن", links: "📥 لینک فایل و API", other: "⚙️ تنظیمات دیگر" };
+const GROUPS = { price: "💰 قیمت‌ها و بسته‌ها", models: "🤖 مدل‌ها و کلیدها", stt: "🎙 گفتار به متن", pay: "💳 پرداخت، پلن و کیف پول", links: "📥 لینک فایل و API", other: "⚙️ تنظیمات دیگر" };
 
 function nowS() { return Math.floor(Date.now() / 1000); }
 /* HH:MM on the panel's clock (PANEL_TZ, default Asia/Tehran) */
@@ -143,6 +177,7 @@ class Admin {
         await this.send(uid, "✅ کلید «" + st.provider + "» ذخیره شد (پیام حاوی کلید پاک شد).");
         { await this.group(uid, "models"); return true; }
       }
+      if (st.kind === "adm_reject") { await app.paybot.onRejectText(uid, st, text); return true; }
       if (st.kind === "adm_credit") { app.state.delete(uid); await this.credit(uid, text); return true; }
       if (st.kind === "adm_ban") { app.state.delete(uid); await this.ban(uid, text, true); return true; }
       if (st.kind === "adm_user") { app.state.delete(uid); await this.userInfo(uid, text); return true; }
@@ -231,6 +266,7 @@ class Admin {
       [{ text: "📊 آمار", callback_data: "a:stats" }, { text: "💳 پرداخت‌ها", callback_data: "a:pay" }],
       [{ text: GROUPS.price, callback_data: "a:g:price" }, { text: GROUPS.models, callback_data: "a:g:models" }],
       [{ text: GROUPS.stt, callback_data: "a:g:stt" }],
+      [{ text: "🧾 رسیدهای در انتظار (" + fa(this.s.get("SELECT COUNT(*) AS n FROM orders WHERE status='submitted'").n) + ")", callback_data: "r:q" }, { text: GROUPS.pay, callback_data: "a:g:pay" }],
       [{ text: "📣 پیام همگانی", callback_data: "a:bc" }, { text: "👤 کاربران", callback_data: "a:users" }],
       [{ text: "🔗 اتصال برنامه", callback_data: "a:keys" }, { text: "📥 لینک‌های فایل", callback_data: "a:lnk" }],
       [{ text: GROUPS.other, callback_data: "a:g:other" }]
@@ -418,4 +454,4 @@ class Admin {
   }
 }
 
-module.exports = { Admin, EDIT, GROUPS, mask, hhmm };
+module.exports = { Admin, EDIT, GROUPS, mask, hhmm, choice };

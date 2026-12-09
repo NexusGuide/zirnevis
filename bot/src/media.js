@@ -14,6 +14,7 @@ const { ZLLM } = require("./shared");
 const subs = require("./subs");
 const S = require("./stt");
 const { probe, jobDir, SttError } = require("./transcribe");
+const TX = require("./texts");
 
 const LANGS = [["auto", "تشخیص خودکار"], ["en", "انگلیسی"], ["ar", "عربی"], ["tr", "ترکی"], ["fr", "فرانسوی"], ["de", "آلمانی"], ["es", "اسپانیایی"], ["it", "ایتالیایی"], ["ru", "روسی"], ["ko", "کره‌ای"], ["ja", "ژاپنی"], ["zh", "چینی"], ["hi", "هندی"], ["pt", "پرتغالی"], ["fa", "فارسی"]];
 const LANG_FA = Object.fromEntries(LANGS);
@@ -31,8 +32,74 @@ const M = {
   gone: "این کار دیگر نیست.",
   cancelled: "لغو شد.",
   realLonger: "مدت واقعی این فایل {d} دقیقه است (بیشتر از مدتی که تلگرام گزارش داد) و هزینه‌اش {c} اعتبار می‌شود، ولی اعتبار شما {b} است.",
-  localPath: "فایل روی سرور Bot API شخصی هست ولی ربات اجازهٔ خواندنش را ندارد. مدیر ربات: همان خط نصب (install.sh) را یک بار دیگر اجرا کنید و «به‌روزرسانی با حفظ تنظیمات» را بزنید تا docker-compose.yml تازه نوشته شود (سرور Bot API باید با همان کاربر ربات اجرا شود)."
+  localPath: "فایل روی سرور Bot API شخصی هست ولی ربات اجازهٔ خواندنش را ندارد. مدیر ربات: همان خط نصب (install.sh) را یک بار دیگر اجرا کنید و «به‌روزرسانی با حفظ تنظیمات» را بزنید تا docker-compose.yml تازه نوشته شود (سرور Bot API باید با همان کاربر ربات اجرا شود).",
+  fetchFailed: "این فایل دریافت نشد؛ دوباره بفرستید.",
+  title: "🎙 <b>ویدیو و صدا به زیرنویس</b>",
+  file: "• {name} — {dur}",
+  output: "خروجی: {out}",
+  outFa: "زیرنویس فارسی + زیرنویس زبان اصلی",
+  outSrc: "فقط زیرنویس زبان اصلی",
+  lang: "زبان گفتار: {lang}",
+  model: "مدل ترجمه: {model}",
+  byPlan: "💎 از سهمیهٔ پلن «{plan}» ({min} دقیقه)",
+  cost: "هزینه: <b>{cost}</b> اعتبار ({min} دقیقه) · اعتبار شما: {balance}",
+  modelNotReady: "⚠️ مدل ترجمه آماده نیست؛ «فقط زبان اصلی» را انتخاب کنید یا بعداً امتحان کنید.",
+  modelNotReadyShort: "مدل ترجمه آماده نیست؛ «فقط زبان اصلی» را انتخاب کنید.",
+  cancelling: "در حال لغو…",
+  processing: "این فایل در حال پردازش است.",
+  started: "شروع شد؛ نتیجه همین‌جا می‌آید.",
+  queued: "⏳ در صف…",
+  progress: "🎙 {name}\nدر حال ساخت زیرنویس… {p}٪",
+  stQueue: "⏳ در صف",
+  stQueueAhead: "⏳ در صف؛ {n} کار جلوتر از شماست",
+  stDownload: "📥 دریافت فایل از تلگرام…",
+  downloadFailed: "فایل از تلگرام دریافت نشد.",
+  stExtract: "🎧 استخراج صدا…",
+  stStt: "🗣 تبدیل گفتار به متن…",
+  stSttPart: "🗣 تبدیل گفتار به متن — بخش {i} از {n}…",
+  stRetry: "🗣 سرویس گفتار شلوغ است؛ تلاش دوباره تا {s} ثانیهٔ دیگر…",
+  noSpeech: "گفتاری در این فایل پیدا نشد.",
+  silence: "{p}٪ سکوت حذف شد",
+  stProof: "✍️ بازبینی متن گفتار (غلط‌های شنیداری و نشانه‌گذاری)…",
+  stProofN: "✍️ بازبینی متن گفتار… {d} از {n}",
+  proofed: "{n} خط بازبینی شد",
+  stTr: "🇮🇷 ترجمه به فارسی…",
+  stTrN: "🇮🇷 ترجمه به فارسی… {d} از {n}",
+  trFailed: "ترجمه انجام نشد ({error})؛ هزینهٔ ترجمه برگشت",
+  trError: "خطای سرویس ترجمه",
+  stSend: "📤 ارسال فایل‌ها…",
+  capFa: "✅ {name}\nزیرنویس فارسی · {done} از {lines} خط",
+  capSrc: "✅ زیرنویس زبان اصلی{lang} · {lines} خط",
+  capSrcWithFa: "📝 زیرنویس زبان اصلی{lang} · {lines} خط",
+  capLang: " ({lang})",
+  done: "✅ زیرنویس آماده شد: {name}\nمدت: {dur} · {lines} خط",
+  doneNotes: "ℹ️ {notes}",
+  doneBack: "{n} اعتبار برگشت داده شد.",
+  doneFoot: "اعتبار فعلی: {b} · دانلود دوباره از «📚 کتابخانهٔ من»",
+  cancelledBack: "✖️ لغو شد؛ {n} اعتبار برگشت داده شد.",
+  failed: "❌ {name}: زیرنویس ساخته نشد ({error}).\nاعتبار این کار ({n}) برگشت داده شد.",
+  serviceError: "خطای سرویس",
+  planNoCover: "مدت واقعی این فایل {min} دقیقه است و {why}",
+  planNoCoverWhy: "پلن آن را پوشش نمی‌دهد"
 };
+TX.register("media", "ویدیو و صدا به زیرنویس", "media.", M, {
+  off: "خاموش است", notReady: "گفتار به متن آماده نیست", tooBigPublic: "فایل بزرگ، سرور عمومی ({s} {m})", tooBigLocal: "فایل بزرگ ({s} {m})", tooLong: "فایل طولانی ({d} {m})", checking: "در حال بررسی",
+  noAudio: "صدا ندارد", busy: "صف شلوغ", noCredit: "اعتبار کافی نیست ({c} {b})", gone: "کار دیگر نیست", cancelled: "لغو شد", realLonger: "مدت واقعی بیشتر ({d} {c} {b})", localPath: "مشکل دسترسی فایل محلی",
+  fetchFailed: "فایل دریافت نشد", title: "کارت: عنوان (HTML)", file: "کارت: فایل ({name} {dur})", output: "کارت: خروجی ({out})", outFa: "خروجی فارسی + اصلی", outSrc: "خروجی فقط زبان اصلی", lang: "کارت: زبان گفتار ({lang})",
+  model: "کارت: مدل ترجمه ({model})", byPlan: "کارت: از پلن ({plan} {min})", cost: "کارت: هزینه ({cost} {min} {balance}، HTML)", modelNotReady: "کارت: مدل ترجمه آماده نیست", modelNotReadyShort: "مدل ترجمه آماده نیست (هشدار دکمه)",
+  cancelling: "در حال لغو", processing: "در حال پردازش", started: "شروع شد (هشدار دکمه)", queued: "در صف", progress: "پیشرفت ({name} {p})", stQueue: "مرحله: در صف", stQueueAhead: "مرحله: کارهای جلوتر ({n})",
+  stDownload: "مرحله: دریافت فایل", downloadFailed: "دریافت از تلگرام نشد", stExtract: "مرحله: استخراج صدا", stStt: "مرحله: گفتار به متن", stSttPart: "مرحله: گفتار به متن، چند بخش ({i} {n})",
+  stRetry: "مرحله: تلاش دوباره ({s})", noSpeech: "گفتاری نیست", silence: "یادداشت: سکوت حذف شد ({p})", stProof: "مرحله: بازبینی", stProofN: "مرحله: بازبینی ({d} {n})", proofed: "یادداشت: خط‌های بازبینی‌شده ({n})",
+  stTr: "مرحله: ترجمه", stTrN: "مرحله: ترجمه ({d} {n})", trFailed: "یادداشت: ترجمه نشد ({error})", trError: "خطای سرویس ترجمه (پیش‌فرض)", stSend: "مرحله: ارسال فایل‌ها", capFa: "توضیح فایل فارسی ({name} {done} {lines})",
+  capSrc: "توضیح فایل زبان اصلی ({lang} {lines})", capSrcWithFa: "توضیح فایل زبان اصلی کنار فارسی ({lang} {lines})", capLang: "نام زبان در توضیح فایل ({lang})", done: "پایان ({name} {dur} {lines})",
+  doneNotes: "پایان: یادداشت‌ها ({notes})", doneBack: "پایان: اعتبار برگشتی ({n})", doneFoot: "پایان: اعتبار فعلی ({b})", cancelledBack: "لغو با برگشت اعتبار ({n})", failed: "ساخته نشد ({name} {error} {n})",
+  serviceError: "خطای سرویس (پیش‌فرض)", planNoCover: "مدت واقعی بیشتر از پلن ({min} {why})", planNoCoverWhy: "پلن پوشش نمی‌دهد"
+});
+/* the card's buttons (tone, model, glossary, spoken language, output use the shared «ui.btn.*» ones) */
+const M_BTN = { start: "▶️ شروع ({cost} اعتبار)", startPlan: "▶️ شروع (از پلن)", cancel: "✖️ لغو" };
+TX.register("mediabtn", "دکمه‌های ویدیو و صدا", "media.btn.", M_BTN, { start: "شروع ({cost})", startPlan: "شروع از پلن", cancel: "لغو" });
+/* the spoken languages' names (buttons and cards) */
+TX.register("lang", "نام زبان‌های گفتار", "lang.btn.", Object.fromEntries(LANGS), Object.fromEntries(LANGS.map(([k, t]) => [k, t + " (" + k + ")"])));
 function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 function fmt(s, o) { return String(s).replace(/\{(\w+)\}/g, (m, k) => (o[k] != null ? o[k] : m)); }
 function bar(p) { const n = Math.round(Math.max(0, Math.min(1, p)) * 10); return "▓".repeat(n) + "░".repeat(10 - n); }
@@ -56,9 +123,9 @@ class MediaFlow {
   /* ---------- a media message → card ---------- */
   async onMedia(m) {
     const uid = m.from.id, info = S.mediaOf(m), app = this.app;
-    if (this.st.get("stt_enabled") === false) return app.send(uid, M.off);
-    if (info.size && info.size > this.maxBytes) return app.send(uid, fmt(app.cfg.localApi ? M.tooBigLocal : M.tooBigPublic, { s: mb(info.size), m: fa(app.cfg.maxDownloadMb) }));
-    if (!app.stt.ready()) return app.send(uid, M.notReady);
+    if (this.st.get("stt_enabled") === false) return app.send(uid, this.app.t("media.off"));
+    if (info.size && info.size > this.maxBytes) return app.send(uid, fmt(app.cfg.localApi ? this.app.t("media.tooBigLocal") : this.app.t("media.tooBigPublic"), { s: mb(info.size), m: fa(app.cfg.maxDownloadMb) }));
+    if (!app.stt.ready()) return app.send(uid, this.app.t("media.notReady"));
     const p = this.s.prefs(uid);
     const opts = { mode: p.sttMode || "fa", lang: p.sttLang || this.st.get("stt_lang") || "auto", tone: p.tone || "natural", model: p.model || this.st.get("default_model"), series: p.series || 0, norm: p.norm !== false };
     const id = Number(this.s.run("INSERT INTO media(user_id,chat_id,file_id,size,name,kind,duration,opts,created_at) VALUES(?,?,?,?,?,?,?,?,?)", uid, m.chat.id, info.file_id, info.size, info.name, info.kind, info.duration, JSON.stringify(opts), nowS()).lastInsertRowid);
@@ -66,22 +133,22 @@ class MediaFlow {
     if (!duration) {
       this.trimOpen(uid, 1);
       /* a file without a length (sent as a document): fetch it now and measure it, so the card can show the price */
-      wait = await app.send(uid, M.checking);
+      wait = await app.send(uid, this.app.t("media.checking"));
       try {
         const got = await app.tg.downloadTo(info.file_id, path.join(this.dir(id), "input" + (path.extname(info.name) || ".bin")), this.maxBytes);
         const pr = await probe(got.path);
-        if (!pr.hasAudio) { this.s.run("UPDATE media SET status='cancelled' WHERE id=?", id); this.rmDir(id); return app.edit(uid, wait.message_id, M.noAudio, { reply_markup: app.backKb() }); }
+        if (!pr.hasAudio) { this.s.run("UPDATE media SET status='cancelled' WHERE id=?", id); this.rmDir(id); return app.edit(uid, wait.message_id, this.app.t("media.noAudio"), { reply_markup: app.backKb() }); }
         duration = pr.duration;
         this.s.run("UPDATE media SET duration=?, path=?, size=? WHERE id=?", duration, got.path, got.size, id);
       } catch (e) {
         this.s.run("UPDATE media SET status='cancelled' WHERE id=?", id); this.rmDir(id);
-        const t = e instanceof TgError && e.code === 413 ? fmt(app.cfg.localApi ? M.tooBigLocal : M.tooBigPublic, { s: mb(info.size), m: fa(app.cfg.maxDownloadMb) }) : e.localPath ? M.localPath : e instanceof SttError ? e.fa : "این فایل دریافت نشد؛ دوباره بفرستید.";
+        const t = e instanceof TgError && e.code === 413 ? fmt(app.cfg.localApi ? this.app.t("media.tooBigLocal") : this.app.t("media.tooBigPublic"), { s: mb(info.size), m: fa(app.cfg.maxDownloadMb) }) : e.localPath ? this.app.t("media.localPath") : e instanceof SttError ? e.fa : this.app.t("media.fetchFailed");
         app.log("media check:", e.message);
         return app.edit(uid, wait.message_id, t, { reply_markup: app.backKb() });
       }
     }
     const maxMin = Number(this.st.get("stt_max_min")) || 240;
-    if (duration > maxMin * 60) { this.s.run("UPDATE media SET status='cancelled' WHERE id=?", id); this.rmDir(id); const t = fmt(M.tooLong, { d: fa(Math.ceil(duration / 60)), m: fa(maxMin) }); return wait ? app.edit(uid, wait.message_id, t, { reply_markup: app.backKb() }) : app.send(uid, t); }
+    if (duration > maxMin * 60) { this.s.run("UPDATE media SET status='cancelled' WHERE id=?", id); this.rmDir(id); const t = fmt(this.app.t("media.tooLong"), { d: fa(Math.ceil(duration / 60)), m: fa(maxMin) }); return wait ? app.edit(uid, wait.message_id, t, { reply_markup: app.backKb() }) : app.send(uid, t); }
     const v = this.view(id);
     let sent;
     if (wait) { await app.edit(uid, wait.message_id, v.text, { parse_mode: "HTML", reply_markup: v.kb }); sent = wait; }
@@ -92,44 +159,57 @@ class MediaFlow {
     const mdl = this.app.engine.model(o.model, row.user_id);
     return S.sttCost(this.st, row.duration, o.mode === "fa", mdl ? mdl.mult : 1);
   }
+  /* what this job needs from a plan (plans.js decide) */
+  need(row, o) {
+    const mins = Math.max(1, Math.ceil((Number(row.duration) || 0) / 60 - 1e-9)), faMode = o.mode === "fa", mdl = faMode ? this.app.engine.model(o.model, row.user_id) : null;
+    return { metrics: { media_min: mins, media_min_day: mins, jobs_day: 1 }, each: { max_media_min: mins, max_media_mb: Math.ceil((Number(row.size) || 0) / 1048576) },
+      features: [faMode ? "media_fa" : "media_src"].concat(faMode && o.series ? ["glossary"] : []), tone: faMode ? o.tone : null, model: mdl ? mdl.id : null, jobs: 1, tokens: faMode };
+  }
+  entitle(row, o) { return this.app.settings.plans.decide(row.user_id, this.need(row, o), { admin: this.app.isAdmin(row.user_id) }); }
   view(id, sub) {
     const row = this.s.get("SELECT * FROM media WHERE id=?", id), o = JSON.parse(row.opts), app = this.app;
-    const total = this.cost(row, o), bal = this.s.user(row.user_id).credits, faMode = o.mode === "fa";
-    const mdl = app.engine.model(o.model, row.user_id), tone = ZLLM.TONES[o.tone] || ZLLM.TONES.natural;
+    const ent = this.entitle(row, o), byPlan = ent.via === "plan";
+    const total = byPlan ? 0 : this.cost(row, o), bal = this.s.user(row.user_id).credits, faMode = o.mode === "fa";
+    const mdl = app.engine.model(o.model, row.user_id), toneId = ZLLM.TONES[o.tone] ? o.tone : "natural", T = (k, v) => app.t(k, v);
     const ser = o.series ? this.s.get("SELECT name FROM series WHERE id=? AND user_id=?", o.series, row.user_id) : null;
-    const lines = ["🎙 <b>ویدیو و صدا به زیرنویس</b>", "", "• " + esc(row.name) + " — " + fa(S.fmtDur(row.duration)), "",
-      "خروجی: " + (faMode ? "زیرنویس فارسی + زیرنویس زبان اصلی" : "فقط زیرنویس زبان اصلی"), "زبان گفتار: " + (LANG_FA[o.lang] || o.lang)];
-    if (faMode) lines.push("لحن: " + tone.fa + " — <i>" + esc(tone.h) + "</i>", "مدل ترجمه: " + esc(mdl ? mdl.title : "—"), "واژه‌نامه: " + esc(ser ? ser.name : "بدون واژه‌نامه"), "یکدست‌سازی املایی: " + (o.norm ? "روشن" : "خاموش"));
-    lines.push("", "هزینه: <b>" + fa(total) + "</b> اعتبار (" + fa(Math.max(1, Math.ceil(row.duration / 60 - 1e-9))) + " دقیقه) · اعتبار شما: " + fa(bal));
-    if (faMode && !this.translateReady(o.model)) lines.push("⚠️ مدل ترجمه آماده نیست؛ «فقط زبان اصلی» را انتخاب کنید یا بعداً امتحان کنید.");
-    if (bal < total) lines.push("⚠️ اعتبار کافی نیست؛ اول «🛒 خرید اعتبار».");
-    const P = "v:" + id + ":", back = [{ text: "↩️ بازگشت", callback_data: P + "bk" }];
+    const mins = fa(Math.max(1, Math.ceil(row.duration / 60 - 1e-9)));
+    const lines = [T("media.title"), "", T("media.file", { name: esc(row.name), dur: fa(S.fmtDur(row.duration)) }), "",
+      T("media.output", { out: T(faMode ? "media.outFa" : "media.outSrc") }), T("media.lang", { lang: esc(app.langName(o.lang)) })];
+    if (faMode) lines.push(T("ui.cardTone", { tone: esc(app.toneName(toneId)), hint: esc(app.toneHint(toneId)) }), T("media.model", { model: esc(mdl ? mdl.title : "—") }),
+      T("ui.cardGloss", { gloss: esc(ser ? ser.name : T("ui.noGloss")) }), T("ui.cardNorm", { state: T(o.norm ? "ui.on" : "ui.off") }));
+    if (byPlan) lines.push("", T("media.byPlan", { plan: esc(ent.sub.title), min: mins }));
+    else if (ent.deny) lines.push("", "⚠️ " + esc(ent.deny === "need_plan" ? app.t("pay.needPlan") : ent.deny));
+    else lines.push("", T("media.cost", { cost: fa(total), min: mins, balance: fa(bal) }) + (ent.why ? "\n" + T("ui.planWhy", { why: esc(ent.why) }) : ""));
+    if (faMode && !this.translateReady(o.model)) lines.push(T("media.modelNotReady"));
+    if (!byPlan && !ent.deny && bal < total) lines.push(T("ui.lowCredit"));
+    const P = "v:" + id + ":", back = [app.backBtn(P + "bk")], cancel = { text: T("media.btn.cancel"), callback_data: P + "x" };
     let kb;
-    if (sub === "lang") kb = LANGS.map(([k, t]) => ({ text: (o.lang === k ? "✓ " : "") + t, callback_data: P + "l:" + k })).reduce((rows, x, i) => { if (i % 3 === 0) rows.push([]); rows[rows.length - 1].push(x); return rows; }, []).concat([back]);
-    else if (sub === "tone") kb = TONE_ORDER.map((k) => ({ text: (o.tone === k ? "✓ " : "") + ZLLM.TONES[k].fa, callback_data: P + "t:" + k })).reduce((rows, x, i) => { if (i % 3 === 0) rows.push([]); rows[rows.length - 1].push(x); return rows; }, []).concat([back]);
-    else if (sub === "model") kb = app.engine.models(row.user_id).map((x) => [{ text: (o.model === x.id ? "✓ " : "") + x.title + (x.mult !== 1 ? " (×" + fa(x.mult) + ")" : ""), callback_data: P + "m:" + x.id }]).concat([back]);
-    else if (sub === "series") kb = [[{ text: (!o.series ? "✓ " : "") + "بدون واژه‌نامه", callback_data: P + "s:0" }]].concat(this.s.all("SELECT id,name FROM series WHERE user_id=? ORDER BY id DESC LIMIT 20", row.user_id).map((x) => [{ text: (o.series === x.id ? "✓ " : "") + x.name, callback_data: P + "s:" + x.id }])).concat([back]);
+    if (sub === "lang") kb = LANGS.map(([k]) => ({ text: app.sel(o.lang === k, app.langName(k)), callback_data: P + "l:" + k })).reduce((rows, x, i) => { if (i % 3 === 0) rows.push([]); rows[rows.length - 1].push(x); return rows; }, []).concat([back]);
+    else if (sub === "tone") kb = app.toneKb(P, o.tone, back);
+    else if (sub === "model") kb = app.modelKb(P, row.user_id, o.model, back);
+    else if (sub === "series") kb = app.seriesKb(P, row.user_id, o.series, back);
     else {
-      kb = [[{ text: (faMode ? "✓ " : "") + "🇮🇷 فارسی + اصلی", callback_data: P + "md:fa" }, { text: (!faMode ? "✓ " : "") + "📝 فقط زبان اصلی", callback_data: P + "md:src" }],
-        [{ text: "🗣 زبان گفتار: " + (LANG_FA[o.lang] || o.lang), callback_data: P + "lm" }]];
-      if (faMode) kb.push([{ text: "🎭 لحن: " + tone.fa, callback_data: P + "tm" }, { text: "🤖 " + (mdl ? mdl.title : "مدل"), callback_data: P + "mm" }],
-        [{ text: "📖 " + (ser ? ser.name : "واژه‌نامه"), callback_data: P + "sm" }, { text: (o.norm ? "✅" : "⬜") + " یکدست‌سازی", callback_data: P + "n" }]);
-      kb.push(bal < total ? [{ text: "🛒 خرید اعتبار", callback_data: "buyl" }, { text: "✖️ لغو", callback_data: P + "x" }] : [{ text: "▶️ شروع (" + fa(total) + " اعتبار)", callback_data: P + "go" }, { text: "✖️ لغو", callback_data: P + "x" }]);
+      kb = [[{ text: app.sel(faMode, T("ui.btn.modeFa")), callback_data: P + "md:fa" }, { text: app.sel(!faMode, T("ui.btn.modeSrc")), callback_data: P + "md:src" }],
+        [{ text: T("ui.btn.langMenu", { lang: app.langName(o.lang) }), callback_data: P + "lm" }]];
+      if (faMode) kb.push(...app.optRows(P, toneId, mdl, ser, o.norm));
+      kb.push(ent.deny ? [{ text: app.t("btn.plans"), callback_data: "p:l" }, cancel]
+        : byPlan ? [{ text: T("media.btn.startPlan"), callback_data: P + "go" }, cancel]
+          : bal < total ? [{ text: T("btn.buy"), callback_data: "buyl" }, cancel] : [{ text: T("media.btn.start", { cost: fa(total) }), callback_data: P + "go" }, cancel]);
     }
-    return { text: lines.join("\n"), kb: { inline_keyboard: kb }, total, opts: o, row };
+    return { text: lines.join("\n"), kb: { inline_keyboard: kb }, total, opts: o, row, ent };
   }
 
   /* ---------- buttons ---------- */
   async onCallback(q, data, ans) {
     const uid = q.from.id, msg = q.message, [, sid, act, val] = data.split(":"), id = Number(sid), app = this.app;
     const row = this.s.get("SELECT * FROM media WHERE id=? AND user_id=?", id, uid);
-    if (!row) return ans(M.gone);
+    if (!row) return ans(this.app.t("media.gone"));
     if (act === "c") { // cancel a queued or running job
       const r = this.running.get(id);
-      if (r) { r.cancel = true; return ans("در حال لغو…"); }
-      return ans(M.gone);
+      if (r) { r.cancel = true; return ans(this.app.t("media.cancelling")); }
+      return ans(this.app.t("media.gone"));
     }
-    if (row.status !== "open") return ans(row.status === "running" || row.status === "queued" ? "این فایل در حال پردازش است." : M.gone);
+    if (row.status !== "open") return ans(row.status === "running" || row.status === "queued" ? this.app.t("media.processing") : this.app.t("media.gone"));
     const o = JSON.parse(row.opts);
     const save = () => {
       this.s.run("UPDATE media SET opts=? WHERE id=?", JSON.stringify(o), id);
@@ -145,8 +225,8 @@ class MediaFlow {
     else if (act === "n") { o.norm = !o.norm; save(); }
     else if (act === "x") {
       this.s.run("UPDATE media SET status='cancelled' WHERE id=?", id); this.rmDir(id);
-      await ans(M.cancelled);
-      return app.edit(msg.chat.id, msg.message_id, "✖️ " + M.cancelled, { reply_markup: app.backKb() });
+      await ans(this.app.t("media.cancelled"));
+      return app.edit(msg.chat.id, msg.message_id, this.app.t("ui.cardCancelled"), { reply_markup: app.backKb() });
     } else if (act === "go") return this.start(row, q, ans);
     await ans();
     const v = this.view(id, sub);
@@ -155,37 +235,41 @@ class MediaFlow {
 
   async start(row, q, ans) {
     const app = this.app, s = this.s, v = this.view(row.id), o = v.opts;
-    if (!app.stt.ready()) return ans(M.notReady, true);
-    if (o.mode === "fa" && !this.translateReady(o.model)) return ans("مدل ترجمه آماده نیست؛ «فقط زبان اصلی» را انتخاب کنید.", true);
+    if (!app.stt.ready()) return ans(this.app.t("media.notReady"), true);
+    if (o.mode === "fa" && !this.translateReady(o.model)) return ans(this.app.t("media.modelNotReadyShort"), true);
     const busy = s.get("SELECT COUNT(*) AS n FROM media WHERE status IN ('queued','running')").n;
     const qmax = Number(this.st.get("stt_queue_max"));
-    if (busy >= (Number.isFinite(qmax) ? qmax : 10)) return ans(M.busy, true);
+    if (busy >= (Number.isFinite(qmax) ? qmax : 10)) return ans(this.app.t("media.busy"), true);
+    if (v.ent.deny) return ans(v.ent.deny === "need_plan" ? app.t("pay.needPlan") : v.ent.deny, true);
+    const plan = v.ent.via === "plan" ? v.ent.sub : null;
     const jid = "s" + crypto.randomBytes(6).toString("hex"), mdl = app.engine.model(o.model) || {};
     try {
       s.tx(() => {
-        s.addCredits(row.user_id, -v.total, "stt", jid);
+        if (plan) app.settings.plans.consume(plan, row.user_id, v.ent.amounts, "job:" + jid);
+        else s.addCredits(row.user_id, -v.total, "stt", jid);
         s.run("UPDATE media SET status='queued', cost=?, job_id=? WHERE id=?", v.total, jid, row.id);
         s.run("INSERT INTO jobs(id,user_id,source,name,status,cost,model,provider,opts,secs,created_at) VALUES(?,?,'stt',?,'queued',?,?,?,?,?,?)",
           jid, row.user_id, row.name, v.total, o.mode === "fa" ? mdl.model || "" : "", o.mode === "fa" ? mdl.provider || "" : "", JSON.stringify(o), row.duration, nowS());
       });
     } catch (e) {
-      if (e.code === "NO_CREDIT") return ans(fmt(M.noCredit, { c: fa(v.total), b: fa(e.balance) }), true);
+      if (e.code === "NO_CREDIT") return ans(fmt(this.app.t("media.noCredit"), { c: fa(v.total), b: fa(e.balance) }), true);
       throw e;
     }
-    await ans("شروع شد؛ نتیجه همین‌جا می‌آید.");
+    await ans(this.app.t("media.started"));
     const chat = q.message.chat.id, mid = q.message.message_id;
     this.running.set(row.id, { cancel: false });
-    await app.edit(chat, mid, "⏳ در صف…", { reply_markup: this.cancelKb(row.id) });
+    await app.edit(chat, mid, this.app.t("media.queued"), { reply_markup: this.cancelKb(row.id) });
     app.track(this.run(row.id, chat, mid, v.total, o, jid));
   }
-  cancelKb(id) { return { inline_keyboard: [[{ text: "✖️ لغو", callback_data: "v:" + id + ":c" }]] }; }
+  cancelKb(id) { return { inline_keyboard: [[{ text: this.app.t("media.btn.cancel"), callback_data: "v:" + id + ":c" }]] }; }
 
   /* ---------- the job ---------- */
   async run(id, chat, mid, cost, o, jid) {
     const app = this.app, s = this.s, ctl = this.running.get(id) || { cancel: false }, cancelled = () => ctl.cancel;
     const row0 = s.get("SELECT * FROM media WHERE id=?", id);
-    let stage = "⏳ در صف", p = 0, lastEdit = 0, timer = null, finished = false;
-    const render = () => "🎙 " + esc(row0.name) + "\n" + "در حال ساخت زیرنویس… " + fa(Math.round(p * 100)) + "٪\n" + bar(p) + "\n\n" + stage;
+    const T = (k, v) => app.t(k, v);
+    let stage = T("media.stQueue"), p = 0, lastEdit = 0, timer = null, finished = false;
+    const render = () => T("media.progress", { name: esc(row0.name), p: fa(Math.round(p * 100)) }) + "\n" + bar(p) + "\n\n" + stage;
     const flush = async (force) => {
       if (finished) return;
       const t = Date.now();
@@ -195,22 +279,22 @@ class MediaFlow {
     };
     const set = (st, pp) => { stage = st; if (pp != null) p = Math.max(p, pp); flush(false); };
     this.sem.setLimit(Number(this.st.get("stt_parallel")) || 1);
-    if (this.sem.busy >= this.sem.n) set("⏳ در صف؛ " + fa(this.sem.waiting + 1) + " کار جلوتر از شماست");
+    if (this.sem.busy >= this.sem.n) set(T("media.stQueueAhead", { n: fa(this.sem.waiting + 1) }));
     const faMode = o.mode === "fa", srcEnd = faMode ? 0.65 : 0.95;
     try {
       await this.sem.use(async () => {
-        if (cancelled()) throw new SttError(M.cancelled, "cancelled", { cancelled: true });
+        if (cancelled()) throw new SttError(this.app.t("media.cancelled"), "cancelled", { cancelled: true });
         s.run("UPDATE media SET status='running' WHERE id=?", id);
         s.run("UPDATE jobs SET status='running' WHERE id=?", jid);
         const dir = this.dir(id);
         let file = row0.path && fs.existsSync(row0.path) ? row0.path : null;
         if (!file) {
-          set("📥 دریافت فایل از تلگرام…", 0.01);
+          set(T("media.stDownload"), 0.01);
           try { file = (await app.tg.downloadTo(row0.file_id, path.join(dir, "input" + (path.extname(row0.name) || ".bin")), this.maxBytes)).path; }
           catch (e) {
-            if (e instanceof TgError && e.code === 413) throw new SttError(fmt(app.cfg.localApi ? M.tooBigLocal : M.tooBigPublic, { s: mb(row0.size), m: fa(app.cfg.maxDownloadMb) }), e.message);
-            if (e.localPath) throw new SttError(M.localPath, e.message, { config: true });
-            throw new SttError("فایل از تلگرام دریافت نشد.", e.message);
+            if (e instanceof TgError && e.code === 413) throw new SttError(fmt(app.cfg.localApi ? this.app.t("media.tooBigLocal") : this.app.t("media.tooBigPublic"), { s: mb(row0.size), m: fa(app.cfg.maxDownloadMb) }), e.message);
+            if (e.localPath) throw new SttError(this.app.t("media.localPath"), e.message, { config: true });
+            throw new SttError(T("media.downloadFailed"), e.message);
           }
         }
         /* the length Telegram gave is what the sender's app said (a video can claim 1 s and be 4 hours): measure the file,
@@ -221,67 +305,69 @@ class MediaFlow {
         const tr = await app.stt.transcribeFile(file, {
           lang, words: this.st.get("stt_words") !== false, vad: this.st.get("stt_vad") !== false, chunkSec: this.st.get("stt_chunk_sec"), dir, cancelled, duration: paid.secs, maxSecs: paid.maxSecs,
           onProgress: (stg, d, n) => {
-            if (stg === "extract") set("🎧 استخراج صدا…", 0.03 + 0.07 * (n ? Math.min(1, d / n) : 0));
-            else set("🗣 تبدیل گفتار به متن" + (n > 1 ? " — بخش " + fa(Math.min(d + 1, n)) + " از " + fa(n) : "") + "…", 0.1 + (srcEnd - 0.1) * (n ? d / n : 0));
+            if (stg === "extract") set(T("media.stExtract"), 0.03 + 0.07 * (n ? Math.min(1, d / n) : 0));
+            else set(n > 1 ? T("media.stSttPart", { i: fa(Math.min(d + 1, n)), n: fa(n) }) : T("media.stStt"), 0.1 + (srcEnd - 0.1) * (n ? d / n : 0));
           },
-          onRetry: (e, wait) => set("🗣 سرویس گفتار شلوغ است؛ تلاش دوباره تا " + fa(Math.round(wait / 1000)) + " ثانیهٔ دیگر…")
+          onRetry: (e, wait) => set(T("media.stRetry", { s: fa(Math.round(wait / 1000)) }))
         });
         if (tr.adminAlert) this.alertAdmins("⚠️ گفتار به متن: یک سرویس کار نکرد (کلید، سهمیه یا مدل): " + String(tr.adminAlert.raw || tr.adminAlert.fa || tr.adminAlert.message).slice(0, 300));
-        if (!tr.cues.length) throw new SttError("گفتاری در این فایل پیدا نشد.", "no speech", { noSpeech: true });
+        if (!tr.cues.length) throw new SttError(T("media.noSpeech"), "no speech", { noSpeech: true });
         /* the real length (Telegram's may be rounded or missing): never charge more, give back what a shorter file costs less */
         let realCost = Math.min(cost, S.sttCost(this.st, tr.secs, faMode, (app.engine.model(o.model) || {}).mult || 1));
         const srcLang = tr.lang || lang || "src";
         let cues = tr.cues;
         const engineName = tr.engine ? tr.engine.svc + " | " + tr.engine.model : "";
         const notes = tr.notes.slice();
-        if (tr.removed > 0.05) notes.push(fa(Math.round(tr.removed * 100)) + "٪ سکوت حذف شد");
+        if (tr.removed > 0.05) notes.push(T("media.silence", { p: fa(Math.round(tr.removed * 100)) }));
         let faSrt = null, translated = 0, usage = { in: 0, out: 0 }, usd = 0, back = cost - realCost;
         if (faMode) {
           if (this.proofOn(o.model)) {
-            set("✍️ بازبینی متن گفتار (غلط‌های شنیداری و نشانه‌گذاری)…", srcEnd);
-            const pr = await app.stt.proofread(cues, o.model, srcLang === "src" ? "" : srcLang, (d, n) => set("✍️ بازبینی متن گفتار… " + fa(d) + " از " + fa(n), srcEnd + 0.07 * (d / n)), cancelled);
-            if (!pr.skipped) { cues = cues.map((c, i) => Object.assign({}, c, { text: pr.texts[i] })); usage.in += pr.usage.in; usage.out += pr.usage.out; if (pr.changed) notes.push(fa(pr.changed) + " خط بازبینی شد"); }
+            set(T("media.stProof"), srcEnd);
+            const pr = await app.stt.proofread(cues, o.model, srcLang === "src" ? "" : srcLang, (d, n) => set(T("media.stProofN", { d: fa(d), n: fa(n) }), srcEnd + 0.07 * (d / n)), cancelled);
+            if (!pr.skipped) { cues = cues.map((c, i) => Object.assign({}, c, { text: pr.texts[i] })); usage.in += pr.usage.in; usage.out += pr.usage.out; if (pr.changed) notes.push(T("media.proofed", { n: fa(pr.changed) })); }
           }
-          if (cancelled()) throw new SttError(M.cancelled, "cancelled", { cancelled: true });
-          set("🇮🇷 ترجمه به فارسی…", 0.73);
+          if (cancelled()) throw new SttError(this.app.t("media.cancelled"), "cancelled", { cancelled: true });
+          set(T("media.stTr"), 0.73);
           const segs = cues.map((c) => ({ start: c.start, end: c.end, original: c.text }));
           try {
-            const r = await app.engine.translate(segs, { model: o.model, tone: o.tone, seriesId: o.series, userId: row0.user_id, normalize: o.norm, name: row0.name }, (d, n) => set("🇮🇷 ترجمه به فارسی… " + fa(d) + " از " + fa(n), 0.73 + 0.24 * (n ? d / n : 1)), cancelled);
+            const r = await app.engine.translate(segs, { model: o.model, tone: o.tone, seriesId: o.series, userId: row0.user_id, normalize: o.norm, name: row0.name }, (d, n) => set(T("media.stTrN", { d: fa(d), n: fa(n) }), 0.73 + 0.24 * (n ? d / n : 1)), cancelled);
             translated = r.translated; usage.in += r.usage.in; usage.out += r.usage.out; usd = r.usd;
             faSrt = subs.toSrt(segs, r.out);
             /* lines that did not translate: their share of the translation part comes back */
             const srcOnly = S.sttCost(this.st, tr.secs, false, 1), trPart = Math.max(0, realCost - srcOnly);
             if (segs.length && translated < segs.length) back += Math.floor(trPart * (segs.length - translated) / segs.length);
           } catch (e) {
-            if (cancelled()) throw new SttError(M.cancelled, "cancelled", { cancelled: true });
+            if (cancelled()) throw new SttError(this.app.t("media.cancelled"), "cancelled", { cancelled: true });
             /* the transcript is still worth sending: the translation part is refunded */
             app.log("stt job", jid, "translation failed:", e.raw || e.message);
             back = cost - Math.min(realCost, S.sttCost(this.st, tr.secs, false, 1));
-            notes.push("ترجمه انجام نشد (" + String(e.fa || "خطای سرویس ترجمه") + ")؛ هزینهٔ ترجمه برگشت");
+            notes.push(T("media.trFailed", { error: String(e.fa || T("media.trError")) }));
             if (e.config || e.quota) this.alertAdmins("⚠️ ترجمهٔ زیرنویس ویدیو به‌خاطر کلید یا اعتبار سرویس مدل انجام نشد: " + String(e.raw || e.fa).slice(0, 300));
           }
         }
         const srcSrt = S.toSrt(cues);
-        set("📤 ارسال فایل‌ها…", 0.98);
+        set(T("media.stSend"), 0.98);
         back = Math.max(0, Math.min(cost, back));
         s.tx(() => {
           s.run("UPDATE jobs SET status='done', lines=?, done=?, translated=?, chars=?, tokens_in=?, tokens_out=?, usd=?, result=?, result_src=?, refunded=?, secs=?, provider=COALESCE(NULLIF(provider,''),?), error=?, opts=?, finished_at=? WHERE id=?",
             cues.length, cues.length, translated, cues.reduce((a, c) => a + c.text.length, 0), usage.in, usage.out, usd, faSrt, srcSrt, back, tr.secs, engineName, notes.join(" · ").slice(0, 300) || null, JSON.stringify(Object.assign({}, o, { srcLang })), nowS(), jid);
           s.run("UPDATE media SET status='done' WHERE id=?", id);
           if (back > 0) s.addCredits(row0.user_id, back, "refund_partial", jid);
+          const ps = app.settings.plans.paidBy("job:" + jid);
+          if (ps && usage.in + usage.out > 0) app.settings.plans.consume({ id: ps }, row0.user_id, { tokens: usage.in + usage.out }, "job:" + jid + ":tok");
         });
         const base = S.baseName(row0.name);
         if (faSrt) {
-          const sent = await app.tg.upload("sendDocument", { chat_id: chat, caption: "✅ " + row0.name + "\nزیرنویس فارسی · " + fa(translated) + " از " + fa(cues.length) + " خط" }, { document: { buffer: Buffer.from("\ufeff" + faSrt, "utf8"), name: base + ".fa.srt", type: "application/x-subrip" } });
+          const sent = await app.tg.upload("sendDocument", { chat_id: chat, caption: T("media.capFa", { name: row0.name, done: fa(translated), lines: fa(cues.length) }) }, { document: { buffer: Buffer.from("\ufeff" + faSrt, "utf8"), name: base + ".fa.srt", type: "application/x-subrip" } });
           if (sent && sent.document) s.run("UPDATE jobs SET result_file_id=? WHERE id=?", sent.document.file_id, jid);
         }
-        const sent2 = await app.tg.upload("sendDocument", { chat_id: chat, caption: (faSrt ? "📝 " : "✅ ") + "زیرنویس زبان اصلی" + (srcLang !== "src" ? " (" + (LANG_FA[srcLang] || srcLang) + ")" : "") + " · " + fa(cues.length) + " خط" }, { document: { buffer: Buffer.from("\ufeff" + srcSrt, "utf8"), name: base + "." + srcLang + ".srt", type: "application/x-subrip" } });
+        const sent2 = await app.tg.upload("sendDocument", { chat_id: chat, caption: T(faSrt ? "media.capSrcWithFa" : "media.capSrc", { lang: srcLang !== "src" ? T("media.capLang", { lang: app.langName(srcLang) }) : "", lines: fa(cues.length) }) }, { document: { buffer: Buffer.from("\ufeff" + srcSrt, "utf8"), name: base + "." + srcLang + ".srt", type: "application/x-subrip" } });
         if (sent2 && sent2.document) s.run("UPDATE jobs SET result_src_file_id=? WHERE id=?", sent2.document.file_id, jid);
         finished = true; if (timer) clearTimeout(timer);
-        const done = ["✅ زیرنویس آماده شد: " + esc(row0.name), "مدت: " + fa(S.fmtDur(tr.secs)) + " · " + fa(cues.length) + " خط"];
-        if (notes.length) done.push("ℹ️ " + notes.join(" · "));
-        if (back > 0) done.push(fa(back) + " اعتبار برگشت داده شد.");
-        done.push("", "اعتبار فعلی: " + fa(s.user(row0.user_id).credits) + " · دانلود دوباره از «📚 کتابخانهٔ من»");
+        const done = [T("media.done", { name: esc(row0.name), dur: fa(S.fmtDur(tr.secs)), lines: fa(cues.length) })];
+        if (notes.length) done.push(T("media.doneNotes", { notes: notes.join(" · ") }));
+        if (back > 0) done.push(T("media.doneBack", { n: fa(back) }));
+        done.push("", T("media.doneFoot", { b: fa(s.user(row0.user_id).credits) }));
         try { await app.edit(chat, mid, done.join("\n"), { reply_markup: app.backKb() }); } catch (e) { app.log("stt final edit:", e.message); }
       });
     } catch (e) {
@@ -291,9 +377,10 @@ class MediaFlow {
         s.run("UPDATE jobs SET status='failed', error=?, refunded=cost, finished_at=? WHERE id=?", String(e.fa || e.message || e).slice(0, 300), nowS(), jid);
         s.run("UPDATE media SET status=? WHERE id=?", e.cancelled ? "cancelled" : "failed", id);
         if (backAll > 0) s.addCredits(row0.user_id, backAll, e.cancelled ? "refund_cancel" : "refund_failed", jid, true);
+        app.settings.plans.release("job:" + jid); app.settings.plans.release("job:" + jid + ":extra");
       });
       app.log("stt job", jid, e.cancelled ? "cancelled" : "failed:", e.raw || e.message);
-      const t = e.cancelled ? "✖️ لغو شد؛ " + fa(backAll) + " اعتبار برگشت داده شد." : "❌ " + esc(row0.name) + ": زیرنویس ساخته نشد (" + esc(e.fa || "خطای سرویس") + ").\nاعتبار این کار (" + fa(backAll) + ") برگشت داده شد.";
+      const t = e.cancelled ? T("media.cancelledBack", { n: fa(backAll) }) : T("media.failed", { name: esc(row0.name), error: esc(e.fa || T("media.serviceError")), n: fa(backAll) });
       try { await app.edit(chat, mid, t, { reply_markup: app.backKb() }); } catch { try { await app.send(chat, t); } catch { /* ok */ } }
       if (!e.cancelled && (e.config || e.quota || e.status === 401)) this.alertAdmins("⚠️ گفتار به متن انجام نشد: " + String(e.raw || e.fa || e.message).slice(0, 300));
     } finally {
@@ -310,11 +397,24 @@ class MediaFlow {
     const paidSecs = Math.max(1, Math.ceil((Number(row.duration) || 0) / 60 - 1e-9)) * 60;
     let pr = null;
     try { pr = await probe(file); } catch (e) { app.log("stt probe:", e.raw || e.message); }
-    if (pr && !pr.hasAudio) throw new SttError(M.noAudio, "no audio stream");
+    if (pr && !pr.hasAudio) throw new SttError(this.app.t("media.noAudio"), "no audio stream");
     const real = pr && pr.duration > 0 ? pr.duration : 0;
     if (!real) return { cost, secs: row.duration, maxSecs: paidSecs };
-    if (real > maxMin * 60 + 1) throw new SttError(fmt(M.tooLong, { d: fa(Math.ceil(real / 60)), m: fa(maxMin) }), "too long " + real);
+    if (real > maxMin * 60 + 1) throw new SttError(fmt(this.app.t("media.tooLong"), { d: fa(Math.ceil(real / 60)), m: fa(maxMin) }), "too long " + real);
     /* a few seconds over Telegram's rounded length is not a longer file */
+    const P = app.settings.plans, ps = P.paidBy("job:" + jid);
+    if (ps) {
+      const paidMin = Math.max(1, Math.ceil((Number(row.duration) || 0) / 60 - 1e-9)), realMin = Math.max(1, Math.ceil(Math.max(Number(row.duration) || 0, real - 3) / 60 - 1e-9));
+      if (realMin > paidMin) {
+        const sub = P.subView(s.get("SELECT * FROM subscriptions WHERE id=?", ps)), extra = realMin - paidMin;
+        const why = sub && P.check(sub, row.user_id, { metrics: { media_min: extra, media_min_day: extra }, each: { max_media_min: realMin } });
+        if (!sub || why) throw new SttError(app.t("media.planNoCover", { min: fa(realMin), why: why || app.t("media.planNoCoverWhy") }), "plan does not cover the real length " + real);
+        P.consume(sub, row.user_id, { media_min: extra, media_min_day: extra }, "job:" + jid + ":extra");
+        s.run("UPDATE jobs SET secs=? WHERE id=?", real, jid); s.run("UPDATE media SET duration=? WHERE id=?", real, row.id);
+        return { cost, secs: real, maxSecs: real + 2 };
+      }
+      return { cost, secs: real, maxSecs: Math.max(real + 2, paidMin * 60) };
+    }
     const need = S.sttCost(this.st, Math.max(Number(row.duration) || 0, real - 3), faMode, mult);
     if (need > cost) {
       try {
@@ -324,7 +424,7 @@ class MediaFlow {
           s.run("UPDATE media SET cost=?, duration=? WHERE id=?", need, real, row.id);
         });
       } catch (e) {
-        if (e.code === "NO_CREDIT") throw new SttError(fmt(M.realLonger, { d: fa(Math.ceil(real / 60)), c: fa(need), b: fa(e.balance + cost) }), "no credit for the real length " + real);
+        if (e.code === "NO_CREDIT") throw new SttError(fmt(this.app.t("media.realLonger"), { d: fa(Math.ceil(real / 60)), c: fa(need), b: fa(e.balance + cost) }), "no credit for the real length " + real);
         throw e;
       }
       return { cost: need, secs: real, maxSecs: real + 2 };
@@ -360,4 +460,4 @@ class MediaFlow {
   }
 }
 
-module.exports = { MediaFlow, LANGS, M };
+module.exports = { MediaFlow, LANGS, M, M_BTN };
