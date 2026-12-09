@@ -26,7 +26,7 @@ class Client {
 }
 const csrfOf = (html) => (/name="csrf" value="([^"]+)"/.exec(html) || [])[1];
 
-const PAGES = ["/admin", "/admin/reports", "/admin/users", "/admin/users/1001", "/admin/payments", "/admin/jobs", "/admin/broadcast", "/admin/bot", "/admin/bot/admins", "/admin/bot/storage",
+const PAGES = ["/admin", "/admin/reports", "/admin/users", "/admin/users/1001", "/admin/payments", "/admin/jobs", "/admin/broadcast", "/admin/bot", "/admin/admins", "/admin/bot/storage",
   "/admin/keys", "/admin/settings/models", "/admin/settings/stt", "/admin/stt", "/admin/settings/price", "/admin/links", "/admin/settings/links", "/admin/apikeys",
   "/admin/settings/other", "/admin/backups", "/admin/update", "/admin/security",
   "/admin/providers", "/admin/providers/deepseek", "/admin/catalog", "/admin/usage", "/admin/usage?d=7", "/admin/audit",
@@ -128,13 +128,20 @@ test("panel pages: shell, CSP, real data, users, jobs, payments, admins, setting
     r = await c.get("/admin/payments?status=paid");
     assert.match(r.text, /بازپرداخت/);
 
-    /* admins: add from the recent users, remove */
+    /* admins: add from the recent users, remove (phase 4C: the first admin of an install is its owner and stays) */
     r = await c.post("/admin/bot/admin-add", { csrf, id: "1002" });
-    assert.equal(r.loc, "/admin/bot/admins?m=admin"); assert.deepEqual(cfg.admins, [1002]);
-    r = await c.get("/admin/bot/admins");
-    assert.match(r.text, /حذف این ادمین/);
+    assert.equal(r.loc, "/admin/admins?m=admin"); assert.deepEqual(cfg.admins, [1002]);
+    assert.equal((await c.get("/admin/bot/admins")).loc, "/admin/admins");
+    r = await c.get("/admin/admins");
+    assert.match(r.text, /مالک — قفل/);
     r = await c.post("/admin/bot/admin-remove", { csrf, id: "1002" });
-    assert.equal(r.loc, "/admin/bot/admins?m=unadmin"); assert.deepEqual(cfg.admins, []);
+    assert.equal(r.status, 400); assert.match(r.text, /مالک ربات حذف نمی‌شود/); assert.deepEqual(cfg.admins, [1002]);
+    r = await c.post("/admin/bot/admin-add", { csrf, id: "1003" });
+    assert.deepEqual(cfg.admins, [1002, 1003]);
+    r = await c.get("/admin/admins/1003");
+    assert.match(r.text, /حذف ادمین/);
+    r = await c.post("/admin/bot/admin-remove", { csrf, id: "1003" });
+    assert.equal(r.loc, "/admin/admins?m=unadmin"); assert.deepEqual(cfg.admins, [1002]);
 
     /* settings: one section's form saves only its keys; a switch posts off, or off then on */
     const before = app.settings.get("auto_delete");

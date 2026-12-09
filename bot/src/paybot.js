@@ -296,7 +296,7 @@ class PayBot {
   /* to every admin: the first photo with the summary and the buttons (or the summary alone), then the other photos */
   async notifyAdmins(o, only) {
     const app = this.app, recs = this.pay.receipts(o.id), photos = recs.filter((r) => r.kind === "photo"), text = this.reviewText(o);
-    for (const a of only ? [only] : app.cfg.admins) {
+    for (const a of only ? [only] : app.cfg.admins.filter((x) => app.can(x, "receipts.review"))) {
       try {
         let m;
         if (photos.length && text.length <= 1024) { m = await app.tg.call("sendPhoto", { chat_id: a, photo: photos[0].file_id, caption: text, reply_markup: this.reviewKb(o) }); this.pay.reviewAdd(o.id, a, a, m.message_id, "photo"); }

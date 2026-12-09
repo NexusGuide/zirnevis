@@ -55,8 +55,72 @@ const MIGRATIONS = [
   { v: 8, name: "phase 4A: users (ban reason, who and when, first source), user_tags, user_notes, admin_messages, tickets; support_messages.ticket_id / file_id / file_kind (older messages grouped into one ticket per user)",
     up(db) { phase4Users(db); } },
   { v: 9, name: "phase 4B: broadcasts (persistent queue, schedule, media, buttons, audience) and broadcast_targets; users.lang, rules_ver / rules_at (rules acceptance), approval / approval_at / approval_by (new-user approval), activated_at (passed every gate; referral reward)",
-    up(db) { phase4Broadcast(db); } }
+    up(db) { phase4Broadcast(db); } },
+  { v: 10, name: "phase 4C: admins with roles and permissions (admins, admin_roles), admin invites, one-time panel login codes, two-step verification (TOTP, hashed recovery codes) for admins and the panel password account; admin_audit.admin_id / source / ua, append-only (triggers) with a purge floor for retention; orders.decided_admin / reversed_admin, broadcasts.admin_id",
+    up(db) { phase4Admins(db); } }
 ];
+
+/* ---------- migration 10 (frozen: later changes go in a new migration) ---------- */
+/* the predefined roles as of v10 (titles and permissions are edited in the panel afterwards) */
+const P4C_ROLES = [
+  ["owner", "مالک", ["*"]],
+  ["admin", "مدیر", ["users.view", "users.edit", "users.block", "wallet.adjust", "receipts.review", "cards.manage", "plans.manage", "providers.manage", "keys.view_masked", "keys.edit", "models.manage", "broadcast.send", "texts.edit", "settings.edit", "tickets.reply", "jobs.manage", "reports.view", "backups.manage", "audit.view"]],
+  ["finance", "مالی", ["users.view", "wallet.adjust", "receipts.review", "cards.manage", "plans.manage", "reports.view"]],
+  ["support", "پشتیبانی", ["users.view", "users.edit", "users.block", "tickets.reply", "jobs.manage"]],
+  ["operator", "اپراتور فنی", ["users.view", "providers.manage", "keys.view_masked", "keys.edit", "models.manage", "jobs.manage", "settings.edit", "reports.view"]]
+];
+function idOfActor(a) { const m = /^(?:tg|web-tg):(\d{1,15})$/.exec(String(a || "")); return m ? Number(m[1]) : null; }
+function phase4Admins(db) {
+  const t = Math.floor(Date.now() / 1000);
+  db.exec(`CREATE TABLE IF NOT EXISTS admin_roles (
+    id TEXT PRIMARY KEY, title TEXT NOT NULL, perms TEXT NOT NULL DEFAULT '[]', builtin INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS admins (
+    tg_id INTEGER PRIMARY KEY, role TEXT NOT NULL DEFAULT 'admin', perms TEXT, name TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','removed')), added_by TEXT, added_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+    totp_secret TEXT, totp_on INTEGER NOT NULL DEFAULT 0, totp_step INTEGER NOT NULL DEFAULT 0, recovery TEXT NOT NULL DEFAULT '[]', last_login INTEGER
+  );
+  CREATE TABLE IF NOT EXISTS admin_invites (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, code_hash TEXT NOT NULL UNIQUE, role TEXT NOT NULL, perms TEXT, note TEXT NOT NULL DEFAULT '',
+    created_by TEXT, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, used_by INTEGER, used_at INTEGER, revoked INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE IF NOT EXISTS admin_logins (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, tg_id INTEGER NOT NULL, code_hash TEXT NOT NULL, link_hash TEXT NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, used_at INTEGER, tries INTEGER NOT NULL DEFAULT 0, ip TEXT, ua TEXT
+  );
+  CREATE INDEX IF NOT EXISTS admin_logins_tg ON admin_logins(tg_id, created_at);
+  CREATE TABLE IF NOT EXISTS admin_audit_purge (id INTEGER PRIMARY KEY AUTOINCREMENT, before_ms INTEGER NOT NULL, at INTEGER NOT NULL, actor TEXT);`);
+  const ins = db.prepare("INSERT OR IGNORE INTO admin_roles(id,title,perms,builtin,created_at,updated_at) VALUES(?,?,?,1,?,?)");
+  for (const [id, title, perms] of P4C_ROLES) ins.run(id, title, JSON.stringify(perms), t, t);
+  for (const c of ["totp_secret TEXT", "totp_on INTEGER NOT NULL DEFAULT 0", "totp_step INTEGER NOT NULL DEFAULT 0", "recovery TEXT NOT NULL DEFAULT '[]'"]) addColumn(db, "web_users", c.split(" ")[0], c.slice(c.indexOf(" ") + 1));
+  addColumn(db, "web_sessions", "method", "TEXT");
+  /* the audit log: which admin (Telegram id), from where (panel | api | bot | system) and the browser */
+  const freshAudit = !hasColumn(db, "admin_audit", "source");
+  addColumn(db, "admin_audit", "admin_id", "INTEGER");
+  addColumn(db, "admin_audit", "source", "TEXT");
+  addColumn(db, "admin_audit", "ua", "TEXT");
+  if (freshAudit) {
+    const up = db.prepare("UPDATE admin_audit SET admin_id=?, source=? WHERE id=?");
+    for (const r of db.prepare("SELECT id, actor FROM admin_audit").all()) up.run(idOfActor(r.actor), /^tg:/.test(r.actor) ? "bot" : /^web/.test(r.actor) ? "panel" : "system", r.id);
+  }
+  db.exec(`CREATE INDEX IF NOT EXISTS admin_audit_admin ON admin_audit(admin_id, at);
+  CREATE INDEX IF NOT EXISTS admin_audit_target ON admin_audit(target);
+  CREATE TRIGGER IF NOT EXISTS admin_audit_no_update BEFORE UPDATE ON admin_audit BEGIN SELECT RAISE(ABORT, 'admin_audit is append-only'); END;
+  CREATE TRIGGER IF NOT EXISTS admin_audit_no_delete BEFORE DELETE ON admin_audit
+    WHEN OLD.at >= (SELECT COALESCE(MAX(before_ms), 0) FROM admin_audit_purge) BEGIN SELECT RAISE(ABORT, 'admin_audit is append-only'); END;`);
+  /* which admin decided a receipt or sent a broadcast (the actor text stays as it was) */
+  const freshOrders = !hasColumn(db, "orders", "decided_admin");
+  addColumn(db, "orders", "decided_admin", "INTEGER");
+  addColumn(db, "orders", "reversed_admin", "INTEGER");
+  if (freshOrders) {
+    const up = db.prepare("UPDATE orders SET decided_admin=?, reversed_admin=? WHERE id=?");
+    for (const o of db.prepare("SELECT id, decided_by, reversed_by FROM orders WHERE decided_by IS NOT NULL OR reversed_by IS NOT NULL").all()) up.run(idOfActor(o.decided_by), idOfActor(o.reversed_by), o.id);
+  }
+  const freshBc = !hasColumn(db, "broadcasts", "admin_id");
+  addColumn(db, "broadcasts", "admin_id", "INTEGER");
+  if (freshBc) { const up = db.prepare("UPDATE broadcasts SET admin_id=? WHERE id=?"); for (const b of db.prepare("SELECT id, actor FROM broadcasts").all()) up.run(idOfActor(b.actor), b.id); }
+}
 
 /* ---------- migration 9 (frozen) ---------- */
 function phase4Broadcast(db) {

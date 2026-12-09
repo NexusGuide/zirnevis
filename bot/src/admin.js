@@ -90,6 +90,15 @@ const EDIT = {
   join_cache_sec: ["اعتبار بررسی عضویت (ثانیه)", "gates", (v) => { const n = int0(v); if (n > 86400) throw new Error("حداکثر ۸۶۴۰۰."); return n; }, (v) => fa(v), "عضویتی که تأیید شد تا این مدت دوباره بررسی نمی‌شود؛ ۰ = هر بار"],
   ref_reward_toman: ["پاداش دعوت در کیف پول (تومان)", "gates", int0, (v) => (v ? fa(v) + " تومان" : "خاموش"), "وقتی دوست دعوت‌شده از همهٔ مرحله‌های ورود بگذرد، به کیف پول دعوت‌کننده؛ ۰ = خاموش"],
   ref_reward_max: ["سقف پاداش دعوت هر کاربر", "gates", int0, (v) => (v ? fa(v) + " دعوت" : "بی‌سقف"), "تعداد دعوت پاداش‌دار برای هر دعوت‌کننده؛ ۰ = بی‌سقف"],
+  /* phase 4C: admins, panel login and the audit log */
+  admin_default_role: ["نقش پیش‌فرض ادمین تازه", "admins", (v) => { const t = String(v).trim(); if (!/^[a-z][a-z0-9_-]{1,31}$/.test(t) || t === "owner") throw new Error("شناسهٔ یک نقش (نه owner)، مثلاً admin یا support."); return t; }, (v) => v, "شناسهٔ نقش برای ادمینی که با شناسه یا فهرست دستی اضافه می‌شود"],
+  admin_invite_ttl_hours: ["مهلت لینک دعوت ادمین (ساعت)", "admins", (v) => { const n = int0(v); if (n < 1 || n > 720) throw new Error("بین ۱ و ۷۲۰."); return n; }, (v) => fa(v), "۱ تا ۷۲۰"],
+  panel_code_ttl_min: ["مهلت کد ورود پنل (دقیقه)", "admins", (v) => { const n = int0(v); if (n < 2 || n > 60) throw new Error("بین ۲ و ۶۰."); return n; }, (v) => fa(v), "کد و لینکی که ربات برای ورود می‌فرستد؛ ۲ تا ۶۰"],
+  panel_idle_hours: ["بستن نشست پنل پس از بی‌کاری (ساعت)", "admins", (v) => { const n = int0(v); if (n < 1 || n > 720) throw new Error("بین ۱ و ۷۲۰."); return n; }, (v) => fa(v), "۱ تا ۷۲۰"],
+  panel_max_days: ["بیشترین عمر نشست پنل (روز)", "admins", (v) => { const n = int0(v); if (n < 1 || n > 90) throw new Error("بین ۱ و ۹۰."); return n; }, (v) => fa(v), "۱ تا ۹۰"],
+  panel_require_2fa: ["تأیید دومرحله‌ای برای همهٔ ادمین‌ها اجباری", "admins", boolv, onOff, "روشن: تا تأیید دومرحله‌ای را روشن نکنند فقط صفحهٔ امنیت باز است"],
+  panel_password_login: ["ورود با رمز حساب مالک", "admins", boolv, onOff, "خاموش: فقط ورود با کد تلگرام؛ لینک تازهٔ zbot admin-link دوباره روشنش می‌کند"],
+  audit_retention_days: ["نگه‌داری گزارش تغییرات (روز)", "admins", (v) => { const n = int0(v); if (n && (n < 30 || n > 3650)) throw new Error("۰ یا بین ۳۰ و ۳۶۵۰."); return n; }, (v) => (v ? fa(v) + " روز" : "همیشه"), "۰ = همیشه؛ قدیمی‌ترها روزانه پاک می‌شوند (ثبت می‌شود)"],
   broadcast_rate: ["سرعت پیام همگانی (پیام در ثانیه)", "other", (v) => { const n = int0(v); if (n < 1 || n > 25) throw new Error("بین ۱ و ۲۵ (محدودیت تلگرام حدود ۳۰ پیام در ثانیه است)."); return n; }, (v) => fa(v), "۱ تا ۲۵"],
   bc_retries: ["تلاش دوبارهٔ پیام همگانی ناموفق", "other", (v) => { const n = int0(v); if (n > 10) throw new Error("حداکثر ۱۰."); return n; }, (v) => fa(v), "بار؛ کاربری که ربات را بسته دوباره امتحان نمی‌شود"],
   bc_require_test: ["پیام همگانی فقط پس از ارسال آزمایشی", "other", boolv, onOff, "روشن: پیش از شروع یا زمان‌بندی، یک بار برای ادمین‌ها فرستاده شود"],
@@ -174,9 +183,28 @@ const EDIT = {
   job_resume_max: ["بیشترین دفعهٔ ادامهٔ یک کار", "feat", (v) => { const n = int0(v); if (n > 10) throw new Error("حداکثر ۱۰."); return n; }, (v) => fa(v), "بعد از این تعداد، کار ناموفق می‌شود و اعتبارش برمی‌گردد"],
   job_log_keep_days: ["نگه‌داری گزارش و ورودی کارها (روز)", "feat", (v) => { const n = int0(v); if (n < 1 || n > 3650) throw new Error("بین ۱ و ۳۶۵۰."); return n; }, (v) => fa(v), "گزارش کار و فایل ورودی کارهای تمام‌شده پس از این مدت پاک می‌شود (برای «اجرای دوباره» لازم است)"]
 };
-const GROUPS = { gates: "🚪 ورود کاربران: تعمیر، تأیید، قوانین، عضویت، دعوت", price: "💰 قیمت‌ها و بسته‌ها", models: "🤖 مدل‌ها و کلیدها", stt: "🎙 گفتار به متن", feat: "🧩 قابلیت‌ها و صف کارها", pay: "💳 پرداخت، پلن و کیف پول", links: "📥 لینک فایل و API", other: "⚙️ تنظیمات دیگر" };
+const GROUPS = { gates: "🚪 ورود کاربران: تعمیر، تأیید، قوانین، عضویت، دعوت", price: "💰 قیمت‌ها و بسته‌ها", models: "🤖 مدل‌ها و کلیدها", stt: "🎙 گفتار به متن", feat: "🧩 قابلیت‌ها و صف کارها", pay: "💳 پرداخت، پلن و کیف پول", links: "📥 لینک فایل و API", other: "⚙️ تنظیمات دیگر", admins: "👮 ادمین‌ها، ورود پنل و گزارش تغییرات" };
 
 function nowS() { return Math.floor(Date.now() / 1000); }
+
+/* phase 4C: the permission (admins.js) every Telegram admin action needs — commands, the a:… buttons and the answers a
+   menu waits for. Deny by default: an action not listed here is refused (tests/bot-admins.test.js checks every one). */
+const { GROUP_PERM } = require("./web/perms");
+const CMD_PERMS = { "/panel": "any", "/stats": "reports.view", "/revoke": "settings.edit", "/unrevoke": "settings.edit", "/reply": "tickets.reply", "/refund": "wallet.adjust",
+  "/credit": "wallet.adjust", "/ban": "users.block", "/unban": "users.block", "/tickets": "tickets.reply", "/user": "users.view" };
+const CB_PERMS = { main: "any", stats: "reports.view", k: "keys.edit", dl: "models.manage", rm: "models.manage", pay: "reports.view", rf: "wallet.adjust", rfid: "wallet.adjust", rfok: "wallet.adjust",
+  users: "users.view", uinfo: "users.view", ui: "users.view", un: "users.view", cr: "wallet.adjust", ban: "users.block", ub: "users.block", bb: "users.block", rp: "tickets.reply",
+  tl: "tickets.reply", tv: "tickets.reply", tr: "tickets.reply", tc: "tickets.reply", rvk: "settings.edit", urv: "settings.edit", lnk: "settings.edit", bc: "broadcast.send", bcgo: "broadcast.send",
+  mt: "settings.edit", keys: "server.manage", nk: "server.manage", kr: "server.manage" };
+const STATE_PERMS = { adm_treply: "tickets.reply", adm_reply: "tickets.reply", adm_banwhy: "users.block", adm_ban: "users.block", adm_key: "keys.edit", adm_reject: "receipts.review",
+  adm_credit: "wallet.adjust", adm_user: "users.view", adm_refund: "wallet.adjust", adm_bc: "broadcast.send", adm_bc_ok: "broadcast.send", adm_newkey: "server.manage", adm_revoke: "settings.edit" };
+/* a group page / a setting: the permission of its settings group (the same map as the panel's /admin/settings/<g>) */
+function cbPerm(act, a1) {
+  if (act === "g") return GROUP_PERM[a1] || null;
+  if (act === "e") return EDIT[a1] ? GROUP_PERM[EDIT[a1][1]] || null : null;
+  return CB_PERMS[act] || null;
+}
+function statePerm(st) { return st.kind === "adm_set" ? (EDIT[st.key] ? GROUP_PERM[EDIT[st.key][1]] || null : null) : STATE_PERMS[st.kind] || null; }
 /* HH:MM on the panel's clock (PANEL_TZ, default Asia/Tehran) */
 function hhmm(ms) { try { return new Date(ms).toLocaleTimeString("fa-IR", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: process.env.PANEL_TZ || "Asia/Tehran" }); } catch { return new Date(ms).toISOString().slice(11, 16); } }
 
@@ -190,8 +218,13 @@ class Admin {
   send(...a) { return this.app.send(...a); }
 
   /* → true when the message was an admin command or an answer the panel was waiting for */
+  /* may this admin use it? a refusal answers with the «adm.denied» text */
+  may(uid, perm) { return !!perm && (perm === "any" || this.app.can(uid, perm)); }
+  deniedText(perm) { return this.app.t("adm.denied", { perm: perm && perm !== "any" ? this.app.t("adm.perm." + perm) : "—" }); }
   async onMessage(m, cmd, arg) {
     const uid = m.from.id, app = this.app;
+    if (cmd && CMD_PERMS[cmd] && !this.may(uid, CMD_PERMS[cmd])) { await this.send(uid, this.deniedText(CMD_PERMS[cmd])); return true; }
+    { const st0 = app.state.get(uid); if (!cmd && st0 && String(st0.kind).startsWith("adm_") && !this.may(uid, statePerm(st0))) { app.state.delete(uid); await this.send(uid, this.deniedText(statePerm(st0))); return true; } }
     if (cmd === "/panel") { await this.main(uid); return true; }
     if (cmd === "/stats") { await this.send(uid, this.statsText() + "\n\n" + app.uploader.statsText()); return true; }
     if (cmd === "/revoke" || cmd === "/unrevoke") {
@@ -297,6 +330,8 @@ class Admin {
     const uid = q.from.id, msg = q.message, d = q.data.slice(2), [act, a1] = d.split(":");
     const app = this.app;
     const edit = (text, kb) => app.edit(msg.chat.id, msg.message_id, text, Object.assign({ disable_web_page_preview: true }, kb ? { reply_markup: { inline_keyboard: kb } } : {}));
+    const need = cbPerm(act, a1);
+    if (!this.may(uid, need)) return ans(this.deniedText(need).slice(0, 190), true);
     await ans();
     if (act === "main") { app.state.delete(uid); return this.main(uid, msg); }
     if (act === "stats") return edit(this.statsText(), [[{ text: "↩️ پنل", callback_data: "a:main" }]]);
@@ -370,6 +405,9 @@ class Admin {
       [{ text: "🎫 تیکت‌های باز (" + fa(this.s.get("SELECT COUNT(*) AS n FROM tickets WHERE status='open'").n) + ")", callback_data: "a:tl" }, { text: GROUPS.other, callback_data: "a:g:other" }],
       [{ text: (this.st.get("maintenance") === true ? "🛠 تعمیر روشن · " : "🚪 ") + "ورود کاربران (" + fa(this.s.get("SELECT COUNT(*) AS n FROM users WHERE approval='pending'").n) + " در انتظار)", callback_data: "a:g:gates" }, { text: this.st.get("maintenance") === true ? "✅ پایان تعمیر" : "🛠 حالت تعمیر", callback_data: "a:mt" }]
     ];
+    /* only the buttons this admin may use (r:q = receipts.review) */
+    const ok = (b) => b.callback_data === "r:q" ? this.may(uid, "receipts.review") : (() => { const [x, y, z] = String(b.callback_data || "").split(":"); return x !== "a" || this.may(uid, cbPerm(y, z)); })();
+    for (let i = kb.length - 1; i >= 0; i--) { kb[i] = kb[i].filter(ok); if (!kb[i].length) kb.splice(i, 1); }
     const pub = this.app.cfg.publicUrl;
     if (/^https:\/\//.test(pub || "")) kb.push([{ text: "🌐 پنل وب (همهٔ تنظیمات)", url: pub + "/admin" }]);
     kb.push([{ text: "↩️ منوی ربات", callback_data: "u:menu" }]);
@@ -554,4 +592,4 @@ class Admin {
   }
 }
 
-module.exports = { Admin, EDIT, GROUPS, mask, hhmm, choice };
+module.exports = { CMD_PERMS, CB_PERMS, STATE_PERMS, cbPerm, statePerm, Admin, EDIT, GROUPS, mask, hhmm, choice };

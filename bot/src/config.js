@@ -20,6 +20,7 @@ function loadConfig(env = process.env) {
     botApi,
     localApi: local,
     admins: list(env.ADMIN_IDS).map(Number).filter(Number.isFinite),
+    owner: int(env.ZBOT_OWNER || env.OWNER_ID, 0),  // the owner (phase 4C, admins.js); else the first admin, pinned once
     linkSecret: String(env.LINK_SECRET || "").trim(),
     dataDir,
     storageChannels: list(env.STORAGE_CHANNELS || env.STORAGE_CHANNEL),
@@ -185,7 +186,16 @@ const DEFAULTS = {
   join_channels: [],             // mandatory channels for the whole bot: [{chat: "@x" | "-100…", url, title}] (force_join is only for file links)
   join_cache_sec: 600,           // a confirmed membership is trusted this long before getChatMember is asked again
   ref_reward_toman: 0,           // integer toman to the inviter's wallet when an invited user passes every gate (0 = off)
-  ref_reward_max: 0              // rewarded invites per inviter (0 = no cap)
+  ref_reward_max: 0,             // rewarded invites per inviter (0 = no cap)
+  /* phase 4C: admins, panel login and the audit log (admins.js) */
+  admin_default_role: "admin",   // the role of an admin added by id from the manual list (or found in ADMIN_IDS) without one
+  admin_invite_ttl_hours: 48,    // an admin invite link works this long (once)
+  panel_code_ttl_min: 10,        // a panel login code / link sent by the bot works this long (once, 5 tries)
+  panel_idle_hours: 24,          // a panel session ends after this long without a request
+  panel_max_days: 7,             // and after this long in any case
+  panel_require_2fa: false,      // every admin must turn on two-step verification before using the panel (the security page stays open)
+  panel_password_login: true,    // the owner's password account (setup link) can sign in; off = only the Telegram code
+  audit_retention_days: 0        // audit entries older than this are purged once a day (0 = kept forever)
 };
 
 /* the settings that now live in their own tables (migration 4): Settings reads and writes them there, in the old shape,

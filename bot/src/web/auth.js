@@ -55,6 +55,9 @@ class WebAuth {
     this.ipLimit = new Limiter(opt.ipMax || 8, 15 * 60);
     this.userLimit = new Limiter(opt.userMax || 20, 15 * 60);
     this.tgSeen = new Map();
+    /* phase 4C: idle and maximum session age from the settings (seconds), read on every check */
+    this.idle = opt.idle || (() => IDLE);
+    this.maxAge = opt.maxAge || (() => MAX_AGE);
   }
   hasUsers() { return !!this.s.get("SELECT 1 AS x FROM web_users LIMIT 1"); }
   /* ---------- setup link ---------- */
@@ -106,16 +109,16 @@ class WebAuth {
     });
   }
   /* ---------- sessions ---------- */
-  createSession({ userId = null, tgId = null, ip = "", ua = "" }) {
+  createSession({ userId = null, tgId = null, ip = "", ua = "", method = null }) {
     const id = rnd(32), csrf = rnd(24), t = nowS();
-    this.s.run("INSERT INTO web_sessions(id_hash,user_id,tg_id,csrf,created_at,seen_at,expires_at,ip,ua) VALUES(?,?,?,?,?,?,?,?,?)", sha(id), userId, tgId, csrf, t, t, t + MAX_AGE, String(ip).slice(0, 64), String(ua).slice(0, 200));
+    this.s.run("INSERT INTO web_sessions(id_hash,user_id,tg_id,csrf,created_at,seen_at,expires_at,ip,ua,method) VALUES(?,?,?,?,?,?,?,?,?,?)", sha(id), userId, tgId, csrf, t, t, t + this.maxAge(), String(ip).slice(0, 64), String(ua).slice(0, 200), method);
     return { id, csrf };
   }
   session(id) {
     if (!id || !/^[A-Za-z0-9_-]{20,100}$/.test(id)) return null;
     const r = this.s.get("SELECT * FROM web_sessions WHERE id_hash=?", sha(id)), t = nowS();
     if (!r) return null;
-    if (r.expires_at < t || r.seen_at + IDLE < t) { this.s.run("DELETE FROM web_sessions WHERE id_hash=?", r.id_hash); return null; }
+    if (r.expires_at < t || r.created_at + this.maxAge() < t || r.seen_at + this.idle() < t) { this.s.run("DELETE FROM web_sessions WHERE id_hash=?", r.id_hash); return null; }
     if (t - r.seen_at > 60) this.s.run("UPDATE web_sessions SET seen_at=? WHERE id_hash=?", t, r.id_hash);
     r.user = r.user_id ? this.s.get("SELECT id, username FROM web_users WHERE id=?", r.user_id) : null;
     if (r.user_id && !r.user) return null;
@@ -123,7 +126,9 @@ class WebAuth {
   }
   destroy(id) { if (id) this.s.run("DELETE FROM web_sessions WHERE id_hash=?", sha(id)); }
   destroyAll() { this.s.run("DELETE FROM web_sessions"); }
-  sweep() { const t = nowS(); this.s.run("DELETE FROM web_sessions WHERE expires_at<? OR seen_at<?", t, t - IDLE); }
+  /* every session of one principal: the password account (userId) or an admin (tgId) */
+  destroyFor({ userId, tgId }) { if (userId) this.s.run("DELETE FROM web_sessions WHERE user_id=?", userId); else if (tgId) this.s.run("DELETE FROM web_sessions WHERE tg_id=? AND user_id IS NULL", tgId); }
+  sweep() { const t = nowS(); this.s.run("DELETE FROM web_sessions WHERE expires_at<? OR seen_at<? OR created_at<?", t, t - this.idle(), t - this.maxAge()); }
   /* ---------- Telegram Login Widget ---------- */
   /* q: the widget's query (id, first_name, …, auth_date, hash) → telegram id, or "" */
   checkTelegram(q, token, maxAge = 600) {

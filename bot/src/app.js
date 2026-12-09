@@ -28,6 +28,7 @@ const { Users } = require("./users");
 const { Tickets, fileOf } = require("./tickets");
 const { Broadcasts } = require("./broadcast");
 const { Gates } = require("./gates");
+const { Admins } = require("./admins");
 
 const T = {
   welcome: "سلام! 👋 من ربات «زیرنویس فارسی» هستم.\n\n🎬 «ترجمهٔ زیرنویس»: فایل SRT، VTT یا ASS را به فارسی روان ترجمه می‌کنم (یک فصل کامل را هم با هم).\n🎙 «ویدیو/صدا به زیرنویس»: از گفتار ویدیو یا صدا زیرنویس می‌سازم (زبان اصلی و فارسی).\n\nیکی از دو دکمهٔ بالا را بزنید تا قدم‌به‌قدم راهنمایی‌تان کنم؛ یا فایل را مستقیم بفرستید.",
@@ -205,6 +206,8 @@ class App {
     this.tickets = new Tickets(this);
     this.broadcasts = new Broadcasts(this);
     this.gates = new Gates(this);
+    this.admins = new Admins(this);
+    this.admins.sync();
     this.billing.texts = this.texts;
     this.me = null;
     this.queues = new Map();   // user id → promise chain
@@ -213,6 +216,8 @@ class App {
     this.bg = new Set();       // background work (tests wait for it)
   }
   isAdmin(uid) { return this.cfg.admins.includes(Number(uid)); }
+  /* phase 4C: an admin's permission (admins.js); the owner has every one */
+  can(uid, perm) { return this.admins.can(uid, perm); }
   textCtx() {
     const c = this.als.getStore(), u = c && c.uid ? this.store.user(c.uid) : null;
     if (!u) return null;
@@ -398,7 +403,7 @@ class App {
     if (isNew) {
       const ref = /^\/start\s+ref_(\d+)/.exec(text);
       const sp = /^\/start(?:@\S+)?\s+(\S+)/.exec(text);
-      this.store.run("UPDATE users SET src=? WHERE id=?", ref ? "ref:" + ref[1] : sp ? (links.parseCode(this.cfg.linkSecret, sp[1], 0) ? "link" : "start:" + sp[1].slice(0, 60)) : "direct", uid);
+      this.store.run("UPDATE users SET src=? WHERE id=?", ref ? "ref:" + ref[1] : sp ? (links.parseCode(this.cfg.linkSecret, sp[1], 0) ? "link" : /^adm_/.test(sp[1]) ? "admin-invite" : "start:" + sp[1].slice(0, 60)) : "direct", uid);
       const w = this.billing.welcomeNew(uid, ref ? Number(ref[1]) : null);
       this.gates.onNew(uid);
       if (w.trial || w.refBonus) await this.send(uid, this.t("ui.giftStart", { n: fa(w.trial + w.refBonus) }), { noMenu: true }); // the menu comes right after
@@ -406,6 +411,8 @@ class App {
     if (m.successful_payment) return this.onPaid(m);
     const cmd = text.startsWith("/") ? text.split(/\s+/)[0].split("@")[0].toLowerCase() : "";
     const arg = cmd ? text.slice(text.indexOf(cmd) + cmd.length).replace(/^@\S+/, "").trim() : "";
+    /* an admin invite (admins.js): t.me/<bot>?start=adm_<code>, before the gates (a new admin is not held by them) */
+    if (cmd === "/start" && /^adm_[A-Za-z0-9_-]{16,40}$/.test(arg)) { const r = this.admins.redeem(uid, arg.slice(4)); return this.send(uid, r.text, r.ok ? { reply_markup: this.menuKb(uid) } : {}); }
     if (user.banned && !this.isAdmin(uid)) {
       const st0 = this.state.get(uid), sup = cmd === "/paysupport" || cmd === "/support" || (!cmd && st0 && (st0.kind === "paysupport" || st0.kind === "ticket"));
       if (!(cmd === "/terms" && this.users.banAllows("terms")) && !(sup && this.users.banAllows("support"))) return this.send(uid, this.users.bannedText(user), { noMenu: true });
@@ -702,10 +709,10 @@ class App {
       if (!(data === "u:terms" && this.users.banAllows("terms")) && !(sup && this.users.banAllows("support"))) return ans(this.users.bannedText(user).slice(0, 190), true);
     }
     if (data.startsWith("gt:")) return this.gates.onCallback(q, data.slice(3), ans);
-    if (data.startsWith("ap:") && this.isAdmin(uid)) return this.admin.onApprove(q, data.slice(3), ans);
+    if (data.startsWith("ap:") && this.isAdmin(uid)) return this.can(uid, "users.edit") ? this.admin.onApprove(q, data.slice(3), ans) : ans(this.admin.deniedText("users.edit").slice(0, 190), true);
     if (await this.gates.guardCb(q, ans, { support: data === "u:sup" || data === "u:tk" || data === "u:terms" || data.startsWith("t:") })) return;
     if (data.startsWith("a:") && this.isAdmin(uid)) return this.admin.onCallback(q, ans);
-    if (data.startsWith("r:") && this.isAdmin(uid)) return this.paybot.onReviewCb(q, data.slice(2), ans);
+    if (data.startsWith("r:") && this.isAdmin(uid)) return this.can(uid, "receipts.review") ? this.paybot.onReviewCb(q, data.slice(2), ans) : ans(this.admin.deniedText("receipts.review").slice(0, 190), true);
     if (data.startsWith("p:")) return this.paybot.onCallback(q, data.slice(2), ans);
     if (data.startsWith("buy:")) { await ans(); return this.billing.sendInvoice(uid, uid, data.slice(4)); }
     if (data === "buyl") { await ans(); return this.showBuy(uid, msg); }

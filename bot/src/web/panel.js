@@ -35,12 +35,15 @@ const P2 = require("./pages-p2");
 const PC = require("./pages-conf");
 const P4 = require("./pages-p4");
 const P4B = require("./pages-p4b");
+const P4C = require("./pages-p4c");
+const PERM = require("./perms");
+const { ALL: ALL_PERMS } = require("../admins");
 const { readMultipart } = require("./multipart");
 const { ROTATIONS } = require("../payments");
 
 const { esc, fa, faNum, faShort, usd, date, when, bytes, layout, card, stat, btn, form, confirmBtn, field, toggle, grid, table, empty, alert, badge, pre, copyable, kv, toolbar, pager, barChart, meter, icon, initial, hidden } = V;
-const COOKIE = "__Host-zb_s", PRE = "__Host-zb_pre", THEME = "zb_theme";
-const BOOL_KEYS = ["protect", "api_translate", "stt_enabled", "stt_words", "stt_vad", "plan_fallback_credits", "pay_card_enabled", "pay_wallet_enabled", "pay_stars_enabled", "wallet_partial", "wallet_negative_reversal", "reverse_revoke_plan", "gift_enabled", "discount_enabled", "job_resume", "llm_no_think", "ban_support", "ban_show_reason", "ticket_notify_admins", "bc_require_test", "maintenance", "approval_mode", "approval_notify", "rules_enabled"];
+const COOKIE = "__Host-zb_s", PRE = "__Host-zb_pre", THEME = "zb_theme", MFA = "__Host-zb_mfa";
+const BOOL_KEYS = ["protect", "api_translate", "stt_enabled", "stt_words", "stt_vad", "plan_fallback_credits", "pay_card_enabled", "pay_wallet_enabled", "pay_stars_enabled", "wallet_partial", "wallet_negative_reversal", "reverse_revoke_plan", "gift_enabled", "discount_enabled", "job_resume", "llm_no_think", "ban_support", "ban_show_reason", "ticket_notify_admins", "bc_require_test", "maintenance", "approval_mode", "approval_notify", "rules_enabled", "panel_require_2fa", "panel_password_login"];
 /* settings with a few fixed choices → segmented buttons [value, label] */
 const CHOICES = { plan_mode: [["plan_first", "اول پلن، بعد اعتبار"], ["plan_only", "فقط با پلن"], ["credits_only", "فقط اعتبار"]], plan_renew: [["parallel", "از همین حالا"], ["stack", "پس از پایان قبلی"]], card_rotation: Object.entries(ROTATIONS), pay_offset_mode: [["add", "بیشتر از قیمت"], ["sub", "کمتر از قیمت"]], dup_receipt_action: [["flag", "فقط برچسب"], ["block", "نپذیرفتن"]], spk_format: [["label", "«A: …» جلوی هر خط"], ["dash", "«- …» با تغییر گوینده"]], burn_preset: ["ultrafast", "superfast", "veryfast", "faster", "fast", "medium"].map((x) => [x, x]) };
 const FLASH = { saved: "تغییرات ذخیره شد.", token: "توکن ذخیره شد و ربات دوباره راه افتاد.", admin: "فهرست ادمین‌ها به‌روز شد.", keys: "کلیدها ذخیره شدند.", credit: "اعتبار به‌روز شد.", ban: "انجام شد.", refund: "بازپرداخت انجام شد.", revoked: "کلید باطل شد.", link: "انجام شد.", backup: "پشتیبان ساخته شد.", deleted: "پاک شد.", update: "درخواست به‌روزرسانی ثبت شد؛ چند دقیقهٔ دیگر این صفحه را تازه کنید.", pw: "رمز عوض شد؛ دوباره وارد شوید.", sec: "ذخیره شد.", model: "انجام شد.", welcome: "خوش آمدید! حالا ربات را راه بیندازید.", kill: "نشست بسته شد.", unadmin: "ادمین حذف شد.", sent: "فرستاده شد." };
@@ -97,7 +100,11 @@ const SECTIONS = {
   other: [
     { id: "limits", title: "محدودیت‌ها و کارایی", icon: "zap", desc: "اندازهٔ فایل‌ها و تعداد کارهای هم‌زمان.", keys: ["batch_parallel", "max_parallel", "max_file_kb", "max_lines", "broadcast_rate", "bc_retries", "bc_require_test"] },
     { id: "users", title: "کاربران و پشتیبانی", icon: "users", desc: "پیش‌فرض محدودیت هر کاربر (۰ = نامحدود؛ پلن و تنظیم ویژهٔ کاربر عوضش می‌کنند)، کاربر مسدود و تیکت‌ها.", keys: ["user_jobs_day", "user_concurrent", "user_media_max_mb", "ban_support", "ban_show_reason", "ticket_notify_admins"] },
-    { id: "texts", title: "متن‌های ربات", icon: "message", desc: "متن‌هایی که ربات به کاربران نشان می‌دهد.", keys: ["welcome", "terms", "support"] }]
+    { id: "texts", title: "متن‌های ربات", icon: "message", desc: "متن‌هایی که ربات به کاربران نشان می‌دهد.", keys: ["welcome", "terms", "support"] }],
+  admins: [
+    { id: "admins", title: "ادمین‌ها و دعوت", icon: "shield", keys: ["admin_default_role", "admin_invite_ttl_hours"] },
+    { id: "login", title: "ورود به پنل و نشست‌ها", icon: "lock", desc: "ورود هر ادمین با کد یک‌بارمصرف ربات؛ حساب رمزدار مالک برای بازیابی دسترسی.", keys: ["panel_code_ttl_min", "panel_idle_hours", "panel_max_days", "panel_require_2fa", "panel_password_login"] },
+    { id: "audit", title: "گزارش تغییرات", icon: "file", desc: "گزارش فقط افزودنی است؛ پاک شدن قدیمی‌ها هم در خودش ثبت می‌شود.", keys: ["audit_retention_days"] }]
 };
 const GROUP_META = {
   gates: { title: "ورود کاربران: تنظیمات", desc: "حالت تعمیر، تأیید کاربر تازه، قوانین، کانال‌های عضویت اجباری و پاداش دعوت." },
@@ -107,12 +114,13 @@ const GROUP_META = {
   links: { title: "تنظیمات لینک فایل", desc: "عضویت اجباری، جلوگیری از فوروارد، مهلت و حذف خودکار." },
   pay: { title: "تنظیمات پرداخت", desc: "روش‌های پرداخت، کارت به کارت، بررسی رسید، ریسک، کیف پول و کدها." },
   other: { title: "تنظیمات عمومی", desc: "محدودیت‌ها، کارایی و متن‌های ربات." },
+  admins: { title: "ادمین‌ها: ورود پنل و گزارش", desc: "نقش پیش‌فرض، مهلت دعوت و کد ورود، نشست‌ها، تأیید دومرحله‌ای و نگه‌داری گزارش تغییرات." },
   feat: { title: "گزینه‌ها: زبان‌ها، قواعد خط، سوخته و صف", desc: "فهرست‌ها و تنظیم‌های قابلیت‌های فاز ۲؛ روشن/خاموش، دسترسی و قیمت هر گزینه در «قابلیت‌ها»." }
 };
 const UNITS = { price_per_line: "اعتبار", price_per_kchar: "اعتبار", min_cost: "اعتبار", trial_credits: "اعتبار", ref_bonus: "اعتبار", ref_bonus_new: "اعتبار", batch_parallel: "فایل", max_parallel: "فایل", max_file_kb: "KB", max_lines: "خط", broadcast_rate: "پیام/ثانیه", auto_delete: "ثانیه", link_ttl_days: "روز", stt_price_min: "اعتبار/دقیقه", stt_tr_price_min: "اعتبار/دقیقه", stt_max_min: "دقیقه", stt_parallel: "فایل", stt_queue_max: "کار", stt_chunk_sec: "ثانیه", stt_local_threads: "رشته", pay_offset_min: "تومان", pay_offset_max: "تومان", pay_expire_min: "دقیقه", pay_max_open: "سفارش", pay_max_photos: "عکس", pay_max_text: "نویسه", risk_medium: "امتیاز", risk_high: "امتیاز", risk_new_user_hours: "ساعت", risk_reject_count: "سفارش", risk_fast_sec: "ثانیه", risk_many_orders: "سفارش", stt_chat_chunk_sec: "ثانیه", burn_font_size: "٪ ارتفاع", burn_margin: "٪ ارتفاع", burn_outline: "پیکسل", burn_max_height: "پیکسل", job_resume_max: "بار", job_log_keep_days: "روز", tr_batch_size: "خط", llm_retries: "بار", user_jobs_day: "کار", user_concurrent: "کار", user_media_max_mb: "MB", bc_retries: "بار", join_cache_sec: "ثانیه", ref_reward_toman: "تومان", ref_reward_max: "دعوت" };
 const STT_TABS = [["/admin/settings/stt", "تنظیمات", "sliders"], ["/admin/stt", "موتورها و مدل‌های محلی", "server"]];
 const LINK_TABS = [["/admin/links", "آمار و مدیریت", "chart"], ["/admin/settings/links", "تنظیمات لینک", "sliders"]];
-const BOT_TABS = [["/admin/bot", "اتصال و توکن", "bot"], ["/admin/bot/admins", "ادمین‌ها", "shield"], ["/admin/bot/storage", "کانال و امضا", "hash"]];
+const BOT_TABS = [["/admin/bot", "اتصال و توکن", "bot"], ["/admin/admins", "ادمین‌ها", "shield"], ["/admin/bot/storage", "کانال و امضا", "hash"]];
 
 function nowS() { return Math.floor(Date.now() / 1000); }
 function k0(o, ...keys) { return keys.some((k) => o[k] != null); }
@@ -156,12 +164,14 @@ function fieldText(k, v) {
 /* "METHOD /api/admin/…" → handler(ctx) → the JSON answer (ok:true is added) */
 const ADMIN_API = Object.assign({
   "GET /api/admin/health": function () { return this.health(); }
-}, P1.API, P3.API, P2.API, PC.API, P4.API, P4B.API);
+}, P1.API, P3.API, P2.API, PC.API, P4.API, P4B.API, P4C.API);
 
 class Panel {
   constructor(app, opt = {}) {
     this.app = app; this.cfg = app.cfg; this.s = app.store;
-    this.auth = new WebAuth(app.store, opt);
+    const num = (k, d, lo, hi) => { const n = Number(app.settings.get(k)); return Number.isFinite(n) && n >= lo && n <= hi ? n : d; };
+    this.auth = new WebAuth(app.store, Object.assign({ idle: () => num("panel_idle_hours", 24, 1, 24 * 30) * 3600, maxAge: () => num("panel_max_days", 7, 1, 90) * 86400 }, opt));
+    this.pending = new Map(); // sha(token of the __Host-zb_mfa cookie) → {pr, exp, method}: a login waiting for its second step
     this.runner = null; // set by main.js (Api.runner)
     this.secure = opt.secure !== false;
   }
@@ -236,13 +246,21 @@ class Panel {
       const m = /^\/admin\/setup\/([A-Za-z0-9_-]{1,200})$/.exec(p);
       if (m) return await this.setup(req, res, m[1], ck, ip, theme);
       if (p === "/admin/login") return await this.login(req, res, url, ck, ip, theme);
+      if (/^\/admin\/login\/(code|verify|2fa|link\/[A-Za-z0-9_-]{1,80})$/.test(p)) return await this.loginFlow(req, res, url, p, ck, ip, theme);
       if (p === "/admin/tg-auth") return await this.tgAuth(req, res, url, ip);
-      const sess = this.auth.session(ck[COOKIE]);
+      const sess = this.principal(this.auth.session(ck[COOKIE]), req);
       if (!sess) {
         if (req.method === "POST") { res.writeHead(403); return res.end(); }
         return this.redirect(res, "/admin/login");
       }
       const wrap = (o) => layout(Object.assign({ sess, path: p, theme }, this.chrome(), o));
+      /* phase 4C: every page and form needs its permission (perms.js; no rule = refused), and two-step verification
+         when the panel requires it (the security page stays open to turn it on) */
+      const own = p === "/admin/logout" || p === "/admin/security" || p.startsWith("/admin/security/");
+      if (this.app.settings.get("panel_require_2fa") === true && !sess.mfa && !own) { req.resume(); return this.redirect(res, "/admin/security?m=need2fa"); }
+      const need = PERM.pagePerm(req.method, p);
+      /* no rule: only the owner goes on (an unknown page is a 404 for them); everyone else is refused */
+      if (need ? !PERM.allowed(sess.perms, need) : !sess.owner) { req.resume(); return this.html(res, 403, wrap(this.denied(need))); }
       let form = null, files = {};
       if (req.method === "POST") {
         if (/^multipart\/form-data/i.test(String(req.headers["content-type"] || "")) && (P4.MULTIPART.has(p) || P4B.MULTIPART.has(p))) { const mp = await readMultipart(req, P4B.MULTIPART.has(p) ? P4B.UPLOAD_MAX : P4.UPLOAD_MAX); form = mp.fields; files = mp.files; }
@@ -285,12 +303,16 @@ class Panel {
     const p = url.pathname.replace(/\/+$/, "");
     const no = (status, error, message) => this.jsonOut(res, status, { ok: false, error, message });
     try {
-      const sess = this.auth.session(cookies(req)[COOKIE]);
+      const sess = this.principal(this.auth.session(cookies(req)[COOKIE]), req);
       if (!sess) { req.resume(); return no(401, "unauthorized", "وارد پنل نشده‌اید."); }
+      sess.src = "api";
       const tok = String(req.headers["x-csrf"] || "");
       if (!tok || !eq(tok, sess.csrf) || (req.method !== "GET" && !this.sameOrigin(req))) { req.resume(); return no(403, "csrf", "درخواست از همین پنل فرستاده نشده (CSRF)."); }
       const h = ADMIN_API[req.method + " " + p];
       if (!h) { req.resume(); return no(404, "not_found", "پیدا نشد."); }
+      const need = PERM.apiPerm(req.method, p);
+      if (this.app.settings.get("panel_require_2fa") === true && !sess.mfa) { req.resume(); return no(403, "need_2fa", this.app.t("adm.twofaNeeded")); }
+      if (!PERM.allowed(sess.perms, need)) { req.resume(); return no(403, "forbidden", this.app.t("adm.denied", { perm: need || "—" })); }
       const body = req.method === "GET" ? null : await this.jsonBody(req);
       const out = await h.call(this, { req, res, url, p, sess, body, ip: clientIp(req) });
       return this.jsonOut(res, 200, Object.assign({ ok: true }, out));
@@ -314,10 +336,12 @@ class Panel {
   route(c) {
     const p = c.p, get = c.req.method === "GET";
     if (p === "/admin" && get) return this.home(c);
+    const p4c = this.routeP4C(c);
+    if (p4c !== null) return p4c;
     if (p === "/admin/reports" && get) return this.reportsPage(c);
     if (p === "/admin/logout" && !get) { this.auth.destroy(cookies(c.req)[COOKIE]); return this.redirect(c.res, "/admin/login", [this.cookie(COOKIE, "", 0)]); }
     if (p === "/admin/bot") return get ? this.botPage(c) : this.botSave(c);
-    if (p === "/admin/bot/admins" && get) return this.adminsPage(c);
+    if (p === "/admin/bot/admins" && get) return new Redirect("/admin/admins");
     if (p === "/admin/bot/storage" && get) return this.storagePage(c);
     if (p === "/admin/bot/admin-add" && !get) return this.adminAdd(c);
     if (p === "/admin/bot/admin-remove" && !get) return this.adminRemove(c);
@@ -356,7 +380,6 @@ class Panel {
     const dl = /^\/admin\/backups\/dl\/([\w.-]+)$/.exec(p);
     if (dl && get) return this.backupDownload(c, dl[1]);
     if (p === "/admin/update") return get ? this.updatePage(c) : this.updateRequest(c);
-    if (p === "/admin/security") return get ? this.securityPage(c) : this.securitySave(c);
     return null;
   }
 
@@ -380,7 +403,9 @@ class Panel {
       else {
         try {
           const u = this.auth.completeSetup(token, String(f.username || "").trim(), String(f.password || ""));
-          const se = this.auth.createSession({ userId: u.id, ip, ua: req.headers["user-agent"] });
+          /* recovering access with a new setup link always brings the password login back */
+          if (this.app.settings.get("panel_password_login") === false) this.app.settings.set("panel_password_login", true, { actor: "system:setup-link", source: "system" });
+          const se = this.auth.createSession({ userId: u.id, ip, ua: req.headers["user-agent"], method: "setup" });
           this.app.log("web panel: owner account created (" + u.username + ")");
           return this.redirect(res, "/admin?m=welcome", [this.cookie(COOKIE, se.id), this.cookie(PRE, "", 0)]);
         } catch (e) { error = e.message; }
@@ -403,12 +428,12 @@ class Panel {
     if (req.method === "POST") {
       const f = await this.body(req);
       if (!this.sameOrigin(req) || !f.pre || !ck[PRE] || !eq(f.pre, ck[PRE])) error = "فرم منقضی شده؛ دوباره امتحان کنید.";
+      else if (this.app.settings.get("panel_password_login") === false) error = "ورود با رمز خاموش است؛ با کد تلگرام وارد شوید.";
       else {
         const r = await this.auth.login(f.username, f.password, ip);
         if (r.user) {
-          const se = this.auth.createSession({ userId: r.user.id, ip, ua: req.headers["user-agent"] });
           this.app.log("web panel: login", r.user.username, ip);
-          return this.redirect(res, "/admin", [this.cookie(COOKIE, se.id), this.cookie(PRE, "", 0)]);
+          return this.finishLogin(req, res, { web: r.user.id, label: r.user.username }, ip, "password");
         }
         error = r.error;
         this.app.log("web panel: failed login", String(f.username || "").slice(0, 40), ip);
@@ -421,7 +446,10 @@ class Panel {
     const body = card("", "<h1>ورود به پنل</h1><p class=\"sub\">برای مدیریت ربات وارد شوید.</p>" +
       '<form method="post"><input type="hidden" name="pre" value="' + esc(pre1) + '">' +
       field("username", "نام کاربری", { dir: "ltr", auto: "username", required: true, icon: "user" }) + field("password", "رمز", { type: "password", dir: "ltr", auto: "current-password", required: true, icon: "lock" }) +
-      btn("ورود", { block: true, size: "lg" }) + "</form>" + widget + '<p class="help mt-4">رمز را فراموش کردید؟ روی سرور <span class="mono">zbot admin-link</span> لینک راه‌اندازی تازه می‌دهد.</p>');
+      btn("ورود", { block: true, size: "lg" }) + "</form>" + widget + '<p class="help mt-4">رمز را فراموش کردید؟ روی سرور <span class="mono">zbot admin-link</span> لینک راه‌اندازی تازه می‌دهد.</p>') +
+      card("", "<h2>ورود ادمین‌ها با کد تلگرام</h2><p class=\"sub\">شناسهٔ عددی یا ‎@username‎ تلگرام خود را بنویسید؛ ربات یک کد و یک لینک یک‌بارمصرف برایتان می‌فرستد.</p>" +
+        '<form method="post" action="/admin/login/code"><input type="hidden" name="pre" value="' + esc(pre1) + '">' + field("who", "شناسه یا نام کاربری تلگرام", { dir: "ltr", required: true, icon: "send" }) +
+        btn("فرستادن کد ورود", { block: true, kind: "secondary", icon: "send" }) + "</form>");
     return this.html(res, error && req.method === "POST" ? 401 : 200, layout({ title: "ورود به پنل", body, error, theme }), { tgWidget: !!tgOn });
   }
   async tgAuth(req, res, url, ip) {
@@ -429,9 +457,107 @@ class Panel {
     const blocked = this.auth.ipLimit.blocked(ip);
     const id = !blocked && this.s.kvGet("web:tg_login", false) ? this.auth.checkTelegram(q, this.cfg.token) : "";
     if (!id || !this.app.isAdmin(Number(id))) { this.auth.ipLimit.hit(ip); return this.redirect(res, "/admin/login?e=tg"); }
-    const se = this.auth.createSession({ tgId: Number(id), ip, ua: req.headers["user-agent"] });
     this.app.log("web panel: telegram login", id, ip);
-    return this.redirect(res, "/admin", [this.cookie(COOKIE, se.id)]);
+    return this.finishLogin(req, res, { tg: Number(id), label: String(id) }, ip, "widget");
+  }
+
+  /* ---------- phase 4C: who is signed in, what they may do, and the per-admin login ---------- */
+  /* the session → the same object with: owner, adminId, perms (Set), can(perm), mfa (2FA on), reqUa; null when its admin
+     was removed (an admin's sessions end with their admin rights) */
+  principal(sess, req) {
+    if (!sess) return null;
+    const A = this.app.admins;
+    if (!sess.user && sess.tg_id && !this.app.isAdmin(sess.tg_id)) { this.s.run("DELETE FROM web_sessions WHERE id_hash=?", sess.id_hash); return null; }
+    sess.owner = !!sess.user || A.isOwner(sess.tg_id);
+    sess.adminId = sess.user ? A.ownerId() || null : Number(sess.tg_id);
+    sess.perms = sess.owner ? new Set(ALL_PERMS) : A.permsOf(sess.tg_id);
+    sess.can = (perm) => PERM.allowed(sess.perms, perm);
+    sess.pr = sess.user ? { web: sess.user.id } : { tg: Number(sess.tg_id) };
+    sess.mfa = A.mfaOn(sess.pr);
+    sess.reqUa = String((req && req.headers["user-agent"]) || "").slice(0, 200);
+    const r = !sess.user && A.row(sess.tg_id);
+    sess.roleTitle = sess.user ? A.roleTitle("owner") : A.roleTitle(sess.owner ? "owner" : r ? r.role : "");
+    return sess;
+  }
+  /* the 403 page (texts «adm.deniedTitle» / «adm.deniedHint») */
+  denied(perm) {
+    const t = (k, v) => this.app.t(k, v), label = perm && perm !== "any" ? t("adm.perm." + perm) + " (" + perm + ")" : "—";
+    return { title: t("adm.deniedTitle"), status: 403, body: card("", empty("lock", t("adm.deniedTitle"), esc(t("adm.deniedHint", { perm: label })), btn("داشبورد", { href: "/admin", icon: "dashboard", kind: "secondary" }))) };
+  }
+  /* a first step passed (password, Telegram widget, code or link): the second step when it is on, else a session */
+  finishLogin(req, res, pr, ip, method) {
+    const A = this.app.admins, ua = String(req.headers["user-agent"] || "");
+    if (A.mfaOn(pr)) {
+      const tok = rnd(24);
+      for (const [k, v] of this.pending) if (v.exp < Date.now()) this.pending.delete(k);
+      this.pending.set(sha(tok), { pr, method, exp: Date.now() + 5 * 60 * 1000 });
+      return this.redirect(res, "/admin/login/2fa", [this.cookie(MFA, tok, 300), this.cookie(PRE, "", 0)]);
+    }
+    return this.openSession(res, pr, ip, ua, method);
+  }
+  openSession(res, pr, ip, ua, method) {
+    const se = this.auth.createSession({ userId: pr.web || null, tgId: pr.tg || null, ip, ua, method });
+    if (pr.tg) this.app.admins.touchLogin(pr.tg);
+    if (this.app.settings.audit) this.app.settings.audit.log({ actor: pr.web ? "web:" + (pr.label || pr.web) : "web-tg:" + pr.tg, adminId: pr.tg || this.app.admins.ownerId() || null, ip, ua, source: "panel" }, "panel.login", pr.tg ? "tg:" + pr.tg : "web:" + (pr.label || pr.web), undefined, { method });
+    return this.redirect(res, "/admin", [this.cookie(COOKIE, se.id), this.cookie(PRE, "", 0), this.cookie(MFA, "", 0)]);
+  }
+  /* /admin/login/code (ask the bot for a code), /admin/login/verify (type it), /admin/login/link/<token> (the button in
+     Telegram), /admin/login/2fa (the second step) */
+  async loginFlow(req, res, url, p, ck, ip, theme) {
+    const A = this.app.admins, t = (k, v) => this.app.t(k, v), page = (title, inner, error, status) => this.html(res, status || (error ? 400 : 200), layout({ title, theme, error, body: card("", inner) }));
+    const link = /^\/admin\/login\/link\/([A-Za-z0-9_-]{1,80})$/.exec(p);
+    if (link) {
+      if (this.auth.ipLimit.blocked(ip)) return page("ورود به پنل", "<h1>ورود به پنل</h1>", t("adm.loginWait"), 429);
+      const id = A.verifyLink(link[1]);
+      if (!id) { this.auth.ipLimit.hit(ip); return page("ورود به پنل", "<h1>ورود به پنل</h1>" + btn("صفحهٔ ورود", { href: "/admin/login", kind: "secondary" }), t("adm.loginBad"), 401); }
+      this.app.log("web panel: login link", id, ip);
+      return this.finishLogin(req, res, { tg: id, label: String(id) }, ip, "link");
+    }
+    if (req.method !== "POST" && p !== "/admin/login/2fa") return this.redirect(res, "/admin/login");
+    const f = req.method === "POST" ? await this.body(req) : {};
+    const preOk = () => this.sameOrigin(req) && f.pre && ck[PRE] && eq(f.pre, ck[PRE]);
+    const codeForm = (who, error) => {
+      const pre1 = this.preToken(res, ck);
+      return page("کد ورود", "<h1>کد ورود</h1><p class=\"sub\">" + esc(t("adm.loginSent")) + "</p>" +
+        '<form method="post" action="/admin/login/verify"><input type="hidden" name="pre" value="' + esc(pre1) + '"><input type="hidden" name="who" value="' + esc(who) + '">' +
+        field("code", "کد ۶ رقمی", { dir: "ltr", required: true, icon: "lock", auto: "one-time-code" }) + btn("ورود", { block: true, size: "lg" }) + "</form>" +
+        '<p class="help mt-4"><a href="/admin/login">بازگشت</a></p>', error);
+    };
+    if (p === "/admin/login/code") {
+      if (!preOk()) return this.redirect(res, "/admin/login");
+      const who = String(f.who || "").trim().slice(0, 40);
+      if (this.auth.ipLimit.blocked(ip)) return codeForm(who, t("adm.loginWait"));
+      this.auth.ipLimit.hit(ip); // asking for codes counts like a try; a good code takes it back
+      const r = await A.requestLogin(who, ip, req.headers["user-agent"]);
+      return codeForm(who, r.wait ? t("adm.loginWait") : "");
+    }
+    if (p === "/admin/login/verify") {
+      if (!preOk()) return this.redirect(res, "/admin/login");
+      const who = String(f.who || "").trim().slice(0, 40);
+      const w = this.auth.ipLimit.blocked(ip);
+      if (w) return codeForm(who, t("adm.loginWait"));
+      const id = A.verifyCode(who, f.code);
+      if (!id) { this.auth.ipLimit.hit(ip); return codeForm(who, t("adm.loginBad")); }
+      this.auth.ipLimit.clear(ip);
+      this.app.log("web panel: login code", id, ip);
+      return this.finishLogin(req, res, { tg: id, label: String(id) }, ip, "code");
+    }
+    /* the second step */
+    const tok = ck[MFA], key = tok && /^[A-Za-z0-9_-]{20,60}$/.test(tok) ? sha(tok) : "", st = key && this.pending.get(key);
+    if (!st || st.exp < Date.now()) { if (key) this.pending.delete(key); return this.redirect(res, "/admin/login", [this.cookie(MFA, "", 0)]); }
+    let error = "";
+    if (req.method === "POST") {
+      if (!preOk()) error = "فرم منقضی شده؛ دوباره امتحان کنید.";
+      else if (this.auth.ipLimit.blocked(ip)) error = t("adm.loginWait");
+      else if (A.mfaCheck(st.pr, f.code, { actor: st.pr.tg ? "web-tg:" + st.pr.tg : "web:" + (st.pr.label || st.pr.web), adminId: st.pr.tg || A.ownerId() || null, ip, source: "panel" })) {
+        this.pending.delete(key);
+        return this.openSession(res, st.pr, ip, String(req.headers["user-agent"] || ""), st.method + "+2fa");
+      } else { this.auth.ipLimit.hit(ip); error = t("adm.twofaBad"); }
+    }
+    const pre1 = this.preToken(res, ck);
+    return page("تأیید دومرحله‌ای", "<h1>تأیید دومرحله‌ای</h1><p class=\"sub\">کد ۶ رقمی برنامهٔ تأیید (Google Authenticator، Aegis، …) یا یکی از کدهای بازیابی را بنویسید.</p>" +
+      '<form method="post" action="/admin/login/2fa"><input type="hidden" name="pre" value="' + esc(pre1) + '">' + field("code", "کد", { dir: "ltr", required: true, icon: "lock", auto: "one-time-code" }) +
+      btn("تأیید و ورود", { block: true, size: "lg" }) + "</form>", error, error ? 401 : 200);
   }
 
   /* ---------- dashboard: the control center ---------- */
@@ -591,44 +717,31 @@ class Panel {
         if (this.runner) this.runner.restart();
         return new Redirect("/admin/bot?m=token");
       }
-      if (f.what === "admins") { this.setServer(c, "admin_ids", f.admins); this.afterAdmins(); return new Redirect("/admin/bot/admins?m=admin"); }
+      if (f.what === "admins") {
+        if (!c.sess.owner) throw new Error("ویرایش دستی فهرست فقط برای مالک ربات است؛ از «ادمین‌ها» ادمین اضافه یا حذف کنید.");
+        this.app.admins.setList(runtime.parseAdmins(f.admins), this.who(c));
+        return new Redirect("/admin/admins?m=admin");
+      }
       if (f.what === "channels") { this.setServer(c, "storage_channels", f.channels); return new Redirect("/admin/bot/storage?m=saved"); }
       if (f.what === "secret") { if (!String(f.secret || "").trim()) return new Redirect("/admin/bot/storage"); this.setServer(c, "link_secret", f.secret); return new Redirect("/admin/bot/storage?m=saved"); }
     } catch (e) {
-      const page = f.what === "admins" ? this.adminsPage(c, e.message, f) : f.what === "channels" || f.what === "secret" ? this.storagePage(c, e.message, f) : this.botPage(c, e.message, f);
+      const page = f.what === "admins" ? this.adminsP4C(c, e.message) : f.what === "channels" || f.what === "secret" ? this.storagePage(c, e.message, f) : this.botPage(c, e.message, f);
       return Object.assign(page, { status: 400 });
     }
     return new Redirect("/admin/bot");
   }
-  /* ---------- bot: admins ---------- */
-  adminsPage(c, error, vals) {
-    const cfg = this.cfg, s = this.s, st = this.runner ? this.runner.status() : {};
-    const rows = cfg.admins.map((id) => { const u = s.user(id); return [userCell(u, id), u ? when(u.last_seen) : '<span class="muted">هنوز به ربات پیام نداده</span>',
-      '<div class="btn-row">' + confirmBtn({ label: "حذف", icon: "trash", size: "sm", title: "حذف این ادمین؟", text: "«" + esc(userName(u || { id })) + "» دیگر منوی مدیریت ربات و پیام‌های پرداخت و پشتیبانی را نمی‌بیند.", action: "/admin/bot/admin-remove", sess: c.sess, hidden: { id }, confirm: "حذف ادمین" }) + "</div>"]; });
-    let html = cfg.admins.length ? "" : alert("warn", "هنوز ادمینی نیست. به ربات «/start» بدهید و در فهرست پایین کنار نام خودتان «ادمین کن» را بزنید.", { title: "ادمین ندارید" });
-    html += card("ادمین‌های فعلی", table(["ادمین", "آخرین پیام", { t: "", cls: "act" }], rows, { empty: empty("shield", "ادمینی تعریف نشده", "") }),
-      { icon: "shield", flush: true, desc: "ادمین‌ها در تلگرام منوی مدیریت دارند و پیام‌های پرداخت و پشتیبانی برایشان می‌آید." + (this.src("admin_ids") ? " (" + esc(this.src("admin_ids")) + ")" : "") });
-    const recent = s.all("SELECT id, username, first_name, last_seen FROM users ORDER BY last_seen DESC LIMIT 8");
-    html += card("افزودن از کاربران اخیر", table(["کاربر", "شناسه", "آخرین پیام", { t: "", cls: "act" }], recent.map((u) => [userCell(u), '<span class="mono">' + u.id + "</span>", when(u.last_seen),
-      cfg.admins.includes(u.id) ? badge(true, "ادمین", "brand") : form("/admin/bot/admin-add", c.sess, '<input type="hidden" name="id" value="' + u.id + '">', "ادمین کن", { cls: "inline", size: "sm", kind: "secondary", icon: "plus", foot: false })]),
-      { empty: empty("users", "هنوز کسی به ربات پیام نداده", "به ربات " + (st.username ? "‎@" + esc(st.username) + " " : "") + "پیام «/start» بدهید و این صفحه را تازه کنید.") }),
-      { icon: "users", flush: true, desc: "به ربات " + (st.username ? "‎@" + esc(st.username) + " " : "") + "پیام «/start» بدهید، این صفحه را تازه کنید و کنار نام خودتان «ادمین کن» را بزنید.", action: btn("تازه کردن", { href: "/admin/bot/admins", kind: "ghost", size: "sm", icon: "restore" }) });
-    html += card("ویرایش دستی فهرست", form("/admin/bot", c.sess, '<input type="hidden" name="what" value="admins">' + field("admins", "شناسه‌های عددی تلگرام (با فاصله یا ویرگول)", { dir: "ltr", value: vals && vals.admins != null ? vals.admins : cfg.admins.join(", "), icon: "hash" }), "ذخیره"), { icon: "sliders" });
-    return { title: "ادمین‌های ربات", desc: "چه کسانی ربات را از داخل تلگرام مدیریت می‌کنند.", tabs: BOT_TABS, body: html, error };
-  }
+  /* the older forms (a recent user → admin, remove): through admins.js, with the default role */
   adminAdd(c) {
     const id = Number(c.form.id);
-    if (!this.s.user(id)) return new Redirect("/admin/bot/admins");
-    if (!this.cfg.admins.includes(id)) this.setServer(c, "admin_ids", this.cfg.admins.concat([id]));
-    this.afterAdmins();
-    return new Redirect("/admin/bot/admins?m=admin");
+    if (!this.s.user(id)) return new Redirect("/admin/admins");
+    try { if (!this.cfg.admins.includes(id)) this.app.admins.add(id, { role: this.app.settings.get("admin_default_role") || "admin" }, this.who(c)); }
+    catch (e) { if (!e.user) throw e; return Object.assign(this.adminsP4C(c, e.message), { status: 400 }); }
+    return new Redirect("/admin/admins?m=admin");
   }
   adminRemove(c) {
     const id = Number(c.form.id);
-    if (!this.cfg.admins.includes(id)) return new Redirect("/admin/bot/admins");
-    this.setServer(c, "admin_ids", this.cfg.admins.filter((x) => x !== id).join(", ") || "");
-    this.afterAdmins();
-    return new Redirect("/admin/bot/admins?m=unadmin");
+    try { this.app.admins.remove(id, this.who(c)); } catch (e) { if (!e.user) throw e; return Object.assign(this.adminsP4C(c, e.message), { status: 400 }); }
+    return new Redirect("/admin/admins?m=unadmin");
   }
   /* the admin making this request, for the audit log */
   who(c) { return fromSession(c.sess, c.ip); }
@@ -737,7 +850,7 @@ class Panel {
       html += '<form method="post" action="/admin/settings/' + g + '">' + V.csrf(c.sess) + hidden({ _sec: sec.id }) +
         card(sec.title, pre1 + grid(sec.keys.map((k) => this.settingField(k, vals)).join("")), { icon: sec.icon, desc: sec.desc, id: "sec-" + sec.id, foot: btn("ذخیره", { icon: "check" }) }) + "</form>";
     }
-    const tabs = g === "gates" ? P4B.GATE_TABS : g === "stt" ? STT_TABS : g === "links" ? LINK_TABS : g === "models" ? P1.CAT_TABS : g === "feat" ? P2.FEAT_TABS : null;
+    const tabs = g === "gates" ? P4B.GATE_TABS : g === "stt" ? STT_TABS : g === "links" ? LINK_TABS : g === "models" ? P1.CAT_TABS : g === "feat" ? P2.FEAT_TABS : g === "admins" ? P4C.ADMIN_TABS : null;
     return { title: meta.title, desc: meta.desc, tabs, body: html, error };
   }
   groupSave(c, g) {
@@ -1001,38 +1114,6 @@ class Panel {
   }
 
   /* ---------- security: password, Telegram login, sessions ---------- */
-  securityPage(c, error) {
-    const sessions = this.s.all("SELECT s.*, u.username FROM web_sessions s LEFT JOIN web_users u ON u.id=s.user_id ORDER BY s.seen_at DESC LIMIT 50"), tg = this.s.kvGet("web:tg_login", false);
-    const ua = (s) => { s = String(s || ""); const b = /Edg\//.test(s) ? "Edge" : /Firefox\//.test(s) ? "Firefox" : /Chrome\//.test(s) ? "Chrome" : /Safari\//.test(s) ? "Safari" : s ? "مرورگر" : "—"; const os = /Android/.test(s) ? "Android" : /iPhone|iPad/.test(s) ? "iOS" : /Windows/.test(s) ? "Windows" : /Mac OS/.test(s) ? "macOS" : /Linux/.test(s) ? "Linux" : ""; return b + (os ? " · " + os : ""); };
-    let html = '<div class="grid g2">';
-    if (c.sess.user) html += card("تغییر رمز", form("/admin/security", c.sess, '<input type="hidden" name="what" value="pw">' + field("old", "رمز فعلی", { type: "password", dir: "ltr", auto: "current-password", icon: "lock", required: true }) + '<div class="mt-4"></div>' + field("pw", "رمز تازه", { type: "password", dir: "ltr", auto: "new-password", help: "دست‌کم ۱۰ نویسه", icon: "key", required: true }) + '<div class="mt-4"></div>' + field("pw2", "تکرار رمز تازه", { type: "password", dir: "ltr", auto: "new-password", icon: "key", required: true }), "تغییر رمز", { icon: "check" }),
-      { icon: "key", desc: "پس از تغییر رمز، همهٔ نشست‌ها بسته می‌شوند و باید دوباره وارد شوید." });
-    html += card("ورود با تلگرام", form("/admin/security", c.sess, '<input type="hidden" name="what" value="tg">' + toggle("tg", "ورود با تلگرام", !!tg, "ادمین‌های ربات با دکمهٔ «Log in with Telegram» در صفحهٔ ورود وارد می‌شوند."), "ذخیره") +
-      '<p class="help mt-4">پیش از روشن کردن، در ‎@BotFather‎ دستور ‎/setdomain‎ را برای ربات بزنید و دامنهٔ <span class="mono">' + esc((this.cfg.publicUrl || "").replace(/^https?:\/\//, "") || "—") + "</span> را بدهید.</p>", { icon: "send" });
-    html += "</div>";
-    html += card("نشست‌های باز", table(["دستگاه", "IP", "ورود", "آخرین فعالیت", { t: "", cls: "act" }], sessions.map((s) => [
-      '<span class="cell-title">' + esc(ua(s.ua)) + (s.id_hash === c.sess.id_hash ? " " + badge(true, "همین نشست", "brand") : "") + '</span><span class="cell-sub">' + esc(s.username || (s.tg_id ? "تلگرام " + s.tg_id : "—")) + "</span>",
-      '<span class="mono small">' + esc(s.ip || "—") + "</span>", when(s.created_at), when(s.seen_at),
-      confirmBtn({ label: "", icon: "logout", size: "sm", title: "این نشست بسته شود؟", text: s.id_hash === c.sess.id_hash ? "این نشستِ خود شماست؛ از پنل خارج می‌شوید." : "دستگاهی که با این نشست وارد شده از پنل خارج می‌شود.", action: "/admin/security", sess: c.sess, hidden: { what: "kill", id: s.id_hash }, confirm: "بستن نشست" })]),
-    { empty: empty("monitor", "نشستی نیست", "") }), { icon: "monitor", flush: true, desc: faNum(sessions.length) + " نشست باز · نشست‌ها پس از ۲۴ ساعت بی‌کاری یا ۷ روز بسته می‌شوند.",
-      foot: '<span class="hint">رمز را فراموش کردید؟ روی سرور <span class="mono">zbot admin-link</span> لینک راه‌اندازی تازه می‌دهد.</span>' + confirmBtn({ label: "خروج همهٔ نشست‌ها (از جمله همین)", icon: "logout", kind: "danger", title: "همهٔ نشست‌ها بسته شود؟", text: "همهٔ دستگاه‌ها، از جمله همین، از پنل خارج می‌شوند.", action: "/admin/security", sess: c.sess, hidden: { what: "out" }, confirm: "خروج همه" }) });
-    return { title: "امنیت و نشست‌ها", desc: "رمز پنل، ورود با تلگرام و دستگاه‌هایی که وارد شده‌اند.", body: html, error };
-  }
-  async securitySave(c) {
-    const f = c.form;
-    if (f.what === "pw" && c.sess.user) {
-      try { await this.auth.changePassword(c.sess.user.id, f.old, f.pw, f.pw2); } catch (e) { return Object.assign(this.securityPage(c, e.message), { status: 400 }); }
-      return this.redirect(c.res, "/admin/login", [this.cookie(COOKIE, "", 0)]);
-    }
-    if (f.what === "tg") { const before = !!this.s.kvGet("web:tg_login", false); this.s.kvSet("web:tg_login", f.tg === "on"); if (this.app.settings.audit) this.app.settings.audit.log(this.who(c), "security.tg_login", "web:tg_login", before, f.tg === "on"); return new Redirect("/admin/security?m=sec"); }
-    if (f.what === "out") { this.auth.destroyAll(); return this.redirect(c.res, "/admin/login", [this.cookie(COOKIE, "", 0)]); }
-    if (f.what === "kill" && /^[0-9a-f]{64}$/.test(String(f.id || ""))) {
-      this.s.run("DELETE FROM web_sessions WHERE id_hash=?", f.id);
-      if (f.id === c.sess.id_hash) return this.redirect(c.res, "/admin/login", [this.cookie(COOKIE, "", 0)]);
-      return new Redirect("/admin/security?m=kill");
-    }
-    return new Redirect("/admin/security");
-  }
 }
 void sha;
 
@@ -1042,6 +1123,7 @@ Object.defineProperties(Panel.prototype, Object.getOwnPropertyDescriptors(P2.met
 Object.defineProperties(Panel.prototype, Object.getOwnPropertyDescriptors(PC.methods));
 Object.defineProperties(Panel.prototype, Object.getOwnPropertyDescriptors(P4.methods));
 Object.defineProperties(Panel.prototype, Object.getOwnPropertyDescriptors(P4B.methods));
-Object.assign(P1.ACTION_FA, P3.ACTIONS_P3, P2.ACTIONS_P2, PC.ACTIONS_CONF, P4.ACTIONS_P4, P4B.ACTIONS_P4B);
+Object.defineProperties(Panel.prototype, Object.getOwnPropertyDescriptors(P4C.methods));
+Object.assign(P1.ACTION_FA, P3.ACTIONS_P3, P2.ACTIONS_P2, PC.ACTIONS_CONF, P4.ACTIONS_P4, P4B.ACTIONS_P4B, P4C.ACTIONS_P4C);
 
 module.exports = { Panel, fieldText, clientIp, COOKIE, PRE, SECTIONS };

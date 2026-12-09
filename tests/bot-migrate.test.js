@@ -347,7 +347,7 @@ test("migration 9: a phase-4A database gets broadcasts, broadcast_targets and th
   s0.run("INSERT INTO users(id,username,first_name,credits,created_at,last_seen,ref_by) VALUES(9,'u9','U',5,1700000000,0,NULL),(10,'u10','V',0,1700000500,0,9)");
   assert.equal(M.current(s0.db), 8); assert.ok(!cols(s0.db, "users").includes("activated_at"));
   s0.close();
-  const s = new Store(file, { env: ENV, log: quiet });
+  const s = new Store(file, { env: ENV, log: quiet, migrations: M.MIGRATIONS.filter((m) => m.v <= 9) });
   assert.deepEqual(s.migration.applied, [9]);
   assert.ok(s.migration.backup && /bot-pre-v9-/.test(s.migration.backup) && fs.existsSync(s.migration.backup), "backup before migrating");
   for (const c of ["lang", "rules_ver", "rules_at", "approval", "approval_at", "approval_by", "activated_at"]) assert.ok(cols(s.db, "users").includes(c), c);
@@ -363,10 +363,52 @@ test("migration 9: a phase-4A database gets broadcasts, broadcast_targets and th
   /* a user added later is not activated yet; running the migration again keeps it that way */
   s.run("INSERT INTO users(id,credits,created_at,last_seen) VALUES(11,0,1800000000,0)");
   s.close();
-  const s2 = new Store(file, { env: ENV, log: quiet });
+  const s2 = new Store(file, { env: ENV, log: quiet, migrations: M.MIGRATIONS.filter((m) => m.v <= 9) });
   assert.deepEqual(s2.migration.applied, []); s2.close();
   const db = new DatabaseSync(file);
   M.MIGRATIONS.find((m) => m.v === 9).up(db, {});
   assert.equal(db.prepare("SELECT activated_at FROM users WHERE id=11").get().activated_at, null);
+  db.close();
+});
+
+test("migration 10: a phase-4B database gets admins, roles, invites, login codes, 2FA columns; the audit log gets admin_id / source / ua, is append-only and purgeable only below the floor; orders and broadcasts name the admin", () => {
+  const dir = tmp(), file = path.join(dir, "bot.db");
+  const s0 = new Store(file, { env: ENV, log: quiet, migrations: M.MIGRATIONS.filter((m) => m.v <= 9) });
+  s0.run("INSERT INTO admin_audit(at,actor,action,target) VALUES(1000,'tg:1000','setting.set','x'),(2000,'web:owner','setting.set','y'),(3000,'web-tg:77','key.add','z'),(4000,'system','x.y',NULL)");
+  s0.run("INSERT INTO orders(code,user_id,plan_id,method,price,status,created_at,decided_by,reversed_by) VALUES('A1',9,'p','card',100,'reversed',0,'tg:1000','web:owner')");
+  s0.run("INSERT INTO broadcasts(kind,text,actor,created_at,updated_at) VALUES('text','x','tg:55',0,0)");
+  s0.run("INSERT INTO web_users(username,pass_hash,created_at,pass_changed_at) VALUES('owner','h',0,0)");
+  assert.equal(M.current(s0.db), 9);
+  s0.close();
+  const s = new Store(file, { env: ENV, log: quiet });
+  assert.deepEqual(s.migration.applied, [10]);
+  assert.ok(s.migration.backup && /bot-pre-v10-/.test(s.migration.backup), "backup before migrating");
+  for (const t of ["admins", "admin_roles", "admin_invites", "admin_logins", "admin_audit_purge"]) assert.ok(cols(s.db, t).length, t);
+  for (const c of ["admin_id", "source", "ua"]) assert.ok(cols(s.db, "admin_audit").includes(c), c);
+  for (const c of ["totp_secret", "totp_on", "totp_step", "recovery"]) { assert.ok(cols(s.db, "web_users").includes(c), c); assert.ok(cols(s.db, "admins").includes(c), c); }
+  assert.ok(cols(s.db, "web_sessions").includes("method"));
+  assert.deepEqual(s.all("SELECT id FROM admin_roles ORDER BY id").map((r) => r.id), ["admin", "finance", "operator", "owner", "support"]);
+  assert.deepEqual(JSON.parse(s.get("SELECT perms FROM admin_roles WHERE id='owner'").perms), ["*"]);
+  const a = s.all("SELECT actor, admin_id, source FROM admin_audit ORDER BY id");
+  assert.deepEqual(a.map((r) => [r.admin_id, r.source]), [[1000, "bot"], [null, "panel"], [77, "panel"], [null, "system"]]);
+  const o = s.get("SELECT decided_admin, reversed_admin FROM orders");
+  assert.equal(o.decided_admin, 1000); assert.equal(o.reversed_admin, null);
+  assert.equal(s.get("SELECT admin_id FROM broadcasts").admin_id, 55);
+  assert.equal(s.get("SELECT totp_on FROM web_users").totp_on, 0, "the password account keeps working without 2FA");
+  /* append-only: no edit, no delete — except rows older than the purge floor (retention) */
+  assert.throws(() => s.run("UPDATE admin_audit SET action='forged' WHERE id=1"), /append-only/);
+  assert.throws(() => s.run("DELETE FROM admin_audit WHERE id=1"), /append-only/);
+  s.run("INSERT INTO admin_audit_purge(before_ms,at,actor) VALUES(2500,0,'system')");
+  s.run("DELETE FROM admin_audit WHERE at<2500");
+  assert.equal(s.get("SELECT COUNT(*) AS n FROM admin_audit").n, 2);
+  assert.throws(() => s.run("DELETE FROM admin_audit"), /append-only/);
+  assert.throws(() => s.run("INSERT INTO admins(tg_id,status,added_at,updated_at) VALUES(5,'weird',0,0)"), /CHECK/);
+  s.close();
+  const s2 = new Store(file, { env: ENV, log: quiet });
+  assert.deepEqual(s2.migration.applied, []); s2.close();
+  /* idempotent: running it again changes nothing (and the backfill does not touch the append-only log) */
+  const db = new DatabaseSync(file);
+  M.MIGRATIONS.find((m) => m.v === 10).up(db, {});
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM admin_roles").get().n, 5);
   db.close();
 });

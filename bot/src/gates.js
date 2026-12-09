@@ -102,7 +102,7 @@ class Gates {
     if (!u) return;
     const text = "🆕 کاربر تازه در انتظار تأیید:\n" + (u.first_name || "") + (u.username ? " @" + u.username : "") + "\nشناسه: " + u.id + (u.src ? "\nمنبع: " + u.src : "") + (u.lang ? "\nزبان: " + u.lang : ""); // admin-only
     const kb = { inline_keyboard: [[{ text: "✅ تأیید", callback_data: "ap:" + u.id + ":ok" }, { text: "⛔ رد", callback_data: "ap:" + u.id + ":no" }]] };
-    for (const a of this.app.cfg.admins) { try { await this.app.tg.call("sendMessage", { chat_id: a, text, reply_markup: kb }); } catch { /* admin never started the bot */ } }
+    for (const a of this.app.cfg.admins.filter((x) => this.app.can(x, "users.edit"))) { try { await this.app.tg.call("sendMessage", { chat_id: a, text, reply_markup: kb }); } catch { /* admin never started the bot */ } }
   }
   /* an admin's decision → {user, changed}. From the Telegram buttons (o.firstOnly) the first decision wins; the panel may
      also turn an earlier decision around (or approve any user who is not approved yet) */

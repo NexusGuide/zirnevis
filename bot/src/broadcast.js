@@ -31,6 +31,8 @@ const FILTER_KEYS = ["tag", "plan", "seen", "idle", "cmin", "cmax", "wmin", "wma
 const URL_RE = /^(https?:\/\/|tg:\/\/)[^\s<>"]{1,400}$/i;
 
 function nowS() { return Math.floor(Date.now() / 1000); }
+/* the Telegram id of the admin who made it (phase 4C, broadcasts.admin_id) */
+function adminOf(who) { if (who && typeof who === "object" && who.adminId) return Number(who.adminId) || null; const m = /^(?:tg|web-tg):(\d{1,15})$/.exec(actor(who)); return m ? Number(m[1]) : null; }
 function actor(who) { return who && who.actor ? String(who.actor).slice(0, 80) : String(who || "system").slice(0, 80); }
 function jparse(v, d) { try { const x = JSON.parse(v); return x == null ? d : x; } catch { return d; } }
 function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
@@ -103,7 +105,7 @@ class Broadcasts {
     return { id: b.id, title: b.title, kind: b.kind, text: b.text, html: !!b.html, fileId: b.file_id || null, fileName: b.file_name || null, hasFile: !!(b.file_id || b.file_path || b.from_mid),
       buttons: jparse(b.buttons, []), filter: jparse(b.filter, {}), status: b.status, scheduledAt: b.scheduled_at || null, scheduled: b.scheduled_at ? J.jdatetime(b.scheduled_at) : null,
       testedAt: b.tested_at || null, total: b.total || c.total, counts: c, progress: c.total ? c.done / c.total : 0, etaSec: b.status === "running" ? Math.ceil(c.pending / rate) : null,
-      error: b.error || null, actor: b.actor, createdAt: b.created_at, startedAt: b.started_at || null, finishedAt: b.finished_at || null };
+      error: b.error || null, actor: b.actor, adminId: b.admin_id || null, createdAt: b.created_at, startedAt: b.started_at || null, finishedAt: b.finished_at || null };
   }
   list(limit = 30, offset = 0) { return this.s.all("SELECT * FROM broadcasts ORDER BY id DESC LIMIT ? OFFSET ?", limit, offset).map((b) => this.view(b)); }
   active() { return this.s.get("SELECT * FROM broadcasts WHERE status='running' ORDER BY COALESCE(started_at, created_at), id LIMIT 1") || null; }
@@ -133,9 +135,9 @@ class Broadcasts {
     if (fileId && !/^[\w-]{10,250}$/.test(fileId)) throw new UserError("شناسهٔ فایل تلگرام (file_id) درست نیست.");
     if (up && up.buffer.length > UPLOAD_MAX) throw new UserError("فایل حداکثر ۵۰ مگابایت؛ فایل بزرگ‌تر را یک بار برای ربات بفرستید و file_id آن را بگذارید.");
     const buttons = parseButtons(o.buttons), filter = normFilter(o.filter), t = nowS(), title = String(o.title || "").replace(/\s+/g, " ").trim().slice(0, 80) || text.split("\n")[0].slice(0, 60);
-    const id = Number(this.s.run("INSERT INTO broadcasts(title,kind,text,html,file_id,file_name,file_type,from_chat,from_mid,buttons,filter,actor,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    const id = Number(this.s.run("INSERT INTO broadcasts(title,kind,text,html,file_id,file_name,file_type,from_chat,from_mid,buttons,filter,actor,admin_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
       title, kind, text, o.html ? 1 : 0, fileId || null, up ? String(up.name || "").slice(0, 120) : null, up ? String(up.type || "").slice(0, 80) : null,
-      kind === "copy" ? Number(o.fromChat) : null, kind === "copy" ? Number(o.fromMid) : null, JSON.stringify(buttons), JSON.stringify(filter), actor(who), t, t).lastInsertRowid);
+      kind === "copy" ? Number(o.fromChat) : null, kind === "copy" ? Number(o.fromMid) : null, JSON.stringify(buttons), JSON.stringify(filter), actor(who), adminOf(who), t, t).lastInsertRowid);
     if (up) {
       fs.mkdirSync(this.dir, { recursive: true });
       const fp = path.join(this.dir, id + "-" + String(up.name || "file").replace(/[^\w.-]+/g, "_").slice(-60));
