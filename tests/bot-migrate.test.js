@@ -240,7 +240,7 @@ test("migration 5: a phase-1 database gets the wallet column, the plan / order /
   s0.run("INSERT INTO users(id,credits,created_at,last_seen) VALUES(9,25,0,0)");
   assert.equal(M.current(s0.db), 4); assert.ok(!cols(s0.db, "users").includes("wallet"));
   s0.close();
-  const s = new Store(file, { env: ENV, log: quiet });
+  const s = new Store(file, { env: ENV, log: quiet, migrations: M.MIGRATIONS.filter((m) => m.v <= 5) });
   assert.deepEqual(s.migration.applied, [5]);
   assert.ok(s.migration.backup && fs.existsSync(s.migration.backup) && /bot-pre-v5-/.test(s.migration.backup), "backup before migrating");
   assert.ok(cols(s.db, "users").includes("wallet")); assert.equal(s.user(9).wallet, 0); assert.equal(s.user(9).credits, 25);
@@ -253,6 +253,27 @@ test("migration 5: a phase-1 database gets the wallet column, the plan / order /
   ins("P1", "open");
   assert.throws(() => ins("P2", "submitted"), /UNIQUE/, "the same amount on the same card while open");
   ins("P3", "approved"); ins("P4", "expired");
+  s.close();
+  const s2 = new Store(file, { env: ENV, log: quiet, migrations: M.MIGRATIONS.filter((m) => m.v <= 5) });
+  assert.deepEqual(s2.migration.applied, []); s2.close();
+});
+
+test("migration 6: a phase-3 database gets the job-queue columns, job_logs, job_inputs and media.input, after a backup; jobs keep their rows", () => {
+  const dir = tmp(), file = path.join(dir, "bot.db");
+  const s0 = new Store(file, { env: ENV, log: quiet, migrations: M.MIGRATIONS.filter((m) => m.v <= 5) });
+  s0.run("INSERT INTO jobs(id,user_id,name,status,cost,created_at) VALUES('j1',9,'a.srt','done',12,0)");
+  assert.equal(M.current(s0.db), 5); assert.ok(!cols(s0.db, "jobs").includes("attempts"));
+  s0.close();
+  const s = new Store(file, { env: ENV, log: quiet });
+  assert.deepEqual(s.migration.applied, [6]);
+  assert.ok(s.migration.backup && /bot-pre-v6-/.test(s.migration.backup) && fs.existsSync(s.migration.backup), "backup before migrating");
+  for (const c of ["attempts", "parent", "draft_id", "chat_id", "msg_id", "outputs"]) assert.ok(cols(s.db, "jobs").includes(c), c);
+  assert.ok(cols(s.db, "media").includes("input"));
+  assert.ok(cols(s.db, "job_logs").length && cols(s.db, "job_inputs").length);
+  const j = s.get("SELECT * FROM jobs WHERE id='j1'");
+  assert.equal(j.cost, 12); assert.equal(j.attempts, 0); assert.equal(j.outputs, null);
+  s.run("INSERT INTO job_inputs(job_id,kind,data,created_at) VALUES('j1','cues','[]',0)");
+  assert.throws(() => s.run("INSERT INTO job_inputs(job_id,kind,data,created_at) VALUES('j1','cues','[]',0)"), /UNIQUE|PRIMARY/);
   s.close();
   const s2 = new Store(file, { env: ENV, log: quiet });
   assert.deepEqual(s2.migration.applied, []); s2.close();
