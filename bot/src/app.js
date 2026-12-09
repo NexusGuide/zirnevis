@@ -17,6 +17,9 @@ const subs = require("./subs");
 const gloss = require("./gloss");
 const links = require("./links");
 const { ZFJ, ZLLM } = require("./shared");
+const { Payments } = require("./payments");
+const { PayBot } = require("./paybot");
+const TX = require("./texts");
 
 const T = {
   welcome: "سلام! 👋 من ربات «زیرنویس فارسی» هستم.\n\n🎬 «ترجمهٔ زیرنویس»: فایل SRT، VTT یا ASS را به فارسی روان ترجمه می‌کنم (یک فصل کامل را هم با هم).\n🎙 «ویدیو/صدا به زیرنویس»: از گفتار ویدیو یا صدا زیرنویس می‌سازم (زبان اصلی و فارسی).\n\nیکی از دو دکمهٔ بالا را بزنید تا قدم‌به‌قدم راهنمایی‌تان کنم؛ یا فایل را مستقیم بفرستید.",
@@ -50,6 +53,22 @@ const T = {
   guideCancelled: "✖️ لغو شد. هر وقت خواستید از منو دوباره شروع کنید.",
   supAsk: "🧾 پشتیبانی پرداخت\n\n{text}\n\n✍️ مشکلتان را همین‌جا در یک پیام بنویسید؛ با فهرست پرداخت‌هایتان برای پشتیبانی فرستاده می‌شود."
 };
+/* the main menu's buttons (editable in the panel like every text above) */
+const BTN = {
+  translate: "🎬 ترجمهٔ زیرنویس", media: "🎙 ویدیو/صدا به زیرنویس", library: "📚 کتابخانهٔ من", balance: "💰 اعتبار من", buy: "🛒 خرید اعتبار", invite: "🎁 دعوت دوستان",
+  glossary: "📖 واژه‌نامه‌ها", help: "📘 راهنما", terms: "📜 شرایط استفاده", support: "🧾 پشتیبانی پرداخت", plans: "💎 خرید پلن", wallet: "👛 کیف پول و اشتراک", menu: "↩️ منو", cancel: "✖️ انصراف"
+};
+TX.register("bot", "متن‌های اصلی ربات", "", T, {
+  welcome: "خوش‌آمد (منوی اصلی)", help: "راهنما", banned: "کاربر مسدود", notSub: "فایل زیرنویس نیست", tooBig: "فایل بزرگ", empty: "فایل خالی", tooMany: "خط زیاد ({n})", batchFull: "دستهٔ پر ({n})",
+  notReady: "ترجمه آماده نیست", noCredit: "اعتبار کافی نیست ({c} {b})", cancelled: "لغو شد", queued: "در صف", started: "شروع ترجمه", balance: "اعتبار من ({b} {price})", buy: "خرید Stars",
+  noPkg: "بستهٔ Stars نیست", paid: "پرداخت Stars انجام شد ({c} {b})", invite: "دعوت دوستان ({link} {n} {r})", libEmpty: "کتابخانهٔ خالی", lib: "کتابخانه", gone: "کار دیگر نیست",
+  glossMenu: "منوی واژه‌نامه", glossAskName: "نام مجموعهٔ تازه", glossAdd: "افزودن واژه", paySupportSent: "پیام پشتیبانی فرستاده شد", unknown: "پیام نامفهوم", wantSub: "منتظر فایل زیرنویس",
+  wantMedia: "منتظر ویدیو/صدا", guideCancelled: "راهنما لغو شد", supAsk: "پشتیبانی پرداخت ({text})"
+});
+TX.register("btn", "دکمه‌های منوی اصلی", "btn.", BTN, {
+  translate: "ترجمهٔ زیرنویس", media: "ویدیو/صدا به زیرنویس", library: "کتابخانه", balance: "اعتبار من", buy: "خرید اعتبار (Stars)", invite: "دعوت دوستان", glossary: "واژه‌نامه‌ها", help: "راهنما",
+  terms: "شرایط استفاده", support: "پشتیبانی پرداخت", plans: "خرید پلن", wallet: "کیف پول و اشتراک", menu: "بازگشت به منو", cancel: "انصراف"
+});
 const TONE_ORDER = ["natural", "colloquial", "tehrani", "formal", "cinematic", "humor", "teen", "anime", "kids", "dub", "literary", "news", "edu"];
 function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 function fmt(s, o) { return String(s).replace(/\{(\w+)\}/g, (m, k) => (o[k] != null ? o[k] : m)); }
@@ -71,6 +90,10 @@ class App {
     this.stt = new SttEngine({ settings: this.settings, engine: this.engine, fetch: this.fetch, dataDir: cfg.dataDir, log: this.log });
     this.media = new MediaFlow(this);
     this.admin = new Admin(this);
+    this.texts = new TX.Texts(this.settings);
+    this.payments = new Payments({ store: this.store, settings: this.settings, wallet: this.settings.wallet, plans: this.settings.plans, log: this.log });
+    this.paybot = new PayBot(this);
+    this.billing.texts = this.texts;
     this.me = null;
     this.queues = new Map();   // user id → promise chain
     this.state = new Map();    // user id → {kind, …} waiting for a text/file from that user
@@ -78,6 +101,8 @@ class App {
     this.bg = new Set();       // background work (tests wait for it)
   }
   isAdmin(uid) { return this.cfg.admins.includes(Number(uid)); }
+  /* a user-facing text or button label: the admin's version from the panel, else the default (texts.js) */
+  t(key, vars) { return this.texts.get(key, vars); }
   get username() { return (this.me && this.me.username) || ""; }
   async init() {
     this.me = await this.tg.call("getMe");
@@ -101,6 +126,7 @@ class App {
         const back = j.cost - j.refunded;
         s.run("UPDATE jobs SET status='failed', error='restart', refunded=cost, finished_at=? WHERE id=?", nowS(), j.id);
         if (back > 0) s.addCredits(j.user_id, back, "refund_restart", j.id, true);
+        this.settings.plans.release("job:" + j.id); this.settings.plans.release("job:" + j.id + ":extra");
       });
     }
     s.run("UPDATE batches SET status='failed' WHERE status='running'");
@@ -152,7 +178,7 @@ class App {
     if (m.successful_payment) return this.onPaid(m);
     const cmd = text.startsWith("/") ? text.split(/\s+/)[0].split("@")[0].toLowerCase() : "";
     const arg = cmd ? text.slice(text.indexOf(cmd) + cmd.length).replace(/^@\S+/, "").trim() : "";
-    if (user.banned && !this.isAdmin(uid) && cmd !== "/terms" && cmd !== "/paysupport") return this.send(uid, T.banned, { noMenu: true });
+    if (user.banned && !this.isAdmin(uid) && cmd !== "/terms" && cmd !== "/paysupport") return this.send(uid, this.t("banned"), { noMenu: true });
     if (cmd) this.state.delete(uid);
     if (this.isAdmin(uid) && (await this.admin.onMessage(m, cmd, arg))) return;
     if (cmd === "/start") {
@@ -160,7 +186,7 @@ class App {
       return this.showMenu(uid);
     }
     if (cmd === "/menu") return this.showMenu(uid);
-    if (cmd === "/help") return this.send(uid, T.help, { reply_markup: this.backKb() });
+    if (cmd === "/help") return this.send(uid, this.t("help"), { reply_markup: this.backKb() });
     if (cmd === "/terms") return this.send(uid, "📜 شرایط استفاده\n\n" + this.settings.get("terms"), { reply_markup: this.backKb() });
     if (cmd === "/paysupport") return this.paySupport(m, arg);
     if (cmd === "/balance") return this.send(uid, this.balanceText(uid), { reply_markup: this.balanceKb() });
@@ -168,24 +194,29 @@ class App {
     if (cmd === "/invite") return this.send(uid, this.inviteText(uid), { reply_markup: this.backKb() });
     if (cmd === "/my") return this.showLibrary(uid, 0);
     if (cmd === "/glossary") return this.showGlossary(uid);
-    if (cmd === "/cancel") { this.state.delete(uid); return this.send(uid, T.cancelled); }
+    if (cmd === "/cancel") { this.state.delete(uid); return this.send(uid, this.t("cancelled")); }
     const st = this.state.get(uid);
     if (st) return this.onState(m, st);
+    if (m.photo && this.paybot.openOrderFor(uid)) return this.paybot.onReceipt(m, null); // a receipt sent without pressing «ارسال رسید»
     if (stt.mediaOf(m)) return this.media.onMedia(m);
     if (m.document) return this.onDocument(m);
-    if (cmd) return this.send(uid, T.unknown);
-    return this.send(uid, T.unknown);
+    if (cmd) return this.send(uid, this.t("unknown"));
+    return this.send(uid, this.t("unknown"));
   }
 
   /* ---------- the inline menu (instead of typing commands) ---------- */
   menuKb(uid) {
-    const kb = [[{ text: "🎬 ترجمهٔ زیرنویس", callback_data: "w:tr" }]];
-    if (this.settings.get("stt_enabled") !== false) kb.push([{ text: "🎙 ویدیو/صدا به زیرنویس", callback_data: "w:st" }]);
-    kb.push(
-      [{ text: "📚 کتابخانهٔ من", callback_data: "u:my" }, { text: "💰 اعتبار من", callback_data: "u:bal" }],
-      [{ text: "🛒 خرید اعتبار", callback_data: "buyl" }, { text: "🎁 دعوت دوستان", callback_data: "u:inv" }],
-      [{ text: "📖 واژه‌نامه‌ها", callback_data: "u:gl" }, { text: "📘 راهنما", callback_data: "u:help" }],
-      [{ text: "📜 شرایط استفاده", callback_data: "u:terms" }, { text: "🧾 پشتیبانی پرداخت", callback_data: "u:sup" }]
+    const B = (k) => this.t("btn." + k);
+    const kb = [[{ text: B("translate"), callback_data: "w:tr" }]];
+    if (this.settings.get("stt_enabled") !== false) kb.push([{ text: B("media"), callback_data: "w:st" }]);
+    const sell = [];
+    if (this.settings.plans.list(true).length) sell.push({ text: B("plans"), callback_data: "p:l" });
+    sell.push({ text: B("wallet"), callback_data: "p:wal" });
+    kb.push(sell,
+      [{ text: B("library"), callback_data: "u:my" }, { text: B("balance"), callback_data: "u:bal" }],
+      this.settings.get("pay_stars_enabled") !== false ? [{ text: B("buy"), callback_data: "buyl" }, { text: B("invite"), callback_data: "u:inv" }] : [{ text: B("invite"), callback_data: "u:inv" }],
+      [{ text: B("glossary"), callback_data: "u:gl" }, { text: B("help"), callback_data: "u:help" }],
+      [{ text: B("terms"), callback_data: "u:terms" }, { text: B("support"), callback_data: "u:sup" }]
     );
     if (this.isAdmin(uid)) {
       const row = [{ text: "🛠 مدیریت", callback_data: "a:main" }];
@@ -194,12 +225,12 @@ class App {
     }
     return { inline_keyboard: kb };
   }
-  backKb() { return { inline_keyboard: [[{ text: "↩️ منو", callback_data: "u:menu" }]] }; }
-  balanceKb() { return { inline_keyboard: [[{ text: "🛒 خرید اعتبار", callback_data: "buyl" }, { text: "🎁 دعوت دوستان", callback_data: "u:inv" }], [{ text: "↩️ منو", callback_data: "u:menu" }]] }; }
-  balanceText(uid) { return fmt(T.balance, { b: fa(this.store.user(uid).credits), price: this.priceText() }); }
-  inviteText(uid) { return fmt(T.invite, { link: "https://t.me/" + this.username + "?start=ref_" + uid, n: fa(this.settings.get("ref_bonus_new")), r: fa(this.settings.get("ref_bonus")) }); }
+  backKb() { return { inline_keyboard: [[{ text: this.t("btn.menu"), callback_data: "u:menu" }]] }; }
+  balanceKb() { return { inline_keyboard: [[{ text: this.t("btn.buy"), callback_data: "buyl" }, { text: this.t("btn.invite"), callback_data: "u:inv" }], [{ text: this.t("btn.menu"), callback_data: "u:menu" }]] }; }
+  balanceText(uid) { return fmt(this.t("balance"), { b: fa(this.store.user(uid).credits), price: this.priceText() }); }
+  inviteText(uid) { return fmt(this.t("invite"), { link: "https://t.me/" + this.username + "?start=ref_" + uid, n: fa(this.settings.get("ref_bonus_new")), r: fa(this.settings.get("ref_bonus")) }); }
   showMenu(uid, msg) {
-    const text = this.settings.get("welcome") || T.welcome, extra = { reply_markup: this.menuKb(uid) };
+    const text = this.settings.get("welcome") || this.t("welcome"), extra = { reply_markup: this.menuKb(uid) };
     return msg ? this.edit(msg.chat.id, msg.message_id, text, extra) : this.send(uid, text, extra);
   }
   /* u:<act> — the menu's buttons; a screen is edited in place, a file or invoice comes as a new message */
@@ -210,11 +241,11 @@ class App {
     if (act === "menu") { this.state.delete(uid); return this.showMenu(uid, msg); }
     if (act === "bal") return show(this.balanceText(uid), this.balanceKb());
     if (act === "inv") return show(this.inviteText(uid), this.backKb());
-    if (act === "help") return show(T.help, this.backKb());
+    if (act === "help") return show(this.t("help"), this.backKb());
     if (act === "terms") return show("📜 شرایط استفاده\n\n" + this.settings.get("terms"), this.backKb());
     if (act === "my") return this.showLibrary(uid, 0, msg);
     if (act === "gl") return this.showGlossary(uid, msg);
-    if (act === "sup") { this.state.set(uid, { kind: "paysupport" }); return show(fmt(T.supAsk, { text: this.settings.get("support") }), { inline_keyboard: [[{ text: "✖️ انصراف", callback_data: "u:menu" }]] }); }
+    if (act === "sup") { this.state.set(uid, { kind: "paysupport" }); return show(fmt(this.t("supAsk"), { text: this.settings.get("support") }), { inline_keyboard: [[{ text: "✖️ انصراف", callback_data: "u:menu" }]] }); }
   }
 
   /* ---------- the guided start of the two main jobs (w:tr subtitle translation, w:st video/audio → subtitle) ----------
@@ -281,8 +312,8 @@ class App {
     const uid = q.from.id, msg = q.message, [kind, act, val] = d.split(":");
     if (kind === "x") {
       this.state.delete(uid);
-      await ans(T.cancelled);
-      return msg ? this.edit(msg.chat.id, msg.message_id, T.guideCancelled, { reply_markup: this.backKb() }) : this.send(uid, T.guideCancelled, { reply_markup: this.backKb() });
+      await ans(this.t("cancelled"));
+      return msg ? this.edit(msg.chat.id, msg.message_id, this.t("guideCancelled"), { reply_markup: this.backKb() }) : this.send(uid, this.t("guideCancelled"), { reply_markup: this.backKb() });
     }
     if (kind !== "tr" && kind !== "st") return ans();
     await ans();
@@ -306,28 +337,34 @@ class App {
 
   /* ---------- payments ---------- */
   async showBuy(uid) {
+    if (this.settings.get("pay_stars_enabled") === false) return this.send(uid, this.t("noPkg"));
     const p = this.billing.packages();
-    if (!p.length) return this.send(uid, T.noPkg);
-    return this.send(uid, T.buy + "\n\nاعتبار فعلی: " + fa(this.store.user(uid).credits) + "\nهزینه: " + this.priceText(), {
+    if (!p.length) return this.send(uid, this.t("noPkg"));
+    return this.send(uid, this.t("buy") + "\n\nاعتبار فعلی: " + fa(this.store.user(uid).credits) + "\nهزینه: " + this.priceText(), {
       reply_markup: { inline_keyboard: p.map((x) => [{ text: "⭐ " + fa(x.stars) + " ← " + fa(x.credits) + " اعتبار" + (x.title ? " (" + x.title + ")" : ""), callback_data: "buy:" + x.id }]) }
     });
   }
   async onPaid(m) {
     const r = this.billing.paid(m);
     if (r.dup) return;
-    await this.send(m.from.id, fmt(T.paid, { c: fa(r.credits), b: fa(r.balance) }));
+    if (r.plan) {
+      await this.send(m.from.id, this.t("pay.starsPaid", { title: r.plan.title, until: fa(require("./jalali").jday(r.sub.endsAt)) }));
+      for (const a of this.cfg.admins) { try { await this.send(a, "⭐ خرید پلن با Stars: «" + r.plan.title + "» " + fa(r.stars) + " Stars از " + (m.from.username ? "@" + m.from.username : m.from.id) + "\nشناسهٔ پرداخت: " + m.successful_payment.telegram_payment_charge_id); } catch { /* ok */ } }
+      return;
+    }
+    await this.send(m.from.id, fmt(this.t("paid"), { c: fa(r.credits), b: fa(r.balance) }));
     if (r.refPaid) { try { await this.send(r.refPaid.to, "🎉 یکی از دوستانی که دعوت کرده بودید خرید کرد؛ " + fa(r.refPaid.bonus) + " اعتبار هدیه گرفتید."); } catch { /* inviter left */ } }
     for (const a of this.cfg.admins) { try { await this.send(a, "⭐ پرداخت تازه: " + fa(r.stars) + " Stars از " + (m.from.username ? "@" + m.from.username : m.from.id) + " (" + fa(r.credits) + " اعتبار)\nشناسهٔ پرداخت: " + m.successful_payment.telegram_payment_charge_id); } catch { /* ok */ } }
   }
   async paySupport(m, arg) {
     const uid = m.from.id;
-    if (!arg) { this.state.set(uid, { kind: "paysupport" }); return this.send(uid, fmt(T.supAsk, { text: this.settings.get("support") }), { reply_markup: { inline_keyboard: [[{ text: "✖️ انصراف", callback_data: "u:menu" }]] } }); }
+    if (!arg) { this.state.set(uid, { kind: "paysupport" }); return this.send(uid, fmt(this.t("supAsk"), { text: this.settings.get("support") }), { reply_markup: { inline_keyboard: [[{ text: "✖️ انصراف", callback_data: "u:menu" }]] } }); }
     const pays = this.store.all("SELECT * FROM payments WHERE user_id=? ORDER BY id DESC LIMIT 5", uid);
     const who = (m.from.username ? "@" + m.from.username + " " : "") + m.from.id;
     this.store.supportAdd(uid, "in", arg, { tgMessageId: m.message_id });
     const txt = "🧾 پشتیبانی پرداخت از " + who + ":\n" + arg + "\n\nپرداخت‌ها:\n" + (pays.map((p) => "• " + fa(p.stars) + "⭐ " + p.status + " " + p.charge_id).join("\n") || "—");
     for (const a of this.cfg.admins) { try { await this.send(a, txt, { reply_markup: { inline_keyboard: [[{ text: "💬 پاسخ", callback_data: "a:rp:" + m.from.id }, { text: "👤 کاربر", callback_data: "a:ui:" + m.from.id }]] } }); } catch { /* ok */ } }
-    return this.send(uid, T.paySupportSent, { reply_markup: this.backKb() });
+    return this.send(uid, this.t("paySupportSent"), { reply_markup: this.backKb() });
   }
 
   /* ---------- a subtitle file → the open batch ---------- */
@@ -335,18 +372,21 @@ class App {
   async onDocument(m) {
     const uid = m.from.id, d = m.document, name = d.file_name || "subtitle.srt";
     if (/\.(json|csv|txt)$/i.test(name)) return this.send(uid, "برای افزودن واژه‌نامه، اول «📖 واژه‌نامه‌ها» را در منو بزنید و مجموعه را انتخاب کنید، بعد همین فایل را بفرستید.");
-    if (!subs.isSubName(name)) return this.send(uid, T.notSub);
+    if (!subs.isSubName(name)) return this.send(uid, this.t("notSub"));
     const maxB = Number(this.settings.get("max_file_kb")) * 1024;
-    if (d.file_size && d.file_size > maxB) return this.send(uid, T.tooBig);
+    if (d.file_size && d.file_size > maxB) return this.send(uid, this.t("tooBig"));
     let cues;
     try { cues = subs.parse(subs.decode(await this.tg.download(d.file_id, maxB))); }
-    catch (e) { if (e instanceof TgError && e.code === 413) return this.send(uid, T.tooBig); throw e; }
-    if (!cues.length) return this.send(uid, T.empty);
+    catch (e) { if (e instanceof TgError && e.code === 413) return this.send(uid, this.t("tooBig")); throw e; }
+    if (!cues.length) return this.send(uid, this.t("empty"));
     const maxL = Number(this.settings.get("max_lines"));
-    if (cues.length > maxL) return this.send(uid, fmt(T.tooMany, { n: fa(maxL) }));
+    if (cues.length > maxL) return this.send(uid, fmt(this.t("tooMany"), { n: fa(maxL) }));
+    /* the per-file limits of the user's plan (when a plan would pay for it) */
+    const pe = this.settings.plans.decide(uid, { each: { max_file_kb: Math.ceil((d.file_size || 0) / 1024), max_lines: cues.length }, features: ["sub_translate"] }, { admin: this.isAdmin(uid) });
+    if (pe.deny) return this.send(uid, pe.deny === "need_plan" ? this.t("pay.needPlan") : "⚠️ " + pe.deny, { reply_markup: { inline_keyboard: [[{ text: this.t("btn.plans"), callback_data: "p:l" }, { text: this.t("btn.menu"), callback_data: "u:menu" }]] } });
     let b = this.openBatch(uid);
     if (b && nowS() - b.created_at > 6 * 3600) { this.store.run("UPDATE batches SET status='cancelled' WHERE id=?", b.id); b = null; }
-    if (b && this.store.get("SELECT COUNT(*) AS n FROM drafts WHERE batch_id=?", b.id).n >= Number(this.settings.get("max_batch_files"))) return this.send(uid, fmt(T.batchFull, { n: fa(this.settings.get("max_batch_files")) }));
+    if (b && this.store.get("SELECT COUNT(*) AS n FROM drafts WHERE batch_id=?", b.id).n >= Number(this.settings.get("max_batch_files"))) return this.send(uid, fmt(this.t("batchFull"), { n: fa(this.settings.get("max_batch_files")) }));
     if (!b) {
       const p = this.store.prefs(uid);
       const opts = { tone: p.tone || "natural", model: p.model || this.settings.get("default_model"), series: p.series || 0, norm: p.norm !== false };
@@ -361,6 +401,12 @@ class App {
     const sent = await this.send(b.chat_id, v.text, { parse_mode: "HTML", reply_markup: v.kb });
     this.store.run("UPDATE batches SET msg_id=? WHERE id=?", sent.message_id, b.id);
   }
+  /* what a batch needs from a plan (plans.js decide) */
+  batchNeed(b, drafts) {
+    const o = JSON.parse(b.opts), m = this.engine.model(o.model, b.user_id), n = drafts.length, sum = (k) => drafts.reduce((a, d) => a + (d[k] || 0), 0);
+    return { metrics: { sub_files: n, sub_lines: sum("lines"), sub_chars: sum("chars"), jobs_day: n }, each: { max_batch: n, max_lines: drafts.reduce((a, d) => Math.max(a, d.lines || 0), 0) },
+      features: ["sub_translate"].concat(o.series ? ["glossary"] : []), tone: o.tone, model: m ? m.id : null, jobs: n, tokens: true };
+  }
   batchCost(b, drafts) {
     const o = JSON.parse(b.opts), m = this.engine.model(o.model, b.user_id), mult = m ? m.mult : 1;
     return drafts.map((d) => cost(this.settings, d.lines, d.chars, mult));
@@ -368,14 +414,21 @@ class App {
   batchView(id, view) {
     const b = this.store.get("SELECT * FROM batches WHERE id=?", id), o = JSON.parse(b.opts);
     const drafts = this.store.all("SELECT id,name,lines,chars FROM drafts WHERE batch_id=? ORDER BY id", id);
-    const costs = this.batchCost(b, drafts), total = costs.reduce((a, c) => a + c, 0), bal = this.store.user(b.user_id).credits;
+    const ent = drafts.length ? this.settings.plans.decide(b.user_id, this.batchNeed(b, drafts), { admin: this.isAdmin(b.user_id) }) : { via: "credits" };
+    const byPlan = ent.via === "plan";
+    const costs = byPlan ? drafts.map(() => 0) : this.batchCost(b, drafts), total = costs.reduce((a, c) => a + c, 0), bal = this.store.user(b.user_id).credits;
     const m = this.engine.model(o.model, b.user_id), tone = ZLLM.TONES[o.tone] || ZLLM.TONES.natural;
     const ser = o.series ? this.store.get("SELECT name FROM series WHERE id=? AND user_id=?", o.series, b.user_id) : null;
     const lines = [drafts.length > 1 ? "🎬 <b>ترجمهٔ گروهی: " + fa(drafts.length) + " فایل</b>" : "🎬 <b>ترجمهٔ زیرنویس</b>", ""];
     drafts.slice(0, 30).forEach((d, i) => lines.push("• " + esc(d.name) + " — " + fa(d.lines) + " خط — " + fa(costs[i]) + " اعتبار"));
     lines.push("", "لحن: " + tone.fa + " — <i>" + esc(tone.h) + "</i>", "مدل: " + esc(m ? m.title : "—"), "واژه‌نامه: " + esc(ser ? ser.name : "بدون واژه‌نامه"), "یکدست‌سازی املایی: " + (o.norm ? "روشن" : "خاموش"));
-    lines.push("", "هزینه: <b>" + fa(total) + "</b> اعتبار · اعتبار شما: " + fa(bal));
-    if (bal < total) lines.push("⚠️ اعتبار کافی نیست؛ اول «🛒 خرید اعتبار».");
+    if (byPlan) lines.push("", "💎 از سهمیهٔ پلن «" + esc(ent.sub.title) + "»");
+    else if (ent.deny) lines.push("", "⚠️ " + esc(ent.deny === "need_plan" ? this.t("pay.needPlan") : ent.deny));
+    else {
+      lines.push("", "هزینه: <b>" + fa(total) + "</b> اعتبار · اعتبار شما: " + fa(bal));
+      if (ent.why) lines.push("ℹ️ " + esc(ent.why) + " (از اعتبار کم می‌شود)");
+      if (bal < total) lines.push("⚠️ اعتبار کافی نیست؛ اول «🛒 خرید اعتبار».");
+    }
     const P = "b:" + id + ":";
     let kb;
     if (view === "tone") kb = TONE_ORDER.map((k) => ({ text: (o.tone === k ? "✓ " : "") + ZLLM.TONES[k].fa, callback_data: P + "t:" + k })).reduce((rows, x, i) => { if (i % 3 === 0) rows.push([]); rows[rows.length - 1].push(x); return rows; }, []).concat([[{ text: "↩️ بازگشت", callback_data: P + "bk" }]]);
@@ -384,9 +437,11 @@ class App {
     else kb = [
       [{ text: "🎭 لحن: " + tone.fa, callback_data: P + "tm" }, { text: "🤖 " + (m ? m.title : "مدل"), callback_data: P + "mm" }],
       [{ text: "📖 " + (ser ? ser.name : "واژه‌نامه"), callback_data: P + "sm" }, { text: (o.norm ? "✅" : "⬜") + " یکدست‌سازی", callback_data: P + "n" }],
-      bal < total ? [{ text: "🛒 خرید اعتبار", callback_data: "buyl" }, { text: "✖️ لغو", callback_data: P + "x" }] : [{ text: "▶️ شروع ترجمه (" + fa(total) + " اعتبار)", callback_data: P + "go" }, { text: "✖️ لغو", callback_data: P + "x" }]
+      ent.deny ? [{ text: this.t("btn.plans"), callback_data: "p:l" }, { text: "✖️ لغو", callback_data: P + "x" }]
+        : byPlan ? [{ text: "▶️ شروع ترجمه (از پلن)", callback_data: P + "go" }, { text: "✖️ لغو", callback_data: P + "x" }]
+          : bal < total ? [{ text: "🛒 خرید اعتبار", callback_data: "buyl" }, { text: "✖️ لغو", callback_data: P + "x" }] : [{ text: "▶️ شروع ترجمه (" + fa(total) + " اعتبار)", callback_data: P + "go" }, { text: "✖️ لغو", callback_data: P + "x" }]
     ];
-    return { text: lines.join("\n"), kb: { inline_keyboard: kb }, total, drafts, costs, opts: o, batch: b };
+    return { text: lines.join("\n"), kb: { inline_keyboard: kb }, total, drafts, costs, opts: o, batch: b, ent };
   }
 
   /* ---------- callbacks ---------- */
@@ -394,8 +449,10 @@ class App {
     const uid = q.from.id, data = String(q.data || ""), msg = q.message;
     const ans = (text, alert) => this.tg.call("answerCallbackQuery", { callback_query_id: q.id, text, show_alert: !!alert }).catch(() => {});
     const { user } = this.store.touchUser(q.from);
-    if (user.banned && !this.isAdmin(uid)) return ans(T.banned, true);
+    if (user.banned && !this.isAdmin(uid)) return ans(this.t("banned"), true);
     if (data.startsWith("a:") && this.isAdmin(uid)) return this.admin.onCallback(q, ans);
+    if (data.startsWith("r:") && this.isAdmin(uid)) return this.paybot.onReviewCb(q, data.slice(2), ans);
+    if (data.startsWith("p:")) return this.paybot.onCallback(q, data.slice(2), ans);
     if (data.startsWith("buy:")) { await ans(); return this.billing.sendInvoice(uid, uid, data.slice(4)); }
     if (data === "buyl") { await ans(); return this.showBuy(uid); }
     if (data.startsWith("u:")) return this.onMenuCb(q, data.slice(2), ans);
@@ -407,8 +464,8 @@ class App {
     if (data.startsWith("b:")) {
       const [, sid, act, val] = data.split(":"), id = Number(sid);
       const b = this.store.get("SELECT * FROM batches WHERE id=? AND user_id=?", id, uid);
-      if (!b) return ans(T.gone);
-      if (b.status !== "open") return ans(b.status === "running" ? "این دسته در حال ترجمه است." : T.gone);
+      if (!b) return ans(this.t("gone"));
+      if (b.status !== "open") return ans(b.status === "running" ? "این دسته در حال ترجمه است." : this.t("gone"));
       const o = JSON.parse(b.opts), save = () => { this.store.run("UPDATE batches SET opts=? WHERE id=?", JSON.stringify(o), id); const p = this.store.prefs(uid); Object.assign(p, { tone: o.tone, model: o.model, series: o.series, norm: o.norm }); this.store.setPrefs(uid, p); };
       let view = null;
       if (act === "tm") view = "tone"; else if (act === "mm") view = "model"; else if (act === "sm") view = "series";
@@ -419,8 +476,8 @@ class App {
       else if (act === "x") {
         this.store.run("UPDATE batches SET status='cancelled' WHERE id=?", id);
         this.store.run("DELETE FROM drafts WHERE batch_id=?", id);
-        await ans(T.cancelled);
-        return this.edit(msg.chat.id, msg.message_id, "✖️ " + T.cancelled, { reply_markup: this.backKb() });
+        await ans(this.t("cancelled"));
+        return this.edit(msg.chat.id, msg.message_id, "✖️ " + this.t("cancelled"), { reply_markup: this.backKb() });
       } else if (act === "go") return this.startBatch(b, q, ans);
       await ans();
       const v = this.batchView(id, view);
@@ -432,23 +489,26 @@ class App {
   /* ---------- running a batch ---------- */
   async startBatch(b, q, ans) {
     const uid = b.user_id, v = this.batchView(b.id);
-    if (!v.drafts.length) return ans(T.gone);
-    if (!this.engine.ready(v.opts.model)) return ans(T.notReady, true);
-    const s = this.store;
+    if (!v.drafts.length) return ans(this.t("gone"));
+    if (!this.engine.ready(v.opts.model)) return ans(this.t("notReady"), true);
+    if (v.ent.deny) return ans(v.ent.deny === "need_plan" ? this.t("pay.needPlan") : v.ent.deny, true);
+    const s = this.store, plan = v.ent.via === "plan" ? v.ent.sub : null;
     try {
       s.tx(() => {
-        s.addCredits(uid, -v.total, "batch", b.id);
+        if (!plan) s.addCredits(uid, -v.total, "batch", b.id);
         s.run("UPDATE batches SET status='running', cost=? WHERE id=?", v.total, b.id);
         v.drafts.forEach((d, i) => s.run("INSERT INTO jobs(id,user_id,batch_id,source,name,status,lines,chars,cost,model,provider,opts,created_at) VALUES(?,?,?,'bot',?,'queued',?,?,?,?,?,?,?)",
           d.jobId = jobId(), uid, b.id, d.name, d.lines, d.chars, v.costs[i], (this.engine.model(v.opts.model) || {}).model || "", (this.engine.model(v.opts.model) || {}).provider || "", JSON.stringify(v.opts), nowS()));
+        /* paid by the plan: each file's share of its quotas, one ledger entry per job (released if the job fails) */
+        if (plan) v.drafts.forEach((d) => this.settings.plans.consume(plan, uid, { sub_files: 1, sub_lines: d.lines, sub_chars: d.chars, jobs_day: 1 }, "job:" + d.jobId));
       });
     } catch (e) {
-      if (e.code === "NO_CREDIT") return ans(fmt(T.noCredit, { c: fa(v.total), b: fa(e.balance) }), true);
+      if (e.code === "NO_CREDIT") return ans(fmt(this.t("noCredit"), { c: fa(v.total), b: fa(e.balance) }), true);
       throw e;
     }
-    await ans(T.started);
+    await ans(this.t("started"));
     const chat = q.message.chat.id, mid = q.message.message_id;
-    await this.edit(chat, mid, T.queued);
+    await this.edit(chat, mid, this.t("queued"));
     this.track(this.runBatch(b.id, chat, mid, v));
   }
   async runBatch(batchId, chat, mid, v) {
@@ -478,6 +538,8 @@ class App {
           s.run("UPDATE jobs SET status='done', done=lines, translated=?, tokens_in=?, tokens_out=?, usd=?, result=?, refunded=?, finished_at=? WHERE id=?", r.translated, r.usage.in, r.usage.out, r.usd, srt, back, nowS(), d.jobId);
           if (back > 0) s.addCredits(v.batch.user_id, back, "refund_partial", d.jobId);
         });
+        const ps = this.settings.plans.paidBy("job:" + d.jobId);
+        if (ps) this.settings.plans.consume({ id: ps }, v.batch.user_id, { tokens: r.usage.in + r.usage.out }, "job:" + d.jobId + ":tok");
         prog[i] = 1; st[i] = "✅";
         const sent = await this.tg.upload("sendDocument", { chat_id: chat, caption: "✅ " + d.name + "\n" + fa(r.translated) + " از " + fa(d.lines) + " خط ترجمه شد" + (back > 0 ? " · " + fa(back) + " اعتبار برگشت" : "") }, { document: { buffer: Buffer.from("\ufeff" + srt, "utf8"), name: subs.faName(d.name), type: "application/x-subrip" } });
         if (sent && sent.document) s.run("UPDATE jobs SET result_file_id=? WHERE id=?", sent.document.file_id, d.jobId);
@@ -486,11 +548,12 @@ class App {
         const u = e.usage || { in: 0, out: 0 };
         s.tx(() => {
           s.run("UPDATE jobs SET status='failed', error=?, tokens_in=?, tokens_out=?, usd=?, refunded=cost, finished_at=? WHERE id=?", String(e.fa || e.message || e).slice(0, 300), u.in, u.out, e.usd || 0, nowS(), d.jobId);
-          s.addCredits(v.batch.user_id, v.costs[i], "refund_failed", d.jobId, true);
+          if (v.costs[i] > 0) s.addCredits(v.batch.user_id, v.costs[i], "refund_failed", d.jobId, true);
+          this.settings.plans.release("job:" + d.jobId);
         });
         st[i] = "❌"; prog[i] = 1;
         this.log("job", d.jobId, "failed:", e.raw || e.message);
-        try { await this.send(chat, "❌ " + d.name + ": ترجمه انجام نشد (" + String(e.fa || "خطای سرویس ترجمه") + ").\nاعتبار این فایل (" + fa(v.costs[i]) + ") برگشت داده شد."); } catch { /* ok */ }
+        try { await this.send(chat, "❌ " + d.name + ": ترجمه انجام نشد (" + String(e.fa || "خطای سرویس ترجمه") + ").\n" + (v.costs[i] > 0 ? "اعتبار این فایل (" + fa(v.costs[i]) + ") برگشت داده شد." : "سهمیهٔ پلنِ این فایل برگشت داده شد.")); } catch { /* ok */ }
         if (e.config || e.quota) for (const a of this.cfg.admins) { try { await this.send(a, "⚠️ ترجمه به‌خاطر کلید یا اعتبار سرویس مدل انجام نشد: " + String(e.raw || e.fa).slice(0, 300)); } catch { /* ok */ } }
         throw e;
       }
@@ -508,7 +571,7 @@ class App {
   /* ---------- library ---------- */
   async showLibrary(uid, off, msg) {
     const rows = this.store.all("SELECT id,name,status,lines,translated,created_at FROM jobs WHERE user_id=? AND source IN ('bot','stt') ORDER BY created_at DESC, rowid DESC LIMIT 11 OFFSET ?", uid, off);
-    if (!rows.length && !off) return msg ? this.edit(msg.chat.id, msg.message_id, T.libEmpty, { reply_markup: this.backKb() }) : this.send(uid, T.libEmpty, { reply_markup: this.backKb() });
+    if (!rows.length && !off) return msg ? this.edit(msg.chat.id, msg.message_id, this.t("libEmpty"), { reply_markup: this.backKb() }) : this.send(uid, this.t("libEmpty"), { reply_markup: this.backKb() });
     const more = rows.length > 10, list = rows.slice(0, 10);
     const kb = list.map((j) => [{ text: (j.status === "done" ? "⬇️ " : j.status === "failed" ? "❌ " : "⏳ ") + j.name.slice(0, 40) + " · " + fa(j.lines) + " خط", callback_data: j.status === "done" ? "dl:" + j.id : "my:" + off }]);
     const nav = [];
@@ -517,13 +580,13 @@ class App {
     if (nav.length) kb.push(nav);
     kb.push([{ text: "↩️ منو", callback_data: "u:menu" }]);
     const extra = { reply_markup: { inline_keyboard: kb } };
-    if (msg) return this.edit(msg.chat.id, msg.message_id, T.lib, extra);
-    return this.send(uid, T.lib, extra);
+    if (msg) return this.edit(msg.chat.id, msg.message_id, this.t("lib"), extra);
+    return this.send(uid, this.t("lib"), extra);
   }
   async redownload(uid, id) {
     const j = this.store.get("SELECT * FROM jobs WHERE id=? AND user_id=?", id, uid);
     if (j && j.source === "stt" && j.status === "done") return this.redownloadStt(uid, j);
-    if (!j || j.status !== "done" || !j.result) return this.send(uid, T.gone);
+    if (!j || j.status !== "done" || !j.result) return this.send(uid, this.t("gone"));
     if (j.result_file_id) {
       try { return await this.tg.call("sendDocument", { chat_id: uid, document: j.result_file_id, caption: j.name }); } catch (e) { this.log("resend by file_id:", e.message); }
     }
@@ -538,7 +601,7 @@ class App {
     const base = stt.baseName(j.name), files = [];
     if (j.result) files.push({ text: j.result, fid: j.result_file_id, col: "result_file_id", name: base + ".fa.srt" });
     if (j.result_src) files.push({ text: j.result_src, fid: j.result_src_file_id, col: "result_src_file_id", name: base + "." + srcLang + ".srt" });
-    if (!files.length) return this.send(uid, T.gone);
+    if (!files.length) return this.send(uid, this.t("gone"));
     for (const f of files) {
       if (f.fid) { try { await this.tg.call("sendDocument", { chat_id: uid, document: f.fid, caption: j.name }); continue; } catch (e) { this.log("resend by file_id:", e.message); } }
       const sent = await this.tg.upload("sendDocument", { chat_id: uid, caption: j.name }, { document: { buffer: Buffer.from("\ufeff" + f.text, "utf8"), name: f.name, type: "application/x-subrip" } });
@@ -552,21 +615,21 @@ class App {
     const kb = list.map((x) => [{ text: x.name + " (" + fa(gloss.glossLines(x.glossary).length) + " واژه، " + fa(JSON.parse(x.chars || "[]").length) + " شخصیت)", callback_data: "g:o:" + x.id }]);
     kb.push([{ text: "➕ مجموعهٔ تازه", callback_data: "g:new" }], [{ text: "↩️ منو", callback_data: "u:menu" }]);
     const extra = { reply_markup: { inline_keyboard: kb } };
-    return msg ? this.edit(msg.chat.id, msg.message_id, T.glossMenu, extra) : this.send(uid, T.glossMenu, extra);
+    return msg ? this.edit(msg.chat.id, msg.message_id, this.t("glossMenu"), extra) : this.send(uid, this.t("glossMenu"), extra);
   }
   async onGlossCb(q, d, ans) {
     const uid = q.from.id, msg = q.message, [act, sid] = d.split(":"), id = Number(sid);
     await ans();
-    if (act === "new") { this.state.set(uid, { kind: "series_name" }); return this.send(uid, T.glossAskName); }
+    if (act === "new") { this.state.set(uid, { kind: "series_name" }); return this.send(uid, this.t("glossAskName")); }
     if (act === "back") return this.showGlossary(uid, msg);
     const s = this.store.get("SELECT * FROM series WHERE id=? AND user_id=?", id, uid);
-    if (!s) return this.send(uid, T.gone);
+    if (!s) return this.send(uid, this.t("gone"));
     if (act === "o") {
       const g = gloss.glossLines(s.glossary), chars = JSON.parse(s.chars || "[]");
       const text = "📖 <b>" + esc(s.name) + "</b>\n" + fa(g.length) + " واژه · " + fa(chars.length) + " شخصیت\n\n" + esc(g.slice(0, 40).join("\n") || "(خالی)") + (g.length > 40 ? "\n…" : "");
       return this.edit(msg.chat.id, msg.message_id, text, { parse_mode: "HTML", reply_markup: { inline_keyboard: [[{ text: "➕ افزودن واژه یا فایل", callback_data: "g:add:" + id }], [{ text: "⬇️ خروجی JSON", callback_data: "g:exp:" + id }, { text: "🗑 حذف", callback_data: "g:del:" + id }], [{ text: "↩️ بازگشت", callback_data: "g:back" }]] } });
     }
-    if (act === "add") { this.state.set(uid, { kind: "series_add", id }); return this.send(uid, T.glossAdd); }
+    if (act === "add") { this.state.set(uid, { kind: "series_add", id }); return this.send(uid, this.t("glossAdd")); }
     if (act === "del") { this.store.run("DELETE FROM series WHERE id=? AND user_id=?", id, uid); return this.showGlossary(uid, msg); }
     if (act === "exp") {
       const pack = { app: "zirnevis-farsi", kind: "glossary-pack", version: 1, savedAt: new Date().toISOString(), series: { name: s.name },
@@ -577,12 +640,13 @@ class App {
   }
   async onState(m, st) {
     const uid = m.from.id, text = String(m.text || "").trim();
+    if (String(st.kind).startsWith("pay_")) return this.paybot.onState(m, st);
     if (st.kind === "want_sub" || st.kind === "want_media") {
       /* the guide only waits for a file: whatever file comes goes to its normal flow (a video sent from the subtitle
          guide still gets its card), and the options chosen in the guide are already the user's prefs */
       if (stt.mediaOf(m)) { this.state.delete(uid); return this.media.onMedia(m); }
       if (m.document) { this.state.delete(uid); return this.onDocument(m); }
-      return this.send(uid, st.kind === "want_sub" ? T.wantSub : T.wantMedia, { reply_markup: this.guideCancelKb() });
+      return this.send(uid, st.kind === "want_sub" ? this.t("wantSub") : this.t("wantMedia"), { reply_markup: this.guideCancelKb() });
     }
     if (st.kind === "paysupport") {
       if (!text) return this.send(uid, "متن پیام را بنویسید، یا «انصراف».", { reply_markup: { inline_keyboard: [[{ text: "✖️ انصراف", callback_data: "u:menu" }]] } });
@@ -590,18 +654,18 @@ class App {
       return this.paySupport(m, text.slice(0, 3000));
     }
     if (st.kind === "series_name") {
-      if (!text) return this.send(uid, T.glossAskName);
+      if (!text) return this.send(uid, this.t("glossAskName"));
       const id = Number(this.store.run("INSERT INTO series(user_id,name,created_at) VALUES(?,?,?)", uid, text.slice(0, 60), nowS()).lastInsertRowid);
       this.state.set(uid, { kind: "series_add", id });
-      return this.send(uid, "مجموعهٔ «" + text.slice(0, 60) + "» ساخته شد.\n\n" + T.glossAdd);
+      return this.send(uid, "مجموعهٔ «" + text.slice(0, 60) + "» ساخته شد.\n\n" + this.t("glossAdd"));
     }
     if (st.kind === "series_add") {
       const s = this.store.get("SELECT * FROM series WHERE id=? AND user_id=?", st.id, uid);
-      if (!s) { this.state.delete(uid); return this.send(uid, T.gone); }
+      if (!s) { this.state.delete(uid); return this.send(uid, this.t("gone")); }
       let P;
       try {
         if (m.document) {
-          if (m.document.file_size > 1024 * 1024) return this.send(uid, T.tooBig);
+          if (m.document.file_size > 1024 * 1024) return this.send(uid, this.t("tooBig"));
           P = gloss.readPack(subs.decode(await this.tg.download(m.document.file_id, 1024 * 1024)), m.document.file_name);
         } else P = gloss.readPack(text);
       } catch { return this.send(uid, "این فایل یا متن خوانده نشد. «term = ترجمه» در هر خط، یا فایل JSON/CSV بستهٔ مجموعه بفرستید."); }
@@ -612,7 +676,7 @@ class App {
       return this.send(uid, "✅ واژه‌نامهٔ «" + s.name + "» به‌روز شد: " + fa(P.glossary.length) + " واژه و " + fa(P.chars.length) + " شخصیت (" + fa(mg.added) + " مورد تازه).\nهنگام ترجمه از دکمهٔ «📖 واژه‌نامه» انتخابش کنید.");
     }
     this.state.delete(uid);
-    return this.send(uid, T.unknown);
+    return this.send(uid, this.t("unknown"));
   }
 
   /* ---------- no commands in Telegram's menu ----------

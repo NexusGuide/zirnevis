@@ -14,6 +14,7 @@ const { ZLLM } = require("./shared");
 const subs = require("./subs");
 const S = require("./stt");
 const { probe, jobDir, SttError } = require("./transcribe");
+const TX = require("./texts");
 
 const LANGS = [["auto", "تشخیص خودکار"], ["en", "انگلیسی"], ["ar", "عربی"], ["tr", "ترکی"], ["fr", "فرانسوی"], ["de", "آلمانی"], ["es", "اسپانیایی"], ["it", "ایتالیایی"], ["ru", "روسی"], ["ko", "کره‌ای"], ["ja", "ژاپنی"], ["zh", "چینی"], ["hi", "هندی"], ["pt", "پرتغالی"], ["fa", "فارسی"]];
 const LANG_FA = Object.fromEntries(LANGS);
@@ -33,6 +34,10 @@ const M = {
   realLonger: "مدت واقعی این فایل {d} دقیقه است (بیشتر از مدتی که تلگرام گزارش داد) و هزینه‌اش {c} اعتبار می‌شود، ولی اعتبار شما {b} است.",
   localPath: "فایل روی سرور Bot API شخصی هست ولی ربات اجازهٔ خواندنش را ندارد. مدیر ربات: همان خط نصب (install.sh) را یک بار دیگر اجرا کنید و «به‌روزرسانی با حفظ تنظیمات» را بزنید تا docker-compose.yml تازه نوشته شود (سرور Bot API باید با همان کاربر ربات اجرا شود)."
 };
+TX.register("media", "ویدیو و صدا به زیرنویس", "media.", M, {
+  off: "خاموش است", notReady: "گفتار به متن آماده نیست", tooBigPublic: "فایل بزرگ، سرور عمومی ({s} {m})", tooBigLocal: "فایل بزرگ ({s} {m})", tooLong: "فایل طولانی ({d} {m})", checking: "در حال بررسی",
+  noAudio: "صدا ندارد", busy: "صف شلوغ", noCredit: "اعتبار کافی نیست ({c} {b})", gone: "کار دیگر نیست", cancelled: "لغو شد", realLonger: "مدت واقعی بیشتر ({d} {c} {b})", localPath: "مشکل دسترسی فایل محلی"
+});
 function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 function fmt(s, o) { return String(s).replace(/\{(\w+)\}/g, (m, k) => (o[k] != null ? o[k] : m)); }
 function bar(p) { const n = Math.round(Math.max(0, Math.min(1, p)) * 10); return "▓".repeat(n) + "░".repeat(10 - n); }
@@ -56,9 +61,9 @@ class MediaFlow {
   /* ---------- a media message → card ---------- */
   async onMedia(m) {
     const uid = m.from.id, info = S.mediaOf(m), app = this.app;
-    if (this.st.get("stt_enabled") === false) return app.send(uid, M.off);
-    if (info.size && info.size > this.maxBytes) return app.send(uid, fmt(app.cfg.localApi ? M.tooBigLocal : M.tooBigPublic, { s: mb(info.size), m: fa(app.cfg.maxDownloadMb) }));
-    if (!app.stt.ready()) return app.send(uid, M.notReady);
+    if (this.st.get("stt_enabled") === false) return app.send(uid, this.app.t("media.off"));
+    if (info.size && info.size > this.maxBytes) return app.send(uid, fmt(app.cfg.localApi ? this.app.t("media.tooBigLocal") : this.app.t("media.tooBigPublic"), { s: mb(info.size), m: fa(app.cfg.maxDownloadMb) }));
+    if (!app.stt.ready()) return app.send(uid, this.app.t("media.notReady"));
     const p = this.s.prefs(uid);
     const opts = { mode: p.sttMode || "fa", lang: p.sttLang || this.st.get("stt_lang") || "auto", tone: p.tone || "natural", model: p.model || this.st.get("default_model"), series: p.series || 0, norm: p.norm !== false };
     const id = Number(this.s.run("INSERT INTO media(user_id,chat_id,file_id,size,name,kind,duration,opts,created_at) VALUES(?,?,?,?,?,?,?,?,?)", uid, m.chat.id, info.file_id, info.size, info.name, info.kind, info.duration, JSON.stringify(opts), nowS()).lastInsertRowid);
@@ -66,22 +71,22 @@ class MediaFlow {
     if (!duration) {
       this.trimOpen(uid, 1);
       /* a file without a length (sent as a document): fetch it now and measure it, so the card can show the price */
-      wait = await app.send(uid, M.checking);
+      wait = await app.send(uid, this.app.t("media.checking"));
       try {
         const got = await app.tg.downloadTo(info.file_id, path.join(this.dir(id), "input" + (path.extname(info.name) || ".bin")), this.maxBytes);
         const pr = await probe(got.path);
-        if (!pr.hasAudio) { this.s.run("UPDATE media SET status='cancelled' WHERE id=?", id); this.rmDir(id); return app.edit(uid, wait.message_id, M.noAudio, { reply_markup: app.backKb() }); }
+        if (!pr.hasAudio) { this.s.run("UPDATE media SET status='cancelled' WHERE id=?", id); this.rmDir(id); return app.edit(uid, wait.message_id, this.app.t("media.noAudio"), { reply_markup: app.backKb() }); }
         duration = pr.duration;
         this.s.run("UPDATE media SET duration=?, path=?, size=? WHERE id=?", duration, got.path, got.size, id);
       } catch (e) {
         this.s.run("UPDATE media SET status='cancelled' WHERE id=?", id); this.rmDir(id);
-        const t = e instanceof TgError && e.code === 413 ? fmt(app.cfg.localApi ? M.tooBigLocal : M.tooBigPublic, { s: mb(info.size), m: fa(app.cfg.maxDownloadMb) }) : e.localPath ? M.localPath : e instanceof SttError ? e.fa : "این فایل دریافت نشد؛ دوباره بفرستید.";
+        const t = e instanceof TgError && e.code === 413 ? fmt(app.cfg.localApi ? this.app.t("media.tooBigLocal") : this.app.t("media.tooBigPublic"), { s: mb(info.size), m: fa(app.cfg.maxDownloadMb) }) : e.localPath ? this.app.t("media.localPath") : e instanceof SttError ? e.fa : "این فایل دریافت نشد؛ دوباره بفرستید.";
         app.log("media check:", e.message);
         return app.edit(uid, wait.message_id, t, { reply_markup: app.backKb() });
       }
     }
     const maxMin = Number(this.st.get("stt_max_min")) || 240;
-    if (duration > maxMin * 60) { this.s.run("UPDATE media SET status='cancelled' WHERE id=?", id); this.rmDir(id); const t = fmt(M.tooLong, { d: fa(Math.ceil(duration / 60)), m: fa(maxMin) }); return wait ? app.edit(uid, wait.message_id, t, { reply_markup: app.backKb() }) : app.send(uid, t); }
+    if (duration > maxMin * 60) { this.s.run("UPDATE media SET status='cancelled' WHERE id=?", id); this.rmDir(id); const t = fmt(this.app.t("media.tooLong"), { d: fa(Math.ceil(duration / 60)), m: fa(maxMin) }); return wait ? app.edit(uid, wait.message_id, t, { reply_markup: app.backKb() }) : app.send(uid, t); }
     const v = this.view(id);
     let sent;
     if (wait) { await app.edit(uid, wait.message_id, v.text, { parse_mode: "HTML", reply_markup: v.kb }); sent = wait; }
@@ -92,17 +97,27 @@ class MediaFlow {
     const mdl = this.app.engine.model(o.model, row.user_id);
     return S.sttCost(this.st, row.duration, o.mode === "fa", mdl ? mdl.mult : 1);
   }
+  /* what this job needs from a plan (plans.js decide) */
+  need(row, o) {
+    const mins = Math.max(1, Math.ceil((Number(row.duration) || 0) / 60 - 1e-9)), faMode = o.mode === "fa", mdl = faMode ? this.app.engine.model(o.model, row.user_id) : null;
+    return { metrics: { media_min: mins, media_min_day: mins, jobs_day: 1 }, each: { max_media_min: mins, max_media_mb: Math.ceil((Number(row.size) || 0) / 1048576) },
+      features: [faMode ? "media_fa" : "media_src"].concat(faMode && o.series ? ["glossary"] : []), tone: faMode ? o.tone : null, model: mdl ? mdl.id : null, jobs: 1, tokens: faMode };
+  }
+  entitle(row, o) { return this.app.settings.plans.decide(row.user_id, this.need(row, o), { admin: this.app.isAdmin(row.user_id) }); }
   view(id, sub) {
     const row = this.s.get("SELECT * FROM media WHERE id=?", id), o = JSON.parse(row.opts), app = this.app;
-    const total = this.cost(row, o), bal = this.s.user(row.user_id).credits, faMode = o.mode === "fa";
+    const ent = this.entitle(row, o), byPlan = ent.via === "plan";
+    const total = byPlan ? 0 : this.cost(row, o), bal = this.s.user(row.user_id).credits, faMode = o.mode === "fa";
     const mdl = app.engine.model(o.model, row.user_id), tone = ZLLM.TONES[o.tone] || ZLLM.TONES.natural;
     const ser = o.series ? this.s.get("SELECT name FROM series WHERE id=? AND user_id=?", o.series, row.user_id) : null;
     const lines = ["🎙 <b>ویدیو و صدا به زیرنویس</b>", "", "• " + esc(row.name) + " — " + fa(S.fmtDur(row.duration)), "",
       "خروجی: " + (faMode ? "زیرنویس فارسی + زیرنویس زبان اصلی" : "فقط زیرنویس زبان اصلی"), "زبان گفتار: " + (LANG_FA[o.lang] || o.lang)];
     if (faMode) lines.push("لحن: " + tone.fa + " — <i>" + esc(tone.h) + "</i>", "مدل ترجمه: " + esc(mdl ? mdl.title : "—"), "واژه‌نامه: " + esc(ser ? ser.name : "بدون واژه‌نامه"), "یکدست‌سازی املایی: " + (o.norm ? "روشن" : "خاموش"));
-    lines.push("", "هزینه: <b>" + fa(total) + "</b> اعتبار (" + fa(Math.max(1, Math.ceil(row.duration / 60 - 1e-9))) + " دقیقه) · اعتبار شما: " + fa(bal));
+    if (byPlan) lines.push("", "💎 از سهمیهٔ پلن «" + esc(ent.sub.title) + "» (" + fa(Math.max(1, Math.ceil(row.duration / 60 - 1e-9))) + " دقیقه)");
+    else if (ent.deny) lines.push("", "⚠️ " + esc(ent.deny === "need_plan" ? app.t("pay.needPlan") : ent.deny));
+    else lines.push("", "هزینه: <b>" + fa(total) + "</b> اعتبار (" + fa(Math.max(1, Math.ceil(row.duration / 60 - 1e-9))) + " دقیقه) · اعتبار شما: " + fa(bal) + (ent.why ? "\nℹ️ " + esc(ent.why) + " (از اعتبار کم می‌شود)" : ""));
     if (faMode && !this.translateReady(o.model)) lines.push("⚠️ مدل ترجمه آماده نیست؛ «فقط زبان اصلی» را انتخاب کنید یا بعداً امتحان کنید.");
-    if (bal < total) lines.push("⚠️ اعتبار کافی نیست؛ اول «🛒 خرید اعتبار».");
+    if (!byPlan && !ent.deny && bal < total) lines.push("⚠️ اعتبار کافی نیست؛ اول «🛒 خرید اعتبار».");
     const P = "v:" + id + ":", back = [{ text: "↩️ بازگشت", callback_data: P + "bk" }];
     let kb;
     if (sub === "lang") kb = LANGS.map(([k, t]) => ({ text: (o.lang === k ? "✓ " : "") + t, callback_data: P + "l:" + k })).reduce((rows, x, i) => { if (i % 3 === 0) rows.push([]); rows[rows.length - 1].push(x); return rows; }, []).concat([back]);
@@ -114,22 +129,24 @@ class MediaFlow {
         [{ text: "🗣 زبان گفتار: " + (LANG_FA[o.lang] || o.lang), callback_data: P + "lm" }]];
       if (faMode) kb.push([{ text: "🎭 لحن: " + tone.fa, callback_data: P + "tm" }, { text: "🤖 " + (mdl ? mdl.title : "مدل"), callback_data: P + "mm" }],
         [{ text: "📖 " + (ser ? ser.name : "واژه‌نامه"), callback_data: P + "sm" }, { text: (o.norm ? "✅" : "⬜") + " یکدست‌سازی", callback_data: P + "n" }]);
-      kb.push(bal < total ? [{ text: "🛒 خرید اعتبار", callback_data: "buyl" }, { text: "✖️ لغو", callback_data: P + "x" }] : [{ text: "▶️ شروع (" + fa(total) + " اعتبار)", callback_data: P + "go" }, { text: "✖️ لغو", callback_data: P + "x" }]);
+      kb.push(ent.deny ? [{ text: app.t("btn.plans"), callback_data: "p:l" }, { text: "✖️ لغو", callback_data: P + "x" }]
+        : byPlan ? [{ text: "▶️ شروع (از پلن)", callback_data: P + "go" }, { text: "✖️ لغو", callback_data: P + "x" }]
+          : bal < total ? [{ text: "🛒 خرید اعتبار", callback_data: "buyl" }, { text: "✖️ لغو", callback_data: P + "x" }] : [{ text: "▶️ شروع (" + fa(total) + " اعتبار)", callback_data: P + "go" }, { text: "✖️ لغو", callback_data: P + "x" }]);
     }
-    return { text: lines.join("\n"), kb: { inline_keyboard: kb }, total, opts: o, row };
+    return { text: lines.join("\n"), kb: { inline_keyboard: kb }, total, opts: o, row, ent };
   }
 
   /* ---------- buttons ---------- */
   async onCallback(q, data, ans) {
     const uid = q.from.id, msg = q.message, [, sid, act, val] = data.split(":"), id = Number(sid), app = this.app;
     const row = this.s.get("SELECT * FROM media WHERE id=? AND user_id=?", id, uid);
-    if (!row) return ans(M.gone);
+    if (!row) return ans(this.app.t("media.gone"));
     if (act === "c") { // cancel a queued or running job
       const r = this.running.get(id);
       if (r) { r.cancel = true; return ans("در حال لغو…"); }
-      return ans(M.gone);
+      return ans(this.app.t("media.gone"));
     }
-    if (row.status !== "open") return ans(row.status === "running" || row.status === "queued" ? "این فایل در حال پردازش است." : M.gone);
+    if (row.status !== "open") return ans(row.status === "running" || row.status === "queued" ? "این فایل در حال پردازش است." : this.app.t("media.gone"));
     const o = JSON.parse(row.opts);
     const save = () => {
       this.s.run("UPDATE media SET opts=? WHERE id=?", JSON.stringify(o), id);
@@ -145,8 +162,8 @@ class MediaFlow {
     else if (act === "n") { o.norm = !o.norm; save(); }
     else if (act === "x") {
       this.s.run("UPDATE media SET status='cancelled' WHERE id=?", id); this.rmDir(id);
-      await ans(M.cancelled);
-      return app.edit(msg.chat.id, msg.message_id, "✖️ " + M.cancelled, { reply_markup: app.backKb() });
+      await ans(this.app.t("media.cancelled"));
+      return app.edit(msg.chat.id, msg.message_id, "✖️ " + this.app.t("media.cancelled"), { reply_markup: app.backKb() });
     } else if (act === "go") return this.start(row, q, ans);
     await ans();
     const v = this.view(id, sub);
@@ -155,21 +172,24 @@ class MediaFlow {
 
   async start(row, q, ans) {
     const app = this.app, s = this.s, v = this.view(row.id), o = v.opts;
-    if (!app.stt.ready()) return ans(M.notReady, true);
+    if (!app.stt.ready()) return ans(this.app.t("media.notReady"), true);
     if (o.mode === "fa" && !this.translateReady(o.model)) return ans("مدل ترجمه آماده نیست؛ «فقط زبان اصلی» را انتخاب کنید.", true);
     const busy = s.get("SELECT COUNT(*) AS n FROM media WHERE status IN ('queued','running')").n;
     const qmax = Number(this.st.get("stt_queue_max"));
-    if (busy >= (Number.isFinite(qmax) ? qmax : 10)) return ans(M.busy, true);
+    if (busy >= (Number.isFinite(qmax) ? qmax : 10)) return ans(this.app.t("media.busy"), true);
+    if (v.ent.deny) return ans(v.ent.deny === "need_plan" ? app.t("pay.needPlan") : v.ent.deny, true);
+    const plan = v.ent.via === "plan" ? v.ent.sub : null;
     const jid = "s" + crypto.randomBytes(6).toString("hex"), mdl = app.engine.model(o.model) || {};
     try {
       s.tx(() => {
-        s.addCredits(row.user_id, -v.total, "stt", jid);
+        if (plan) app.settings.plans.consume(plan, row.user_id, v.ent.amounts, "job:" + jid);
+        else s.addCredits(row.user_id, -v.total, "stt", jid);
         s.run("UPDATE media SET status='queued', cost=?, job_id=? WHERE id=?", v.total, jid, row.id);
         s.run("INSERT INTO jobs(id,user_id,source,name,status,cost,model,provider,opts,secs,created_at) VALUES(?,?,'stt',?,'queued',?,?,?,?,?,?)",
           jid, row.user_id, row.name, v.total, o.mode === "fa" ? mdl.model || "" : "", o.mode === "fa" ? mdl.provider || "" : "", JSON.stringify(o), row.duration, nowS());
       });
     } catch (e) {
-      if (e.code === "NO_CREDIT") return ans(fmt(M.noCredit, { c: fa(v.total), b: fa(e.balance) }), true);
+      if (e.code === "NO_CREDIT") return ans(fmt(this.app.t("media.noCredit"), { c: fa(v.total), b: fa(e.balance) }), true);
       throw e;
     }
     await ans("شروع شد؛ نتیجه همین‌جا می‌آید.");
@@ -199,7 +219,7 @@ class MediaFlow {
     const faMode = o.mode === "fa", srcEnd = faMode ? 0.65 : 0.95;
     try {
       await this.sem.use(async () => {
-        if (cancelled()) throw new SttError(M.cancelled, "cancelled", { cancelled: true });
+        if (cancelled()) throw new SttError(this.app.t("media.cancelled"), "cancelled", { cancelled: true });
         s.run("UPDATE media SET status='running' WHERE id=?", id);
         s.run("UPDATE jobs SET status='running' WHERE id=?", jid);
         const dir = this.dir(id);
@@ -208,8 +228,8 @@ class MediaFlow {
           set("📥 دریافت فایل از تلگرام…", 0.01);
           try { file = (await app.tg.downloadTo(row0.file_id, path.join(dir, "input" + (path.extname(row0.name) || ".bin")), this.maxBytes)).path; }
           catch (e) {
-            if (e instanceof TgError && e.code === 413) throw new SttError(fmt(app.cfg.localApi ? M.tooBigLocal : M.tooBigPublic, { s: mb(row0.size), m: fa(app.cfg.maxDownloadMb) }), e.message);
-            if (e.localPath) throw new SttError(M.localPath, e.message, { config: true });
+            if (e instanceof TgError && e.code === 413) throw new SttError(fmt(app.cfg.localApi ? this.app.t("media.tooBigLocal") : this.app.t("media.tooBigPublic"), { s: mb(row0.size), m: fa(app.cfg.maxDownloadMb) }), e.message);
+            if (e.localPath) throw new SttError(this.app.t("media.localPath"), e.message, { config: true });
             throw new SttError("فایل از تلگرام دریافت نشد.", e.message);
           }
         }
@@ -242,7 +262,7 @@ class MediaFlow {
             const pr = await app.stt.proofread(cues, o.model, srcLang === "src" ? "" : srcLang, (d, n) => set("✍️ بازبینی متن گفتار… " + fa(d) + " از " + fa(n), srcEnd + 0.07 * (d / n)), cancelled);
             if (!pr.skipped) { cues = cues.map((c, i) => Object.assign({}, c, { text: pr.texts[i] })); usage.in += pr.usage.in; usage.out += pr.usage.out; if (pr.changed) notes.push(fa(pr.changed) + " خط بازبینی شد"); }
           }
-          if (cancelled()) throw new SttError(M.cancelled, "cancelled", { cancelled: true });
+          if (cancelled()) throw new SttError(this.app.t("media.cancelled"), "cancelled", { cancelled: true });
           set("🇮🇷 ترجمه به فارسی…", 0.73);
           const segs = cues.map((c) => ({ start: c.start, end: c.end, original: c.text }));
           try {
@@ -253,7 +273,7 @@ class MediaFlow {
             const srcOnly = S.sttCost(this.st, tr.secs, false, 1), trPart = Math.max(0, realCost - srcOnly);
             if (segs.length && translated < segs.length) back += Math.floor(trPart * (segs.length - translated) / segs.length);
           } catch (e) {
-            if (cancelled()) throw new SttError(M.cancelled, "cancelled", { cancelled: true });
+            if (cancelled()) throw new SttError(this.app.t("media.cancelled"), "cancelled", { cancelled: true });
             /* the transcript is still worth sending: the translation part is refunded */
             app.log("stt job", jid, "translation failed:", e.raw || e.message);
             back = cost - Math.min(realCost, S.sttCost(this.st, tr.secs, false, 1));
@@ -269,6 +289,8 @@ class MediaFlow {
             cues.length, cues.length, translated, cues.reduce((a, c) => a + c.text.length, 0), usage.in, usage.out, usd, faSrt, srcSrt, back, tr.secs, engineName, notes.join(" · ").slice(0, 300) || null, JSON.stringify(Object.assign({}, o, { srcLang })), nowS(), jid);
           s.run("UPDATE media SET status='done' WHERE id=?", id);
           if (back > 0) s.addCredits(row0.user_id, back, "refund_partial", jid);
+          const ps = app.settings.plans.paidBy("job:" + jid);
+          if (ps && usage.in + usage.out > 0) app.settings.plans.consume({ id: ps }, row0.user_id, { tokens: usage.in + usage.out }, "job:" + jid + ":tok");
         });
         const base = S.baseName(row0.name);
         if (faSrt) {
@@ -291,6 +313,7 @@ class MediaFlow {
         s.run("UPDATE jobs SET status='failed', error=?, refunded=cost, finished_at=? WHERE id=?", String(e.fa || e.message || e).slice(0, 300), nowS(), jid);
         s.run("UPDATE media SET status=? WHERE id=?", e.cancelled ? "cancelled" : "failed", id);
         if (backAll > 0) s.addCredits(row0.user_id, backAll, e.cancelled ? "refund_cancel" : "refund_failed", jid, true);
+        app.settings.plans.release("job:" + jid); app.settings.plans.release("job:" + jid + ":extra");
       });
       app.log("stt job", jid, e.cancelled ? "cancelled" : "failed:", e.raw || e.message);
       const t = e.cancelled ? "✖️ لغو شد؛ " + fa(backAll) + " اعتبار برگشت داده شد." : "❌ " + esc(row0.name) + ": زیرنویس ساخته نشد (" + esc(e.fa || "خطای سرویس") + ").\nاعتبار این کار (" + fa(backAll) + ") برگشت داده شد.";
@@ -310,11 +333,24 @@ class MediaFlow {
     const paidSecs = Math.max(1, Math.ceil((Number(row.duration) || 0) / 60 - 1e-9)) * 60;
     let pr = null;
     try { pr = await probe(file); } catch (e) { app.log("stt probe:", e.raw || e.message); }
-    if (pr && !pr.hasAudio) throw new SttError(M.noAudio, "no audio stream");
+    if (pr && !pr.hasAudio) throw new SttError(this.app.t("media.noAudio"), "no audio stream");
     const real = pr && pr.duration > 0 ? pr.duration : 0;
     if (!real) return { cost, secs: row.duration, maxSecs: paidSecs };
-    if (real > maxMin * 60 + 1) throw new SttError(fmt(M.tooLong, { d: fa(Math.ceil(real / 60)), m: fa(maxMin) }), "too long " + real);
+    if (real > maxMin * 60 + 1) throw new SttError(fmt(this.app.t("media.tooLong"), { d: fa(Math.ceil(real / 60)), m: fa(maxMin) }), "too long " + real);
     /* a few seconds over Telegram's rounded length is not a longer file */
+    const P = app.settings.plans, ps = P.paidBy("job:" + jid);
+    if (ps) {
+      const paidMin = Math.max(1, Math.ceil((Number(row.duration) || 0) / 60 - 1e-9)), realMin = Math.max(1, Math.ceil(Math.max(Number(row.duration) || 0, real - 3) / 60 - 1e-9));
+      if (realMin > paidMin) {
+        const sub = P.subView(s.get("SELECT * FROM subscriptions WHERE id=?", ps)), extra = realMin - paidMin;
+        const why = sub && P.check(sub, row.user_id, { metrics: { media_min: extra, media_min_day: extra }, each: { max_media_min: realMin } });
+        if (!sub || why) throw new SttError("مدت واقعی این فایل " + fa(realMin) + " دقیقه است و " + (why || "پلن آن را پوشش نمی‌دهد"), "plan does not cover the real length " + real);
+        P.consume(sub, row.user_id, { media_min: extra, media_min_day: extra }, "job:" + jid + ":extra");
+        s.run("UPDATE jobs SET secs=? WHERE id=?", real, jid); s.run("UPDATE media SET duration=? WHERE id=?", real, row.id);
+        return { cost, secs: real, maxSecs: real + 2 };
+      }
+      return { cost, secs: real, maxSecs: Math.max(real + 2, paidMin * 60) };
+    }
     const need = S.sttCost(this.st, Math.max(Number(row.duration) || 0, real - 3), faMode, mult);
     if (need > cost) {
       try {
@@ -324,7 +360,7 @@ class MediaFlow {
           s.run("UPDATE media SET cost=?, duration=? WHERE id=?", need, real, row.id);
         });
       } catch (e) {
-        if (e.code === "NO_CREDIT") throw new SttError(fmt(M.realLonger, { d: fa(Math.ceil(real / 60)), c: fa(need), b: fa(e.balance + cost) }), "no credit for the real length " + real);
+        if (e.code === "NO_CREDIT") throw new SttError(fmt(this.app.t("media.realLonger"), { d: fa(Math.ceil(real / 60)), c: fa(need), b: fa(e.balance + cost) }), "no credit for the real length " + real);
         throw e;
       }
       return { cost: need, secs: real, maxSecs: real + 2 };

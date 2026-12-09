@@ -42,6 +42,19 @@ class Billing {
     return { trial, refBonus: 0 };
   }
   payload(pkg, uid) { return "pkg:" + pkg.id + ":" + uid + ":" + pkg.stars + ":" + pkg.credits; }
+  /* a plan bought with Stars (phase 3): "plan:<plan id>:<uid>:<stars>" */
+  planPayload(p, uid) { return "plan:" + p.id + ":" + uid + ":" + p.stars; }
+  parsePlanPayload(p) { const m = /^plan:([^:]+):(\d+):(\d+)$/.exec(String(p || "")); return m ? { id: m[1], uid: Number(m[2]), stars: Number(m[3]) } : null; }
+  starsPlan(id) { const P = this.settings.plans, p = P && P.get(id); return p && p.enabled && p.stars > 0 && this.settings.get("pay_stars_enabled") !== false ? p : null; }
+  async sendPlanInvoice(chatId, uid, planId) {
+    const p = this.starsPlan(planId);
+    if (!p) return null;
+    const t = (k, o) => (this.texts ? this.texts.get(k, o) : k);
+    return this.tg.call("sendInvoice", {
+      chat_id: chatId, title: t("pay.starsTitle", { title: p.title }).slice(0, 32), description: t("pay.starsDesc", { title: p.title, days: fa(p.days) }).slice(0, 255),
+      payload: this.planPayload(p, uid), provider_token: "", currency: "XTR", prices: [{ label: p.title.slice(0, 32), amount: p.stars }]
+    });
+  }
   parsePayload(p) {
     const m = /^pkg:([^:]+):(\d+):(\d+):(\d+)$/.exec(String(p || ""));
     return m ? { id: m[1], uid: Number(m[2]), stars: Number(m[3]), credits: Number(m[4]) } : null;
@@ -61,6 +74,16 @@ class Billing {
   }
   /* pre_checkout_query → answer; ok only for a package that still exists at that price, for the payer, who is not banned */
   async preCheckout(q) {
+    const PP = this.parsePlanPayload(q.invoice_payload);
+    if (PP) {
+      const plan = this.starsPlan(PP.id), u = this.store.user(q.from.id);
+      let err = "";
+      if (!plan || PP.uid !== q.from.id) err = "این صورت‌حساب دیگر معتبر نیست؛ دوباره پلن را انتخاب کنید.";
+      else if (q.currency !== "XTR" || q.total_amount !== plan.stars || PP.stars !== plan.stars) err = "قیمت این پلن تغییر کرده؛ دوباره انتخاب کنید.";
+      else if (u && u.banned) err = "حساب شما محدود شده است.";
+      await this.tg.call("answerPreCheckoutQuery", err ? { pre_checkout_query_id: q.id, ok: false, error_message: err } : { pre_checkout_query_id: q.id, ok: true });
+      return !err;
+    }
     const P = this.parsePayload(q.invoice_payload), p = P && this.pkg(P.id), u = this.store.user(q.from.id);
     let err = "";
     if (!P || !p || P.uid !== q.from.id) err = "این صورت‌حساب دیگر معتبر نیست؛ دوباره از «🛒 خرید اعتبار» بسته را انتخاب کنید.";
@@ -74,6 +97,8 @@ class Billing {
     const sp = msg.successful_payment, uid = msg.from.id, P = this.parsePayload(sp.invoice_payload);
     const s = this.store;
     if (s.get("SELECT id FROM payments WHERE charge_id=?", sp.telegram_payment_charge_id)) return { dup: true, credits: 0, balance: s.user(uid).credits };
+    const PP = this.parsePlanPayload(sp.invoice_payload);
+    if (PP) return this.paidPlan(msg, PP);
     const credits = P ? P.credits : 0;
     let refPaid = null;
     const balance = s.tx(() => {
@@ -90,6 +115,22 @@ class Billing {
     });
     return { dup: false, credits, balance, refPaid, stars: sp.total_amount };
   }
+  /* a plan paid with Stars: payments row (0 credits), an approved «stars» order and the subscription, in one transaction;
+     the plan as it is now (the price was checked in pre_checkout) */
+  paidPlan(msg, PP) {
+    const sp = msg.successful_payment, uid = msg.from.id, s = this.store, P = this.settings.plans, ch = sp.telegram_payment_charge_id, t = Math.floor(Date.now() / 1000);
+    const plan = P.get(PP.id);
+    let sub = null;
+    s.tx(() => {
+      s.run("INSERT INTO payments(user_id,charge_id,provider_charge_id,stars,credits,package_id,status,created_at) VALUES(?,?,?,?,0,?,'paid',?)", uid, ch, sp.provider_payment_charge_id || null, sp.total_amount, "plan:" + PP.id, t);
+      if (!plan) return;
+      const id = Number(s.run("INSERT INTO orders(code,user_id,plan_id,title,method,price,status,created_at,decided_at,decided_by,ext_ref) VALUES(?,?,?,?,'stars',0,'approved',?,?,'stars',?)",
+        "S" + ch.slice(-10).replace(/\W/g, "") + t % 1000, uid, plan.id, plan.title, t, t, ch).lastInsertRowid);
+      sub = P.grant(uid, plan.id, { idem: "stars:" + ch, orderId: id, source: "stars" });
+      s.run("UPDATE orders SET sub_id=? WHERE id=?", sub.id, id);
+    });
+    return { dup: false, credits: 0, balance: s.user(uid).credits, plan, sub, stars: sp.total_amount };
+  }
   /* admin refund of one payment → the payment row after; throws TgError when Telegram refuses */
   async refund(chargeId, byAdmin) {
     const s = this.store, p = s.get("SELECT * FROM payments WHERE charge_id=?", chargeId);
@@ -98,7 +139,13 @@ class Billing {
     await this.tg.call("refundStarPayment", { user_id: p.user_id, telegram_payment_charge_id: chargeId });
     s.tx(() => {
       s.run("UPDATE payments SET status='refunded', refunded_at=? WHERE id=?", Math.floor(Date.now() / 1000), p.id);
-      s.addCredits(p.user_id, -p.credits, "refund", chargeId, true);
+      if (p.credits) s.addCredits(p.user_id, -p.credits, "refund", chargeId, true);
+      /* a plan bought with Stars: its subscription ends with the refund */
+      const o = String(p.package_id || "").startsWith("plan:") && s.get("SELECT * FROM orders WHERE ext_ref=?", chargeId);
+      if (o) {
+        s.run("UPDATE orders SET status='reversed', reversed_at=?, reversed_by=?, reverse_reason='Stars refund' WHERE id=?", Math.floor(Date.now() / 1000), typeof byAdmin === "number" ? "tg:" + byAdmin : String(byAdmin || "system"), o.id);
+        if (o.sub_id && this.settings.plans) this.settings.plans.revoke(o.sub_id, { actor: typeof byAdmin === "number" ? "tg:" + byAdmin : String(byAdmin || "system") }, "Stars refund");
+      }
     });
     this.log("refund", chargeId, "by", byAdmin);
     return s.get("SELECT * FROM payments WHERE id=?", p.id);
