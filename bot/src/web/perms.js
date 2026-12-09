@@ -5,7 +5,7 @@
    admin menu uses the same map (admin.js). */
 "use strict";
 
-const GROUP_PERM = { gates: "settings.edit", price: "plans.manage", models: "models.manage", stt: "models.manage", feat: "settings.edit", pay: "plans.manage", links: "settings.edit", other: "settings.edit", admins: "admins.manage" };
+const GROUP_PERM = { gates: "settings.edit", price: "plans.manage", models: "models.manage", stt: "models.manage", feat: "settings.edit", pay: "plans.manage", links: "settings.edit", other: "settings.edit", admins: "admins.manage", miniapp: "settings.edit" };
 
 /* [methods ("GET" | "POST" | "*"), exact path or RegExp, permission] — the first match wins */
 const PAGES = [

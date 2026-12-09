@@ -167,8 +167,7 @@ class MediaFlow {
     if (big) return app.send(uid, big);
     const rc0 = app.rcFor(uid);
     if (!app.stt.ready(this.sttEntry(rc0))) return app.send(uid, this.app.t("media.notReady"));
-    const p = this.s.prefs(uid);
-    const opts = Object.assign({ mode: p.sttMode === "src" ? "src" : "fa", lang: p.sttLang || this.st.get("stt_lang") || "auto", tone: p.tone || "natural", model: p.model || this.st.get("default_model"), mp: !!p.mp, series: p.series || 0, norm: p.norm !== false }, fromPrefs(p, this.st));
+    const opts = this.cardOpts(uid);
     const id = Number(this.s.run("INSERT INTO media(user_id,chat_id,file_id,size,name,kind,duration,opts,created_at) VALUES(?,?,?,?,?,?,?,?,?)", uid, m.chat.id, info.file_id, info.size, info.name, info.kind, info.duration, JSON.stringify(opts), nowS()).lastInsertRowid);
     let duration = info.duration, wait = null;
     if (!duration) {
@@ -266,6 +265,21 @@ class MediaFlow {
     return { text: lines.join("\n"), kb: { inline_keyboard: kb }, total, opts: o, row, ent, refused: ref.bad };
   }
 
+  /* a new card's options: the user's last choices (prefs) */
+  cardOpts(uid) {
+    const p = this.s.prefs(uid);
+    return Object.assign({ mode: p.sttMode === "src" ? "src" : "fa", lang: p.sttLang || this.st.get("stt_lang") || "auto", tone: p.tone || "natural", model: p.model || this.st.get("default_model"), mp: !!p.mp, series: p.series || 0, norm: p.norm !== false }, fromPrefs(p, this.st));
+  }
+  /* the subtitle a sync card re-times (bytes of an SRT/VTT/ASS) → null, or why not */
+  setSyncInput(row, name, buf, size) {
+    const app = this.app;
+    if (size > Number(this.st.get("max_file_kb")) * 1024) return app.t("tooBig");
+    let cues;
+    try { cues = subs.parse(subs.decode(buf)); } catch { return app.t("notSub"); }
+    if (!cues.length) return app.t("empty");
+    this.s.run("UPDATE media SET input=? WHERE id=?", JSON.stringify({ name: name || "subtitle.srt", cues: cues.map((c) => ({ start: c.start, end: c.end, original: c.original })) }), row.id);
+    return null;
+  }
   /* the card's options were changed: saved on the card and as the user's prefs (the next card starts from them) */
   saveOpts(row, o) {
     this.s.run("UPDATE media SET opts=? WHERE id=?", JSON.stringify(o), row.id);
@@ -680,13 +694,18 @@ class MediaFlow {
   }
   /* «اجرای دوباره» of a video/audio job: a new card from the same Telegram file and options */
   async rerun(uid, j) {
-    const app = this.app, old = this.s.get("SELECT * FROM media WHERE job_id=? AND user_id=?", j.id, uid);
-    if (!old) return app.send(uid, app.t("job.noInput"));
-    const o = JSON.parse(old.opts || "{}");
-    const id = Number(this.s.run("INSERT INTO media(user_id,chat_id,file_id,size,name,kind,duration,opts,input,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)", uid, old.chat_id, old.file_id, old.size, old.name, old.kind, old.duration, JSON.stringify(o), old.input, nowS()).lastInsertRowid);
+    const app = this.app, id = this.rerunRow(uid, j, "bot");
+    if (!id) return app.send(uid, app.t("job.noInput"));
     const v = this.view(id), sent = await app.send(uid, v.text, { parse_mode: "HTML", reply_markup: v.kb });
     this.s.run("UPDATE media SET msg_id=? WHERE id=?", sent.message_id, id);
     return sent;
+  }
+  /* a new card (of source src) from the Telegram file and options of job j → its id, or null (no Telegram file: a mini
+     app upload is not kept after its job) */
+  rerunRow(uid, j, src) {
+    const old = this.s.get("SELECT * FROM media WHERE job_id=? AND user_id=?", j.id, uid);
+    if (!old || !old.file_id) return null;
+    return Number(this.s.run("INSERT INTO media(user_id,chat_id,file_id,size,name,kind,duration,opts,input,created_at,src) VALUES(?,?,?,?,?,?,?,?,?,?,?)", uid, old.chat_id, old.file_id, old.size, old.name, old.kind, old.duration, old.opts || "{}", old.input, nowS(), src || "bot").lastInsertRowid);
   }
   /* «دربارهٔ ویدیو» typed for a video card (App.onState) */
   async setContext(uid, st, ctx) {
@@ -704,10 +723,10 @@ class MediaFlow {
     if (!row) return app.send(uid, app.t("media.gone"));
     const maxB = Number(this.st.get("max_file_kb")) * 1024;
     if (d.file_size && d.file_size > maxB) return app.send(uid, app.t("tooBig"));
-    let cues;
-    try { cues = subs.parse(subs.decode(await app.tg.download(d.file_id, maxB))); } catch { return app.send(uid, app.t("notSub")); }
-    if (!cues.length) return app.send(uid, app.t("empty"));
-    this.s.run("UPDATE media SET input=? WHERE id=?", JSON.stringify({ name: d.file_name || "subtitle.srt", cues: cues.map((c) => ({ start: c.start, end: c.end, original: c.original })) }), row.id);
+    let buf;
+    try { buf = await app.tg.download(d.file_id, maxB); } catch { return app.send(uid, app.t("notSub")); }
+    const err = this.setSyncInput(row, d.file_name, buf, d.file_size || buf.length);
+    if (err) return app.send(uid, err);
     await app.send(uid, app.t("media.syncGot"), { noMenu: true });
     const v = this.view(row.id);
     try { await app.edit(st.chat, st.mid, v.text, { parse_mode: "HTML", reply_markup: v.kb }); } catch { const sent = await app.send(uid, v.text, { parse_mode: "HTML", reply_markup: v.kb }); this.s.run("UPDATE media SET msg_id=? WHERE id=?", sent.message_id, row.id); }

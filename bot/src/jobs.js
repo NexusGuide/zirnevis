@@ -152,18 +152,25 @@ class JobScreens {
   /* jd:<job>:<lang | src>:<fmt>:<dual> */
   async download(uid, rest) {
     const [id, lang, fmt, dual] = rest.split(":"), app = this.app;
-    const j = this.s.get("SELECT * FROM jobs WHERE id=? AND user_id=?", id, uid);
-    if (!j || j.status !== "done") return app.send(uid, this.t("gone"));
-    if (!this.formatsFor(uid).includes(fmt)) return app.send(uid, this.t("job.notAllowed"));
+    const f = this.file(uid, id, lang, fmt, dual === "1");
+    if (f.error) return app.send(uid, f.error);
+    return app.tg.upload("sendDocument", { chat_id: uid, caption: f.job.name }, { document: { buffer: Buffer.from(f.text, "utf8"), name: f.name, type: f.mime } });
+  }
+  /* one output file of a finished job, rendered (the chat's «⬇️» buttons and the mini app's downloads) → {name, text, mime,
+     job} or {error: text}. lang: a target language or «src»; the format and bilingual rules of the user's plan apply */
+  file(uid, id, lang, fmt, dual) {
+    const app = this.app, j = this.s.get("SELECT * FROM jobs WHERE id=? AND user_id=?", id, uid);
+    if (!j || j.status !== "done") return { error: this.t("gone") };
+    if (!this.formatsFor(uid).includes(fmt)) return { error: this.t("job.notAllowed") };
     const out = outputsOf(j), base = require("./stt").baseName(j.name).replace(/\.(srt|vtt|ass|ssa)$/i, "");
     let track, code = lang, rtl;
     if (lang === "src") { track = out.src; code = out.srcLang; rtl = false; }
     else { const tr = out.tracks.find((x) => x.lang === lang); track = tr && tr.track; rtl = app.targetRtl(lang); }
-    if (!track) return app.send(uid, this.t("gone"));
-    const bi = dual === "1" && out.src && app.settings.features.on("bilingual", uid, app.isAdmin(uid));
+    if (!track) return { error: this.t("gone") };
+    const bi = !!dual && !!out.src && app.settings.features.on("bilingual", uid, app.isAdmin(uid));
     if (bi) track = F.zip(track, out.src);
     const r = F.render(fmt, track, { bilingual: bi, rtl, style: app.assStyle(), speakers: out.speakers ? app.settings.get("spk_format") : null });
-    return app.tg.upload("sendDocument", { chat_id: uid, caption: j.name }, { document: { buffer: Buffer.from(r.text, "utf8"), name: F.fileName(base, code, fmt, bi), type: r.mime } });
+    return { name: F.fileName(base, code, fmt, bi), text: r.text, mime: r.mime, job: j };
   }
   async video(uid, id) {
     const j = this.s.get("SELECT * FROM jobs WHERE id=? AND user_id=?", id, uid), out = j ? outputsOf(j) : null;

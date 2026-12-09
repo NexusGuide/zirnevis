@@ -99,6 +99,15 @@ const EDIT = {
   panel_require_2fa: ["تأیید دومرحله‌ای برای همهٔ ادمین‌ها اجباری", "admins", boolv, onOff, "روشن: تا تأیید دومرحله‌ای را روشن نکنند فقط صفحهٔ امنیت باز است"],
   panel_password_login: ["ورود با رمز حساب مالک", "admins", boolv, onOff, "خاموش: فقط ورود با کد تلگرام؛ لینک تازهٔ zbot admin-link دوباره روشنش می‌کند"],
   audit_retention_days: ["نگه‌داری گزارش تغییرات (روز)", "admins", (v) => { const n = int0(v); if (n && (n < 30 || n > 3650)) throw new Error("۰ یا بین ۳۰ و ۳۶۵۰."); return n; }, (v) => (v ? fa(v) + " روز" : "همیشه"), "۰ = همیشه؛ قدیمی‌ترها روزانه پاک می‌شوند (ثبت می‌شود)"],
+  /* phase 5A: the Telegram Mini App (miniapp.js) */
+  miniapp_enabled: ["مینی‌اپ تلگرام", "miniapp", boolv, onOff, "روشن یا خاموش؛ نشانی: PUBLIC_URL/app (باید https باشد)"],
+  miniapp_menu_button: ["دکمهٔ منوی ربات = مینی‌اپ", "miniapp", boolv, onOff, "روشن: دکمهٔ کنار جای نوشتن در تلگرام مینی‌اپ را باز می‌کند (متنش: «متن‌ها › مینی‌اپ»)"],
+  miniapp_auth_max_age: ["بیشترین عمر داده‌های ورود تلگرام (ثانیه)", "miniapp", (v) => { const n = int0(v); if (n < 60 || n > 7 * 86400) throw new Error("بین ۶۰ و ۶۰۴۸۰۰."); return n; }, (v) => fa(v), "initData قدیمی‌تر از این پذیرفته نمی‌شود"],
+  miniapp_session_min: ["مدت نشست مینی‌اپ (دقیقه)", "miniapp", (v) => { const n = int0(v); if (n < 5 || n > 1440) throw new Error("بین ۵ و ۱۴۴۰."); return n; }, (v) => fa(v), "پس از آن برنامه خودکار دوباره وارد می‌شود"],
+  miniapp_upload_mb: ["بیشترین حجم آپلود در مینی‌اپ (MB)", "miniapp", (v) => { const n = int0(v); if (n < 1 || n > 2000) throw new Error("بین ۱ و ۲۰۰۰."); return n; }, (v) => fa(v) + " MB", "فایل بزرگ‌تر از راه ربات فرستاده شود (پیامش در «متن‌ها › مینی‌اپ»)"],
+  miniapp_brand_name: ["نام برنامه در مینی‌اپ", "miniapp", (v) => (String(v).trim() === "-" ? "" : String(v).trim().slice(0, 40)), (v) => v || "(نام ربات)", "خالی یا - = نام ربات"],
+  miniapp_brand_logo: ["نشانی لوگو", "miniapp", (v) => { const t = String(v).trim(); if (!t || t === "-") return ""; if (!/^https:\/\/[^\s"'<>]{4,400}$/.test(t)) throw new Error("نشانی https:// یک تصویر."); return t; }, (v) => v || "—", "https://… (خالی = بدون لوگو)"],
+  miniapp_accent: ["رنگ اصلی مینی‌اپ", "miniapp", (v) => { const t = String(v).trim(); if (!t || t === "-") return ""; if (!/^#[0-9a-fA-F]{6}$/.test(t)) throw new Error("رنگ به شکل #2563eb"); return t.toLowerCase(); }, (v) => v || "(رنگ دکمهٔ تلگرام)", "#rrggbb؛ خالی = رنگ تم تلگرام"],
   broadcast_rate: ["سرعت پیام همگانی (پیام در ثانیه)", "other", (v) => { const n = int0(v); if (n < 1 || n > 25) throw new Error("بین ۱ و ۲۵ (محدودیت تلگرام حدود ۳۰ پیام در ثانیه است)."); return n; }, (v) => fa(v), "۱ تا ۲۵"],
   bc_retries: ["تلاش دوبارهٔ پیام همگانی ناموفق", "other", (v) => { const n = int0(v); if (n > 10) throw new Error("حداکثر ۱۰."); return n; }, (v) => fa(v), "بار؛ کاربری که ربات را بسته دوباره امتحان نمی‌شود"],
   bc_require_test: ["پیام همگانی فقط پس از ارسال آزمایشی", "other", boolv, onOff, "روشن: پیش از شروع یا زمان‌بندی، یک بار برای ادمین‌ها فرستاده شود"],
@@ -183,7 +192,7 @@ const EDIT = {
   job_resume_max: ["بیشترین دفعهٔ ادامهٔ یک کار", "feat", (v) => { const n = int0(v); if (n > 10) throw new Error("حداکثر ۱۰."); return n; }, (v) => fa(v), "بعد از این تعداد، کار ناموفق می‌شود و اعتبارش برمی‌گردد"],
   job_log_keep_days: ["نگه‌داری گزارش و ورودی کارها (روز)", "feat", (v) => { const n = int0(v); if (n < 1 || n > 3650) throw new Error("بین ۱ و ۳۶۵۰."); return n; }, (v) => fa(v), "گزارش کار و فایل ورودی کارهای تمام‌شده پس از این مدت پاک می‌شود (برای «اجرای دوباره» لازم است)"]
 };
-const GROUPS = { gates: "🚪 ورود کاربران: تعمیر، تأیید، قوانین، عضویت، دعوت", price: "💰 قیمت‌ها و بسته‌ها", models: "🤖 مدل‌ها و کلیدها", stt: "🎙 گفتار به متن", feat: "🧩 قابلیت‌ها و صف کارها", pay: "💳 پرداخت، پلن و کیف پول", links: "📥 لینک فایل و API", other: "⚙️ تنظیمات دیگر", admins: "👮 ادمین‌ها، ورود پنل و گزارش تغییرات" };
+const GROUPS = { gates: "🚪 ورود کاربران: تعمیر، تأیید، قوانین، عضویت، دعوت", price: "💰 قیمت‌ها و بسته‌ها", models: "🤖 مدل‌ها و کلیدها", stt: "🎙 گفتار به متن", feat: "🧩 قابلیت‌ها و صف کارها", pay: "💳 پرداخت، پلن و کیف پول", links: "📥 لینک فایل و API", other: "⚙️ تنظیمات دیگر", admins: "👮 ادمین‌ها، ورود پنل و گزارش تغییرات", miniapp: "📱 مینی‌اپ تلگرام" };
 
 function nowS() { return Math.floor(Date.now() / 1000); }
 
@@ -402,6 +411,7 @@ class Admin {
       [{ text: "🧾 رسیدهای در انتظار (" + fa(this.s.get("SELECT COUNT(*) AS n FROM orders WHERE status='submitted'").n) + ")", callback_data: "r:q" }, { text: GROUPS.pay, callback_data: "a:g:pay" }],
       [{ text: "📣 پیام همگانی", callback_data: "a:bc" }, { text: "👤 کاربران", callback_data: "a:users" }],
       [{ text: "🔗 اتصال برنامه", callback_data: "a:keys" }, { text: "📥 لینک‌های فایل", callback_data: "a:lnk" }],
+      [{ text: GROUPS.miniapp, callback_data: "a:g:miniapp" }],
       [{ text: "🎫 تیکت‌های باز (" + fa(this.s.get("SELECT COUNT(*) AS n FROM tickets WHERE status='open'").n) + ")", callback_data: "a:tl" }, { text: GROUPS.other, callback_data: "a:g:other" }],
       [{ text: (this.st.get("maintenance") === true ? "🛠 تعمیر روشن · " : "🚪 ") + "ورود کاربران (" + fa(this.s.get("SELECT COUNT(*) AS n FROM users WHERE approval='pending'").n) + " در انتظار)", callback_data: "a:g:gates" }, { text: this.st.get("maintenance") === true ? "✅ پایان تعمیر" : "🛠 حالت تعمیر", callback_data: "a:mt" }]
     ];

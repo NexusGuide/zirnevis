@@ -973,20 +973,28 @@ class App {
     const j = this.store.get("SELECT * FROM jobs WHERE id=? AND user_id=?", id, uid);
     if (!j) return this.send(uid, this.t("gone"));
     if (j.source === "stt") return this.media.rerun(uid, j);
-    const inp = this.jobLog.input(j.id);
-    if (!inp || inp.kind !== "cues" || !inp.data.length) return this.send(uid, this.t("job.noInput"));
-    const o = JSON.parse(j.opts || "{}");
-    let b = this.openBatch(uid);
-    if (!b) {
-      const bid = Number(this.store.run("INSERT INTO batches(user_id,chat_id,opts,created_at) VALUES(?,?,?,?)", uid, uid, JSON.stringify(Object.assign({}, o, { ctx: o.ctx || "" })), nowS()).lastInsertRowid);
-      b = this.store.get("SELECT * FROM batches WHERE id=?", bid);
-    }
-    const cues = inp.data, sz = sourceSize(cues);
-    this.store.run("INSERT INTO drafts(batch_id,user_id,name,cues,lines,chars,created_at) VALUES(?,?,?,?,?,?,?)", b.id, uid, j.name, JSON.stringify(cues), sz.lines, sz.chars, nowS());
+    const b = this.rerunDraft(uid, j, "bot");
+    if (!b) return this.send(uid, this.t("job.noInput"));
     if (b.msg_id) { try { await this.tg.call("deleteMessage", { chat_id: b.chat_id, message_id: b.msg_id }); } catch { /* too old */ } }
     const v = this.batchView(b.id), sent = await this.send(b.chat_id, v.text, { parse_mode: "HTML", reply_markup: v.kb });
     this.store.run("UPDATE batches SET msg_id=? WHERE id=?", sent.message_id, b.id);
     return sent;
+  }
+
+  /* a subtitle job's stored input as a new draft in the open batch of source src (a new batch with the job's options
+     when there is none) → the batch, or null without a stored input */
+  rerunDraft(uid, j, src) {
+    const inp = this.jobLog.input(j.id);
+    if (!inp || inp.kind !== "cues" || !inp.data.length) return null;
+    const o = JSON.parse(j.opts || "{}");
+    let b = this.openBatch(uid, src);
+    if (!b) {
+      const bid = Number(this.store.run("INSERT INTO batches(user_id,chat_id,opts,created_at,src) VALUES(?,?,?,?,?)", uid, uid, JSON.stringify(Object.assign({}, o, { ctx: o.ctx || "" })), nowS(), src).lastInsertRowid);
+      b = this.store.get("SELECT * FROM batches WHERE id=?", bid);
+    }
+    const cues = inp.data, sz = sourceSize(cues);
+    this.store.run("INSERT INTO drafts(batch_id,user_id,name,cues,lines,chars,created_at) VALUES(?,?,?,?,?,?,?)", b.id, uid, j.name, JSON.stringify(cues), sz.lines, sz.chars, nowS());
+    return b;
   }
 
   /* ---------- library ---------- */
