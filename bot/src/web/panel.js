@@ -32,11 +32,12 @@ const { fromSession } = require("../audit");
 const P1 = require("./pages-p1");
 const P3 = require("./pages-p3");
 const P2 = require("./pages-p2");
+const PC = require("./pages-conf");
 const { ROTATIONS } = require("../payments");
 
 const { esc, fa, faNum, faShort, usd, date, when, bytes, layout, card, stat, btn, form, confirmBtn, field, toggle, grid, table, empty, alert, badge, pre, copyable, kv, toolbar, pager, barChart, meter, icon, initial, hidden } = V;
 const COOKIE = "__Host-zb_s", PRE = "__Host-zb_pre", THEME = "zb_theme";
-const BOOL_KEYS = ["protect", "api_translate", "stt_enabled", "stt_words", "stt_vad", "plan_fallback_credits", "pay_card_enabled", "pay_wallet_enabled", "pay_stars_enabled", "wallet_partial", "wallet_negative_reversal", "reverse_revoke_plan", "gift_enabled", "discount_enabled", "job_resume"];
+const BOOL_KEYS = ["protect", "api_translate", "stt_enabled", "stt_words", "stt_vad", "plan_fallback_credits", "pay_card_enabled", "pay_wallet_enabled", "pay_stars_enabled", "wallet_partial", "wallet_negative_reversal", "reverse_revoke_plan", "gift_enabled", "discount_enabled", "job_resume", "llm_no_think"];
 /* settings with a few fixed choices → segmented buttons [value, label] */
 const CHOICES = { plan_mode: [["plan_first", "اول پلن، بعد اعتبار"], ["plan_only", "فقط با پلن"], ["credits_only", "فقط اعتبار"]], plan_renew: [["parallel", "از همین حالا"], ["stack", "پس از پایان قبلی"]], card_rotation: Object.entries(ROTATIONS), pay_offset_mode: [["add", "بیشتر از قیمت"], ["sub", "کمتر از قیمت"]], dup_receipt_action: [["flag", "فقط برچسب"], ["block", "نپذیرفتن"]], spk_format: [["label", "«A: …» جلوی هر خط"], ["dash", "«- …» با تغییر گوینده"]], burn_preset: ["ultrafast", "superfast", "veryfast", "faster", "fast", "medium"].map((x) => [x, x]) };
 const FLASH = { saved: "تغییرات ذخیره شد.", token: "توکن ذخیره شد و ربات دوباره راه افتاد.", admin: "فهرست ادمین‌ها به‌روز شد.", keys: "کلیدها ذخیره شدند.", credit: "اعتبار به‌روز شد.", ban: "انجام شد.", refund: "بازپرداخت انجام شد.", bc: "ارسال پیام همگانی شروع شد؛ گزارشش در همین صفحه می‌آید.", revoked: "کلید باطل شد.", link: "انجام شد.", backup: "پشتیبان ساخته شد.", deleted: "پاک شد.", update: "درخواست به‌روزرسانی ثبت شد؛ چند دقیقهٔ دیگر این صفحه را تازه کنید.", pw: "رمز عوض شد؛ دوباره وارد شوید.", sec: "ذخیره شد.", model: "انجام شد.", welcome: "خوش آمدید! حالا ربات را راه بیندازید.", kill: "نشست بسته شد.", unadmin: "ادمین حذف شد." };
@@ -58,6 +59,7 @@ const SECTIONS = {
   models: [
     { id: "default", title: "مدل پیش‌فرض", icon: "cpu", desc: "مدلی که ترجمه‌ها با آن انجام می‌شود مگر کاربر مدل دیگری انتخاب کند.", keys: ["default_model"] },
     { id: "list", title: "مدل‌های قابل انتخاب", icon: "layers", desc: "فهرست مدل‌ها، سرویس هر کدام و ضریب قیمت.", keys: ["models"] },
+    { id: "roles", title: "مدل نقش‌های دیگر و کیفیت", icon: "sliders", desc: "پیش‌فرض کلی؛ هر پلن و هر کاربر می‌تواند جداگانه عوضش کند (پلن‌ها › مدل‌ها و کیفیت).", keys: ["review_model", "proofread_model", "speakers_model", "tr_batch_size", "llm_temperature", "llm_no_think", "llm_retries"] },
     { id: "cost", title: "قیمت توکن (برای آمار هزینه)", icon: "coins", desc: "فقط برای محاسبهٔ هزینهٔ تقریبی در گزارش‌ها.", keys: ["model_prices"] },
     { id: "keys", title: "کلیدهای تمام‌شده", icon: "key", desc: "کلیدی که سهمیه‌اش تمام شده، پس از این مدت دوباره امتحان می‌شود؛ وضعیت هر کلید در «کلیدهای سرویس».", keys: ["key_cooldown_min"] }],
   stt: [
@@ -96,7 +98,7 @@ const GROUP_META = {
   other: { title: "تنظیمات عمومی", desc: "محدودیت‌ها، کارایی و متن‌های ربات." },
   feat: { title: "گزینه‌ها: زبان‌ها، قواعد خط، سوخته و صف", desc: "فهرست‌ها و تنظیم‌های قابلیت‌های فاز ۲؛ روشن/خاموش، دسترسی و قیمت هر گزینه در «قابلیت‌ها»." }
 };
-const UNITS = { price_per_line: "اعتبار", price_per_kchar: "اعتبار", min_cost: "اعتبار", trial_credits: "اعتبار", ref_bonus: "اعتبار", ref_bonus_new: "اعتبار", batch_parallel: "فایل", max_parallel: "فایل", max_file_kb: "KB", max_lines: "خط", broadcast_rate: "پیام/ثانیه", auto_delete: "ثانیه", link_ttl_days: "روز", stt_price_min: "اعتبار/دقیقه", stt_tr_price_min: "اعتبار/دقیقه", stt_max_min: "دقیقه", stt_parallel: "فایل", stt_queue_max: "کار", stt_chunk_sec: "ثانیه", stt_local_threads: "رشته", pay_offset_min: "تومان", pay_offset_max: "تومان", pay_expire_min: "دقیقه", pay_max_open: "سفارش", pay_max_photos: "عکس", pay_max_text: "نویسه", risk_medium: "امتیاز", risk_high: "امتیاز", risk_new_user_hours: "ساعت", risk_reject_count: "سفارش", risk_fast_sec: "ثانیه", risk_many_orders: "سفارش", stt_chat_chunk_sec: "ثانیه", burn_font_size: "٪ ارتفاع", burn_margin: "٪ ارتفاع", burn_outline: "پیکسل", burn_max_height: "پیکسل", job_resume_max: "بار", job_log_keep_days: "روز" };
+const UNITS = { price_per_line: "اعتبار", price_per_kchar: "اعتبار", min_cost: "اعتبار", trial_credits: "اعتبار", ref_bonus: "اعتبار", ref_bonus_new: "اعتبار", batch_parallel: "فایل", max_parallel: "فایل", max_file_kb: "KB", max_lines: "خط", broadcast_rate: "پیام/ثانیه", auto_delete: "ثانیه", link_ttl_days: "روز", stt_price_min: "اعتبار/دقیقه", stt_tr_price_min: "اعتبار/دقیقه", stt_max_min: "دقیقه", stt_parallel: "فایل", stt_queue_max: "کار", stt_chunk_sec: "ثانیه", stt_local_threads: "رشته", pay_offset_min: "تومان", pay_offset_max: "تومان", pay_expire_min: "دقیقه", pay_max_open: "سفارش", pay_max_photos: "عکس", pay_max_text: "نویسه", risk_medium: "امتیاز", risk_high: "امتیاز", risk_new_user_hours: "ساعت", risk_reject_count: "سفارش", risk_fast_sec: "ثانیه", risk_many_orders: "سفارش", stt_chat_chunk_sec: "ثانیه", burn_font_size: "٪ ارتفاع", burn_margin: "٪ ارتفاع", burn_outline: "پیکسل", burn_max_height: "پیکسل", job_resume_max: "بار", job_log_keep_days: "روز", tr_batch_size: "خط", llm_retries: "بار" };
 const STT_TABS = [["/admin/settings/stt", "تنظیمات", "sliders"], ["/admin/stt", "موتورها و مدل‌های محلی", "server"]];
 const LINK_TABS = [["/admin/links", "آمار و مدیریت", "chart"], ["/admin/settings/links", "تنظیمات لینک", "sliders"]];
 const BOT_TABS = [["/admin/bot", "اتصال و توکن", "bot"], ["/admin/bot/admins", "ادمین‌ها", "shield"], ["/admin/bot/storage", "کانال و امضا", "hash"]];
@@ -142,7 +144,7 @@ function fieldText(k, v) {
 /* "METHOD /api/admin/…" → handler(ctx) → the JSON answer (ok:true is added) */
 const ADMIN_API = Object.assign({
   "GET /api/admin/health": function () { return this.health(); }
-}, P1.API, P3.API, P2.API);
+}, P1.API, P3.API, P2.API, PC.API);
 
 class Panel {
   constructor(app, opt = {}) {
@@ -311,6 +313,8 @@ class Panel {
     if (p3 !== null) return p3;
     const p2 = this.routeP2(c);
     if (p2 !== null) return p2;
+    const pc = this.routeConf(c);
+    if (pc !== null) return pc;
     const g = /^\/admin\/settings\/(\w+)$/.exec(p);
     if (g && GROUPS[g[1]]) return get ? this.groupPage(c, g[1]) : this.groupSave(c, g[1]);
     if (p === "/admin/stt" && get) return this.sttPage(c);
@@ -696,6 +700,7 @@ class Panel {
     if (CHOICES[k]) return field(k, E[0], { type: "segmented", full: true, value: v, options: CHOICES[k], help: E[4] && !/^\w+ یا \w+$/.test(E[4]) ? E[4] : "" });
     if (k === "price_mode") return field(k, E[0], { type: "segmented", full: true, value: v, options: [["line", "هر خط"], ["kchar", "هر ۱۰۰۰ نویسه"]] });
     if (k === "default_model") return field(k, E[0], { type: "select", full: true, value: v, options: this.app.engine.models().map((m) => [m.id, m.title + " (" + m.id + ")"]) });
+    if (["review_model", "proofread_model", "speakers_model"].includes(k)) return field(k, E[0], { type: "select", full: true, value: v, options: [["", k === "proofread_model" ? "— خودکار —" : "— همان مدل ترجمه —"]].concat((this.app.settings.catalog ? this.app.settings.catalog.list() : []).filter((m) => m.role !== "stt" && m.role !== "tts").map((m) => [m.id, m.title + " (" + m.provider + " | " + m.model + ")"])), help: E[4] });
     if (k === "stt_chat_model") return field(k, E[0], { type: "select", full: true, value: v, options: [["", "— خاموش —"]].concat((this.app.settings.catalog ? this.app.settings.catalog.list() : []).map((m) => [m.id, m.title + " (" + m.provider + " | " + m.model + ")"])), help: E[4] });
     const multi = ["packages", "models", "model_prices", "stt_chain", "terms", "support", "welcome", "pay_reject_reasons", "risk_weights", "features", "target_langs", "line_profiles"].includes(k), text = ["terms", "support", "welcome", "pay_reject_reasons"].includes(k);
     if (multi) return field(k, E[0], { type: "textarea", full: true, rows: text ? 6 : Math.max(4, Math.min(10, String(v).split("\n").length + 1)), value: v, dir: text ? "rtl" : "ltr", help: E[4] });
@@ -789,7 +794,7 @@ class Panel {
     const html = card("", tb + tbl + pager(page, PER, total, (n) => link({ page: n })), { flush: true, cls: "table-card" });
     return { title: "کاربران", desc: "جست‌وجو، اعتبار و مسدودسازی کاربران ربات.", body: html, error };
   }
-  userPage(c, id, error) {
+  userPage(c, id, error, vals) {
     const u = this.s.user(id);
     if (!u) return null;
     const j = this.s.get("SELECT COUNT(*) AS c, COALESCE(SUM(translated),0) AS l, COALESCE(SUM(CASE WHEN status='failed' THEN 1 ELSE 0 END),0) AS bad FROM jobs WHERE user_id=?", u.id);
@@ -813,6 +818,7 @@ class Panel {
           : confirmBtn({ label: "مسدود کردن", icon: "ban", title: "«" + userName(u) + "» مسدود شود؟", text: "کاربر مسدود دیگر نمی‌تواند از ربات استفاده کند. هر وقت بخواهید می‌توانید رفع مسدودیت کنید.", action: "/admin/users/ban", sess: c.sess, hidden: { id: u.id, on: 1 }, confirm: "مسدود کن" })), { icon: "shield" });
     html += '<div class="grid g2">' + credit + access + "</div>";
     html += '<div class="mt-4"></div>' + this.userPayHtml(c, u);
+    html += '<div class="mt-4" id="user-conf"></div>' + this.userConfHtml(c, u, vals);
     const jobs = this.s.all("SELECT * FROM jobs WHERE user_id=? ORDER BY created_at DESC LIMIT 10", u.id);
     html += '<div class="mt-4"></div>' + card("آخرین کارها", table(["فایل", "منبع", { t: "هزینه", cls: "num" }, "وضعیت", "زمان"], jobs.map((x) => ['<span class="cell-title">' + esc(x.name || x.id) + "</span>" + (x.error ? '<span class="cell-err" title="' + esc(x.error) + '">' + esc(x.error) + "</span>" : ""), esc(SRC_FA[x.source] || x.source), faNum(x.cost - x.refunded), jobBadge(x.status), when(x.created_at)]),
       { empty: empty("layers", "این کاربر هنوز کاری نداشته", "") }), { icon: "layers", flush: true, action: j.c > 10 ? '<a class="card-link" href="/admin/jobs?user=' + u.id + '">همه</a>' : "" });
@@ -1097,6 +1103,7 @@ void sha;
 Object.defineProperties(Panel.prototype, Object.getOwnPropertyDescriptors(P1.methods));
 Object.defineProperties(Panel.prototype, Object.getOwnPropertyDescriptors(P3.methods));
 Object.defineProperties(Panel.prototype, Object.getOwnPropertyDescriptors(P2.methods));
-Object.assign(P1.ACTION_FA, P3.ACTIONS_P3, P2.ACTIONS_P2);
+Object.defineProperties(Panel.prototype, Object.getOwnPropertyDescriptors(PC.methods));
+Object.assign(P1.ACTION_FA, P3.ACTIONS_P3, P2.ACTIONS_P2, PC.ACTIONS_CONF);
 
 module.exports = { Panel, fieldText, clientIp, COOKIE, PRE, SECTIONS };

@@ -69,6 +69,9 @@ const methods = {
       ["وضعیت", badge(j.status === "done", st[0], st[1])], ["زمان", when(j.created_at)], ["هزینه", faNum(j.cost) + " اعتبار" + (j.refunded ? " (" + faNum(j.refunded) + " برگشتی)" : "")], ["دفعهٔ ادامه پس از ری‌استارت", faNum(j.attempts || 0)],
       ["خروجی‌ها", esc(out.tracks.map((x) => x.lang).join("، ") || "—") + (out.video ? " + ویدیو" : "")], j.error ? ["خطا / یادداشت", esc(j.error)] : null]), { icon: "layers" }) +
       card("گزینه‌ها", kv(opts.map(([k, v]) => [k, esc(v)])), { icon: "sliders" }) + "</div>";
+    /* the models and quality the job actually used (planconf.js, fixed at its start) */
+    let rc = null; try { rc = j.resolved ? JSON.parse(j.resolved) : null; } catch { rc = null; }
+    html += card("مدل و کیفیت به‌کاررفته", this.resolvedHtml(rc), { icon: "cpu", flush: true, desc: j.model ? "مدلی که پاسخ داد: " + j.provider + " | " + j.model : "" });
     const lg = this.app.jobLog.list(j.id, 200);
     html += card("گزارش کار", table(["زمان", "رویداد"], lg.map((x) => [when(x.at), esc(x.text)]), { empty: empty("file", "گزارشی نیست", "") }), { icon: "file", flush: true,
       action: j.status === "queued" || j.status === "running" ? confirmBtn({ label: "لغو کار", icon: "ban", size: "sm", title: "این کار لغو شود؟", text: "اعتبار یا سهمیهٔ کار به کاربر برمی‌گردد.", action: "/admin/jobs/cancel", sess: c.sess, hidden: { id: j.id }, confirm: "لغو کار" }) : "" });
@@ -90,7 +93,7 @@ const API = {
     const j = this.s.get("SELECT * FROM jobs WHERE id=?", String(c.url.searchParams.get("id") || ""));
     if (!j) throw new UserError("چنین کاری نیست.");
     const { result, result_src, outputs, ...rest } = j; // the subtitles themselves stay out of the JSON
-    return { job: Object.assign(rest, { opts: JSON.parse(j.opts || "{}"), outputs: outputsOf(j).tracks.map((x) => x.lang), hasResult: !!result, hasSource: !!result_src, video: !!(outputs && /"video"/.test(outputs)) }), log: this.app.jobLog.list(j.id, 200) };
+    return { job: Object.assign(rest, { opts: JSON.parse(j.opts || "{}"), resolved: j.resolved ? JSON.parse(j.resolved) : null, outputs: outputsOf(j).tracks.map((x) => x.lang), hasResult: !!result, hasSource: !!result_src, video: !!(outputs && /"video"/.test(outputs)) }), log: this.app.jobLog.list(j.id, 200) };
   },
   "POST /api/admin/jobs/cancel": function (c) {
     const b = bodyOf(c), j = this.s.get("SELECT * FROM jobs WHERE id=?", String(b.id || ""));
