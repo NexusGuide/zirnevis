@@ -49,8 +49,19 @@ const MIGRATIONS = [
   { v: 5, name: "phase 3: toman wallet (users.wallet, wallet_tx), plans, special prices, subscriptions, quota_events, bank_cards, orders (unique open amount per card), receipts, review_msgs, gift and discount codes",
     up(db) { phase3Tables(db); } },
   { v: 6, name: "phase 2: job queue (jobs.attempts, parent, draft_id, chat_id, msg_id, outputs; job_logs; job_inputs) and media.input (a subtitle to sync)",
-    up(db) { phase2Tables(db); } }
+    up(db) { phase2Tables(db); } },
+  { v: 7, name: "per-plan models and quality (plans.config), per-user special override (user_config), what a job actually used (jobs.resolved)",
+    up(db) { planConfTables(db); } }
 ];
+
+/* ---------- migration 7 (frozen) ---------- */
+function planConfTables(db) {
+  addColumn(db, "plans", "config", "TEXT NOT NULL DEFAULT '{}'");
+  addColumn(db, "jobs", "resolved", "TEXT");
+  db.exec(`CREATE TABLE IF NOT EXISTS user_config (
+    user_id INTEGER PRIMARY KEY, config TEXT NOT NULL DEFAULT '{}', note TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL, updated_by TEXT
+  );`);
+}
 
 /* ---------- migration 6 (frozen) ---------- */
 function phase2Tables(db) {

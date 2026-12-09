@@ -264,7 +264,7 @@ test("migration 6: a phase-3 database gets the job-queue columns, job_logs, job_
   s0.run("INSERT INTO jobs(id,user_id,name,status,cost,created_at) VALUES('j1',9,'a.srt','done',12,0)");
   assert.equal(M.current(s0.db), 5); assert.ok(!cols(s0.db, "jobs").includes("attempts"));
   s0.close();
-  const s = new Store(file, { env: ENV, log: quiet });
+  const s = new Store(file, { env: ENV, log: quiet, migrations: M.MIGRATIONS.filter((m) => m.v <= 6) });
   assert.deepEqual(s.migration.applied, [6]);
   assert.ok(s.migration.backup && /bot-pre-v6-/.test(s.migration.backup) && fs.existsSync(s.migration.backup), "backup before migrating");
   for (const c of ["attempts", "parent", "draft_id", "chat_id", "msg_id", "outputs"]) assert.ok(cols(s.db, "jobs").includes(c), c);
@@ -275,6 +275,32 @@ test("migration 6: a phase-3 database gets the job-queue columns, job_logs, job_
   s.run("INSERT INTO job_inputs(job_id,kind,data,created_at) VALUES('j1','cues','[]',0)");
   assert.throws(() => s.run("INSERT INTO job_inputs(job_id,kind,data,created_at) VALUES('j1','cues','[]',0)"), /UNIQUE|PRIMARY/);
   s.close();
+  const s2 = new Store(file, { env: ENV, log: quiet, migrations: M.MIGRATIONS.filter((m) => m.v <= 6) });
+  assert.deepEqual(s2.migration.applied, []); s2.close();
+});
+
+test("migration 7: a phase-2 database gets plans.config, jobs.resolved and user_config, after a backup; plans and jobs keep their rows", () => {
+  const dir = tmp(), file = path.join(dir, "bot.db");
+  const s0 = new Store(file, { env: ENV, log: quiet, migrations: M.MIGRATIONS.filter((m) => m.v <= 6) });
+  s0.run("INSERT INTO plans(id,title,price,models,created_at,updated_at) VALUES('pro','Pro',100000,'[\"pro\"]',0,0)");
+  s0.run("INSERT INTO jobs(id,user_id,name,status,cost,created_at) VALUES('j1',9,'a.srt','done',12,0)");
+  assert.equal(M.current(s0.db), 6); assert.ok(!cols(s0.db, "plans").includes("config"));
+  s0.close();
+  const s = new Store(file, { env: ENV, log: quiet });
+  assert.deepEqual(s.migration.applied, [7]);
+  assert.ok(s.migration.backup && /bot-pre-v7-/.test(s.migration.backup) && fs.existsSync(s.migration.backup), "backup before migrating");
+  assert.ok(cols(s.db, "plans").includes("config")); assert.ok(cols(s.db, "jobs").includes("resolved"));
+  assert.deepEqual(cols(s.db, "user_config"), ["user_id", "config", "note", "updated_at", "updated_by"]);
+  const p = s.get("SELECT * FROM plans WHERE id='pro'");
+  assert.equal(p.price, 100000); assert.equal(p.config, "{}"); assert.equal(p.models, '["pro"]');
+  assert.equal(s.get("SELECT resolved FROM jobs WHERE id='j1'").resolved, null);
+  s.run("INSERT INTO user_config(user_id,config,updated_at) VALUES(9,'{}',0)");
+  assert.throws(() => s.run("INSERT INTO user_config(user_id,config,updated_at) VALUES(9,'{}',0)"), /UNIQUE|PRIMARY/);
+  s.close();
   const s2 = new Store(file, { env: ENV, log: quiet });
   assert.deepEqual(s2.migration.applied, []); s2.close();
+  /* idempotent: the change already there (a half-applied run) does not fail */
+  const db = new DatabaseSync(file);
+  M.MIGRATIONS.find((m) => m.v === 7).up(db, {});
+  db.close();
 });
