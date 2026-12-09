@@ -47,12 +47,12 @@ const FEATURES = {
   glossary: { t: "واژه‌نامهٔ مجموعه", type: "bool", live: true },
   tones: { t: "لحن‌ها (خالی = همه)", type: "list", live: true, h: "شناسهٔ لحن‌ها با ویرگول، مثلاً natural, formal" },
   api: { t: "ترجمه از برنامه (API)", type: "bool", live: false },
-  speakers: { t: "برچسب گوینده", type: "bool", live: false },
-  burn_in: { t: "چسباندن زیرنویس روی ویدیو", type: "bool", live: false },
-  dubbing: { t: "دوبله", type: "bool", live: false },
-  ocr: { t: "زیرنویس از تصویر (OCR)", type: "bool", live: false },
-  export_formats: { t: "قالب‌های خروجی (خالی = همه)", type: "list", live: false, h: "مثلاً srt, vtt, ass" },
-  target_langs: { t: "زبان‌های مقصد (خالی = همه)", type: "list", live: false, h: "کد زبان‌ها، مثلاً fa, en" },
+  speakers: { t: "برچسب گوینده", type: "bool", live: true },
+  burn_in: { t: "چسباندن زیرنویس روی ویدیو", type: "bool", live: true },
+  dubbing: { t: "دوبله", type: "bool", live: true },
+  ocr: { t: "زیرنویس از تصویر (OCR)", type: "bool", live: true },
+  export_formats: { t: "قالب‌های خروجی جز SRT (خالی = همه)", type: "list", live: true, h: "مثلاً vtt, ass, txt — خاموش = فقط SRT" },
+  target_langs: { t: "زبان‌های مقصد جز فارسی (خالی = همه)", type: "list", live: true, h: "کد زبان‌ها، مثلاً en, ar — خاموش = فقط فارسی" },
   priority: { t: "صف با اولویت", type: "bool", live: false }
 };
 const KIND_FA = { period: "در کل دوره", day: "در روز", each: "برای هر فایل/کار", concurrent: "هم‌زمان" };
@@ -245,7 +245,7 @@ class Plans {
 
   /* ---------- entitlement: who pays for a job ----------
      need: {metrics: {sub_files, sub_lines, sub_chars, jobs_day, media_min, media_min_day}, each: {max_file_kb, max_lines,
-     max_batch, max_media_min, max_media_mb}, features: [..], tone, model}
+     max_batch, max_media_min, max_media_mb}, features: [..], tone, model, langs: [target codes], formats: [export formats]}
      → {via: "plan", sub, amounts} | {via: "credits", why?} | {deny: "Persian reason"}  (settings plan_mode, plan_fallback_credits) */
   decide(uid, need, o = {}) {
     const mode = (this.settings && this.settings.get("plan_mode")) || "plan_first";
@@ -267,6 +267,12 @@ class Plans {
     for (const f of need.features || []) { const x = sub.features[f]; if (!x || !x.on) return "پلن «" + sub.title + "» شامل «" + FEATURES[f].t + "» نیست."; }
     if (need.tone && sub.features.tones && sub.features.tones.on && sub.features.tones.list.length && !sub.features.tones.list.includes(need.tone)) return "این لحن در پلن «" + sub.title + "» نیست.";
     if (need.model && sub.models.length && !sub.models.includes(need.model)) return "این مدل در پلن «" + sub.title + "» نیست.";
+    /* phase 2: target languages other than Persian and export formats other than SRT need the plan's list flag (on + empty list = all) */
+    const listOk = (f, vals, free) => { const x = sub.features[f], extra = (vals || []).filter((v) => v !== free); if (!extra.length) return null; if (!x || !x.on) return extra[0]; return x.list.length ? extra.find((v) => !x.list.includes(v)) || null : null; };
+    const badLang = listOk("target_langs", need.langs, "fa");
+    if (badLang) return "زبان مقصد «" + badLang + "» در پلن «" + sub.title + "» نیست.";
+    const badFmt = listOk("export_formats", need.formats, "srt");
+    if (badFmt) return "قالب «" + badFmt.toUpperCase() + "» در پلن «" + sub.title + "» نیست.";
     for (const [m, v] of Object.entries(need.each || {})) {
       const q = sub.quotas[m];
       if (q && q.on && q.limit != null && v > q.limit) return "«" + QUOTAS[m].t + "» در پلن «" + sub.title + "» حداکثر " + q.limit + " " + QUOTAS[m].u + " است.";

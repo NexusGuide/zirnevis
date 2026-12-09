@@ -129,7 +129,35 @@ const DEFAULTS = {
   reverse_revoke_plan: true,     // reversing a receipt also revokes the plan it bought (and returns its charge)
   gift_enabled: true,            // gift codes (to the wallet)
   discount_enabled: true,        // discount codes (on a plan's price)
-  texts: {}                      // the admin's versions of the bot's texts and buttons (texts.js), by key
+  texts: {},                     // the admin's versions of the bot's texts and buttons (texts.js), by key
+  /* phase 2: the app's options in the bot (features.js). `features` is the admin's version of each option's on/off,
+     access, price and cap ({} = the defaults in features.js) */
+  features: {},
+  target_langs: [                // the target languages users may pick: code, the name users see, the name the model reads, right-to-left
+    { code: "fa", name: "فارسی", en: "Persian (Farsi)", rtl: true }, { code: "en", name: "انگلیسی", en: "English", rtl: false }, { code: "ar", name: "عربی", en: "Arabic", rtl: true },
+    { code: "tr", name: "ترکی", en: "Turkish", rtl: false }, { code: "ku", name: "کردی (سورانی)", en: "Kurdish (Sorani, Arabic script)", rtl: true }, { code: "ps", name: "پشتو", en: "Pashto", rtl: true },
+    { code: "fr", name: "فرانسوی", en: "French", rtl: false }, { code: "de", name: "آلمانی", en: "German", rtl: false }, { code: "es", name: "اسپانیایی", en: "Spanish", rtl: false },
+    { code: "ru", name: "روسی", en: "Russian", rtl: false }
+  ],
+  line_profiles: [               // line rules users may pick (the app's «قواعد خط» profiles); the first is the default
+    { id: "yt", title: "یوتیوب/عمومی", cpl: 42, lines: 2, cps: 17, minDur: 0.8, maxDur: 7 },
+    { id: "shorts", title: "شورتس ۹:۱۶", cpl: 24, lines: 2, cps: 17, minDur: 0.6, maxDur: 5 },
+    { id: "netflix", title: "نتفلیکس", cpl: 42, lines: 2, cps: 17, minDur: 0.833, maxDur: 7 }
+  ],
+  out_formats: ["srt", "vtt", "ass", "txt"], // export formats offered (SRT is always there)
+  stt_chat_model: "",            // the catalog id of a model that hears audio (e.g. a Gemini entry) for «گفتار با مدل چت صوتی»; empty = that mode is off
+  stt_chat_chunk_sec: 120,       // seconds of audio per request in that mode
+  spk_format: "label",           // speaker labels in the files: label («A: …») · dash («- …» when the speaker changes)
+  burn_font: "Noto Sans Arabic", // burn-in font (fontconfig name; the image has Noto Arabic)
+  burn_font_size: 5,             // percent of the video height
+  burn_outline: 3,               // outline width (pixels at the output size)
+  burn_margin: 4,                // bottom margin, percent of the height
+  burn_max_height: 720,          // the burned video is scaled down to at most this height
+  burn_crf: 23,                  // x264 quality (lower = better and bigger)
+  burn_preset: "veryfast",       // x264 speed
+  job_resume: true,              // a job cut by a restart runs again (charged once) instead of failing
+  job_resume_max: 2,             // at most this many restarts of one job, then it fails with a full refund
+  job_log_keep_days: 30          // job logs and stored inputs of finished jobs are kept this long
 };
 
 /* the settings that now live in their own tables (migration 4): Settings reads and writes them there, in the old shape,
@@ -148,6 +176,8 @@ class Settings {
       const { Plans } = require("./plans"), { Wallet } = require("./wallet");
       this.plans = new Plans(store, this);
       this.wallet = new Wallet(store, this);
+      const { Features } = require("./features");
+      this.features = new Features(this);
       this.catalog.planSees = (e, uid) => { try { return this.plans.seesEntry(e, uid); } catch { return false; } };
       try { this.pool.seedEnv(this.cfg.seedKeys); } catch { /* a store without the tables (an old test double) */ }
     }
